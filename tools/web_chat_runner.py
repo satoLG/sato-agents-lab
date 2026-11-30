@@ -77,9 +77,14 @@ def _answer(request, cli_module, emit):
     if not cli._ensure_runtime_credentials() or not cli._init_agent():
         raise RuntimeError('Hermes initialization failed')
     agent = cli.agent
-    if (agent.provider, agent.model) != (WEB_PROVIDER, WEB_MODEL) or agent._fallback_chain:
+    # Since the 2026-11-24 Hermes update the agent is a GatewayAgent proxy: the
+    # turn runs in the gateway, which enforces the empty toolsets of
+    # session.create. Local attributes only exist on an in-process AIAgent;
+    # tool events are still refused while streaming (warm_runner).
+    if ((agent.provider, agent.model) != (WEB_PROVIDER, WEB_MODEL)
+            or getattr(agent, '_fallback_chain', None)):
         raise RuntimeError('Unexpected Hermes dashboard model route')
-    if agent.tools:
+    if getattr(agent, 'tools', None):
         raise RuntimeError('Hermes tool isolation failed')
     agent.quiet_mode = True
     agent.suppress_status_output = True
