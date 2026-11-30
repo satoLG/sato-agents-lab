@@ -44,7 +44,10 @@ def _restrict_auxiliary_routing(auxiliary):
 
 
 def _bootstrap(root):
-    os.environ['HERMES_SESSION_SOURCE'] = 'web_chat'
+    # The Hermes gateway only accepts its own session sources; 'tool' keeps
+    # these sessions out of the owner's pickers (a 'web_chat' label is refused
+    # with invalid_params since the 2026-11-24 Hermes update).
+    os.environ['HERMES_SESSION_SOURCE'] = 'tool'
     sys.path.insert(0, root)
     import cli
     from model_tools import get_tool_definitions
