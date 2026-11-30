@@ -165,7 +165,10 @@ def _parse_json(text):
 
 def judge(question, answer, model=JUDGE_MODEL, attempts=3):
     """Uma nota do juiz; em falha devolve {'erro': ...} em vez de inventar nota."""
-    body = json.dumps({'model': model, 'temperature': 0, 'max_tokens': 400,
+    # Modelos com raciocínio gastam tokens antes do JSON: folga grande e raciocínio
+    # fora do texto devolvido.
+    body = json.dumps({'model': model, 'temperature': 0, 'max_tokens': 2000,
+                       'reasoning': {'effort': 'low', 'exclude': True},
                        'messages': [{'role': 'user', 'content': judge_prompt(question, answer)}]}).encode()
     error = None
     for attempt in range(attempts):
@@ -177,7 +180,9 @@ def judge(question, answer, model=JUDGE_MODEL, attempts=3):
             return _parse_json(payload['choices'][0]['message'].get('content'))
         except (urllib.error.URLError, ValueError, KeyError, IndexError, TimeoutError) as exc:
             error = f'{type(exc).__name__}: {exc}'[:200]
-            time.sleep(3 * (attempt + 1))
+            # 429 de modelo grátis é o provedor congestionado: espera mais.
+            busy = isinstance(exc, urllib.error.HTTPError) and exc.code == 429
+            time.sleep((20 if busy else 3) * (attempt + 1))
     return {'erro': error}
 
 
