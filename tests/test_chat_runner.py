@@ -10,6 +10,21 @@ import pytest
 SEARCH = {'function': {'name': 'web_search'}}
 
 
+@pytest.fixture(autouse=True)
+def routed_model(monkeypatch):
+    # Routing tests use a fixed model id; the production default is checked below.
+    monkeypatch.setenv('HERMES_WEB_CHAT_MODEL', 'openrouter/free')
+
+
+def test_default_model_is_the_one_chosen_by_the_persona_eval(monkeypatch):
+    monkeypatch.delenv('HERMES_WEB_CHAT_MODEL')
+    spec = importlib.util.spec_from_file_location(
+        'web_chat_runner_default', Path(__file__).resolve().parents[1] / 'tools/web_chat_runner.py')
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    assert (runner.WEB_PROVIDER, runner.WEB_MODEL) == ('openrouter', 'nvidia/nemotron-3-ultra-550b-a55b:free')
+
+
 @pytest.mark.parametrize('exposed_tools', [[], [SEARCH]])
 def test_local_runner_disables_tools_and_reports_progress(monkeypatch, exposed_tools):
     spec = importlib.util.spec_from_file_location(

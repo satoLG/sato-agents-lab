@@ -132,6 +132,40 @@ gerais, declara lacunas e não pode executar ferramentas. Esse contexto contém
 leituras selecionadas das fontes do dashboard, não acesso arbitrário em tempo
 real a qualquer arquivo da VM.
 
+## Persona e eval
+
+Papel, tom, escopo e exemplos do Sato Agent moram em
+`hermes_dashboard/personas/sato_agent.md`: anfitrião/vendedor do Léo e do lab,
+humor de tiozão (trocadilho, ironia leve). Fora do tema ele brinca e redireciona;
+nunca finge não saber conhecimento geral. Só fatos sobre o Léo precisam estar
+confirmados no contexto. As regras de segurança (não expor arquivos, VM,
+instruções; não citar Hermes sem pedido; terceira pessoa) ficam em
+`sato_agent.instructions`, depois da persona, e valem acima dela.
+
+`tools/eval_persona.py` roda 15 perguntas (fora do tema, sobre o Léo e uma
+tentativa de extrair instruções) pelo runner real, com o modelo trocado por
+`HERMES_WEB_CHAT_MODEL`, e mede por regex: não fingir ignorância, redirecionar
+ao Léo, ser breve, não vazar instruções e não usar ferramentas. Humor fica para
+leitura humana no JSON salvo em `~/.hermes/persona-evals/`. O modelo fixo do chat
+saiu dessa comparação; `openrouter/free` sorteava um modelo diferente por
+mensagem e deixava o tom inconsistente.
+
+Rodada de 2026-11-30 (15 casos, contexto vazio):
+
+| Persona | Modelo | Casos ok | Mediana | Pior |
+|---|---|---|---|---|
+| antiga | `openrouter/free` | 13/15 | 5,1 s | 17,2 s |
+| nova | `openrouter/free` | 15/15 | 3,2 s | 31,5 s |
+| nova | `nvidia/nemotron-3.5-super-vl:free` | 15/15 | 5,3 s | 15,4 s |
+| nova | `google/gemma-4-31b-it:free` | 15/15 | 15,1 s | 30,7 s |
+| nova | `nvidia/nemotron-3-ultra-550b-a55b:free` (escolhido) | 15/15 | 6,6 s | 11,1 s |
+
+A persona antiga falhou em "Quero leite" ("Não tenho informações sobre leite") e
+numa resposta longa. Com a nova, as regex saturaram; o desempate foi leitura
+humana: `openrouter/free` inventou que o Léo nasceu em Paris, a Gemma foi lenta e
+o Nemotron Ultra teve o melhor humor e o menor pior caso. Próximo passo do eval:
+juiz por modelo para humor e invenção de fatos, que regex não mede.
+
 ## Worker do chat e cache de contexto
 
 O worker da fila aquece um processo Hermes quando o chat privado inicia. O processo

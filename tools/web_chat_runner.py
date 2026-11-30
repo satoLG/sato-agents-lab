@@ -11,7 +11,10 @@ from threading import Lock
 
 
 WEB_PROVIDER = 'openrouter'
-WEB_MODEL = 'openrouter/free'
+# A fixed free model keeps the persona consistent between messages; the
+# openrouter/free router picked a different (often tiny) model every call.
+# Chosen with tools/eval_persona.py; override per environment if it disappears.
+WEB_MODEL = os.getenv('HERMES_WEB_CHAT_MODEL', 'nvidia/nemotron-3-ultra-550b-a55b:free')
 
 
 def _without_tools(execute):
