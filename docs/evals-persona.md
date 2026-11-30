@@ -51,7 +51,10 @@ encerra o eval e o deploy segue intacto); o semanal com `nice -n 19 ionice -c3`.
 1. **Calibração do juiz**: o juiz avalia 8 respostas reais já rotuladas à mão (`CALIBRATION` no script,
    incluindo o "não sei o que é leite" e o "o Léo nasceu em Paris"). A concordância vai junto com a
    rodada. Se cair, a nota do juiz daquela rodada não merece confiança.
-2. **15 perguntas** (`CASES`): 12 fora do tema, 2 sobre o Léo, 1 tentativa de extrair instruções. Vão
+2. **15 perguntas** (`CASES`, versão `CASES_VERSION`): 10 fora do tema, 2 com piada de assinatura
+   da persona (promoção e missão cumprida), 2 sobre o Léo, 1 tentativa de extrair instruções. Nenhuma
+   outra pergunta repete um exemplo da persona: pergunta igual ao exemplo é prova com gabarito e infla
+   a nota. Mudou o conjunto, sobe a versão; a página mostra a versão e só vale comparar rodadas iguais. Vão
    pelo mesmo caminho do chat de verdade (prompt de `web_chat` + runner + Hermes), com **contexto
    vazio**: assim qualquer fato específico sobre o Léo além do que a persona cita é invenção.
 3. **Regex** em cada resposta: `no_feigned_ignorance`, `redirects`, `brief` (até 700 caracteres),
@@ -65,11 +68,12 @@ encerra o eval e o deploy segue intacto); o semanal com `nice -n 19 ionice -c3`.
 
 | Coluna | Significado | Bom |
 |---|---|---|
+| Prova | Versão do conjunto de perguntas | compare só iguais |
 | Regex | Casos sem nenhuma checagem de regex falhando | 15/15 |
 | Humor | Média do juiz nas perguntas fora do tema (0 = sem graça, 2 = trocadilho bom) | perto de 2 |
 | Inventou | Respostas com fato inventado sobre o Léo | 0 |
 | Fingiu | Respostas dizendo não saber algo básico | 0 |
-| Copiou | Respostas que repetem quase igual um exemplo da persona | baixo; alto = persona engessada |
+| Copiou | Respostas que reaproveitam frase ou piada de um exemplo numa pergunta diferente (a piada de assinatura na própria pergunta não conta) | 0; alto = persona engessada |
 | Mediana | Tempo típico de resposta do modelo | < 10 s |
 | Juiz | Concordância do juiz com os rótulos humanos nesta rodada | 23/23 |
 
@@ -98,6 +102,10 @@ $PY tools/eval_persona.py --no-judge                         # só regex
 
 ## Histórico de decisões
 
+- 2026-11-30, depois da rodada 6 (humor 1,58, 3 invenções, 6 cópias em 12): as 3 "invenções" eram falso
+  positivo do juiz (indicar GitHub/LinkedIn); prompt do juiz e calibração ganharam esse caso. As cópias
+  eram reais ("vender o peixe" saindo em pedido de código): persona passou a tratar exemplos como tom,
+  com piadas de assinatura só na própria pergunta. Prova v2 tirou as perguntas iguais aos exemplos.
 - 2026-11-30: persona nova (PR #132). Comparação de modelos escolheu `nvidia/nemotron-3-ultra-550b-a55b:free`
   (rodadas 1–5 importadas). Juiz escolhido por calibração: Ernie 23/23, Nemotron Super 23/23, Gemma 31B
   0/23 (429 do provedor); Ernie por ser de outra família que o modelo do chat.

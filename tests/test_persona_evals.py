@@ -105,3 +105,14 @@ def test_evals_pages_are_private_and_show_history(anonymous, client, tmp_path, m
     detail = client.get(f'/kanbagent/evals/{run_id}').get_data(as_text=True)
     assert 'nasceu em Paris' in detail and 'Paris, onde o Léo nasceu.' in detail and 'humor_max' in detail
     assert client.get('/kanbagent/evals/999').status_code == 404
+
+
+def test_eval_questions_do_not_repeat_persona_examples_except_signature_jokes():
+    import re
+    from hermes_dashboard import sato_agent
+    module = load_eval()
+    examples = set(re.findall(r'^Visitante: (.+)$', sato_agent.persona(), re.M))
+    overlap = {question for kind, question in module.CASES if question in examples}
+    assert overlap == {question for kind, question in module.CASES if kind == 'sig'}
+    assert module.summarize([row(q, 'a') for _, q in module.CASES])['cases_version'] == module.CASES_VERSION
+    assert module.summarize([row('pergunta antiga', 'a')])['cases_version'] == 1

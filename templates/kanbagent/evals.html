@@ -6,7 +6,7 @@
 
 <section class="card" aria-labelledby="ev-persona">
   <h2 id="ev-persona">Persona do Sato Agent (chat da home)</h2>
-  <p class="muted">15 perguntas pelo caminho real do chat. Regex = checagens fixas (casos sem nenhuma falha). Juiz = outro modelo dando nota; a calibração diz quanto ele concordou com rótulos humanos antes da rodada.</p>
+  <p class="muted">15 perguntas pelo caminho real do chat. Regex = checagens fixas (casos sem nenhuma falha). Juiz = outro modelo dando nota; a calibração diz quanto ele concordou com rótulos humanos antes da rodada. Só compare rodadas da mesma versão de prova.</p>
   {% set last = runs[0] if runs else None %}
   {% if last %}
   <div class="stat-grid kb-stats">
@@ -18,12 +18,13 @@
   {% endif %}
   <div class="kb-table-wrap">
     <table class="kb-table">
-      <thead><tr><th>#</th><th>Data</th><th>Gatilho</th><th>Persona</th><th>Modelo</th><th>Regex</th><th>Humor</th><th>Inventou</th><th>Fingiu</th><th>Copiou</th><th>Mediana</th><th>Juiz</th></tr></thead>
+      <thead><tr><th>#</th><th>Data</th><th>Prova</th><th>Gatilho</th><th>Persona</th><th>Modelo</th><th>Regex</th><th>Humor</th><th>Inventou</th><th>Fingiu</th><th>Copiou</th><th>Mediana</th><th>Juiz</th></tr></thead>
       <tbody>
       {% for r in runs %}{% set s = r.summary %}{% set judged = r.judge_model %}
         <tr>
           <td><a href="{{ url_for('kanbagent.eval_run_page', run_id=r.id) }}">{{ r.id }}</a></td>
           <td>{{ r.started_at|kb_epoch }}</td>
+          <td>v{{ s.cases_version or 1 }}</td>
           <td>{{ r.trigger }}</td>
           <td title="{{ r.persona_sha or '' }}">{{ r.persona_label or r.persona_sha or '—' }}{% if r.git_sha %} <span class="muted">{{ r.git_sha }}</span>{% endif %}</td>
           <td>{{ r.model.split('/')[-1] }}</td>
@@ -36,7 +37,7 @@
           <td>{% if judged %}{{ r.calibration.agreed }}/{{ r.calibration.total }} <span class="muted">{{ judged.split('/')[-1] }}</span>{% else %}—{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="12" class="muted">Nenhuma rodada ainda. Rode <code>python tools/eval_persona.py</code> no notebook.</td></tr>
+        <tr><td colspan="13" class="muted">Nenhuma rodada ainda. Rode <code>python tools/eval_persona.py</code> no notebook.</td></tr>
       {% endfor %}
       </tbody>
     </table>
