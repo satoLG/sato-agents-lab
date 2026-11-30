@@ -74,7 +74,9 @@ printf 'Dashboard updated: %s -> %s; / and /dashboard healthy.\n' "${old:0:8}" "
 if git diff --name-only "$old" "$new" -- hermes_dashboard/personas hermes_dashboard/sato_agent.py \
      tools/web_chat_runner.py tools/eval_persona.py | grep -q .; then
   hermes_python=${HERMES_PYTHON:-$HOME/.hermes/hermes-agent/venv/bin/python}
-  if systemd-run --user --collect --unit "persona-eval-${new:0:8}" --working-directory "$repo" \
+  # Prioridade mínima: quase todo o tempo é espera de rede pelo modelo; CPU, disco
+  # e memória ficam limitados para nunca disputar com o chat ou o Hermes.
+  if systemd-run --user --collect --unit "persona-eval-${new:0:8}" --working-directory "$repo"        -p Nice=19 -p IOSchedulingClass=idle -p CPUWeight=10 -p MemoryMax=800M \
        /usr/bin/bash -c "timeout 3600 '$hermes_python' tools/eval_persona.py --trigger deploy --note 'deploy ${old:0:8} -> ${new:0:8}' >> \"\$HOME/.hermes/logs/persona-eval.log\" 2>&1" \
        >/dev/null 2>&1; then
     printf 'Persona eval started in background (persona-eval-%s).\n' "${new:0:8}"
