@@ -1,9 +1,15 @@
-"""Login único do site (ADR 0010): a senha do chat privado protege tudo menos a home.
+"""Login único do site (ADR 0010): a senha protege tudo menos a home.
+
+O chat da home é aberto: quem não entrou ganha uma identidade de visitante
+anônima na mesma sessão (`web_chat_visitor`), que só vê as próprias conversas e
+nunca vale como login para dashboard ou kanbagent.
 
 A sessão é a mesma do chat: cookie Flask assinado, chaves `web_chat_*`, CSRF no
 header `X-Chat-CSRF`. Sem hash ou segredo configurado, o login fica indisponível
 e as áreas protegidas fecham (503), nunca abrem.
 """
+import hashlib
+import ipaddress
 import logging
 import os
 import secrets
@@ -47,8 +53,37 @@ def authorized():
     return enabled() and session.get("web_chat_authenticated") is True
 
 
+def visitor_id(create=False):
+    """Identidade anônima do chat da home; None para o dono ou sem sessão configurada."""
+    if not enabled() or authorized():
+        return None
+    value = session.get("web_chat_visitor")
+    if not (isinstance(value, str) and len(value) == 32) and create:
+        session.clear()
+        session.permanent = True
+        value = session["web_chat_visitor"] = secrets.token_hex(16)
+        session["web_chat_csrf"] = secrets.token_urlsafe(24)
+    return value if isinstance(value, str) and len(value) == 32 else None
+
+
 def csrf_token():
-    return session.get("web_chat_csrf") if authorized() else None
+    return session.get("web_chat_csrf") if authorized() or visitor_id() else None
+
+
+def client_key():
+    """Chave estável e não reversível do IP do visitante, para limitar abuso.
+
+    Atrás do túnel Cloudflare o socket vem de loopback; só aí o header
+    `CF-Connecting-IP` é confiável.
+    """
+    address = request.remote_addr or "unknown"
+    forwarded = request.headers.get("CF-Connecting-IP", "").strip()
+    try:
+        if forwarded and ipaddress.ip_address(address).is_loopback:
+            address = str(ipaddress.ip_address(forwarded))
+    except ValueError:
+        pass
+    return hashlib.sha256(f"{SESSION_SECRET}:{address}".encode()).hexdigest()[:32]
 
 
 def csrf_ok():

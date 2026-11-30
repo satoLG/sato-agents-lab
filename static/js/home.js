@@ -116,7 +116,7 @@ function setSession(data){
  $('home-login').hidden=!available||authenticated;$('home-form').hidden=available&&!authenticated;inputState();
  document.querySelector('.home-composer').dataset.login=String(available&&!authenticated);
  if(!available)status('Sato Agent ainda não está disponível para conversar.',true);
- else if(!authenticated)status('Use o acesso do chat para começar.');
+ else if(!authenticated)status('Recarregue a página para conversar.');
  else status('Chat conectado.');
  layoutComposer();
 }
