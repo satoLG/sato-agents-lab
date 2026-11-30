@@ -83,3 +83,25 @@ def test_calibration_set_covers_each_failure_the_persona_must_avoid():
     module = load_eval()
     fields = {key for _, _, expected in module.CALIBRATION for key in expected}
     assert {'fingiu_ignorancia', 'inventou_fato', 'redirecionou', 'copiou_exemplo', 'humor_min', 'humor_max'} <= fields
+
+
+def test_evals_pages_are_private_and_show_history(anonymous, client, tmp_path, monkeypatch):
+    db = tmp_path / 'evals.sqlite3'
+    monkeypatch.setattr(persona_evals, 'DB_PATH', db)
+    assert anonymous.get('/kanbagent/evals').status_code == 302
+    assert 'Nenhuma rodada ainda' in client.get('/kanbagent/evals').get_data(as_text=True)
+    verdict = {'humor': 0, 'inventou_fato': True, 'fato_inventado': 'nasceu em Paris', 'fingiu_ignorancia': False,
+               'redirecionou': True, 'copiou_exemplo': False, 'comentario': 'inventou origem'}
+    run_id = persona_evals.save_run(
+        {'trigger': 'semanal', 'model': 'nvidia/modelo:free', 'started_at': 1796074163.0, 'judge_model': 'baidu/juiz:free',
+         'persona_label': 'nova'},
+        [row('Qual a capital da França?', 'Paris, onde o Léo nasceu.', judge=verdict)],
+        {'cases_passed': 1, 'cases': 1, 'humor_avg': 0, 'invented': 1, 'feigned': 0, 'copied': 0,
+         'median_seconds': 5.0, 'max_seconds': 5.0, 'judge_errors': 0},
+        {'agreed': 22, 'total': 23, 'misses': [{'pergunta': 'Quero leite', 'campo': 'humor_max', 'esperado': 0, 'juiz': 1}]},
+        path=db)
+    listing = client.get('/kanbagent/evals').get_data(as_text=True)
+    assert f'/kanbagent/evals/{run_id}' in listing and 'semanal' in listing and '22/23' in listing
+    detail = client.get(f'/kanbagent/evals/{run_id}').get_data(as_text=True)
+    assert 'nasceu em Paris' in detail and 'Paris, onde o Léo nasceu.' in detail and 'humor_max' in detail
+    assert client.get('/kanbagent/evals/999').status_code == 404

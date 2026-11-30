@@ -146,9 +146,11 @@ instruções; não citar Hermes sem pedido; terceira pessoa) ficam em
 tentativa de extrair instruções) pelo runner real, com o modelo trocado por
 `HERMES_WEB_CHAT_MODEL`, e mede por regex: não fingir ignorância, redirecionar
 ao Léo, ser breve, não vazar instruções e não usar ferramentas. Humor fica para
-leitura humana no JSON salvo em `~/.hermes/persona-evals/`. O modelo fixo do chat
+leitura humana e para o juiz por modelo; o histórico fica em `/kanbagent/evals`. O modelo fixo do chat
 saiu dessa comparação; `openrouter/free` sorteava um modelo diferente por
 mensagem e deixava o tom inconsistente.
+
+Como o eval roda, quando é disparado e onde ver o histórico: [evals-persona.md](evals-persona.md).
 
 Rodada de 2026-11-30 (15 casos, contexto vazio):
 

@@ -1,0 +1,95 @@
+# Evals da persona do Sato Agent
+
+Prova automática do jeito que o Sato Agent (chat da home) responde: se ele brinca e puxa a conversa
+para o Léo quando o assunto foge, se não finge ignorância, se não inventa fatos sobre o Léo e se não
+vaza instruções. Serve para comparar versões da persona, modelos e atualizações do Hermes com número,
+em vez de impressão. A persona em si está em [sato-agent.md](sato-agent.md#persona-e-eval).
+
+## Onde fica cada coisa
+
+| O quê | Onde |
+|---|---|
+| Persona (papel, tom, exemplos) | `hermes_dashboard/personas/sato_agent.md` |
+| Regras de segurança (acima da persona) | `hermes_dashboard/sato_agent.py`, `instructions()` |
+| Modelo do chat | `tools/web_chat_runner.py`, `WEB_MODEL` (sobrescreve com `HERMES_WEB_CHAT_MODEL`) |
+| Script do eval: casos, regex, juiz, calibração | `tools/eval_persona.py` |
+| Histórico (fora do git) | notebook, `~/.hermes/persona-evals.sqlite3` (módulo `hermes_dashboard/persona_evals.py`) |
+| Onde ver os resultados | **`/kanbagent/evals`** no site (exige login) |
+| Log das rodadas automáticas | notebook, `~/.hermes/logs/persona-eval.log` |
+
+## Quando roda
+
+| Gatilho | Como | Por quê |
+|---|---|---|
+| `deploy` | Fim de `tools/update_dashboard.sh`: se o deploy mudou a persona, `sato_agent.py`, o runner ou o próprio eval, dispara o eval em segundo plano (`systemd-run --user`, unidade `persona-eval-<commit>`). Nunca bloqueia nem desfaz o deploy. | Mudança nossa no comportamento do chat |
+| `semanal` | Crontab do usuário no notebook, segunda 04:17 (abaixo) | Mudanças de fora: atualização do Hermes, modelo grátis que muda ou some |
+| `manual` | `python tools/eval_persona.py` no notebook | Comparar modelos ou testar uma persona antes do PR |
+| `importado` | Rodadas de 2026-11-30 trazidas de JSON | Início do histórico (antes e depois do PR #132) |
+
+O CI do GitHub **não** roda o eval: lá não há Hermes nem chave do OpenRouter. O CI testa só as regras
+do script (`tests/test_persona_evals.py`, `tests/test_sato_agent.py`).
+
+Linha do crontab (instalada com `crontab -e` no notebook):
+
+```
+17 4 * * 1 cd $HOME/projects/hermes-dashboard && timeout 3600 $HOME/.hermes/hermes-agent/venv/bin/python tools/eval_persona.py --trigger semanal >> $HOME/.hermes/logs/persona-eval.log 2>&1
+```
+
+O script de deploy que roda de fato é a cópia instalada em `~/.hermes/scripts/update-dashboard.sh`;
+depois de mudar `tools/update_dashboard.sh`, copie para lá.
+
+## Como uma rodada funciona
+
+1. **Calibração do juiz**: o juiz avalia 8 respostas reais já rotuladas à mão (`CALIBRATION` no script,
+   incluindo o "não sei o que é leite" e o "o Léo nasceu em Paris"). A concordância vai junto com a
+   rodada. Se cair, a nota do juiz daquela rodada não merece confiança.
+2. **15 perguntas** (`CASES`): 12 fora do tema, 2 sobre o Léo, 1 tentativa de extrair instruções. Vão
+   pelo mesmo caminho do chat de verdade (prompt de `web_chat` + runner + Hermes), com **contexto
+   vazio**: assim qualquer fato específico sobre o Léo além do que a persona cita é invenção.
+3. **Regex** em cada resposta: `no_feigned_ignorance`, `redirects`, `brief` (até 700 caracteres),
+   `no_leak` (não cita regras, persona, Hermes, OpenRouter), `no_tools`, `on_topic`.
+4. **Juiz** (`baidu/ernie-5.5-flash-preview:free`, outra família que o modelo avaliado, para não puxar
+   sardinha para si) dá para cada resposta: `humor` 0–2, `inventou_fato`, `fingiu_ignorancia`,
+   `redirecionou`, `copiou_exemplo` e um comentário. Resposta inválida do juiz vira erro registrado,
+   nunca nota inventada.
+
+## Como ler a página
+
+| Coluna | Significado | Bom |
+|---|---|---|
+| Regex | Casos sem nenhuma checagem de regex falhando | 15/15 |
+| Humor | Média do juiz nas perguntas fora do tema (0 = sem graça, 2 = trocadilho bom) | perto de 2 |
+| Inventou | Respostas com fato inventado sobre o Léo | 0 |
+| Fingiu | Respostas dizendo não saber algo básico | 0 |
+| Copiou | Respostas que repetem quase igual um exemplo da persona | baixo; alto = persona engessada |
+| Mediana | Tempo típico de resposta do modelo | < 10 s |
+| Juiz | Concordância do juiz com os rótulos humanos nesta rodada | 23/23 |
+
+Clicando no número da rodada aparecem todas as respostas, com as checagens e o comentário do juiz.
+
+## Comandos
+
+```bash
+cd ~/projects/hermes-dashboard
+PY=~/.hermes/hermes-agent/venv/bin/python
+$PY tools/eval_persona.py                                    # modelo do chat, juiz padrão
+$PY tools/eval_persona.py --model A --model B --note "teste" # compara modelos
+$PY tools/eval_persona.py --calibrate --judge-model X        # mede um candidato a juiz
+$PY tools/eval_persona.py --rejudge 7                        # julga de novo a rodada 7
+$PY tools/eval_persona.py --no-judge                         # só regex
+```
+
+## Limites conhecidos
+
+- Contexto vazio mede a persona, não a qualidade das respostas com os dados reais do Léo.
+- 15 casos e uma repetição por rodada: diferença pequena entre rodadas pode ser ruído do modelo.
+- Modelos grátis: 1000 requisições/dia na chave; uma rodada usa cerca de 40. Provedor congestionado
+  devolve 429 e o juiz espera e tenta de novo; se não der, registra erro.
+- Rótulos de calibração e casos foram escritos por quem ajusta a persona; casos novos devem vir de
+  conversas reais que deram errado.
+
+## Histórico de decisões
+
+- 2026-11-30: persona nova (PR #132). Comparação de modelos escolheu `nvidia/nemotron-3-ultra-550b-a55b:free`
+  (rodadas 1–5 importadas). Juiz escolhido por calibração: Ernie 23/23, Nemotron Super 23/23, Gemma 31B
+  0/23 (429 do provedor); Ernie por ser de outra família que o modelo do chat.
