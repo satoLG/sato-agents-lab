@@ -241,3 +241,7 @@ Feito: módulo de domínio, API com token, página com quadro/detalhe/métricas/
 Fora deste repo (no Hermes): skill "anota" (Telegram → card em `ideia`) e skill de proposta do Sato
 Agent (lê card + repos + `estilo-sato.md`, escreve em pt-BR, move para `revisao`). Acesso: o login que o
 site já tem (senha do chat) protege dashboard e kanbagent; só a home é pública — ver ADR 0010.
+
+## Evals
+
+Como medir se o time de agentes melhora ou piora a cada mudança: [evals.md](evals.md) (ADR 0015).
