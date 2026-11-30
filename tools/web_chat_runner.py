@@ -14,7 +14,7 @@ WEB_PROVIDER = 'openrouter'
 # A fixed free model keeps the persona consistent between messages; the
 # openrouter/free router picked a different (often tiny) model every call.
 # Chosen with tools/eval_persona.py; override per environment if it disappears.
-WEB_MODEL = os.getenv('HERMES_WEB_CHAT_MODEL', 'openrouter/free')
+WEB_MODEL = os.getenv('HERMES_WEB_CHAT_MODEL', 'nvidia/nemotron-3-ultra-550b-a55b:free')
 
 
 def _without_tools(execute):
