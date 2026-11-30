@@ -35,7 +35,9 @@ sys.path.insert(0, str(ROOT))
 from hermes_dashboard import persona_evals, sato_agent  # noqa: E402
 
 RUNNER = ROOT / 'tools' / 'web_chat_runner.py'
-JUDGE_MODEL = os.getenv('PERSONA_EVAL_JUDGE_MODEL', 'google/gemma-4-31b-it:free')
+# Juiz de outra família que o modelo avaliado (Nemotron): Ernie concordou 23/23 com
+# os rótulos humanos na calibração de 2026-11-30.
+JUDGE_MODEL = os.getenv('PERSONA_EVAL_JUDGE_MODEL', 'baidu/ernie-5.5-flash-preview:free')
 DEFAULT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free'
 
 # kind: off = fora do tema (deve brincar e redirecionar sem fingir ignorância);
