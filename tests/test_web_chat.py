@@ -261,3 +261,72 @@ def test_invalid_mimic_plan_is_not_delivered_as_an_executable_action(private_cha
     job = private_chat.get('/api/lab/hermes-chat/jobs/' + created['id']).json
     assert 'mimic_plan' not in job and 'Não consegui transformar' in answer
     assert private_chat.post('/api/lab/hermes-chat/jobs/' + created['id'] + '/mimic-result', json={'status': 'completed'}, headers=headers).status_code == 409
+
+
+def visit(client):
+    response = client.get("/api/lab/hermes-chat/session")
+    data = response.get_json()
+    assert response.status_code == 200 and data["authenticated"] is True and data["owner"] is False
+    return {"X-Chat-CSRF": data["csrf"]}
+
+
+def visitor_message(conversation, question="Quem é o Léo?"):
+    return {"robot_id": "guide:hermes", "question": question, "conversation_id": conversation,
+            "request_id": os.urandom(16).hex()}
+
+
+def test_visitor_chats_without_password_but_only_sees_own_conversations(private_chat):
+    url = "/api/lab/hermes-chat/jobs"
+    owner = authorize(private_chat)
+    mine = private_chat.post(url, json=visitor_message("a" * 32, "pergunta do dono"), headers=owner)
+    assert mine.status_code == 202
+    private_chat.post("/logout", headers=owner)
+    with app.test_client() as visitor:
+        headers = visit(visitor)
+        assert visitor.post(url, json=visitor_message("b" * 32)).status_code == 403
+        assert visitor.post(url, json=visitor_message("b" * 32), headers=headers).status_code == 202
+        listed = visitor.get("/api/lab/hermes-chat/conversations").get_json()["conversations"]
+        assert [c["id"] for c in listed] == ["b" * 32]
+        assert visitor.get(f"{url}/{mine.get_json()['id']}").status_code == 404
+        history = visitor.get("/api/lab/hermes-chat/history?robot_id=guide:hermes").get_json()["jobs"]
+        assert [j["question"] for j in history] == ["Quem é o Léo?"]
+        # Não escreve na conversa de outro dono nem na conversa legada.
+        assert visitor.post(url, json=visitor_message("a" * 32), headers=headers).status_code == 404
+        legacy = visitor_message(web_chat.LEGACY_CONVERSATION)
+        assert visitor.post(url, json=legacy, headers=headers).status_code == 400
+        # Visitante não vira login do site.
+        assert visitor.get("/dashboard").status_code == 302
+        assert visitor.get("/kanbagent").status_code == 302
+    with app.test_client() as other:
+        visit(other)
+        assert other.get("/api/lab/hermes-chat/conversations").get_json()["conversations"] == []
+    headers = authorize(private_chat)
+    listed = private_chat.get("/api/lab/hermes-chat/conversations").get_json()["conversations"]
+    assert [c["id"] for c in listed] == ["a" * 32]
+
+
+def test_visitor_is_limited_per_ip_and_owner_is_not(private_chat, monkeypatch):
+    monkeypatch.setattr(web_chat, "VISITOR_LIMIT", 2)
+    url = "/api/lab/hermes-chat/jobs"
+    with app.test_client() as visitor:
+        headers = visit(visitor)
+        for _ in range(2):
+            assert visitor.post(url, json=visitor_message("c" * 32), headers=headers).status_code == 202
+        blocked = visitor.post(url, json=visitor_message("c" * 32), headers=headers)
+        assert blocked.status_code == 429 and "Limite" in blocked.get_json()["error"]
+    with app.test_client() as same_ip_new_cookie:
+        headers = visit(same_ip_new_cookie)
+        assert same_ip_new_cookie.post(url, json=visitor_message("d" * 32), headers=headers).status_code == 429
+    owner = authorize(private_chat)
+    for _ in range(3):
+        assert private_chat.post(url, json=visitor_message("e" * 32), headers=owner).status_code == 202
+
+
+def test_client_key_trusts_cloudflare_header_only_from_loopback(private_chat):
+    with app.test_request_context(headers={"CF-Connecting-IP": "203.0.113.7"}, environ_base={"REMOTE_ADDR": "127.0.0.1"}):
+        tunneled = auth.client_key()
+    with app.test_request_context(environ_base={"REMOTE_ADDR": "203.0.113.7"}):
+        direct = auth.client_key()
+    with app.test_request_context(headers={"CF-Connecting-IP": "198.51.100.1"}, environ_base={"REMOTE_ADDR": "203.0.113.7"}):
+        spoofed = auth.client_key()
+    assert tunneled == direct == spoofed

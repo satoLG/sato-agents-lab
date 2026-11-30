@@ -2,8 +2,8 @@
 
 Interface web do **Sato Agent**, o nome do agente [Hermes](https://github.com/NousResearch/hermes-agent) do Sato neste projeto.
 
-- **`/`: chat com o Sato Agent.** É a parte principal: um robô 3D que conversa usando o Hermes, com histórico de sessões, cenários (Padrão, Laboratório e Floresta) e modo de exploração.
-- **`/dashboard`: painel de observabilidade.** É privado (exige o login do site em `/login`, a mesma senha do chat; [ADR 0010](docs/adr/0010-login-do-site-protege-dashboard-e-kanbagent.md)) e só lê dados. Mostra o que acontece na estrutura de agentes: atividade, modelos, tools, MCPs, memória, RAG, cron e VM.
+- **`/`: chat com o Sato Agent.** É a parte principal: um robô 3D que conversa usando o Hermes, com histórico de sessões, cenários (Padrão, Laboratório e Floresta) e modo de exploração. Aberto a visitantes sem senha: cada um vê só as próprias conversas, até 30 mensagens por hora por IP ([ADR 0016](docs/adr/0016-chat-da-home-aberto-a-visitantes.md)).
+- **`/dashboard`: painel de observabilidade.** É privado (exige o login do site em `/login`; [ADR 0010](docs/adr/0010-login-do-site-protege-dashboard-e-kanbagent.md)) e só lê dados. Mostra o que acontece na estrutura de agentes: atividade, modelos, tools, MCPs, memória, RAG, cron e VM.
 
 Tudo roda na mesma máquina do Hermes e lê os arquivos reais dele. Não há CDN nem serviço externo além do provedor de modelo que o próprio Hermes usa.
 

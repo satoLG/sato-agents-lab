@@ -1,4 +1,8 @@
-"""Private, durable, tool-free Hermes questions for the lab robots."""
+"""Durable, tool-free Hermes questions for the home chat.
+
+Open to visitors: each one only sees its own conversations (owner `v:<id>`),
+the site owner sees `sato`, and visitors are rate limited per IP.
+"""
 import json
 import logging
 import os
@@ -26,6 +30,9 @@ WORKER_STARTED = False
 WORKER_WAKE = threading.Event()
 RUNNER = WarmRunner(HERMES_PYTHON, Path(__file__).resolve().parent.parent / 'tools/web_chat_runner.py', HERMES_ROOT)
 LEGACY_CONVERSATION = "00000000000000000000000000000001"
+OWNER = "sato"
+VISITOR_LIMIT = 30
+VISITOR_WINDOW_SECONDS = 3600
 
 
 def configure(app):
@@ -71,11 +78,22 @@ def _connection():
             previous = conn.execute("SELECT * FROM jobs ORDER BY created_at LIMIT 1").fetchone()
             if previous:
                 updated = conn.execute("SELECT MAX(updated_at) FROM jobs").fetchone()[0]
-                conn.execute("INSERT INTO conversations VALUES (?,?,?,?,?)",
+                conn.execute("INSERT INTO conversations (id,robot_id,title,created_at,updated_at) VALUES (?,?,?,?,?)",
                              (LEGACY_CONVERSATION, previous["robot_id"], "Conversa anterior", previous["created_at"], updated))
                 conn.execute("UPDATE jobs SET conversation_id=?", (LEGACY_CONVERSATION,))
         conn.commit()
+    for table, column, ddl in (("conversations", "owner", f"TEXT NOT NULL DEFAULT '{OWNER}'"), ("jobs", "client", "TEXT")):
+        if column not in {c[1] for c in conn.execute(f"PRAGMA table_info({table})")}:
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+                conn.commit()
+            except sqlite3.OperationalError as error:
+                # Another process added it between the check and the ALTER.
+                if "duplicate column" not in str(error):
+                    raise
     conn.execute("CREATE INDEX IF NOT EXISTS jobs_conversation ON jobs(conversation_id, created_at, id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS jobs_client ON jobs(client, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS conversations_owner ON conversations(owner, updated_at)")
     conn.commit()
     if DB_PATH.exists():
         os.chmod(DB_PATH, 0o600)
@@ -83,16 +101,36 @@ def _connection():
 
 
 # Sessão e login moram em auth.py (ADR 0010); o chat só aplica as próprias mensagens.
-session_status = auth.session_status
 login = auth.login
 
 
+def session_status():
+    """O chat da home não pede senha: quem não entrou vira visitante anônimo."""
+    if auth.enabled() and not auth.authorized():
+        auth.visitor_id(create=True)
+    return jsonify({"available": auth.enabled(), "authenticated": auth.enabled(),
+                    "owner": auth.authorized(), "csrf": auth.csrf_token()})
+
+
+def _who():
+    if auth.authorized():
+        return OWNER
+    visitor = auth.visitor_id()
+    return f"v:{visitor}" if visitor else None
+
+
 def _private(write=False):
-    if not auth.authorized():
-        return jsonify({"error": "Entre para conversar com o Sato Agent."}), 401
+    if not auth.enabled():
+        return jsonify({"error": "Chat indisponível no momento."}), 503
+    if not _who():
+        return jsonify({"error": "Sessão expirada; recarregue a página."}), 401
     if write and not auth.csrf_ok():
         return jsonify({"error": "Sessão inválida; recarregue a página."}), 403
     return None
+
+
+# Jobs whose conversation row is missing were written by old code: the owner's.
+_OWNED_JOBS = "SELECT j.* FROM jobs j LEFT JOIN conversations c ON c.id=j.conversation_id WHERE COALESCE(c.owner,?)=?"
 
 
 def _context(robot_id, snapshot=None, question="", previous=()):
@@ -131,6 +169,10 @@ def submit():
     job_id = data.get("request_id", uuid.uuid4().hex)
     if not _conversation_id(conversation_id) or not _conversation_id(job_id):
         return jsonify({"error": "Conversa ou mensagem inválida."}), 400
+    who = _who()
+    if who != OWNER and conversation_id == LEGACY_CONVERSATION:
+        return jsonify({"error": "Conversa ou mensagem inválida."}), 400
+    client = None if who == OWNER else auth.client_key()
     # Prepare live context when claimed, not twice or while waiting in the queue.
     context = {'robot': {'id': robot_id}, 'prepared_at': None}
     now = time.time()
@@ -139,19 +181,31 @@ def submit():
         conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
         if existing:
-            if existing["conversation_id"] != conversation_id or existing["question"] != question.strip():
+            owner = conn.execute("SELECT owner FROM conversations WHERE id=?", (existing["conversation_id"],)).fetchone()
+            if (existing["conversation_id"] != conversation_id or existing["question"] != question.strip()
+                    or (owner["owner"] if owner else OWNER) != who):
                 return jsonify({"error": "Identificador de mensagem já utilizado."}), 409
             return jsonify({"id": job_id, "status": existing["status"], "conversation_id": conversation_id,
                             "job": _public_job(existing, conn)}), 202
+        owner = conn.execute("SELECT owner FROM conversations WHERE id=?", (conversation_id,)).fetchone()
+        if owner and owner["owner"] != who:
+            conn.rollback()
+            return jsonify({"error": "Conversa não encontrada."}), 404
+        if client:
+            recent = conn.execute("SELECT count(*) FROM jobs WHERE client=? AND created_at>?",
+                                  (client, now - VISITOR_WINDOW_SECONDS)).fetchone()[0]
+            if recent >= VISITOR_LIMIT:
+                conn.rollback()
+                return jsonify({"error": f"Limite de {VISITOR_LIMIT} mensagens por hora atingido. Tente novamente mais tarde."}), 429
         waiting = conn.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]
         if waiting >= 30:
             conn.rollback()
             return jsonify({"error": "Fila cheia. Tente novamente em alguns minutos."}), 429
-        conn.execute("INSERT OR IGNORE INTO conversations VALUES (?,?,?,?,?)",
-                     (conversation_id, robot_id, _conversation_title(question), now, now))
+        conn.execute("INSERT OR IGNORE INTO conversations (id,robot_id,title,created_at,updated_at,owner) VALUES (?,?,?,?,?,?)",
+                     (conversation_id, robot_id, _conversation_title(question), now, now, who))
         conn.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conversation_id))
-        conn.execute("INSERT INTO jobs (id,robot_id,question,context,status,due_at,created_at,updated_at,conversation_id) VALUES (?,?,?,?,?,?,?,?,?)",
-                     (job_id, robot_id, question.strip(), json.dumps(context, ensure_ascii=False), "queued", now, now, now, conversation_id))
+        conn.execute("INSERT INTO jobs (id,robot_id,question,context,status,due_at,created_at,updated_at,conversation_id,client) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                     (job_id, robot_id, question.strip(), json.dumps(context, ensure_ascii=False), "queued", now, now, now, conversation_id, client))
         conn.commit()
         _progress(job_id, "queued", "Mensagem recebida. Preparando sua resposta.")
         accepted = _public_job(conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone(), conn)
@@ -191,7 +245,7 @@ def mimic_result(job_id):
     conn = _connection()
     try:
         conn.execute('BEGIN IMMEDIATE')
-        row = conn.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
+        row = conn.execute(_OWNED_JOBS + ' AND j.id=?', (OWNER, _who(), job_id)).fetchone()
         if not row:
             return jsonify(error='Mensagem não encontrada.'), 404
         context = json.loads(row['context'])
@@ -225,19 +279,19 @@ def _progress(job_id, kind, text):
         conn.close()
 
 
-def _history_payload(robot_id, conversation_id=None, before=None):
+def _history_payload(robot_id, who, conversation_id=None, before=None):
     conn = _connection()
     try:
-        query, params = "SELECT * FROM jobs WHERE robot_id=?", [robot_id]
+        query, params = _OWNED_JOBS + " AND j.robot_id=?", [OWNER, who, robot_id]
         if conversation_id is not None:
-            query += " AND conversation_id=?"
+            query += " AND j.conversation_id=?"
             params.append(conversation_id)
         if before:
             cursor = conn.execute("SELECT created_at,id FROM jobs WHERE id=? AND conversation_id=?", (before, conversation_id)).fetchone()
             if cursor:
-                query += " AND (created_at,id)<(?,?)"
+                query += " AND (j.created_at,j.id)<(?,?)"
                 params.extend(cursor)
-        rows = conn.execute(query + " ORDER BY created_at DESC,id DESC LIMIT 41", params).fetchall()
+        rows = conn.execute(query + " ORDER BY j.created_at DESC,j.id DESC LIMIT 41", params).fetchall()
         return {"jobs": [_public_job(row, conn) for row in reversed(rows[:40])], "has_more": len(rows) > 40}
     finally:
         conn.close()
@@ -253,11 +307,13 @@ def stream():
     conversation_id = request.args.get("conversation_id")
     if conversation_id is not None and not _conversation_id(conversation_id):
         return jsonify({"error": "Conversa inválida."}), 400
+    who = _who()
+
     def messages():
         previous = None
         heartbeat = time.monotonic()
         while True:
-            payload = json.dumps(_history_payload(robot_id, conversation_id), ensure_ascii=False)
+            payload = json.dumps(_history_payload(robot_id, who, conversation_id), ensure_ascii=False)
             if payload != previous:
                 yield f"event: history\ndata: {payload}\n\n"
                 previous = payload
@@ -276,7 +332,7 @@ def job(job_id):
         return jsonify({"error": "ID inválido."}), 404
     conn = _connection()
     try:
-        row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        row = conn.execute(_OWNED_JOBS + " AND j.id=?", (OWNER, _who(), job_id)).fetchone()
         return (jsonify(_public_job(row)), 200) if row else (jsonify({"error": "Pergunta não encontrada."}), 404)
     finally:
         conn.close()
@@ -295,7 +351,7 @@ def history():
         return jsonify({"error": "Conversa inválida."}), 400
     if before is not None and (not conversation_id or not _conversation_id(before)):
         return jsonify({"error": "Mensagem inválida."}), 400
-    return jsonify(_history_payload(robot_id, conversation_id, before))
+    return jsonify(_history_payload(robot_id, _who(), conversation_id, before))
 
 
 def conversations():
@@ -306,7 +362,7 @@ def conversations():
     try:
         # An older binary can still insert jobs using the column's default
         # during a rollback. Make those records discoverable on the next list.
-        conn.execute("""INSERT OR IGNORE INTO conversations
+        conn.execute("""INSERT OR IGNORE INTO conversations (id,robot_id,title,created_at,updated_at)
                         SELECT ?, 'guide:hermes', 'Conversa anterior', MIN(created_at), MAX(updated_at)
                         FROM jobs WHERE conversation_id=? HAVING COUNT(*)>0""",
                      (LEGACY_CONVERSATION, LEGACY_CONVERSATION))
@@ -314,7 +370,8 @@ def conversations():
         rows = conn.execute("""SELECT c.id,c.title,c.created_at,MAX(c.updated_at,MAX(j.updated_at)) AS updated_at,
                                COUNT(j.id) AS messages, SUM(j.status IN ('queued','running')) AS pending
                                FROM conversations c JOIN jobs j ON j.conversation_id=c.id
-                               WHERE c.robot_id='guide:hermes' GROUP BY c.id ORDER BY updated_at DESC,c.id""").fetchall()
+                               WHERE c.robot_id='guide:hermes' AND c.owner=? GROUP BY c.id ORDER BY updated_at DESC,c.id""",
+                           (_who(),)).fetchall()
         return jsonify({"conversations": [dict(row) for row in rows]})
     finally:
         conn.close()
