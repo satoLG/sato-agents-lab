@@ -32,11 +32,19 @@ do script (`tests/test_persona_evals.py`, `tests/test_sato_agent.py`).
 Linha do crontab (instalada com `crontab -e` no notebook):
 
 ```
-17 4 * * 1 cd $HOME/projects/hermes-dashboard && timeout 3600 $HOME/.hermes/hermes-agent/venv/bin/python tools/eval_persona.py --trigger semanal >> $HOME/.hermes/logs/persona-eval.log 2>&1
+17 4 * * 1 cd $HOME/projects/hermes-dashboard && timeout 3600 nice -n 19 ionice -c3 $HOME/.hermes/hermes-agent/venv/bin/python tools/eval_persona.py --trigger semanal >> $HOME/.hermes/logs/persona-eval.log 2>&1
 ```
 
 O script de deploy que roda de fato é a cópia instalada em `~/.hermes/scripts/update-dashboard.sh`;
 depois de mudar `tools/update_dashboard.sh`, copie para lá.
+
+### Recursos
+
+Rodada de 2026-11-30 medida no notebook: cerca de 5 minutos, quase todos esperando o modelo pela rede.
+O eval usa ~27 MB; os dois processos do Hermes que ele abre, ~150 MB cada, com CPU média de ~3%.
+Os dois gatilhos automáticos rodam com prioridade mínima: o de deploy por `systemd-run` com
+`Nice=19`, `IOSchedulingClass=idle`, `CPUWeight=10` e `MemoryMax=800M` (passou disso, o systemd
+encerra o eval e o deploy segue intacto); o semanal com `nice -n 19 ionice -c3`.
 
 ## Como uma rodada funciona
 
