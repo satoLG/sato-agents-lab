@@ -360,3 +360,13 @@ body.kb-dragging .kb-list.kb-list-empty.kb-drop-ok .kb-cards { display: flex; mi
 .kb-msg[style*="--agent"] .kb-msg-meta strong { color: var(--agent); }
 .kb-chat-list-title { display: flex; gap: 6px; align-items: center; }
 .kb-chat-list-title svg { width: 15px; height: 15px; }
+
+/* Evals: tabela do histórico rola na horizontal dentro do card no celular. */
+.kb-table-wrap { overflow-x: auto; margin-top: 12px; }
+.kb-table { border-collapse: collapse; width: 100%; font-size: 14px; white-space: nowrap; }
+.kb-table th, .kb-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #ffffff14; }
+.kb-table th { font-weight: 600; color: var(--muted, #a7c1ce); }
+.kb-eval-answer blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid #96d7e266; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kb-check { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; }
+.kb-check.ok { background: #3fb95022; }
+.kb-check.fail { background: #f8514933; font-weight: 600; }

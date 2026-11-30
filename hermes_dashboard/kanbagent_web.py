@@ -15,6 +15,7 @@ from . import kanbagent as kb
 from . import kanbagent_team as team
 from . import kanbagent_chat as chat
 from . import kanbagent_avatars, kanbagent_exec, kanbagent_github, kanbagent_hermes, kanbagent_review
+from . import persona_evals
 
 bp = Blueprint("kanbagent", __name__, url_prefix="/kanbagent")
 LOCAL = ZoneInfo("America/Sao_Paulo")
@@ -357,6 +358,28 @@ def avatar_reset(author):
         abort(404)
     flash(f"{kanbagent_avatars.NAMES[author]} voltou para a imagem padrão.", "ok")
     return redirect(url_for("kanbagent.settings_page"))
+
+
+@bp.app_template_filter("kb_epoch")
+def _epoch_filter(value):
+    if not value:
+        return ""
+    return datetime.fromtimestamp(value, timezone.utc).astimezone(LOCAL).strftime("%d/%m/%Y %H:%M")
+
+
+@bp.get("/evals")
+def evals_page():
+    # Histórico dos evals da persona do Sato Agent (docs/evals-persona.md). Os
+    # evals do kanbagent (docs/evals.md) entram aqui como outra seção.
+    return _render("kanbagent/evals.html", runs=persona_evals.runs())
+
+
+@bp.get("/evals/<int:run_id>")
+def eval_run_page(run_id):
+    data = persona_evals.run(run_id)
+    if not data:
+        abort(404)
+    return _render("kanbagent/eval_run.html", run=data)
 
 
 @bp.get("/metricas")

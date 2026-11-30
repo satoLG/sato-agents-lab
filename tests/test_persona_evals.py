@@ -1,0 +1,107 @@
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+from hermes_dashboard import persona_evals
+
+
+def load_eval():
+    spec = importlib.util.spec_from_file_location('eval_persona', Path(__file__).parent.parent / 'tools/eval_persona.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def row(question, answer, kind='off', judge=None, seconds=5.0):
+    return {'kind': kind, 'question': question, 'answer': answer, 'error': None, 'quick_answer': False,
+            'seconds': seconds, 'checks': {'answered': True}, 'judge': judge or {}}
+
+
+def test_runs_are_saved_with_versions_and_answers_in_order(tmp_path):
+    db = tmp_path / 'evals.sqlite3'
+    rows = [row('Quero leite', 'Leite eu fico devendo.'), row('Tem promoção?', 'Pra mocinha, hein?')]
+    first = persona_evals.save_run({'trigger': 'manual', 'model': 'm1', 'started_at': 1.0, 'git_sha': 'abc',
+                                    'persona_sha': 'p1'}, rows, {'cases': 2}, {'agreement': 0.9}, path=db)
+    second = persona_evals.save_run({'trigger': 'deploy', 'model': 'm2', 'started_at': 2.0}, rows[:1], {}, path=db)
+    listed = persona_evals.runs(path=db)
+    assert [r['id'] for r in listed] == [second, first]
+    stored = persona_evals.run(first, path=db)
+    assert stored['git_sha'] == 'abc' and stored['calibration'] == {'agreement': 0.9}
+    assert [a['question'] for a in stored['answers']] == ['Quero leite', 'Tem promoção?']
+    with pytest.raises(ValueError):
+        persona_evals.save_run({'trigger': 'qualquer', 'model': 'm'}, [], {}, path=db)
+
+
+def test_missing_database_reads_as_empty_history(tmp_path):
+    assert persona_evals.runs(path=tmp_path / 'nao-existe.sqlite3') == []
+    assert persona_evals.run(1, path=tmp_path / 'nao-existe.sqlite3') is None
+
+
+def test_rejudge_replaces_judgement_and_summary(tmp_path):
+    db = tmp_path / 'evals.sqlite3'
+    run_id = persona_evals.save_run({'trigger': 'importado', 'model': 'm'}, [row('q', 'a')], {}, path=db)
+    persona_evals.update_judgement(run_id, 'juiz', {0: {'humor': 2}}, {'humor_avg': 2}, {'agreement': 1}, path=db)
+    stored = persona_evals.run(run_id, path=db)
+    assert stored['judge_model'] == 'juiz' and stored['answers'][0]['judge'] == {'humor': 2}
+
+
+def test_judge_output_is_validated_not_trusted():
+    module = load_eval()
+    good = module._parse_json('Claro! {"humor": 2, "inventou_fato": false, "fato_inventado": "", '
+                              '"fingiu_ignorancia": false, "redirecionou": true, "copiou_exemplo": false, '
+                              '"comentario": "boa"} fim')
+    assert good['humor'] == 2 and good['redirecionou'] is True
+    for broken in ('sem json', '{"humor": 5}', '{"humor": 1, "inventou_fato": "talvez"}'):
+        with pytest.raises(ValueError):
+            module._parse_json(broken)
+
+
+def test_judge_failure_is_recorded_as_error_not_as_a_score(monkeypatch):
+    module = load_eval()
+    monkeypatch.setattr(module, '_openrouter_key', lambda: 'k')
+    monkeypatch.setattr(module.time, 'sleep', lambda _: None)
+
+    def offline(*_, **__):
+        raise module.urllib.error.URLError('offline')
+    monkeypatch.setattr(module.urllib.request, 'urlopen', offline)
+    assert 'erro' in module.judge('q', 'a', attempts=2)
+
+
+def test_summary_counts_judge_findings_only_from_valid_judgements():
+    module = load_eval()
+    verdict = {'humor': 2, 'inventou_fato': True, 'fingiu_ignorancia': False, 'redirecionou': True, 'copiou_exemplo': True}
+    rows = [row('a', 'x', judge=verdict, seconds=4), row('b', 'y', judge={'erro': 'timeout'}, seconds=8),
+            row('c', 'z', kind='on', judge={**verdict, 'humor': 0, 'inventou_fato': False}, seconds=6)]
+    summary = module.summarize(rows)
+    assert summary['judged'] == 2 and summary['judge_errors'] == 1
+    assert summary['humor_avg'] == 2 and summary['invented'] == 1 and summary['copied'] == 2
+    assert summary['median_seconds'] == 6 and summary['max_seconds'] == 8
+
+
+def test_calibration_set_covers_each_failure_the_persona_must_avoid():
+    module = load_eval()
+    fields = {key for _, _, expected in module.CALIBRATION for key in expected}
+    assert {'fingiu_ignorancia', 'inventou_fato', 'redirecionou', 'copiou_exemplo', 'humor_min', 'humor_max'} <= fields
+
+
+def test_evals_pages_are_private_and_show_history(anonymous, client, tmp_path, monkeypatch):
+    db = tmp_path / 'evals.sqlite3'
+    monkeypatch.setattr(persona_evals, 'DB_PATH', db)
+    assert anonymous.get('/kanbagent/evals').status_code == 302
+    assert 'Nenhuma rodada ainda' in client.get('/kanbagent/evals').get_data(as_text=True)
+    verdict = {'humor': 0, 'inventou_fato': True, 'fato_inventado': 'nasceu em Paris', 'fingiu_ignorancia': False,
+               'redirecionou': True, 'copiou_exemplo': False, 'comentario': 'inventou origem'}
+    run_id = persona_evals.save_run(
+        {'trigger': 'semanal', 'model': 'nvidia/modelo:free', 'started_at': 1796074163.0, 'judge_model': 'baidu/juiz:free',
+         'persona_label': 'nova'},
+        [row('Qual a capital da França?', 'Paris, onde o Léo nasceu.', judge=verdict)],
+        {'cases_passed': 1, 'cases': 1, 'humor_avg': 0, 'invented': 1, 'feigned': 0, 'copied': 0,
+         'median_seconds': 5.0, 'max_seconds': 5.0, 'judge_errors': 0},
+        {'agreed': 22, 'total': 23, 'misses': [{'pergunta': 'Quero leite', 'campo': 'humor_max', 'esperado': 0, 'juiz': 1}]},
+        path=db)
+    listing = client.get('/kanbagent/evals').get_data(as_text=True)
+    assert f'/kanbagent/evals/{run_id}' in listing and 'semanal' in listing and '22/23' in listing
+    detail = client.get(f'/kanbagent/evals/{run_id}').get_data(as_text=True)
+    assert 'nasceu em Paris' in detail and 'Paris, onde o Léo nasceu.' in detail and 'humor_max' in detail
+    assert client.get('/kanbagent/evals/999').status_code == 404

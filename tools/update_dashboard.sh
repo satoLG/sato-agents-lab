@@ -67,3 +67,18 @@ if [[ $healthy != true ]]; then
   die 'health check failed; restored previous revision'
 fi
 printf 'Dashboard updated: %s -> %s; / and /dashboard healthy.\n' "${old:0:8}" "${new:0:8}"
+
+# Eval da persona (docs/evals-persona.md): quando o deploy mexe no comportamento do
+# chat, roda em segundo plano e grava em ~/.hermes/persona-evals.sqlite3 (página
+# /kanbagent/evals). Nunca bloqueia nem desfaz o deploy.
+if git diff --name-only "$old" "$new" -- hermes_dashboard/personas hermes_dashboard/sato_agent.py \
+     tools/web_chat_runner.py tools/eval_persona.py | grep -q .; then
+  hermes_python=${HERMES_PYTHON:-$HOME/.hermes/hermes-agent/venv/bin/python}
+  if systemd-run --user --collect --unit "persona-eval-${new:0:8}" --working-directory "$repo" \
+       /usr/bin/bash -c "timeout 3600 '$hermes_python' tools/eval_persona.py --trigger deploy --note 'deploy ${old:0:8} -> ${new:0:8}' >> \"\$HOME/.hermes/logs/persona-eval.log\" 2>&1" \
+       >/dev/null 2>&1; then
+    printf 'Persona eval started in background (persona-eval-%s).\n' "${new:0:8}"
+  else
+    printf 'Persona eval could not start; deploy kept.\n' >&2
+  fi
+fi

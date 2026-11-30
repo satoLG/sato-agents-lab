@@ -1,5 +1,7 @@
 # Evals do kanbagent
 
+> Evals da persona do chat da home (outro alvo, mesma página `/kanbagent/evals`): [evals-persona.md](evals-persona.md).
+
 Como medir se o time de agentes do kanbagent (Planejador + Programador com a escada de níveis +
 Revisor) **resolve tarefas bem, barato e rápido**, e saber se uma mudança nele melhorou ou piorou.
 Decisão e limites em [ADR 0015](adr/0015-evals-do-kanbagent.md).
