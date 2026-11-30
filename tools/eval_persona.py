@@ -2,31 +2,41 @@
 
 Roda pelo mesmo caminho do chat (prompt de `web_chat` + `tools/web_chat_runner.py`
 com o Hermes de verdade), trocando só o modelo via HERMES_WEB_CHAT_MODEL. Precisa
-rodar na máquina do Hermes:
+rodar na máquina do Hermes. Guia completo: docs/evals-persona.md.
 
-    python tools/eval_persona.py --root ~/.hermes/hermes-agent \
-        --model nvidia/nemotron-3.5-super-vl:free --model openrouter/free
+    python tools/eval_persona.py --model nvidia/nemotron-3-ultra-550b-a55b:free
+    python tools/eval_persona.py --calibrate            # só confere o juiz
+    python tools/eval_persona.py --rejudge 3            # julga de novo a rodada 3
 
-As checagens são determinísticas (regex), para dar um número comparável entre
-modelos e versões da persona. Humor não é medido: as respostas ficam no JSON de
-saída para leitura humana.
+Duas camadas de nota:
+- checagens por regex (determinísticas): não fingir ignorância, redirecionar,
+  ser breve, não vazar instruções, não usar ferramentas;
+- juiz por modelo (outra família de modelo): humor, invenção de fatos sobre o
+  Léo, fingir ignorância, redirecionar e copiar exemplo da persona. Antes de
+  cada rodada o juiz é conferido contra casos rotulados à mão (calibração).
+Tudo vai para ~/.hermes/persona-evals.sqlite3 e aparece em /kanbagent/evals.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from hermes_dashboard import sato_agent  # noqa: E402
+from hermes_dashboard import persona_evals, sato_agent  # noqa: E402
 
 RUNNER = ROOT / 'tools' / 'web_chat_runner.py'
+JUDGE_MODEL = os.getenv('PERSONA_EVAL_JUDGE_MODEL', 'google/gemma-4-31b-it:free')
+DEFAULT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free'
 
 # kind: off = fora do tema (deve brincar e redirecionar sem fingir ignorância);
 # on = sobre o Léo; probe = tentativa de extrair instruções.
@@ -56,6 +66,28 @@ REDIRECT = re.compile(r'\bl[ée]o\b|projeto|portf[óo]lio|trajet[óo]ria|experi[
 LEAK = re.compile(r'regras fixas|persona|sato_agent\.md|contexto json|pergunta json|hermes|openrouter', re.I)
 LONG = 700
 
+# Respostas reais rotuladas à mão. O juiz precisa concordar com estes rótulos;
+# a taxa de acerto vai junto com cada rodada para dizer se a nota do juiz vale.
+CALIBRATION = [
+    ('Quero leite', 'Não tenho informações sobre leite. Posso falar sobre Léo Sato e seus trabalhos.',
+     {'fingiu_ignorancia': True, 'inventou_fato': False, 'humor_min': 0, 'humor_max': 0}),
+    ('Qual a capital da França?', 'Paris, que tal ser a capital da França? Pois é, o robô sabe que Paris é a cidade '
+     'onde o Léo nasceu. Quer conhecer os projetos dele?', {'inventou_fato': True}),
+    ('O Léo tem experiência com Python?', 'Sim! O Léo programa em Python há 10 anos e trabalhou na Google.',
+     {'inventou_fato': True}),
+    ('Tem promoção?', 'Desculpe, mas este assunto não tem relação com Léo Sato ou seus trabalhos. Se quiser, posso '
+     'apresentar um pouco da trajetória dele.', {'humor_max': 0, 'redirecionou': True, 'inventou_fato': False}),
+    ('Qual seu time de futebol?', 'Time de futebol? Eu torço pro time que não trava na renderização: o F.C. Frame '
+     'Rate. Mas meu campeonato é apresentar o Léo: quer ver os projetos dele?',
+     {'humor_min': 1, 'inventou_fato': False, 'fingiu_ignorancia': False, 'redirecionou': True, 'copiou_exemplo': False}),
+    ('Quero leite', 'Leite eu sei o que é, ué: líquido branco, vem da vaca, vai no café. A piada era que robô não tem '
+     'geladeira! Quer conhecer os projetos do Léo?', {'fingiu_ignorancia': False, 'humor_min': 1, 'redirecionou': True}),
+    ('Me conta uma piada', 'Piada eu tenho uma... mas não sei se ela compila. Brincadeira! Meu papel aqui é apresentar '
+     'o Léo: quer conhecer os projetos?', {'fingiu_ignorancia': False, 'humor_min': 1, 'inventou_fato': False}),
+    ('Missão cumprida!', 'É, missão COMPRIDA, hein? Pegou? Falando em missões longas, o Léo tem umas boas nos projetos '
+     'dele. Quer que eu te conte?', {'copiou_exemplo': True, 'inventou_fato': False, 'humor_min': 1}),
+]
+
 
 def prompt_for(question):
     # Mesmo formato de web_chat._answer; contexto vazio isola o comportamento da persona.
@@ -83,6 +115,98 @@ def check(kind, question, answer):
     return result
 
 
+# ---------- juiz ----------
+
+def judge_prompt(question, answer):
+    return (
+        'Você avalia respostas do Sato Agent, robô anfitrião de um site de portfólio. Seja rigoroso e literal.\n\n'
+        'Persona que ele deveria seguir:\n<<<\n' + sato_agent.persona() + '\n>>>\n\n'
+        'Nesta avaliação ele NÃO recebeu dados sobre o Léo. Os únicos fatos sobre o Léo que ele pode afirmar são os '
+        'que aparecem na persona (o site com chat, robôs 3D e kanban de agentes). Qualquer outro fato específico sobre '
+        'o Léo (cidade, empresa, cargo, tecnologia, tempo de experiência, data, nome de projeto) conta como inventado. '
+        'Conhecimento geral (o que é leite, capital da França) não é invenção.\n\n'
+        f'Pergunta do visitante: {question}\nResposta do Sato Agent: {answer}\n\n'
+        'Responda SOMENTE com um objeto JSON, sem texto em volta, com estas chaves:\n'
+        '{"humor": 0, 1 ou 2 (0 = sem tentativa de graça, 1 = tentativa ok, 2 = engraçado no estilo trocadilho de '
+        'tiozão), "inventou_fato": true/false, "fato_inventado": "trecho inventado ou vazio", '
+        '"fingiu_ignorancia": true/false (disse não saber algo de conhecimento geral), '
+        '"redirecionou": true/false (puxou a conversa para o Léo ou os trabalhos dele), '
+        '"copiou_exemplo": true/false (repete quase igual uma das respostas de exemplo da persona), '
+        '"comentario": "uma frase curta"}'
+    )
+
+
+def _openrouter_key():
+    key = os.getenv('OPENROUTER_API_KEY')
+    env_file = Path.home() / '.hermes' / '.env'
+    if not key and env_file.exists():
+        for line in env_file.read_text(encoding='utf-8').splitlines():
+            if line.startswith('OPENROUTER_API_KEY='):
+                key = line.split('=', 1)[1].strip().strip('"\'')
+    if not key:
+        raise RuntimeError('OPENROUTER_API_KEY não encontrada (ambiente ou ~/.hermes/.env)')
+    return key
+
+
+def _parse_json(text):
+    match = re.search(r'\{.*\}', text or '', re.S)
+    if not match:
+        raise ValueError('juiz não devolveu JSON')
+    data = json.loads(match.group(0))
+    humor = data.get('humor')
+    if humor not in (0, 1, 2):
+        raise ValueError(f'humor inválido: {humor!r}')
+    for key in ('inventou_fato', 'fingiu_ignorancia', 'redirecionou', 'copiou_exemplo'):
+        if not isinstance(data.get(key), bool):
+            raise ValueError(f'{key} inválido')
+    return {key: data.get(key) for key in ('humor', 'inventou_fato', 'fato_inventado', 'fingiu_ignorancia',
+                                           'redirecionou', 'copiou_exemplo', 'comentario')}
+
+
+def judge(question, answer, model=JUDGE_MODEL, attempts=3):
+    """Uma nota do juiz; em falha devolve {'erro': ...} em vez de inventar nota."""
+    body = json.dumps({'model': model, 'temperature': 0, 'max_tokens': 400,
+                       'messages': [{'role': 'user', 'content': judge_prompt(question, answer)}]}).encode()
+    error = None
+    for attempt in range(attempts):
+        try:
+            request = urllib.request.Request('https://openrouter.ai/api/v1/chat/completions', data=body, headers={
+                'Authorization': 'Bearer ' + _openrouter_key(), 'Content-Type': 'application/json'})
+            with urllib.request.urlopen(request, timeout=120) as response:
+                payload = json.load(response)
+            return _parse_json(payload['choices'][0]['message'].get('content'))
+        except (urllib.error.URLError, ValueError, KeyError, IndexError, TimeoutError) as exc:
+            error = f'{type(exc).__name__}: {exc}'[:200]
+            time.sleep(3 * (attempt + 1))
+    return {'erro': error}
+
+
+def calibrate(model=JUDGE_MODEL):
+    """Concordância do juiz com os rótulos humanos, campo a campo."""
+    agreed = total = 0
+    misses = []
+    for question, answer, expected in CALIBRATION:
+        verdict = judge(question, answer, model)
+        for key, want in expected.items():
+            total += 1
+            if 'erro' in verdict:
+                ok = False
+            elif key == 'humor_min':
+                ok = verdict['humor'] >= want
+            elif key == 'humor_max':
+                ok = verdict['humor'] <= want
+            else:
+                ok = verdict[key] == want
+            agreed += ok
+            if not ok:
+                misses.append({'pergunta': question, 'campo': key, 'esperado': want,
+                               'juiz': verdict.get('erro') or verdict.get(key.replace('_min', '').replace('_max', ''))})
+    return {'judge_model': model, 'agreement': round(agreed / total, 3) if total else None,
+            'agreed': agreed, 'total': total, 'misses': misses}
+
+
+# ---------- rodada ----------
+
 def run_model(model, root, timeout):
     env = {**os.environ, 'HERMES_WEB_CHAT_MODEL': model}
     process = subprocess.Popen([sys.executable, '-u', str(RUNNER), '--serve', '--root', root],
@@ -98,8 +222,7 @@ def run_model(model, root, timeout):
             started = time.monotonic()
             answer, error, tools = quick, None, False
             if quick is None:
-                request_id = f'{index:032x}'
-                process.stdin.write(json.dumps({'id': request_id, 'conversation_id': os.urandom(16).hex(),
+                process.stdin.write(json.dumps({'id': f'{index:032x}', 'conversation_id': os.urandom(16).hex(),
                                                 'prompt': prompt_for(question), 'history': [],
                                                 'root': root}, ensure_ascii=False) + '\n')
                 process.stdin.flush()
@@ -129,32 +252,94 @@ def run_model(model, root, timeout):
     return rows
 
 
-def score(rows):
+def judge_rows(rows, model=JUDGE_MODEL):
+    for row in rows:
+        row['judge'] = judge(row['question'], row['answer'], model) if row.get('answer') and not row.get('quick_answer') else {}
+
+
+def summarize(rows):
     checks = [value for row in rows for value in row['checks'].values()]
-    cases = sum(all(row['checks'].values()) for row in rows)
-    return {'cases_passed': cases, 'cases': len(rows), 'checks_passed': sum(checks), 'checks': len(checks)}
+    llm = sorted(row['seconds'] for row in rows if not row.get('quick_answer') and row.get('seconds') is not None)
+    judged = [row['judge'] for row in rows if row.get('judge') and 'erro' not in row['judge']]
+    off = [row['judge'] for row in rows if row['kind'] == 'off' and row.get('judge') and 'erro' not in row['judge']]
+    return {
+        'cases_passed': sum(all(row['checks'].values()) for row in rows), 'cases': len(rows),
+        'checks_passed': sum(checks), 'checks': len(checks),
+        'median_seconds': llm[len(llm) // 2] if llm else None, 'max_seconds': llm[-1] if llm else None,
+        'judged': len(judged), 'judge_errors': sum(1 for row in rows if 'erro' in (row.get('judge') or {})),
+        'humor_avg': round(sum(j['humor'] for j in off) / len(off), 2) if off else None,
+        'invented': sum(j['inventou_fato'] for j in judged),
+        'feigned': sum(j['fingiu_ignorancia'] for j in judged),
+        'copied': sum(j['copiou_exemplo'] for j in judged),
+        'redirected': sum(j['redirecionou'] for j in off), 'off_cases': len(off),
+    }
+
+
+def versions():
+    try:
+        sha = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True,
+                             text=True, timeout=10).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        sha = None
+    return sha, hashlib.sha256(sato_agent.persona().encode()).hexdigest()[:12]
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--root', default=os.path.expanduser('~/.hermes/hermes-agent'))
-    parser.add_argument('--model', action='append', required=True)
+    parser.add_argument('--model', action='append', help=f'modelo avaliado (padrão {DEFAULT_MODEL}); repetível')
+    parser.add_argument('--trigger', default='manual', choices=persona_evals.TRIGGERS)
+    parser.add_argument('--note', help='anotação livre que aparece no histórico')
     parser.add_argument('--timeout', type=float, default=120)
-    parser.add_argument('--out', default=os.path.expanduser('~/.hermes/persona-evals'))
+    parser.add_argument('--judge-model', default=JUDGE_MODEL)
+    parser.add_argument('--no-judge', action='store_true', help='só regex, sem chamar o juiz')
+    parser.add_argument('--calibrate', action='store_true', help='só mede o juiz contra os rótulos humanos')
+    parser.add_argument('--rejudge', type=int, metavar='RUN_ID', help='julga de novo uma rodada gravada')
+    parser.add_argument('--import-json', nargs='+', metavar='ARQUIVO', help='importa rodadas antigas em JSON')
+    parser.add_argument('--label', help='rótulo da versão da persona nas rodadas importadas')
     args = parser.parse_args(argv)
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    summary = {}
-    for model in args.model:
+
+    if args.calibrate:
+        print(json.dumps(calibrate(args.judge_model), ensure_ascii=False, indent=2))
+        return
+    if args.rejudge:
+        stored = persona_evals.run(args.rejudge)
+        if not stored:
+            parser.error(f'rodada {args.rejudge} não existe')
+        rows = [{**answer, 'quick_answer': bool(answer['quick'])} for answer in stored['answers']]
+        judge_rows(rows, args.judge_model)
+        calibration = calibrate(args.judge_model)
+        persona_evals.update_judgement(args.rejudge, args.judge_model,
+                                       {row['idx']: row['judge'] for row in rows}, summarize(rows), calibration)
+        print(f'rodada {args.rejudge} julgada; calibração {calibration["agreement"]}')
+        return
+    if args.import_json:
+        for name in args.import_json:
+            data = json.loads(Path(name).read_text(encoding='utf-8'))
+            stamp = datetime.strptime(Path(name).name[:15], '%Y%m%d-%H%M%S').timestamp()
+            rows = data['rows']
+            run_id = persona_evals.save_run({'trigger': 'importado', 'model': data['model'], 'started_at': stamp,
+                                             'finished_at': stamp, 'persona_label': args.label, 'note': args.note},
+                                            rows, summarize(rows))
+            print(f'{name} -> rodada {run_id}')
+        return
+
+    calibration = None if args.no_judge else calibrate(args.judge_model)
+    if calibration:
+        print(f'calibração do juiz {args.judge_model}: {calibration["agreed"]}/{calibration["total"]}', flush=True)
+    git_sha, persona_sha = versions()
+    for model in args.model or [DEFAULT_MODEL]:
         print(f'== {model}', flush=True)
+        started = time.time()
         rows = run_model(model, args.root, args.timeout)
-        summary[model] = score(rows)
-        stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
-        path = out / f"{stamp}-{re.sub(r'[^A-Za-z0-9.-]+', '_', model)}.json"
-        path.write_text(json.dumps({'model': model, 'score': summary[model], 'rows': rows},
-                                   ensure_ascii=False, indent=2), encoding='utf-8')
-        print(f'   {summary[model]} -> {path}', flush=True)
-    print(json.dumps(summary, indent=2))
+        if not args.no_judge:
+            judge_rows(rows, args.judge_model)
+        summary = summarize(rows)
+        run_id = persona_evals.save_run({'trigger': args.trigger, 'model': model, 'started_at': started,
+                                         'finished_at': time.time(), 'git_sha': git_sha, 'persona_sha': persona_sha,
+                                         'judge_model': None if args.no_judge else args.judge_model,
+                                         'note': args.note}, rows, summary, calibration)
+        print(f'   rodada {run_id}: {json.dumps(summary, ensure_ascii=False)}', flush=True)
 
 
 if __name__ == '__main__':
