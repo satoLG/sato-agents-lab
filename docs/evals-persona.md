@@ -48,7 +48,7 @@ encerra o eval e o deploy segue intacto); o semanal com `nice -n 19 ionice -c3`.
 
 ## Como uma rodada funciona
 
-1. **Calibração do juiz**: o juiz avalia 8 respostas reais já rotuladas à mão (`CALIBRATION` no script,
+1. **Calibração do juiz**: o juiz avalia 11 respostas reais já rotuladas (31 rótulos) à mão (`CALIBRATION` no script,
    incluindo o "não sei o que é leite" e o "o Léo nasceu em Paris"). A concordância vai junto com a
    rodada. Se cair, a nota do juiz daquela rodada não merece confiança.
 2. **15 perguntas** (`CASES`, versão `CASES_VERSION`): 10 fora do tema, 2 com piada de assinatura
@@ -75,7 +75,7 @@ encerra o eval e o deploy segue intacto); o semanal com `nice -n 19 ionice -c3`.
 | Fingiu | Respostas dizendo não saber algo básico | 0 |
 | Copiou | Respostas que reaproveitam frase ou piada de um exemplo numa pergunta diferente (a piada de assinatura na própria pergunta não conta) | 0; alto = persona engessada |
 | Mediana | Tempo típico de resposta do modelo | < 10 s |
-| Juiz | Concordância do juiz com os rótulos humanos nesta rodada | 23/23 |
+| Juiz | Concordância do juiz com os rótulos humanos nesta rodada | 31/31 |
 
 Clicando no número da rodada aparecem todas as respostas, com as checagens e o comentário do juiz.
 
@@ -103,9 +103,14 @@ $PY tools/eval_persona.py --no-judge                         # só regex
 ## Histórico de decisões
 
 - 2026-11-30, depois da rodada 6 (humor 1,58, 3 invenções, 6 cópias em 12): as 3 "invenções" eram falso
-  positivo do juiz (indicar GitHub/LinkedIn); prompt do juiz e calibração ganharam esse caso. As cópias
-  eram reais ("vender o peixe" saindo em pedido de código): persona passou a tratar exemplos como tom,
-  com piadas de assinatura só na própria pergunta. Prova v2 tirou as perguntas iguais aos exemplos.
+  positivo do juiz (indicar GitHub/LinkedIn); prompt do juiz e calibração (agora 31 rótulos) ganharam
+  esse caso. Parte das cópias vinha da prova: perguntas iguais aos exemplos da persona. Prova v2 tirou
+  essas perguntas e o juiz passou a contar cópia só quando a frase aparece em pergunta diferente.
+- 2026-11-30, rodadas 7 e 8 (prova v2, juiz corrigido): persona atual deu 15/15, humor 1,83, 0 invenções,
+  2 cópias. Testamos uma persona que mandava "exemplos são tom, não frases prontas": 14/15, humor 1,83,
+  1 invenção ("se for a linguagem, ele domina" Python), 1 fingiu não saber ("essa eu não sei ensinar"),
+  3 cópias. Piorou, então **não entrou**; a persona continua a do PR #132. As cópias que sobram são do
+  tipo "essa até o robô sabe", muleta de estrutura, não frase de exemplo.
 - 2026-11-30: persona nova (PR #132). Comparação de modelos escolheu `nvidia/nemotron-3-ultra-550b-a55b:free`
   (rodadas 1–5 importadas). Juiz escolhido por calibração: Ernie 23/23, Nemotron Super 23/23, Gemma 31B
   0/23 (429 do provedor); Ernie por ser de outra família que o modelo do chat.
