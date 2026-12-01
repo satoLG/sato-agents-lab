@@ -154,7 +154,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  }
  function arrivalPose(){
   const age=time-arrival.at;chute.position.y=3.05+5*(1-smooth(age/1.85));
-  if(age<1.85){rig.root.visible=false;return;}
+  // Arms fold while still hidden, so the first visible frame in the tube is already tucked.
+  if(age<1.85){rig.root.visible=false;rig.gesture('tuck');return;}
   rig.root.visible=true;
   if(age<2.6){
    stage('fall');rig.face.mood('wide',.9);const p=(age-1.85)/.75;rig.root.position.y=3.05*(1-p*p);rig.root.rotation.z=-.25*p;rig.root.rotation.y=.12+.25*Math.sin(p*Math.PI);
