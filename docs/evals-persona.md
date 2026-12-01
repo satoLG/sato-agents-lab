@@ -151,6 +151,10 @@ $PY tools/eval_persona.py --no-judge                         # só regex
   de ausência, e "portfólio" é ambíguo. Correção: `SITES` e regras de afirmação em `sato_agent.py`,
   dois exemplos na persona, README dos dois repos com a publicação, suíte fatos e regra de ausência
   no juiz. Decisão do Léo: tecnologia é pública; como a infra foi montada (IP, VM, SSH) não.
+- 2026-12-01, rodadas 20–22 inválidas: com o modelo grátis congestionado, um timeout deixava a
+  resposta atrasada na fila do runner e ela era lida como resposta da pergunta seguinte (rodada 22
+  saiu toda deslocada em uma pergunta) e o atraso virava timeout em cascata (rodadas 20 e 21). O
+  harness agora filtra eventos por `request_id` e drena o pedido atrasado antes do próximo.
 
 - 2026-11-30, suíte carreira, rodadas 9 e 10: primeira versão do juiz marcava como invenção todo
   detalhe verdadeiro fora do gabarito curto (8 de 13); passou a receber a base como referência e
