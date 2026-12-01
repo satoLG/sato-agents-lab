@@ -5,7 +5,7 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
-from . import config, memory, rag, vm
+from . import config, knowledge, memory, rag, vm
 from .commit_context import _words, _commit_context, repository_names
 from .context_cache import SourceCache
 
@@ -134,17 +134,22 @@ def _owner_profile(question):
     details = re.search(r"\b(?:bio(?:grafia)?|perfil|carreira|curriculo|formacao|estudos|faculdade|formou|"
                         r"certificad\w*|certificac\w*|experiencia|cargos?|empregos?|trabalh\w*)\b", plain)
     personal_languages = re.search(r"\b(?:linguagens?|tecnologias?)\b.*\b(?:us\w*|conhec\w*|domin\w*)\b", plain)
-    try:
-        data = json.loads((config.HERMES_HOME / "private/owner-profile.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    # The career base (written by Léo, with sources and authorship) replaces the old
+    # owner-profile.json; the old file is only a fallback until the base exists.
+    data = knowledge.owner_profile()
+    if data is None:
+        try:
+            data = json.loads((config.HERMES_HOME / "private/owner-profile.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
     if not isinstance(data, dict):
         return None
     # A small professional identity is always available in the private chat.
     # Detailed career records are attached on demand, including pronoun follow-ups.
-    fields = ("name", "website", "linkedin", "github", "bio", "skills", "sources")
+    fields = ("name", "website", "linkedin", "github", "location", "objective", "languages", "bio", "skills",
+              "sources")
     if details or personal_languages:
-        fields += ("experience", "education", "certificates", "project_languages")
+        fields += ("experience", "education", "certificates", "projects", "caveats", "project_languages")
     if owner and birth:
         fields += ("birth_date",)
     return scrub({key: data[key] for key in fields if key in data})

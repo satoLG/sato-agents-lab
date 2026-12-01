@@ -52,8 +52,8 @@ def context(question, previous=()):
     result = {key: source[key] for key in ('rag', 'freshness', 'limits') if key in source}
     profile = source.get('owner_profile')
     if profile:
-        fields = ('name', 'website', 'linkedin', 'github', 'bio', 'skills', 'experience',
-                  'education', 'certificates', 'project_languages')
+        fields = ('name', 'website', 'linkedin', 'github', 'location', 'objective', 'languages', 'bio', 'skills',
+                  'experience', 'education', 'certificates', 'projects', 'caveats', 'project_languages')
         result['owner_profile'] = {key: profile[key] for key in fields if key in profile}
         # Imported memories are private source documents, not public biography.
         result['owner_profile']['sources'] = _links(profile.get('sources'))

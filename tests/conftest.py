@@ -38,6 +38,7 @@ def vm(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "HERMES_HOME", hermes)
     monkeypatch.setattr(config, "DB_PATH", obs / "events.db")
     monkeypatch.setattr(config, "STATE_DB_PATH", hermes / "state.db")
+    monkeypatch.setattr(config, "KNOWLEDGE_DIR", tmp_path / "knowledge")
     monkeypatch.setattr(config, "RAG_PATH", tmp_path / "rag-db")
     monkeypatch.setattr(config, "CONFIG_PATH", hermes / "config.yaml")
     monkeypatch.setattr(config, "CRON_DIR", hermes / "cron")
