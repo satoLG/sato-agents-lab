@@ -363,7 +363,7 @@ def test_avatars_have_defaults_and_can_be_replaced(client):
     assert f"/kanbagent/avatar/sato?v={default_v}\"" not in page and "Padrão" in client.get("/kanbagent/ajustes").get_data(as_text=True)
 
     client.post("/kanbagent/avatares/sato/padrao", data={"csrf": client.csrf})
-    assert client.get("/kanbagent/avatar/sato").mimetype == "image/svg+xml"
+    assert client.get("/kanbagent/avatar/sato").mimetype == "image/png"
 
 
 def test_avatar_upload_rejects_svg_and_big_files(client):
@@ -565,3 +565,11 @@ def test_chat_lists_card_groups_and_posts_into_them(client, monkeypatch):
                                                                                       ("planejador", "Planejador")]
     assert data[1]["avatar"].startswith("/kanbagent/avatar/planejador")
     assert client.get("/kanbagent/time/card-999").status_code == 404
+
+
+def test_settings_hide_retired_profiles_and_animate_sato(client):
+    page = client.get("/kanbagent/ajustes").get_data(as_text=True)
+    assert "Claude (antes do time)" not in page and "GitHub (sync)" in page
+    assert 'data-bot="sato"' in page and 'data-bot="planejador"' in page
+    # o "claude" antigo segue nos eventos velhos, então a imagem dele continua servida
+    assert client.get("/kanbagent/avatar/claude").status_code == 200

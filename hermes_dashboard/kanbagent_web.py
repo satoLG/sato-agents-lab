@@ -136,12 +136,21 @@ def _labels():
     return {"kb_labels": kb.STAGE_LABELS, "kb_stages": kb.STAGES, "kb_moves": card_moves,
             "kb_action": action, "kb_needs_text": kb.NEEDS_TEXT, "kb_returns": kb.RETURNS,
             "kb_job_text": JOB_TEXT, "kb_review": kb.review, "kb_avatar": avatar_url, "kb_avatar_custom": avatar_custom,
+            "kb_bot_of": bot_of,
             "kb_user_stages": kb.USER_STAGES}
 
 
 def avatar_custom(author):
     """O Sato trocou a imagem padrão? (aí o robô 3D da página Time dá lugar à foto)."""
     return author in kanbagent_avatars.DEFAULTS and kanbagent_avatars.custom(author) is not None
+
+
+def bot_of(author):
+    """Dados do avatar 3D de quem tem um (o Sato e os agentes do time), ou None (imagem parada)."""
+    if author == "sato":
+        return kanbagent_avatars.SATO_3D
+    agent = team.agent(author)
+    return agent if agent and not agent.get("grupo") else None
 
 
 def avatar_url(author):
@@ -321,7 +330,7 @@ def chat_send(agent):
 @bp.get("/ajustes")
 def settings_page():
     names = kanbagent_avatars.NAMES
-    return _render("kanbagent/settings.html", avatars=list(names.items()),
+    return _render("kanbagent/settings.html", avatars=[(a, names[a]) for a in kanbagent_avatars.SETTINGS],
                    custom={a: kanbagent_avatars.custom(a) is not None for a in names})
 
 

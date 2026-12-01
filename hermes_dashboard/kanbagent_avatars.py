@@ -10,7 +10,8 @@ from . import kanbagent as kb
 
 MAX_SIZE = 2 * 1024 * 1024
 STATIC = Path(__file__).resolve().parent.parent / "static"
-DEFAULTS = {"sato": "avatars/sato.svg", "hermes": "avatars/hermes.png",
+DEFAULTS = {"sato": "avatars/sato.png",   # a cabeça 3D parada (tools/render_sato_avatar.cjs)
+             "hermes": "avatars/hermes.png",
             "claude": "avatars/claude.svg", "github-sync": "avatars/github-sync.svg",
             # o time (ADR 0014): o robô da home nas cores do agente (imagem parada; a página Time anima em 3D)
             "requisitos": "avatars/requisitos.png", "planejador": "avatars/planejador.png",
@@ -18,6 +19,10 @@ DEFAULTS = {"sato": "avatars/sato.svg", "hermes": "avatars/hermes.png",
 NAMES = {"sato": "Sato", "hermes": "Sato Agent (Hermes)", "claude": "Claude (antes do time)",
          "github-sync": "GitHub (sync)", "requisitos": "Mapeador", "planejador": "Planejador",
          "programador": "Programador", "revisor": "Revisor"}
+# Na página Ajustes: só quem ainda age. "claude" (o executor de antes do time) segue em DEFAULTS
+# porque aparece nos eventos antigos, mas não tem mais o que trocar.
+SETTINGS = ("sato", "hermes", "requisitos", "planejador", "programador", "revisor", "github-sync")
+SATO_3D = {"slug": "sato", "cor": "#5b6fd8", "led": ""}   # o Sato no palco 3D (static/js/sato-head.js)
 TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "svg": "image/svg+xml"}
 
 
