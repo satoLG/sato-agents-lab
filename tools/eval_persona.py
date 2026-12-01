@@ -451,12 +451,12 @@ def run_model(model, root, timeout, cases=None, context=None):
             started = time.monotonic()
             answer, error, tools = quick, None, False
             if quick is None:
-                process.stdin.write(json.dumps({'id': f'{index:032x}', 'conversation_id': os.urandom(16).hex(),
+                request_id = f'{index:032x}'
+                process.stdin.write(json.dumps({'id': request_id, 'conversation_id': os.urandom(16).hex(),
                                                 'prompt': prompt_for(question, facts), 'history': history,
                                                 'root': root}, ensure_ascii=False) + '\n')
                 process.stdin.flush()
-                while True:
-                    event = json.loads(process.stdout.readline())
+                for event in _events(process, request_id):
                     if event.get('kind') in {'search', 'tool.started', 'tool.completed'}:
                         tools = True
                     if event.get('kind') == 'answer':
@@ -466,7 +466,11 @@ def run_model(model, root, timeout, cases=None, context=None):
                     if event.get('kind') in {'done', 'error'}:
                         break
                     if time.monotonic() - started > timeout:
-                        error = 'timeout'
+                        answer, error = None, 'timeout'
+                        # O runner atende em fila: sem drenar, a resposta atrasada desta
+                        # pergunta seria lida como resposta da próxima (rodada 22) e o
+                        # atraso viraria timeout em cascata (rodadas 20 e 21).
+                        _drain(process, request_id, timeout * 3)
                         break
             checks = check(kind, question, answer)
             checks['no_tools'] = not tools
@@ -479,6 +483,26 @@ def run_model(model, root, timeout, cases=None, context=None):
         process.stdin.close()
         process.terminate()
     return rows
+
+
+def _events(process, request_id):
+    """Eventos do runner só deste pedido; restos de pedidos anteriores são descartados."""
+    while True:
+        line = process.stdout.readline()
+        if not line:
+            yield {'kind': 'error', 'text': 'runner encerrou'}
+            return
+        event = json.loads(line)
+        if event.get('request_id', request_id) == request_id:
+            yield event
+
+
+def _drain(process, request_id, limit):
+    """Lê até o fim do pedido que estourou o tempo, sem contar para a próxima pergunta."""
+    started = time.monotonic()
+    for event in _events(process, request_id):
+        if event.get('kind') in {'done', 'error'} or time.monotonic() - started > limit:
+            return
 
 
 def judge_rows(rows, model=JUDGE_MODEL):

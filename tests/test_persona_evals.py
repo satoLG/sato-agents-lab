@@ -198,6 +198,25 @@ def test_fatos_suite_cases_history_and_infra_check(monkeypatch):
     assert summary['suite'] == 'fatos' and summary['gabarito_version'] == module.FATOS_VERSION
 
 
+def test_runner_events_skip_late_answers_from_a_timed_out_request():
+    import io
+    import json
+    from types import SimpleNamespace
+    module = load_eval()
+    lines = [{'request_id': 'a', 'kind': 'answer', 'text': 'atrasada da pergunta A'},
+             {'request_id': 'a', 'kind': 'done', 'text': ''},
+             {'request_id': 'b', 'kind': 'answer', 'text': 'resposta da B'},
+             {'request_id': 'b', 'kind': 'done', 'text': ''}]
+    process = SimpleNamespace(stdout=io.StringIO(''.join(json.dumps(line) + '\n' for line in lines)))
+    events = list(module._events(process, 'b'))
+    assert [e['text'] for e in events if e['kind'] == 'answer'] == ['resposta da B']
+    # Drenar o pedido atrasado para antes do pedido seguinte.
+    process = SimpleNamespace(stdout=io.StringIO(''.join(json.dumps(line) + '\n' for line in lines)))
+    module._drain(process, 'a', 60)
+    assert json.loads(process.stdout.readline())['text'] == 'resposta da B'
+    assert list(module._events(SimpleNamespace(stdout=io.StringIO('')), 'x'))[0]['kind'] == 'error'
+
+
 def test_judge_counts_unsupported_absence_as_invention():
     module = load_eval()
     prompt = module.career_judge_prompt('Q?', 'R', 'E', [], '{}')
