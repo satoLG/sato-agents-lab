@@ -136,6 +136,12 @@ $PY tools/eval_persona.py --no-judge                         # só regex
   cortava o contexto a 7 níveis e a autoria das frentes (e as listas de solução) chegavam como `null`
   desde o PR #136. Corrigido (limite 10 e listas viram texto); teste de regressão em
   `tests/test_knowledge.py`.
+- 2026-11-30, rodadas 12 e 14 (disparadas pelo deploy): com a autoria chegando, 12/13 e 0 invenções.
+  O erro restante ("o Léo definiu a arquitetura da TEx?") era outro bug: o gatilho da carreira exigia
+  4 letras e "TEx" tem 3 (PR #141). Rodada 14: **13/13**, 1 invenção leve (Databricks atribuído ao
+  Léo quando a base diz "entrega do time"). Persona no mesmo dia, sem mudar o texto: 3, 5 e 4 cópias
+  (rodadas 11, 13, 15); `Copiou` oscila uns 2 pontos entre rodadas iguais, então só diferença maior
+  que isso diz alguma coisa.
 - 2026-11-30, depois da rodada 6 (humor 1,58, 3 invenções, 6 cópias em 12): as 3 "invenções" eram falso
   positivo do juiz (indicar GitHub/LinkedIn); prompt do juiz e calibração (agora 31 rótulos) ganharam
   esse caso. Parte das cópias vinha da prova: perguntas iguais aos exemplos da persona. Prova v2 tirou
