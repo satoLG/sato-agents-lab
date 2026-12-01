@@ -603,7 +603,7 @@ def team_stats():
     """{agente: {eventos, cards, custo}}: o que cada um do time já fez no quadro. Custo de execução é do
     Programador, do plano é do Planejador e da segunda revisão (Claude) é do Revisor."""
     owner = {"plan": "planejador", "revisao": "revisor"}
-    stats = {slug: {"eventos": 0, "cards": 0, "custo": 0.0} for slug in team.ORDER}
+    stats = {slug: {"eventos": 0, "cards": 0, "custo": 0.0} for slug in team.MEMBERS}
     with closing(_connection()) as conn:
         for row in conn.execute("SELECT author, COUNT(*), COUNT(DISTINCT card_id) FROM events GROUP BY author"):
             if row[0] in stats:

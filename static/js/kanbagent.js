@@ -383,6 +383,8 @@ function setupDrag(board) {
 // formulário envia e a página recarrega.
 const chatBox = document.querySelector('[data-chat]');
 if (chatBox) {
+  // No celular a lista de conversas rola de lado: mostra a conversa aberta.
+  document.querySelector('.kb-chat-list a[aria-current="page"]')?.scrollIntoView({block: 'nearest', inline: 'center'});
   const log = chatBox.querySelector('.kb-chat-log');
   const form = chatBox.querySelector('.kb-chat-form');
   const input = form.querySelector('textarea');

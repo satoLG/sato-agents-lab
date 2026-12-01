@@ -10,18 +10,19 @@ from . import kanbagent as kb
 
 MAX_SIZE = 2 * 1024 * 1024
 STATIC = Path(__file__).resolve().parent.parent / "static"
-DEFAULTS = {"sato": "avatars/sato.png",   # a cabeça 3D parada (tools/render_sato_avatar.cjs)
-             "hermes": "avatars/hermes.png",
+DEFAULTS = {"sato": "avatars/sato.png",   # a cabeça 3D parada (tools/render_avatars.cjs)
+             "hermes": "avatars/hermes.png",   # o Líder: robô de carcaça preta e olhos vermelhos
             "claude": "avatars/claude.svg", "github-sync": "avatars/github-sync.svg",
             # o time (ADR 0014): o robô da home nas cores do agente (imagem parada; a página Time anima em 3D)
             "requisitos": "avatars/requisitos.png", "planejador": "avatars/planejador.png",
-            "programador": "avatars/programador.png", "revisor": "avatars/revisor.png"}
-NAMES = {"sato": "Sato", "hermes": "Sato Agent (Hermes)", "claude": "Claude (antes do time)",
+            "programador": "avatars/programador.png", "revisor": "avatars/revisor.png",
+            "vendedor": "avatars/vendedor.png"}
+NAMES = {"sato": "Sato", "hermes": "Líder (núcleo do Hermes)", "claude": "Claude (antes do time)",
          "github-sync": "GitHub (sync)", "requisitos": "Mapeador", "planejador": "Planejador",
-         "programador": "Programador", "revisor": "Revisor"}
+         "programador": "Programador", "revisor": "Revisor", "vendedor": "Vendedor"}
 # Na página Ajustes: só quem ainda age. "claude" (o executor de antes do time) segue em DEFAULTS
 # porque aparece nos eventos antigos, mas não tem mais o que trocar.
-SETTINGS = ("sato", "hermes", "requisitos", "planejador", "programador", "revisor", "github-sync")
+SETTINGS = ("sato", "hermes", "requisitos", "planejador", "programador", "revisor", "vendedor", "github-sync")
 SATO_3D = {"slug": "sato", "cor": "#5b6fd8", "led": ""}   # o Sato no palco 3D (static/js/sato-head.js)
 TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "svg": "image/svg+xml"}
 

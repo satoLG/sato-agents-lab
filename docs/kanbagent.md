@@ -64,9 +64,14 @@ ligados à mão: nascem do fluxo. Links e arquivos de referência entram enquant
 | Planejador | Claude Sonnet (Opus se grande) | início da Execução | quebra a spec em tarefas que cobrem todos os critérios |
 | Programador | Claude, nível por tarefa | Execução | faz as tarefas, artefatos, `specs/card-N.md` e o PR |
 | Revisor | Hermes, perfil `revisor` (+ Claude em diff grande) | Revisão de código | confere o PR critério por critério |
+| Líder | Hermes `default` (o núcleo) | nenhuma | o Sato Agent principal: cria cards, comenta, coordena e conversa |
+| Vendedor | persona da home (`personas/sato_agent.md`) no Hermes `default` | nenhuma | só conversa, como responde aos visitantes |
 
-Você (Sato) aprova a proposta e a entrega. O Sato Agent principal (Hermes `default`) cria cards,
-comenta e chama o Mapeador, mas não escreve proposta: a API recusa. Os perfis ficam em
+Você (Sato) aprova a proposta e a entrega. O Líder é o Sato Agent principal (Hermes `default`, autor
+`hermes` dos eventos): cria cards, comenta e chama o Mapeador, mas não escreve proposta: a API recusa. Ele
+tem robô de carcaça preta e olhos vermelhos e fala no grupo do card (`@Líder`). O Vendedor é a persona da
+home no chat do time: responde com as mesmas instruções e fatos que a home usa, pra testar o tom; não
+entra nos grupos dos cards. Os perfis ficam em
 `~/.hermes/profiles/<perfil>/` (SOUL.md próprio, `KANBAGENT_AGENT` no `.env`). A página **Time** mostra
 cada agente, o que está fazendo e quanto já custou. O avatar é o robô da home em 3D, com carcaça e LED
 do visor nas cores do agente (`static/js/team-bots.js`, um só WebGL para a página, 24 fps, pausa fora

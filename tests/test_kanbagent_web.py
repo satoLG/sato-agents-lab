@@ -494,20 +494,21 @@ def test_card_page_shows_the_spec_and_blocks_approval_without_criteria(client):
 
 
 
-def test_team_page_lists_the_four_agents_with_status_and_stats(client):
+def test_team_page_lists_the_leader_the_four_agents_and_the_seller(client):
     page = client.get("/kanbagent/time").get_data(as_text=True)
-    for name in ("Mapeador", "Planejador", "Programador", "Revisor"):
+    for name in ("Líder", "Mapeador", "Planejador", "Programador", "Revisor", "Vendedor"):
         assert f"<h2>{name}</h2>" in page
-    assert page.count("Livre") == 4 and "perfil requisitos" in page
-    # o robô 3D de cada agente, nas cores dele, por cima da imagem parada
-    assert page.count('<canvas data-bot="') == 4 and 'data-bot-led="#ffc93c"' in page
+    assert page.count("Livre") == 6 and "perfil requisitos" in page and "Só conversa" in page
+    # o robô 3D de cada agente, nas cores dele, por cima da imagem parada; o Líder de carcaça preta e olho vermelho
+    assert page.count('<canvas data-bot="') == 6 and 'data-bot-led="#ffc93c"' in page
+    assert 'data-bot="hermes" data-bot-shell="#1c1e23" data-bot-led="#ff2a2a"' in page
     card_id = kb.create_card("Exportar CSV", "i", "sato")
     kb.change_stage(card_id, "proposta", "sato")
     kb.job_progress(kb.claim_job("proposta")["id"], "lendo o card")
     kb.record_run(card_id, "plan", "sonnet", 0.5, 3, 100)
     page = client.get("/kanbagent/time").get_data(as_text=True)
-    assert "Exportar CSV</a> · lendo o card" in page and page.count("Livre") == 3 and "US$ 0.50" in page
-    for slug in ("requisitos", "planejador", "programador", "revisor"):
+    assert "Exportar CSV</a> · lendo o card" in page and page.count("Livre") == 5 and "US$ 0.50" in page
+    for slug in ("hermes", "requisitos", "planejador", "programador", "revisor", "vendedor"):
         response = client.get(f"/kanbagent/avatar/{slug}")
         assert response.status_code == 200 and response.data[1:4] == b"PNG"
         response.close()

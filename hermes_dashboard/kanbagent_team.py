@@ -12,6 +12,18 @@ Mapeador e o Sato escrevem proposta). "hermes" e "claude" seguem como autores do
 """
 
 AGENTS = {
+    # Líder: o núcleo do Hermes (o Sato Agent do Telegram e do chat privado). Não tem etapa no quadro: cria
+    # cards, comenta e conversa; é o mesmo autor "hermes" dos eventos antigos.
+    "hermes": {
+        "nome": "Líder", "motor": "hermes", "perfil": None, "modelo": "principal",
+        "cargo": "Núcleo do Hermes",
+        "resumo": "O Sato Agent principal (Telegram e chat privado): conhece o Léo, o quadro e o time inteiro.",
+        "faz": ["Cria cards a partir das conversas", "Responde sobre o quadro, os cards e o time",
+                "Diz quem do time cuida de cada coisa"],
+        "nao_faz": "Não escreve proposta, não programa, não aprova nem faz merge.",
+        "etapas": [], "cor": "#ff4d4d", "casca": "#1c1e23", "led": "#ff2a2a",
+        "curto": "O núcleo do Hermes. Coordena e conversa.",
+    },
     "requisitos": {
         "nome": "Mapeador", "motor": "hermes", "perfil": "requisitos", "modelo": "free",
         "cargo": "Analista de requisitos",
@@ -51,8 +63,21 @@ AGENTS = {
         "etapas": ["revisao_codigo"], "cor": "#3ecf8e", "led": "#ff4f8b",
         "curto": "Confere o PR contra a spec.",
     },
+    # Vendedor: a persona da home (o robô anfitrião do site). Só conversa; responde como responderia a um
+    # visitante, então serve pra testar o tom e o que ele conta do Léo.
+    "vendedor": {
+        "nome": "Vendedor", "motor": "persona", "perfil": None, "modelo": "home",
+        "cargo": "Anfitrião do site",
+        "resumo": "O Sato Agent da página inicial: apresenta o Léo, os projetos e a trajetória para quem visita.",
+        "faz": ["Apresenta o Léo e os projetos", "Responde como responde aos visitantes da home"],
+        "nao_faz": "Não mexe no quadro nem em código: só conversa.",
+        "etapas": [], "cor": "#2aa8ff", "casca": "#f4f6f3", "led": "#2aa8ff",
+        "curto": "A persona da home. Só conversa.",
+    },
 }
-ORDER = ("requisitos", "planejador", "programador", "revisor")
+ORDER = ("requisitos", "planejador", "programador", "revisor")   # quem age nas etapas, na ordem do card
+MEMBERS = ("hermes", *ORDER, "vendedor")                          # página Time e chat
+MOTOR_LABEL = {"hermes": "Hermes", "claude": "Claude", "persona": "Persona"}
 CLAUDE_AGENTS = tuple(slug for slug in ORDER if AGENTS[slug]["motor"] == "claude")
 HERMES_AGENTS = tuple(slug for slug in ORDER if AGENTS[slug]["motor"] == "hermes")
 PROPOSAL_AUTHORS = ("sato", "requisitos")    # quem escreve a proposta (a spec)
@@ -60,11 +85,14 @@ PROPOSAL_AUTHORS = ("sato", "requisitos")    # quem escreve a proposta (a spec)
 
 def agent(slug):
     data = AGENTS.get(slug)
-    return {"slug": slug, **data} if data else None
+    if not data:
+        return None
+    motor = ("Hermes · perfil " + data["perfil"] if data["perfil"] else "Hermes · núcleo")         if data["motor"] == "hermes" else "Claude Code" if data["motor"] == "claude" else "Persona da home (Hermes)"
+    return {"slug": slug, "motor_label": MOTOR_LABEL[data["motor"]], "motor_desc": motor, **data}
 
 
 def team():
-    return [agent(slug) for slug in ORDER]
+    return [agent(slug) for slug in MEMBERS]
 
 
 def status(jobs):

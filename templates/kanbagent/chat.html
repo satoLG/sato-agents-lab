@@ -37,7 +37,7 @@
            data-agent-name="{{ current.nome }}">
     <header class="kb-chat-head">
       {% if current.grupo %}
-      <span class="kb-chat-group-pics kb-chat-group-head" aria-hidden="true">{% for a in agents %}<img src="{{ kb_avatar(a.slug) }}" alt="" width="30" height="30">{% endfor %}</span>
+      <span class="kb-chat-group-pics kb-chat-group-head" aria-hidden="true">{% for a in agents if a.slug != 'vendedor' %}<img src="{{ kb_avatar(a.slug) }}" alt="" width="30" height="30">{% endfor %}</span>
       <div>
         <h1 id="kb-chat-title">{{ current.nome }}</h1>
         <p class="muted">Grupo do card · {{ current.cargo }} · <a href="{{ url_for('kanbagent.card_page', card_id=current.card_id) }}">abrir o card</a></p>
@@ -46,7 +46,7 @@
       {{ avatar.bot(current, 48) }}
       <div>
         <h1 id="kb-chat-title">{{ current.nome }}</h1>
-        <p class="muted">{{ current.cargo }} · {{ 'Hermes · perfil ' ~ current.perfil if current.motor == 'hermes' else 'Claude' }}
+        <p class="muted">{{ current.cargo }} · {{ current.motor_desc }}
           {% set job = busy.get(current.slug) %}{% if job %} · trabalhando no <a href="{{ url_for('kanbagent.card_page', card_id=job.card_id) }}">#{{ job.card_id }}</a>{% endif %}</p>
       </div>
       {% endif %}
@@ -65,12 +65,12 @@
         </div>
       </li>
       {% else %}
-      <li class="kb-chat-empty muted">{% if current.grupo %}Nada ainda. Cite um agente com <code>@nome</code> para ele responder aqui.{% else %}Comece a conversa. Cite um card com <code>#N</code> para {{ current.nome }} ler o contexto dele.{% endif %}</li>
+      <li class="kb-chat-empty muted">{% if current.grupo %}Nada ainda. Cite um agente com <code>@nome</code> para ele responder aqui.{% elif current.motor == 'persona' %}Pergunte o que um visitante da home perguntaria: ele responde do mesmo jeito.{% else %}Comece a conversa. Cite um card com <code>#N</code> para {{ current.nome }} ler o contexto dele.{% endif %}</li>
       {% endfor %}
     </ol>
     <form class="kb-chat-form" method="post" action="{{ url_for('kanbagent.chat_send', agent=current.slug) }}">{{ ui.csrf() }}
       <textarea name="texto" rows="2" maxlength="4000" required
-        placeholder="{% if current.grupo %}Mensagem pro grupo. Só responde quem você citar: @Mapeador, @Planejador, @Programador, @Revisor{% else %}Mensagem para {{ current.nome }} (Enter envia, Shift+Enter quebra linha){% endif %}"
+        placeholder="{% if current.grupo %}Mensagem pro grupo. Só responde quem você citar: @Líder, @Mapeador, @Planejador, @Programador, @Revisor{% else %}Mensagem para {{ current.nome }} (Enter envia, Shift+Enter quebra linha){% endif %}"
         aria-label="Mensagem para {{ current.nome }}"></textarea>
       <button class="btn" type="submit" aria-label="Enviar">{{ icon('send') }}</button>
     </form>
