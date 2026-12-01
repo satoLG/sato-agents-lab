@@ -29,9 +29,10 @@ WORKER_LOCK = threading.Lock()
 WORKER_STARTED = False
 WORKER_WAKE = threading.Event()
 # Sem streaming de tokens, o modelo dá um sinal de progresso ao começar e depois
-# só a resposta: 15 s sem nenhum evento = modelo travado, passa para o próximo
+# só a resposta: 30 s sem nenhum evento = modelo travado, passa para o próximo
 # da lista (web_chat_runner.DEFAULT_MODELS). Reiniciar o worker leva ~2 s.
-MODEL_IDLE_TIMEOUT = 15
+# 15 s era pouco: o Ernie levou 16 s numa pergunta de projetos (prompt de 24 mil caracteres).
+MODEL_IDLE_TIMEOUT = 30
 RUNNER = WarmRunner(HERMES_PYTHON, Path(__file__).resolve().parent.parent / 'tools/web_chat_runner.py', HERMES_ROOT,
                     idle_timeout=MODEL_IDLE_TIMEOUT)
 UNAVAILABLE = "O Sato Agent está fora do ar agora. Tente de novo em alguns minutos."

@@ -217,6 +217,20 @@ def test_runner_events_skip_late_answers_from_a_timed_out_request():
     assert list(module._events(SimpleNamespace(stdout=io.StringIO('')), 'x'))[0]['kind'] == 'error'
 
 
+def test_judge_is_never_from_the_evaluated_family_and_falls_back():
+    module = load_eval()
+    up = lambda model: model != 'nvidia/nemotron-3-ultra-550b-a55b:free'  # o grátis travado
+    assert module.pick_judge('baidu/ernie-5.5-flash-preview:free', ping=up) == 'google/gemma-4-31b-it:free'
+    assert module.pick_judge('nvidia/nemotron-3-ultra-550b-a55b:free', ping=up) == 'google/gemma-4-31b-it:free'
+    only_paid = lambda model: ':free' not in model
+    assert module.pick_judge('baidu/ernie-5.5-flash-preview:free', ping=only_paid) == 'nvidia/nemotron-3-ultra-550b-a55b'
+    with pytest.raises(RuntimeError, match='nenhum juiz'):
+        module.pick_judge('baidu/x', ping=lambda _: False)
+    with pytest.raises(ValueError, match='mesma família'):
+        module.pick_judge('baidu/ernie-5.5-flash-preview:free', 'baidu/outro')
+    assert module.pick_judge('baidu/x', 'google/escolhido') == 'google/escolhido'
+
+
 def test_judge_counts_unsupported_absence_as_invention():
     module = load_eval()
     prompt = module.career_judge_prompt('Q?', 'R', 'E', [], '{}')
