@@ -62,8 +62,14 @@ def _rag_catalog():
     return {**value, 'docs': [scrub(doc) for doc in value.get('docs', [])]}
 
 
+# Limite de aninhamento: corta estruturas patológicas, não dados reais. Era 7 e o
+# contexto é limpo duas vezes (perfil e depois o contexto inteiro): a autoria das
+# frentes da carreira chegava ao modelo como null (achado pelo eval de carreira).
+MAX_DEPTH = 10
+
+
 def scrub(value, depth=0):
-    if depth > 7:
+    if depth > MAX_DEPTH:
         return None
     if isinstance(value, dict):
         return {str(key)[:100]: scrub(item, depth + 1) for key, item in list(value.items())[:80]

@@ -53,8 +53,8 @@ def test_profile_projection_keeps_caveats_with_each_role_and_never_contact(vm):
     profile = knowledge.owner_profile(career())
     roles = {item['role']: item for item in profile['experience']}
     assert roles['Dev II']['ressalvas'] == ['Mudança horizontal, não promoção.']
-    assert roles['Dev II']['frentes'][0]['autoria'] == {'feito_pelo_leo': ['Back-end'],
-                                                         'feito_por_outras_pessoas': ['Motor']}
+    assert roles['Dev II']['frentes'][0]['autoria'] == {'feito_pelo_leo': 'Back-end',
+                                                         'feito_por_outras_pessoas': 'Motor'}
     assert profile['birth_date'] == '2000-01-01'
     assert '0000-0000' not in json.dumps(profile) and 'a@b.c' not in json.dumps(profile)
 
@@ -125,3 +125,14 @@ def test_career_names_attach_details_without_generic_career_words(vm):
     assert 'experience' in chat_context.collect(None, 'O que ele fez no Portal?')['owner_profile']
     assert 'experience' in chat_context.collect(None, 'Ele foi promovido?')['owner_profile']
     assert 'experience' not in chat_context.collect(None, 'Qual a capital da França?')['owner_profile']
+
+
+def test_front_authorship_reaches_both_chats_as_text_not_null(vm):
+    # Regressão: o scrub cortava por profundidade e a autoria chegava como null.
+    install(career())
+    question = 'O que ele fez no Portal?'
+    private = chat_context.collect(None, question)['owner_profile']['experience'][0]['frentes'][0]
+    public = sato_agent.context(question)['owner_profile']['experience'][0]['frentes'][0]
+    for front in (private, public):
+        assert front['autoria'] == {'feito_pelo_leo': 'Back-end', 'feito_por_outras_pessoas': 'Motor'}
+        assert None not in front.values() and None not in front['autoria'].values()
