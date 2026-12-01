@@ -40,6 +40,7 @@ Garantias: tudo é somente leitura. O schema do `events.db` é descoberto em tem
 |--------|-----|
 | Backend | Python 3, Flask, PyYAML, SQLite (`events.db` e fila do chat), SSE |
 | RAG | LanceDB e fastembed (embeddings de 384 dimensões), sincronizado com os repositórios do GitHub ([`docs/rag-sync.md`](docs/rag-sync.md)) |
+| Base de carreira | JSON validado com fonte e autoria, escrito pelo Léo, fora do repo ([`docs/base-de-conhecimento.md`](docs/base-de-conhecimento.md)) |
 | Front | HTMX, ES modules sem framework, Cytoscape (grafo do RAG) |
 | 3D e áudio | Three.js 0.180, shaders próprios (portal, grama, água), Web Audio |
 | Chat | markdown-it, typewriter-effect, ícones Lucide |
@@ -72,7 +73,7 @@ static/
 templates/              base, home, dashboard e fragments/
 tools/                  atualização da VM, RAG, senha do chat, selfcheck, builds
 tests/                  pytest (*.py), unitários JS (*.test.mjs), browser/ (Playwright)
-docs/                   architecture, adr/, sato-agent, mimic-tools, rag-sync, scenic-environments
+docs/                   architecture, adr/, sato-agent, base-de-conhecimento, mimic-tools, rag-sync, scenic-environments
 ```
 
 ## Rodando localmente
