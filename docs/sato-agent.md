@@ -204,7 +204,7 @@ todos os visitantes na fila atrás). Agora cada pergunta tenta, em ordem
 3. `nvidia/nemotron-3-ultra-550b-a55b` (pago, US$ 0,50/M de entrada, US$ 2,15/M de saída)
 
 Sem streaming de tokens, o modelo dá um sinal de progresso ao começar e depois só
-a resposta; 15 s sem nenhum evento (`MODEL_IDLE_TIMEOUT`) descartam o processo
+a resposta; 30 s sem nenhum evento (`MODEL_IDLE_TIMEOUT`) descartam o processo
 (reinício leva ~2 s) e passam ao próximo modelo. Se nenhum responder, o job falha
 na hora com "O Sato Agent está fora do ar agora", sem novas tentativas agendadas.
 Tentativa de ferramenta ou erro de protocolo nunca caem para o próximo modelo.

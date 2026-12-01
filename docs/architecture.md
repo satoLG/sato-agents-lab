@@ -71,7 +71,7 @@ Responda no PR (ou na issue, em "Requisitos não funcionais") quando se aplicar:
 
 | Recurso | Limite |
 |---|---|
-| Processo Hermes do chat | recicla após 100 pedidos ou RSS > 384 MiB; 15 s sem evento do modelo passa ao próximo da cadeia; teto 240 s |
+| Processo Hermes do chat | recicla após 100 pedidos ou RSS > 384 MiB; 30 s sem evento do modelo passa ao próximo da cadeia; teto 240 s |
 | Cache de contexto | 30 s, 48 entradas, 16 MiB serializados |
 | Fila do chat | 3 tentativas, backoff quadrático (15 s × n²); 429 quando cheia |
 | Login do chat | 12 tentativas por 15 min |

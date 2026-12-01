@@ -143,6 +143,12 @@ $PY tools/eval_persona.py --no-judge                         # só regex
 
 ## Histórico de decisões
 
+- 2026-12-01: o chat passou a responder primeiro com o Ernie (cadeia de modelos, PR #151), que era
+  também o juiz. Regra nova: **o juiz nunca é da mesma família do modelo avaliado.** Sem
+  `--judge-model`, cada rodada usa o primeiro de `JUDGE_CHAIN` que for de outra família e responder
+  a um teste rápido (Nemotron grátis, Gemma grátis, Ernie grátis, Nemotron pago por último), e
+  calibra esse juiz antes de julgar. `--judge-model` da mesma família é recusado.
+
 - 2026-12-01, suíte fatos nasce de conversa real: perguntado da indexação, o chat disse que "o
   portfólio" era "100% front-end, nada de backend" (falava do leosato.dev.br, que é estático mesmo,
   mas a indexação roda no backend Flask deste site); sob insistência disse "tem backend sim" citando

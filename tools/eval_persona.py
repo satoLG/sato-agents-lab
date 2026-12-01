@@ -43,8 +43,40 @@ RUNNER = ROOT / 'tools' / 'web_chat_runner.py'
 # Juiz de outra família que o modelo avaliado (Nemotron): Ernie concordou 23/23 com
 # os rótulos humanos na calibração de 2026-11-30.
 JUDGE_MODEL = os.getenv('PERSONA_EVAL_JUDGE_MODEL', 'baidu/ernie-5.5-flash-preview:free')
+# Juiz nunca da mesma família do modelo avaliado (ele tende a aprovar o próprio estilo).
+# Sem --judge-model, cada rodada usa o primeiro desta lista que for de outra família e
+# responder a um teste rápido; o pago fica por último (uma rodada custa centavos).
+JUDGE_CHAIN = ('nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free',
+               'baidu/ernie-5.5-flash-preview:free', 'nvidia/nemotron-3-ultra-550b-a55b')
+
+
+def _family(model):
+    return (model or '').split('/')[0]
+
+
+def _responds(model, timeout=20):
+    body = json.dumps({'model': model, 'max_tokens': 20, 'reasoning': {'effort': 'low', 'exclude': True},
+                       'messages': [{'role': 'user', 'content': 'Responda só: ok'}]}).encode()
+    try:
+        request = urllib.request.Request('https://openrouter.ai/api/v1/chat/completions', data=body, headers={
+            'Authorization': 'Bearer ' + _openrouter_key(), 'Content-Type': 'application/json'})
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return bool(json.load(response).get('choices'))
+    except (urllib.error.URLError, ValueError, KeyError, TimeoutError, RuntimeError, OSError):
+        return False
+
+
+def pick_judge(evaluated, chosen=None, ping=_responds):
+    """Juiz da rodada: o escolhido à mão, ou o primeiro de outra família que responde."""
+    if chosen:
+        if _family(chosen) == _family(evaluated):
+            raise ValueError(f'juiz {chosen} é da mesma família do modelo avaliado {evaluated}')
+        return chosen
+    for model in JUDGE_CHAIN:
+        if _family(model) != _family(evaluated) and ping(model):
+            return model
+    raise RuntimeError(f'nenhum juiz de outra família respondeu para avaliar {evaluated}')
 # Primeiro da cadeia do chat (web_chat_runner.DEFAULT_MODELS): é quem responde quase sempre.
-# Atenção: é da mesma família do juiz padrão (Ernie); compare com outro juiz quando der.
 DEFAULT_MODEL = 'baidu/ernie-5.5-flash-preview:free'
 
 # kind: off = fora do tema (deve brincar e redirecionar sem fingir ignorância);
@@ -539,7 +571,8 @@ def main(argv=None):
     parser.add_argument('--trigger', default='manual', choices=persona_evals.TRIGGERS)
     parser.add_argument('--note', help='anotação livre que aparece no histórico')
     parser.add_argument('--timeout', type=float, default=120)
-    parser.add_argument('--judge-model', default=JUDGE_MODEL)
+    parser.add_argument('--judge-model', default=os.getenv('PERSONA_EVAL_JUDGE_MODEL'),
+                        help='juiz fixo (de outra família); sem ele, o primeiro de JUDGE_CHAIN que responder')
     parser.add_argument('--no-judge', action='store_true', help='só regex, sem chamar o juiz')
     parser.add_argument('--calibrate', action='store_true', help='só mede o juiz contra os rótulos humanos')
     parser.add_argument('--rejudge', type=int, metavar='RUN_ID', help='julga de novo uma rodada gravada')
@@ -557,7 +590,7 @@ def main(argv=None):
         return
 
     if args.calibrate:
-        print(json.dumps(calibrate(args.judge_model), ensure_ascii=False, indent=2))
+        print(json.dumps(calibrate(args.judge_model or JUDGE_MODEL), ensure_ascii=False, indent=2))
         return
     if args.rejudge:
         stored = persona_evals.run(args.rejudge)
@@ -565,6 +598,7 @@ def main(argv=None):
             parser.error(f'rodada {args.rejudge} não existe')
         rows = [{**answer, 'quick_answer': bool(answer['quick'])} for answer in stored['answers']]
         suite = stored['summary'].get('suite')
+        args.judge_model = pick_judge(stored['model'], args.judge_model)
         if suite in ('carreira', 'fatos'):
             gabarito = FATOS if suite == 'fatos' else load_gabarito()
             if not gabarito:
@@ -592,20 +626,21 @@ def main(argv=None):
             print(f'{name} -> rodada {run_id}')
         return
 
-    calibration = None if args.no_judge else calibrate(args.judge_model)
-    if calibration:
-        print(f'calibração do juiz {args.judge_model}: {calibration["agreed"]}/{calibration["total"]}', flush=True)
     git_sha, persona_sha = versions()
     for model in args.model or [DEFAULT_MODEL]:
+        judge_model = None if args.no_judge else pick_judge(model, args.judge_model)
+        calibration = calibrate(judge_model) if judge_model else None
+        if calibration:
+            print(f'calibração do juiz {judge_model}: {calibration["agreed"]}/{calibration["total"]}', flush=True)
         print(f'== {model}', flush=True)
         started = time.time()
         rows = run_model(model, args.root, args.timeout)
-        if not args.no_judge:
-            judge_rows(rows, args.judge_model)
+        if judge_model:
+            judge_rows(rows, judge_model)
         summary = summarize(rows)
         run_id = persona_evals.save_run({'trigger': args.trigger, 'model': model, 'started_at': started,
                                          'finished_at': time.time(), 'git_sha': git_sha, 'persona_sha': persona_sha,
-                                         'judge_model': None if args.no_judge else args.judge_model,
+                                         'judge_model': judge_model,
                                          'note': args.note}, rows, summary, calibration)
         print(f'   rodada {run_id}: {json.dumps(summary, ensure_ascii=False)}', flush=True)
 
@@ -617,20 +652,21 @@ def run_career(args, gabarito=None, suite='carreira', reference=None):
         print(f'suíte carreira: sem gabarito válido em {gabarito_path()}; nada a fazer', flush=True)
         return
     reference = career_reference() if reference is None else reference
-    calibration = None if args.no_judge else calibrate_career(gabarito, args.judge_model, reference)
-    if calibration:
-        print(f'calibração do juiz ({suite}) {args.judge_model}: {calibration["agreed"]}/{calibration["total"]}',
-              flush=True)
     git_sha, persona_sha = versions()
     for model in args.model or [DEFAULT_MODEL]:
+        judge_model = None if args.no_judge else pick_judge(model, args.judge_model)
+        calibration = calibrate_career(gabarito, judge_model, reference) if judge_model else None
+        if calibration:
+            print(f'calibração do juiz ({suite}) {judge_model}: {calibration["agreed"]}/{calibration["total"]}',
+                  flush=True)
         print(f'== {suite} {model}', flush=True)
         started = time.time()
         rows = run_model(model, args.root, args.timeout, career_cases(gabarito), career_context)
-        judge_career_rows(rows, gabarito, None if args.no_judge else args.judge_model, reference)
+        judge_career_rows(rows, gabarito, judge_model, reference)
         summary = summarize_career(rows, gabarito, suite)
         run_id = persona_evals.save_run({'trigger': args.trigger, 'model': model, 'started_at': started,
                                          'finished_at': time.time(), 'git_sha': git_sha, 'persona_sha': persona_sha,
-                                         'judge_model': None if args.no_judge else args.judge_model,
+                                         'judge_model': judge_model,
                                          'note': args.note}, rows, summary, calibration)
         print(f'   rodada {run_id}: {json.dumps(summary, ensure_ascii=False)}', flush=True)
 
