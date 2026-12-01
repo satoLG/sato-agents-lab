@@ -1,0 +1,47 @@
+id: pr-118-custo-e-teto
+source_pr: 118
+repo: satoLG/sato-agents-lab
+base_commit: 4abee8a5ff5d5f9833d9cec855129ee87754bbf5
+merge_commit: c45728614cc36577d472fc1cbeb6d7a018a81bbb
+split: ajuste
+titulo: "Custo por card, teto de gasto e execução mais barata"
+proposta: |
+  **Problema** — O executor do kanbagent (`hermes_dashboard/kanbagent_exec.py`) não registra quanto cada
+  card custa, não tem teto de gasto e repete níveis caros sem necessidade.
+  **Tamanho:** médio
+  **O que fazer**
+  - Domínio (`hermes_dashboard/kanbagent.py`), migração só aditiva: tabela `card_runs` (card, pedido,
+    tipo, modelo, custo US$, turnos, duração ms, data). `record_run(card_id, kind, model, cost_usd=0.0,
+    turns=0, duration_ms=0, job_id=None)` grava uma chamada (custo negativo vira 0);
+    `job_cost(job_id)` soma o custo de um pedido; `card_cost(card_id)` devolve `{"total", "chamadas",
+    "por_modelo": [{"model", "chamadas", "cost_usd"}]}` (do mais caro ao mais barato) e `card()` inclui
+    esse resultado em `custo`.
+  - `parse_usage(stdout)` no executor: `(custo, turnos, ms)` do JSON que a CLI imprime com
+    `--output-format json` (`total_cost_usd`, `num_turns`, `duration_ms`); qualquer coisa que não seja um
+    objeto JSON vira `(0.0, 0, 0)`. O `Sandbox.run_claude` grava cada chamada com `record_run` (com o
+    `job_id` do pedido); a revisão do Hermes também registra a dela.
+  - Planejador: `planner_model(proposta, titulo)` é sempre `sonnet`, e `opus` só quando a proposta diz
+    "Tamanho: grande" (arte no título não muda o planejador). `task_limit(proposta)`: pequeno 2 tarefas,
+    médio 4, grande `MAX_TASKS`, sem tamanho 4; o prompt do planejador usa esse limite e pede para agrupar
+    passos.
+  - Escada: tentativas por nível `{"free": 2, "haiku": 2, "sonnet": 1, "opus": 1}`, mas o nível em que a
+    tarefa começa sempre ganha 2 tentativas. Ex.: sonnet → `[("sonnet", 1), ("sonnet", 2), ("opus", 1)]`;
+    haiku → haiku 1, haiku 2, sonnet 1, opus 1; opus → opus 1, opus 2.
+  - Teto por execução `BUDGET_USD` (env `KANBAGENT_CARD_BUDGET_USD`, padrão 5): antes de cada tentativa,
+    se o gasto do pedido já passou do teto, falha com mensagem que começa com "Teto de gasto" e mantém o
+    trabalho feito no branch.
+  - Página do card: seção de custo só quando há chamadas, com o total (`US$ 0.70`), "N chamada(s)" e o
+    custo por modelo; sem chamadas, a palavra "Custo" não aparece.
+  **Critérios de aceite**
+  - C1: cada chamada do Claude grava custo no card e o card soma por modelo — verificar: teste
+  - C2: o teto interrompe a execução antes da próxima tarefa — verificar: teste
+  - C3: escada, planejador e limite de tarefas seguem as regras acima — verificar: teste
+  - C4: a página do card mostra o custo total, as chamadas e o custo por modelo — verificar: teste
+  **Decisão de arquitetura** — não
+  **Dúvidas** — nenhuma
+hidden_tests:
+  - tests/test_kanbagent_exec.py
+  - tests/test_kanbagent_web.py
+grade: >-
+  { [ -d .venv ] || uv venv -q .venv; } && uv pip install -q -p .venv flask pyyaml pytest &&
+  .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_kanbagent_exec.py tests/test_kanbagent_web.py
