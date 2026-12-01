@@ -303,7 +303,8 @@ def build_vendor_prompt(history):
     lines = [f"{'Léo' if m['autor'] == 'sato' else 'Você'}: {m['texto']}" for m in history[-HISTORY:]]
     last = next((m["texto"] for m in reversed(history) if m["autor"] == "sato"), "")
     try:
-        facts = json.dumps(sato_agent.context(last), ensure_ascii=False)[:12000]
+        # Inteiro, como a home manda (perfil do Léo + trechos do RAG): cortar deixava o perfil de fora.
+        facts = json.dumps({"vm_context": sato_agent.context(last)}, ensure_ascii=False)
     except Exception:   # sem RAG/perfil a persona ainda responde
         LOG.exception("kanbagent-chat: contexto do vendedor indisponível")
         facts = "{}"
