@@ -136,15 +136,23 @@ def wants_telemetry(question):
 _STOPWORDS = {"para", "como", "sobre", "entre", "ultimo", "atual", "desenvolvedor", "software", "sistemas"}
 
 
+def _plain_words(text, minimum):
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return {word for word in re.findall(r"\w+", text) if len(word) >= minimum}
+
+
 def _career_terms(profile):
+    # Empresas contam a partir de 3 letras ("TEx"); os demais nomes, de 4, para não
+    # disparar com palavras curtas e comuns.
+    organizations = " ".join(str(job.get("organization") or "") for job in profile.get("experience") or [])
     names = []
     for job in profile.get("experience") or []:
-        names += [job.get("organization"), job.get("role")]
+        names += [job.get("role")]
         names += [front.get("name") for front in job.get("frentes") or [] if isinstance(front, dict)]
     names += [school.get("institution") for school in profile.get("education") or [] if isinstance(school, dict)]
     names += [project.get("name") for project in profile.get("projects") or [] if isinstance(project, dict)]
-    text = unicodedata.normalize("NFKD", " ".join(str(name) for name in names if name)).encode("ascii", "ignore")
-    return {word for word in re.findall(r"\w+", text.decode().lower()) if len(word) >= 4} - _STOPWORDS
+    words = _plain_words(" ".join(str(name) for name in names if name), 4) | _plain_words(organizations, 3)
+    return words - _STOPWORDS
 
 
 def _owner_profile(question):
