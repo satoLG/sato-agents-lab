@@ -3,7 +3,7 @@
 {% set kb_page = 'team' %}
 {% block title %}Time · kanbagent{% endblock %}
 {% block kb_content %}
-<div class="kb-head"><div><h1>Time</h1><p class="muted">Cada agente age só na sua etapa. Você aprova a proposta e a entrega.</p></div></div>
+<div class="kb-head"><div><h1>Time</h1><p class="muted">O Líder coordena, cada agente age só na sua etapa e o Vendedor só conversa. Você aprova a proposta e a entrega.</p></div></div>
 
 <ol class="kb-team" aria-label="Agentes, na ordem em que o card passa por eles">
   {% for a in agents %}
@@ -14,8 +14,8 @@
     <h2>{{ a.nome }}</h2>
     <p class="kb-agent-role">{{ a.cargo }}</p>
     <p class="kb-agent-tags">
-      <span class="kb-chip" title="{{ 'Hermes · perfil ' ~ a.perfil if a.motor == 'hermes' else 'Claude Code' }}">{{ icon('bot') }} {{ 'Hermes' if a.motor == 'hermes' else 'Claude' }} · {{ a.modelo }}</span>
-      {% for s in a.etapas %}<span class="kb-chip">{{ kb_labels[s] }}</span>{% endfor %}
+      <span class="kb-chip" title="{{ a.motor_desc }}">{{ icon('bot') }} {{ a.motor_label }} · {{ a.modelo }}</span>
+      {% for s in a.etapas %}<span class="kb-chip">{{ kb_labels[s] }}</span>{% else %}<span class="kb-chip">{{ 'Coordena' if a.slug == 'hermes' else 'Só conversa' }}</span>{% endfor %}
     </p>
     <p class="kb-agent-summary" title="{{ a.resumo }}">{{ a.curto }}</p>
     <p class="kb-agent-status{% if job %} busy{% endif %}" role="status">

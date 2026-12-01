@@ -19,9 +19,29 @@ def test_send_queues_a_pending_reply_and_blocks_a_second_one(db):
         chat.send("revisor", "e aí?")
     chat.send("planejador", "outra conversa")                    # cada agente tem a sua fila
     with pytest.raises(kb.NotFound):
-        chat.send("hermes", "x")
+        chat.send("fulano", "x")
     with pytest.raises(ValueError):
         chat.send("revisor", " ")
+
+
+def test_leader_and_seller_talk_but_only_the_leader_joins_card_groups(db):
+    chat.send("hermes", "como está o time?")
+    chat.send("vendedor", "quem é o Léo?")
+    seen = {}
+
+    def hermes(agent, prompt):
+        seen[agent] = prompt
+        return 0, "Tudo andando.", 0.0
+
+    def persona(agent, prompt):
+        seen[agent] = prompt
+        return 0, "O Léo é engenheiro de software.", 0.0
+
+    assert chat.drain({"hermes": hermes, "claude": None, "persona": persona}) == 2
+    assert "Líder" in seen["hermes"] and "Hermes · núcleo" in seen["hermes"]
+    assert "Sato Agent" in seen["vendedor"] and "falando com o próprio Léo" in seen["vendedor"]
+    assert [m["texto"] for m in chat.messages("vendedor")][-1] == "O Léo é engenheiro de software."
+    assert chat.mentions("@Líder @Vendedor @Revisor") == ["hermes", "revisor"]
 
 
 def test_worker_answers_with_the_agent_engine_and_role_prompt(db):
