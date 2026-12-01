@@ -127,12 +127,27 @@ def wants_telemetry(question):
     } or re.search(r"\bvm\b", question, re.I))
 
 
+_STOPWORDS = {"para", "como", "sobre", "entre", "ultimo", "atual", "desenvolvedor", "software", "sistemas"}
+
+
+def _career_terms(profile):
+    names = []
+    for job in profile.get("experience") or []:
+        names += [job.get("organization"), job.get("role")]
+        names += [front.get("name") for front in job.get("fronts") or [] if isinstance(front, dict)]
+    names += [school.get("institution") for school in profile.get("education") or [] if isinstance(school, dict)]
+    names += [project.get("name") for project in profile.get("projects") or [] if isinstance(project, dict)]
+    text = unicodedata.normalize("NFKD", " ".join(str(name) for name in names if name)).encode("ascii", "ignore")
+    return {word for word in re.findall(r"\w+", text.decode().lower()) if len(word) >= 4} - _STOPWORDS
+
+
 def _owner_profile(question):
     plain = unicodedata.normalize("NFKD", question).encode("ascii", "ignore").decode().lower()
     birth = re.search(r"\b(?:nascimento|nasceu|nasci|idade|aniversario)\b", plain)
     owner = re.search(r"\b(?:leo(?:nardo)?|gutierrez|sato|meu|minha|meus|minhas|mim|eu|nasci)\b", plain)
     details = re.search(r"\b(?:bio(?:grafia)?|perfil|carreira|curriculo|formacao|estudos|faculdade|formou|"
-                        r"certificad\w*|certificac\w*|experiencia|cargos?|empregos?|trabalh\w*)\b", plain)
+                        r"certificad\w*|certificac\w*|experiencia|cargos?|empregos?|trabalh\w*|promo\w*|"
+                        r"empresas?|lider\w*|lideran\w*|mentor\w*|equipes?|autoria|entreg\w*)\b", plain)
     personal_languages = re.search(r"\b(?:linguagens?|tecnologias?)\b.*\b(?:us\w*|conhec\w*|domin\w*)\b", plain)
     # The career base (written by Léo, with sources and authorship) replaces the old
     # owner-profile.json; the old file is only a fallback until the base exists.
@@ -148,6 +163,9 @@ def _owner_profile(question):
     # Detailed career records are attached on demand, including pronoun follow-ups.
     fields = ("name", "website", "linkedin", "github", "location", "objective", "languages", "bio", "skills",
               "sources")
+    # Names that only exist in the career itself (companies, roles, fronts, schools) also
+    # count: "o que ele fez no Portal de Finanças?" has no generic career word.
+    details = details or set(re.findall(r"\w+", plain)) & _career_terms(data)
     if details or personal_languages:
         fields += ("experience", "education", "certificates", "projects", "caveats", "project_languages")
     if owner and birth:

@@ -117,3 +117,10 @@ def test_importer_rejects_invalid_file(vm, tmp_path):
     new.write_text(json.dumps(career(person={})), encoding='utf-8')
     assert import_knowledge.main(['carreira', str(new), '--apply']) == 1
     assert not knowledge.career_path().exists()
+
+
+def test_career_names_attach_details_without_generic_career_words(vm):
+    install(career())
+    assert 'experience' in chat_context.collect(None, 'O que ele fez no Portal?')['owner_profile']
+    assert 'experience' in chat_context.collect(None, 'Ele foi promovido?')['owner_profile']
+    assert 'experience' not in chat_context.collect(None, 'Qual a capital da França?')['owner_profile']
