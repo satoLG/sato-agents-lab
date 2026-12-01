@@ -1,0 +1,89 @@
+// Composer helpers for the home chat: a Telegram-style command list that opens
+// on "/" (pick with the mouse, arrows + Enter/Tab, or just type the command),
+// and the row of suggestion chips shown above an empty conversation.
+export const COMMANDS=[
+ {name:'/mimic',args:'algo',hint:'O robô imita algo com o visor e os braços',insert:'/mimic '},
+ {name:'/mimic parar',hint:'Para a imitação em andamento',run:true},
+ {name:'/nova',hint:'Começa uma conversa nova',run:true},
+ {name:'/historico',hint:'Abre suas conversas anteriores',run:true},
+];
+const plain=text=>text.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+
+// The command typed at the start of a message, if any ("/mimic gato" → /mimic).
+export function matchCommand(text){
+ const value=plain(text.trimStart());if(!value.startsWith('/'))return null;
+ return [...COMMANDS].sort((a,b)=>b.name.length-a.name.length).find(command=>value===command.name||value.startsWith(command.name+' ')&&!command.run)||null;
+}
+// A whole message that is exactly one of the commands that run on their own.
+export function runnableCommand(text){const value=plain(text.trim()).replace(/\s+/g,' ');return COMMANDS.find(command=>command.run&&value===command.name)||null;}
+// Commands still matching what has been typed after "/".
+export function filterCommands(text){
+ const value=plain(text.trimStart());if(!value.startsWith('/')||/\n/.test(value))return [];
+ return COMMANDS.filter(command=>command.name.startsWith(value));
+}
+
+export function createCommandMenu({input,menu,composer,onRun,onPick}){
+ let items=[],active=0,dismissed=null;
+ function render(){
+  menu.replaceChildren();
+  items.forEach((command,index)=>{
+   const option=document.createElement('button');option.type='button';option.id=`home-command-${index}`;option.className='command-option';option.setAttribute('role','option');option.setAttribute('aria-selected',String(index===active));option.tabIndex=-1;
+   const name=document.createElement('strong');name.textContent=command.name;if(command.args){const args=document.createElement('em');args.textContent=` ${command.args}`;name.append(args);}
+   const hint=document.createElement('span');hint.textContent=command.hint;option.append(name,hint);
+   option.addEventListener('pointerdown',event=>event.preventDefault());option.addEventListener('click',()=>choose(command));
+   menu.append(option);
+  });
+  input.setAttribute('aria-activedescendant',items.length?`home-command-${active}`:'');
+ }
+ function update(){
+  const value=input.value,recognized=matchCommand(value);
+  composer.dataset.command=recognized?'true':'false';
+  const next=value===dismissed?[]:filterCommands(value);
+  const changed=next.length!==items.length||next.some((command,index)=>command!==items[index]);
+  items=next;if(changed)active=0;
+  input.setAttribute('aria-expanded',String(!!items.length));
+  if(changed||items.length)render();
+  menu.hidden=!items.length;
+ }
+ function close(){dismissed=input.value;items=[];menu.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');}
+ function choose(command){
+  if(command.run){input.value='';close();dismissed=null;update();onRun(command);}
+  else{input.value=command.insert;dismissed=null;update();onPick?.(command);}
+  input.focus({preventScroll:true});
+  input.setSelectionRange(input.value.length,input.value.length);
+ }
+ input.addEventListener('input',()=>{if(input.value!==dismissed)dismissed=null;update();});
+ input.addEventListener('blur',()=>{menu.hidden=true;});
+ input.addEventListener('focus',update);
+ // Runs before the composer's own Enter handler, which skips prevented events.
+ input.addEventListener('keydown',event=>{
+  if(menu.hidden||!items.length||event.isComposing)return;
+  if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();active=(active+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;render();menu.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'});}
+  else if(event.key==='Enter'&&!event.shiftKey||event.key==='Tab'){event.preventDefault();event.stopImmediatePropagation();choose(items[active]);}
+  else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}
+ });
+ update();
+ return {update,close,get open(){return !menu.hidden;}};
+}
+
+// Chips above the composer. `show` pops them in one by one; scrolling sideways
+// stays possible on narrow screens without a visible scrollbar.
+export function createSuggestions(root,{juice,onPick}){
+ let shown=false,revision=0;
+ root.addEventListener('click',event=>{const chip=event.target.closest('[data-suggestion]');if(chip)onPick(chip.dataset.suggestion);});
+ function set(value){
+  value=!!value;if(value===shown)return;shown=value;const current=++revision;
+  const chips=[...root.querySelectorAll('.suggestion-chip')];
+  if(!value){
+   // A quick shrink, no particles; a newer show() cancels it.
+   if(root.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches){root.hidden=true;return;}
+   const exits=chips.map(chip=>chip.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(.8)'}],{duration:160,easing:'ease-in',fill:'forwards'}));
+   Promise.all(exits.map(exit=>exit.finished)).then(()=>{if(current===revision)root.hidden=true;exits.forEach(exit=>exit.cancel());},()=>{});
+   return;
+  }
+  chips.forEach(chip=>chip.getAnimations().forEach(animation=>animation.cancel()));
+  root.scrollLeft=0;chips.forEach(chip=>chip.classList.add('juice-waiting'));root.hidden=false;
+  juice.cascade(chips,{gap:120,sound:'pop',isCurrent:()=>current===revision&&shown});
+ }
+ return {set,get shown(){return shown;}};
+}

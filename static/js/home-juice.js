@@ -1,5 +1,6 @@
-// Home-page "juice": bouncy pop-ins, light shrink pop-outs with particles, and
-// crunchy UI sounds. Elements keep using `el.hidden`; watched elements get an
+// Home-page "juice": bouncy pop-ins, light shrink pop-outs, and crunchy UI
+// sounds. Particles are kept for a few big moments (the loading screen leaving,
+// a dialog closing) and only for elements watched with `particles: true`. Elements keep using `el.hidden`; watched elements get an
 // instance accessor so the logical state flips at once while the visual exit
 // can play out. Reduced motion skips every animation and particle.
 export function createHomeJuice(root,audio){
@@ -55,8 +56,8 @@ export function createHomeJuice(root,audio){
   requestAnimationFrame(check);
  }
  const springs={normal:{small:[.5,1.13,.94,1.03,1],big:[.94,1.025,.995,1,1],duration:520},intro:{small:[.25,1.2,.9,1.05,1],big:[.6,1.08,.96,1.015,1],duration:700}};
- function pop(el,{sound:kind,pitch=1,delay=0,fade=true,strength='normal'}={}){
-  if(!el||disposed)return false;const now=performance.now();if(now-(lastPop.get(el)||-1e9)<90||!visible(el))return false;lastPop.set(el,now);
+ function pop(el,{sound:kind,pitch=1,delay=0,fade=true,strength='normal',force=false}={}){
+  if(!el||disposed)return false;const now=performance.now();if(!force&&(now-(lastPop.get(el)||-1e9)<90||!visible(el)))return false;lastPop.set(el,now);
   if(still()){sound(kind,{pitch});return true;}
   const spring=springs[strength],big=isBig(el.getBoundingClientRect()),scales=big?spring.big:spring.small,duration=big&&strength==='normal'?380:spring.duration;
   const animation=el.animate(scales.map((value,index)=>({transform:`scale(${value})`,offset:[0,.42,.66,.84,1][index]})),{duration,delay,easing:'cubic-bezier(.25,.8,.35,1)',composite:'add',fill:'backwards'});
@@ -86,7 +87,7 @@ export function createHomeJuice(root,audio){
  function stopExit(el,state){if(!state.exit)return;const animations=state.exit;state.exit=null;exiting.delete(el);delete el.dataset.juiceOut;animations.forEach(animation=>animation.cancel());}
  function startExit(el,state,rect){
   el.dataset.juiceOut='';const {shrink:selector,burst:burstSelector}=state.options,target=selector&&el.querySelector(selector)||el,burstNode=burstSelector&&el.querySelector(burstSelector);
-  const animations=shrink(el,rect,{target,burstRect:burstNode?burstNode.getBoundingClientRect():rect});state.exit=animations;
+  const animations=shrink(el,rect,{target,burstAt:state.options.particles?'middle':'none',burstRect:burstNode?burstNode.getBoundingClientRect():rect});state.exit=animations;
   const done=Promise.all(animations.map(animation=>animation.finished)).then(()=>{if(state.exit!==animations)return;state.exit=null;exiting.delete(el);delete el.dataset.juiceOut;if(state.logical)el.setAttribute('hidden','');animations.forEach(animation=>animation.cancel());},()=>{});
   exiting.set(el,done);
  }
@@ -138,8 +139,23 @@ export function createHomeJuice(root,audio){
  function inView(el){const rect=el.getBoundingClientRect();return rect.bottom>0&&rect.top<innerHeight&&rect.width>0;}
  function stagger(container,selector,{sounds=true}={}){
   if(!selector)return;
-  const items=[...container.querySelectorAll(selector)].filter(el=>visible(el)&&inView(el)).slice(-10);
+  const items=[...container.querySelectorAll(selector)].filter(el=>visible(el)&&inView(el)&&!el.closest('[data-juice-hold]')).slice(-10);
   items.forEach((el,index)=>pop(el,{sound:sounds?'pop':null,pitch:1+Math.min(index,8)*.06,delay:80+index*90}));
+ }
+
+ // One by one, for real: each item stays invisible (`.juice-waiting`) until its
+ // turn, and the next turn waits both for the gap and for a few painted frames
+ // of the previous pop, so a busy main thread slows the cascade down instead of
+ // letting everything land at once.
+ async function cascade(items,{gap=110,sound:kind='pop',isCurrent=()=>true}={}){
+  const frames=n=>new Promise(resolve=>{let left=n;const step=()=>--left<=0?resolve():requestAnimationFrame(step);requestAnimationFrame(step);});
+  for(const [index,el] of items.entries()){
+   if(disposed||!isCurrent()){items.forEach(item=>item.classList.remove('juice-waiting'));return false;}
+   el.classList.remove('juice-waiting');
+   pop(el,{sound:kind,pitch:1+Math.min(index,8)*.06,force:true});
+   if(index<items.length-1&&!still())await Promise.all([frames(3),new Promise(resolve=>setTimeout(resolve,gap))]);
+  }
+  return true;
  }
 
  // Lists: animate only items whose key is new while the list is on screen.
@@ -208,7 +224,7 @@ export function createHomeJuice(root,audio){
   controls.forEach((el,index)=>pop(el,{sound:'pop',pitch:1.05+index*.08,delay:560+index*120,strength:'intro'}));
  }
 
- return {watch,pop,burst,list,dialog,stagger,reveal,text,settled,
+ return {watch,pop,burst,list,dialog,stagger,cascade,reveal,text,settled,
   endIntro(){setTimeout(()=>{intro=false;},1500);},
   get intro(){return intro;},
   dispose(){disposed=true;clearTimeout(introFallback);cancelAnimationFrame(frame);frame=0;particles=[];canvas.remove();removeEventListener('resize',resize);removeEventListener('pointerup',pointerUp);removeEventListener('pointercancel',pointerUp);}};

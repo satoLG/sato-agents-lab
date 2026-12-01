@@ -8,6 +8,7 @@
   <meta name="theme-color" content="#111b21">
   <meta name="color-scheme" content="dark">
   <title>Sato Agent</title>
+  <link rel="preload" href="{{ url_for('versioned_asset', version=asset_version, filename='fonts/Nunito.ttf') }}" as="font" type="font/ttf" crossorigin>
   <link rel="icon" href="{{ url_for('versioned_asset', version=asset_version, filename='sato-logo.png') }}" type="image/png">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/identity.css') }}">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/scene-ui.css') }}">
@@ -27,16 +28,8 @@
   <p id="home-explore-hint" role="status" hidden>WASD ou setas · arraste para girar · Esc para sair</p>
   <button id="chat-peek" class="glass scene-icon" type="button" aria-label="Mostrar últimas mensagens" aria-expanded="true" aria-controls="home-speech last-question" hidden>{{ icon('history') }}</button>
   <button id="robot-touch" type="button" aria-label="Cumprimentar o robô" hidden></button>
-  <aside id="robot-curiosity" hidden>
-    <button id="robot-question-toggle" class="glass" type="button" aria-label="Perguntas para começar" aria-expanded="false" aria-controls="robot-questions">?</button>
-    <div id="robot-questions" role="group" aria-label="Perguntas para começar" hidden inert>
-      <button class="question-bubble glass" type="button" data-suggestion="about">Quem é Sato?</button>
-      <button class="question-bubble glass" type="button" data-suggestion="work">No que ele tem trabalhado?</button>
-      <button class="question-bubble glass" type="button" data-suggestion="rabbit"><svg class="mime-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7c0-2.5 2.7-4 6-4s6 1.5 6 4M4 8h16M6.5 10v4.5a5.5 5.5 0 0 0 11 0V10M9 14l-1 2m7-2 1 2M10 18h4"/><circle cx="9.5" cy="12" r=".65" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".65" fill="currentColor" stroke="none"/></svg><span>Imite um coelho</span></button>
-    </div>
-  </aside>
   <div id="home-speech" aria-live="polite" aria-atomic="true" hidden></div>
-  {{ loading('home-loading','home-progress','home-loading-stage','Carregando robô…') }}
+  {{ loading('home-loading','home-progress','home-loading-stage','Carregando robô…','Sato Agent') }}
   <p id="home-fallback" class="glass" hidden>O robô precisa de WebGL 2 para aparecer. Você pode continuar conversando abaixo.</p>
   <section id="home-history" aria-label="Histórico da conversa" hidden>
     <header class="history-header glass"><button id="history-close" class="icon-button" type="button" aria-label="Fechar histórico">{{ icon('arrow-left') }}</button><div><h2 id="history-title">Conversas</h2><span id="history-subtitle">Seu histórico com Sato Agent</span></div><button id="history-new" class="text-button" type="button">Nova conversa</button><button id="history-sessions" class="text-button" type="button" hidden>Lista de sessões</button></header>
@@ -46,12 +39,18 @@
   </section>
   <section id="home-chat" aria-label="Chat com Sato Agent" hidden>
     <div id="last-question" class="glass" hidden><span>Você</span><span id="last-question-text"></span><div class="bubble-actions"><button id="question-more" class="text-button" type="button" hidden><span>Ver mais</span></button><span class="bubble-meta"><button id="question-copy" class="copy-button" type="button" aria-label="Copiar pergunta" title="Copiar pergunta">{{ icon('copy') }}</button><time id="question-time"></time></span></div></div>
+    <div id="home-suggestions" role="group" aria-label="Sugestões para começar" hidden>
+      <button class="suggestion-chip glass" type="button" data-suggestion="about">Quem é Sato?</button>
+      <button class="suggestion-chip glass" type="button" data-suggestion="work">No que ele tem trabalhado?</button>
+      <button class="suggestion-chip glass" type="button" data-suggestion="rabbit"><svg class="mime-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7c0-2.5 2.7-4 6-4s6 1.5 6 4M4 8h16M6.5 10v4.5a5.5 5.5 0 0 0 11 0V10M9 14l-1 2m7-2 1 2M10 18h4"/><circle cx="9.5" cy="12" r=".65" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".65" fill="currentColor" stroke="none"/></svg><span>Imite um coelho</span></button>
+    </div>
+    <div id="home-commands" class="glass" role="listbox" aria-label="Comandos" hidden></div>
     <div class="home-composer glass">
       <p id="home-chat-status" class="sr-only" role="status">Conectando…</p>
       <form id="home-login" hidden><label for="home-password">Entre para conversar com Sato Agent</label><div><input id="home-password" type="password" autocomplete="current-password" placeholder="Senha do chat" required><button class="icon-button" type="submit" aria-label="Entrar no chat" title="Entrar">{{ icon('log-in') }}</button></div></form>
       <div class="composer-row">
         <button id="home-history-toggle" class="icon-button" type="button" aria-label="Abrir histórico da conversa" title="Histórico" aria-expanded="false" aria-controls="home-history">{{ icon('history') }}</button>
-        <form id="home-form"><label class="sr-only" for="home-input">Sua mensagem para Sato Agent</label><textarea id="home-input" rows="1" maxlength="4000" placeholder="Mensagem…" autocomplete="off" required disabled></textarea><button id="home-send" class="icon-button" type="submit" aria-label="Enviar mensagem" disabled>{{ icon('arrow-up') }}</button></form>
+        <form id="home-form"><label class="sr-only" for="home-input">Sua mensagem para Sato Agent. Digite / para ver os comandos.</label><textarea id="home-input" rows="1" maxlength="4000" placeholder="Pergunte algo…" autocomplete="off" required disabled aria-autocomplete="list" aria-controls="home-commands"></textarea><button id="home-send" class="icon-button" type="submit" aria-label="Enviar mensagem" disabled>{{ icon('arrow-up') }}</button></form>
         <button id="home-explore" class="icon-button" type="button" aria-label="Explorar cenário" title="Explorar cenário" aria-pressed="false" aria-describedby="home-explore-hint" hidden><svg class="explore-play" aria-hidden="true"><path d="m8 5 12 7-12 7Z"/></svg><svg class="explore-stop" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
         <button id="home-settings-toggle" class="icon-button" type="button" aria-label="Configurações" title="Configurações" aria-haspopup="dialog" aria-controls="home-settings">{{ icon('settings-2') }}</button>
       </div>

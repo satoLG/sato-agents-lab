@@ -8,7 +8,8 @@ import {fitChatPreview} from './chat-preview.js';
 import {createHomeWallpaper} from './home-wallpaper.js';
 import {createHomeJuice} from './home-juice.js';
 import {planMimic} from './robot-mimic.js';
-import {createQuestionBubbles} from './question-bubbles.js';
+import {createLoadingBot} from './loading-bot.js';
+import {createCommandMenu,createSuggestions,runnableCommand} from './home-composer.js';
 
 const $=id=>document.getElementById(id),API='/api/lab/hermes-chat',ROBOT='guide:hermes';
 const bubble=createSpeechBubble();$('home-speech').append(bubble.el);
@@ -20,7 +21,8 @@ let wallpaper,scene,pose,csrf=null,authenticated=false,available=false,jobs=[],p
 let currentQuestion='',speechPending=false,previewTimer;
 let conversations=[],conversationId=null,conversationTitle='',conversationRevision=0,historyView='sessions',hasEarlier=false,loadedEarlier=false,retryMessage=null;
 const awaitingAnswers=new Set(),animatedAnswers=new Set(),playedMimics=new Set(),mimicReports=new Map();
-const questions=createQuestionBubbles($('robot-questions'),$('robot-question-toggle'));
+const loadingBot=createLoadingBot($('home-loading').querySelector('.loading-core'),{src:new URL('../images/loading-bot.png',import.meta.url).href});
+const PLACEHOLDER='Pergunte algo…';
 const suggestedAnswers=new Map([
  ['about',{question:'Quem é Sato?',answer:'Léo Sato é desenvolvedor de software. Conheça sua trajetória no portfólio: https://leosato.dev.br.'}],
  ['work',{question:'No que ele tem trabalhado?',answer:'Conheça os trabalhos do Léo no GitHub: https://github.com/satoLG.'}],
@@ -30,10 +32,13 @@ const suggestedAnswers=new Map([
 fetch('/api/sato-agent/suggestions',{signal:AbortSignal.timeout(12000)}).then(response=>response.ok?response.json():null).then(data=>{for(const item of data?.suggestions||[])if(suggestedAnswers.has(item.id)&&typeof item.question==='string'&&(typeof item.answer==='string'||item.id==='rabbit'))suggestedAnswers.set(item.id,item);}).catch(()=>{});
 const questionCopy=copyMessageButton(()=>currentQuestion,'Copiar pergunta');questionCopy.id='question-copy';$('question-copy').replaceWith(questionCopy);
 const audio=createCompanionAudio(active=>{$('home-sound').setAttribute('aria-pressed',String(active));$('home-sound').setAttribute('aria-label',active?'Silenciar robô':'Ativar som do robô');});
-// Every hidden toggle on the home page pops in with a bounce or shrinks out with particles.
+// Every hidden toggle on the home page pops in with a bounce or shrinks out;
+// only the loading screen leaves with particles. A thread's own messages are
+// revealed by revealThread, one by one, never by the containers' stagger; their
+// wrapper never scales, or it would become the log's containing block mid-reveal.
 const juice=createHomeJuice($('home'),audio);
-const juiceOptions={'home-loading':{shrink:'.loading-core',burst:'.loading-core'},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card,.history-question,.history-answer'},'history-thread':{stagger:'.history-question,.history-answer'},'home-sessions':{stagger:'.session-card'},'home-speech':{sound:'message'},'last-question':{sound:'message'},'chat-peek':{fade:false}};
-for(const el of document.querySelectorAll('#home [id]'))if(el.id!=='robot-touch'&&el.id!=='robot-questions')juice.watch(el,juiceOptions[el.id]);
+const juiceOptions={'home-loading':{shrink:'.loading-core',burst:'.loading-core',particles:true},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card'},'home-sessions':{stagger:'.session-card'},'home-speech':{sound:'message'},'last-question':{sound:'message'},'chat-peek':{fade:false},'home-suggestions':{fade:false},'home-commands':{fade:false}};
+for(const el of document.querySelectorAll('#home [id]'))if(!['robot-touch','home-suggestions','home-commands','history-thread'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
 juice.watch(bubble.copy);
 createHomeWallpaper($('home'),$('home-art')).then(value=>{if(disposed)value.dispose();else wallpaper=value;}).catch(error=>console.warn('Wallpaper animation unavailable',error));
 const typing=createChatTypewriter(audio,()=>{measurePreviews();placeSpeech();historyScroll();schedulePreviewCollapse();});
@@ -48,7 +53,7 @@ function setPreviewCollapsed(collapsed){
  $('home').dataset.previewCollapsed=String(collapsed);
  for(const id of ['home-speech','last-question']){$(id).inert=collapsed;$(id).setAttribute('aria-hidden',String(collapsed));}
  $('chat-peek').hidden=!jobs.length;$('chat-peek').setAttribute('aria-expanded',String(!collapsed));$('chat-peek').tabIndex=collapsed?0:-1;
- for(const rect of rects)juice.burst(rect,{count:12});if(rects.length)juice.pop($('chat-peek'),{fade:false,delay:260});
+ if(rects.length)juice.pop($('chat-peek'),{fade:false,delay:200});
  if(!collapsed&&wasCollapsed)bubbles.forEach(el=>juice.pop(el,{fade:false}));
  if(collapsed){typing.finishAll();if($('last-question').contains(document.activeElement)||$('home-speech').contains(document.activeElement))$('chat-peek').focus({preventScroll:true});}
 }
@@ -64,7 +69,7 @@ for(const id of ['home-speech','last-question']){
 function status(text,error=false){$('home-chat-status').textContent=text;$('home-chat-status').dataset.error=String(error);$('home-chat-status').dataset.busy=String(/Enviando|preparando|Reconectando/.test(text));}
 function inputState(){const canSend=authenticated&&!requesting;$('home-input').disabled=!canSend;$('home-send').disabled=!canSend;$('history-new').disabled=requesting;document.querySelectorAll('.session-card').forEach(button=>button.disabled=requesting);}
 function layoutViewport(){
- const viewport=window.visualViewport;document.documentElement.style.setProperty('--viewport-height',`${viewport?.height||innerHeight}px`);document.documentElement.style.setProperty('--viewport-top',`${viewport?.offsetTop||0}px`);layoutComposer();if(questions.open)questions.position();
+ const viewport=window.visualViewport;document.documentElement.style.setProperty('--viewport-height',`${viewport?.height||innerHeight}px`);document.documentElement.style.setProperty('--viewport-top',`${viewport?.offsetTop||0}px`);layoutComposer();
 }
 function layoutComposer(){const chat=$('home-chat');if(chat.hidden)return;const height=`${document.querySelector('.home-composer').offsetHeight+parseFloat(getComputedStyle(chat).bottom)}px`;if(document.documentElement.style.getPropertyValue('--composer-height')!==height)document.documentElement.style.setProperty('--composer-height',height);placeSpeech();}
 function placeSpeech(){
@@ -72,18 +77,10 @@ function placeSpeech(){
  const {head,body} = pose,root=$('home').getBoundingClientRect(),touch=$('robot-touch');
  touch.style.left=`${body.left}px`;touch.style.top=`${body.top}px`;touch.style.width=`${body.right-body.left}px`;touch.style.height=`${body.bottom-body.top}px`;
  const speech=$('home-speech'),navBottom=document.querySelector('.home-header').getBoundingClientRect().bottom-root.top+16;
- const curiosity=$('robot-curiosity'),curiosityX=Math.max(42,Math.min(root.width-42,head.x+52)),curiosityY=Math.max(navBottom,head.y-48);curiosity.style.left=`${curiosityX}px`;curiosity.style.top=`${curiosityY}px`;if(questions.open)questions.position();
  const chatTop=$('home-chat').hidden?root.height:$('home-chat').getBoundingClientRect().top-root.top;
  const speechX=Math.max(speech.offsetWidth/2+15,Math.min(root.width-speech.offsetWidth/2-15,head.x)),height=speech.offsetHeight;
  let top=Math.min((pose.speechAnchor||head).y-height-27,chatTop-height-20);
- // The "?" beside the head and the reply never share a spot: the reply rises
- // above it, and only when the header leaves no room does the "?" step aside.
- const toggle=$('robot-question-toggle'),size=toggle.offsetWidth||42,showing=!speech.hidden&&$('home').dataset.previewCollapsed!=='true'&&!curiosity.hidden;
- const across=showing&&curiosityX+size/2>speechX-speech.offsetWidth/2&&curiosityX-size/2<speechX+speech.offsetWidth/2;
- if(across&&top+height>curiosityY-8)top=curiosityY-8-height;
  top=Math.max(navBottom,top);
- const covered=across&&top+height>curiosityY-4;
- if(curiosity.dataset.covered!==String(covered)){curiosity.dataset.covered=String(covered);if(covered&&questions.open)toggleQuestions(false);}
  speech.style.left=`${speechX}px`;speech.style.top=`${top}px`;
  const peek=$('chat-peek'),peekY=Math.max(navBottom+24,head.y-36);peek.style.left=`${head.x}px`;peek.style.top=`${peekY}px`;
  speech.style.setProperty('--collapse-y',`${peekY-top-speech.offsetHeight/2}px`);
@@ -118,7 +115,7 @@ function setSession(data){
  if(!available)status('Sato Agent ainda não está disponível para conversar.',true);
  else if(!authenticated)status('Recarregue a página para conversar.');
  else status('Chat conectado.');
- layoutComposer();
+ updateSuggestions();layoutComposer();
 }
 function setClock(node,timestamp){const date=new Date(timestamp*1000);node.hidden=!timestamp||Number.isNaN(date.getTime());if(!node.hidden){node.dateTime=date.toISOString();node.textContent=date.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}}
 function showQuestion(question,timestamp){const changed=!!question&&question!==currentQuestion,wasHidden=$('last-question').hidden;currentQuestion=question||'';$('last-question').hidden=!question;const text=preview(currentQuestion,180);if($('last-question-text').textContent!==text)$('last-question-text').textContent=text;setClock($('question-time'),timestamp);measurePreviews();layoutComposer();if(changed)juice.pop($('last-question'),{sound:requesting?'send':'message',fade:wasHidden});}
@@ -230,7 +227,16 @@ function showLatest(){
  if(latest.status==='done'&&latest.answer){forgetThinking(latest.id);status('Chat conectado.');if((speechPending||lastSpoken!==latest.answer))say(latest.answer,{sound:false,animate:incoming&&$('home-history').hidden,timestamp:latest.updated_at||latest.created_at,formatted:formatChatAnswer(latest.answer)});}
  else if(latest.status==='failed'){forgetThinking(latest.id);const error=latest.error||'Não consegui responder. Tente enviar novamente.';status(error,true);if((speechPending||lastSpoken!==error))say(error,{sound:false});}
  else{awaitingAnswers.add(latest.id);const phrase=pendingStatus(latest);status(phrase);if((lastSpoken!==phrase||!speechPending))say(phrase,{sound:false,pending:true});}
- renderHistory();animatedAnswers.clear();
+ renderHistory();animatedAnswers.clear();updateComposerHints();
+}
+// An empty conversation offers suggestion chips; once it has messages the
+// placeholder carries the model's own hint for how to keep the conversation going.
+let introDone=false;
+function updateSuggestions(){suggestions.set(introDone&&!jobs.length&&!requesting&&$('home-history').hidden);layoutComposer();}
+function updateComposerHints(){
+ const latest=jobs.at(-1),hint=latest?.status==='done'&&typeof latest.hint==='string'?latest.hint.trim():'';
+ const value=hint||PLACEHOLDER;if($('home-input').placeholder!==value)$('home-input').placeholder=value;
+ updateSuggestions();
 }
 function schedulePoll(){clearTimeout(pollTimer);if(!disposed&&authenticated)pollTimer=setTimeout(refresh,jobs.some(j=>['queued','running'].includes(j.status))?900:15000);}
 function mergeJobs(entries){const merged=new Map(jobs.map(job=>[job.id,job]));for(const job of entries)merged.set(job.id,job);jobs=[...merged.values()].sort((a,b)=>a.created_at-b.created_at||a.id.localeCompare(b.id));}
@@ -248,7 +254,7 @@ function renderConversations(){
 }
 async function loadConversations(){const data=await api('conversations');if(disposed)return;conversations=data.conversations||[];renderConversations();}
 function selectConversation(id=null,title=''){
- delete $('home-messages').dataset.juiceHold;conversationRevision++;conversationId=id;conversationTitle=title;jobs=[];setPreviewCollapsed(false);retryMessage=null;loadedEarlier=false;hasEarlier=false;clearTimeout(pollTimer);typing.finishAll();awaitingAnswers.clear();historyEntries.clear();historyDays.clear();expandedMessages.clear();lastSpoken='';speechPending=false;showQuestion('');$('home-speech').hidden=true;$('home-input').value='';$('home-input').style.height='auto';$('history-earlier').hidden=true;renderHistory();layoutComposer();
+ delete $('home-messages').dataset.juiceHold;conversationRevision++;conversationId=id;conversationTitle=title;jobs=[];setPreviewCollapsed(false);retryMessage=null;loadedEarlier=false;hasEarlier=false;clearTimeout(pollTimer);typing.finishAll();awaitingAnswers.clear();historyEntries.clear();historyDays.clear();expandedMessages.clear();lastSpoken='';speechPending=false;showQuestion('');$('home-speech').hidden=true;$('home-input').value='';$('home-input').style.height='auto';$('history-earlier').hidden=true;cancelReveal();renderHistory();updateComposerHints();layoutComposer();
 }
 function setHistoryView(view){historyView=view;$('home-sessions').hidden=view!=='sessions';$('history-thread').hidden=view!=='thread';$('history-new').hidden=view!=='sessions';$('history-sessions').hidden=view!=='thread';juice.text($('history-title'),view==='sessions'?'Conversas':conversationTitle||'Nova conversa',value=>{$('history-title').title=value;});juice.text($('history-subtitle'),view==='sessions'?'Seu histórico com Sato Agent':'Sato Agent');$('history-bottom').hidden=view!=='thread';historyScroll();}
 async function openConversation(conversation){
@@ -259,22 +265,32 @@ async function openConversation(conversation){
  setHistoryView('thread');renderHistory();status('Carregando conversa…');
  try{await refresh();}finally{if(hold)await revealThread(hold);}
 }
+// While held, every bubble is invisible (CSS). The ones on screen are marked
+// as waiting before the hold lifts, so none can flash in before its turn.
+let revealToken=0;
+function cancelReveal(){revealToken++;$('home-messages').querySelectorAll('.juice-waiting').forEach(el=>el.classList.remove('juice-waiting'));}
 async function revealThread(hold){
  const log=$('home-messages');await juice.settled();await new Promise(requestAnimationFrame);
  if(disposed||log.dataset.juiceHold!==hold)return;
- log.scrollTop=log.scrollHeight;delete log.dataset.juiceHold;historyScroll();
- juice.stagger(log,'.history-question,.history-answer',{sounds:false});
+ log.scrollTop=log.scrollHeight;
+ // Layout offsets, not client rects: the thread may still be scaling in.
+ const token=++revealToken,top=log.scrollTop,bottom=top+log.clientHeight;
+ const bubbles=[...log.querySelectorAll('.history-question,.history-answer')].filter(el=>el.offsetParent===log&&el.offsetTop+el.offsetHeight>top&&el.offsetTop<bottom).slice(-10);
+ bubbles.forEach(el=>el.classList.add('juice-waiting'));
+ delete log.dataset.juiceHold;historyScroll();
+ await juice.cascade(bubbles,{gap:130,sound:null,isCurrent:()=>token===revealToken&&!disposed});
 }
 function newConversation(){if(requesting)return;selectConversation();historyOpen(false);status('Nova conversa.');schedulePoll();$('home-input').focus({preventScroll:true});}
 function historyScroll(){const log=$('home-messages');$('history-bottom').hidden=historyView!=='thread'||log.scrollHeight-log.scrollTop-log.clientHeight<120;}
-function historyOpen(open,role){if(open){scene?.setExploring(false);delete $('home').dataset.historyLeaving;}clearTimeout(previewTimer);previewTimer=null;$('home-history').hidden=!open;typing.finishAll();$('home').dataset.history=String(open);$('home-history-toggle').setAttribute('aria-expanded',String(open));$('home-history-toggle').setAttribute('aria-label',open?'Fechar histórico da conversa':'Abrir histórico da conversa');setHistoryView(role||conversationId?'thread':'sessions');layoutComposer();if(open){if(role&&jobs.length)expandedMessages.add(`${jobs.at(-1).id}:${role}`);if(historyView==='sessions'&&authenticated)loadConversations().catch(error=>status(error.message,true));renderHistory();const target=role?$('home-messages').querySelector('.history-turn:last-child .history-'+role):null;if(target)target.scrollIntoView({block:'start'});else $('home-messages').scrollTop=$('home-messages').scrollHeight;$('history-close').focus({preventScroll:true});historyScroll();}else{$('home-history-toggle').focus({preventScroll:true});setPreviewCollapsed(false);schedulePreviewCollapse();revealAfterHistory();}}
-// Leaving the history, the overlay shrinks away first; only then do the reply,
-// the question and the "?" pop back in, instead of appearing under it at once.
+function historyOpen(open,role){if(open){scene?.setExploring(false);delete $('home').dataset.historyLeaving;}else cancelReveal();clearTimeout(previewTimer);previewTimer=null;$('home-history').hidden=!open;typing.finishAll();$('home').dataset.history=String(open);$('home-history-toggle').setAttribute('aria-expanded',String(open));$('home-history-toggle').setAttribute('aria-label',open?'Fechar histórico da conversa':'Abrir histórico da conversa');setHistoryView(role||conversationId?'thread':'sessions');updateSuggestions();if(open){if(role&&jobs.length)expandedMessages.add(`${jobs.at(-1).id}:${role}`);if(historyView==='sessions'&&authenticated)loadConversations().catch(error=>status(error.message,true));renderHistory();const target=role?$('home-messages').querySelector('.history-turn:last-child .history-'+role):null;if(target)target.scrollIntoView({block:'start'});else $('home-messages').scrollTop=$('home-messages').scrollHeight;$('history-close').focus({preventScroll:true});historyScroll();}else{$('home-history-toggle').focus({preventScroll:true});setPreviewCollapsed(false);schedulePreviewCollapse();revealAfterHistory();}}
+// Leaving the history, the overlay shrinks away first; only then do the logo,
+// the reply and the question pop back in, instead of appearing under it at once.
 function revealAfterHistory(){
  const home=$('home'),revision=(revealAfterHistory.revision||0)+1;revealAfterHistory.revision=revision;home.dataset.historyLeaving='true';
  juice.settled().then(()=>new Promise(requestAnimationFrame)).then(()=>{
   if(disposed||revealAfterHistory.revision!==revision||home.dataset.historyLeaving!=='true')return;delete home.dataset.historyLeaving;placeSpeech();
-  ['home-speech','last-question','robot-curiosity'].map($).filter(el=>!el.hidden&&(el.id==='robot-curiosity'?el.dataset.covered!=='true':home.dataset.previewCollapsed!=='true')).forEach((el,index)=>juice.pop(el,{fade:true,delay:index*70}));
+  juice.pop(document.querySelector('.home-header .brand'),{fade:true});
+  ['home-speech','last-question'].map($).filter(el=>!el.hidden&&home.dataset.previewCollapsed!=='true').forEach((el,index)=>juice.pop(el,{fade:true,delay:90+index*70}));
  });
 }
 speechMore.addEventListener('click',()=>historyOpen(true,'answer'));$('question-more').addEventListener('click',()=>historyOpen(true,'question'));
@@ -283,11 +299,18 @@ $('home-history-toggle').addEventListener('click',()=>historyOpen($('home-histor
 $('history-earlier').addEventListener('click',async()=>{const revision=conversationRevision,id=conversationId,button=$('history-earlier');button.disabled=true;try{const data=await api(`history?robot_id=${encodeURIComponent(ROBOT)}&conversation_id=${id}&before=${jobs[0].id}`);if(revision!==conversationRevision)return;mergeJobs(data.jobs||[]);loadedEarlier=true;hasEarlier=!!data.has_more;button.hidden=!hasEarlier;renderHistory();}catch(error){status(error.message,true);}finally{button.disabled=false;}});
 juice.list($('home-messages'),{selector:'.history-turn',key:node=>node.dataset.job,parts:'.history-question,.history-answer'});juice.list($('home-sessions'),{selector:'.session-card',key:node=>node.dataset.conversation});
 $('home-input').addEventListener('input',event=>{if(event.inputType?.startsWith('insert')&&$('home-input').value.trim().length===1)juice.pop($('home-send'),{fade:false});$('home-input').style.height='auto';$('home-input').style.height=`${Math.min(144,$('home-input').scrollHeight)}px`;});
-$('home-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('home-form').requestSubmit();}});
+const commands=createCommandMenu({input:$('home-input'),menu:$('home-commands'),composer:document.querySelector('.home-composer'),onRun:command=>runCommand(command)});
+function runCommand(command){
+ if(command.name==='/nova')newConversation();
+ else if(command.name==='/historico'){if($('home-history').hidden)historyOpen(true);}
+ else performMimic(command.name);
+}
+$('home-input').addEventListener('keydown',event=>{if(event.defaultPrevented)return;if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('home-form').requestSubmit();}});
 $('home-form').addEventListener('submit',async event=>{
  event.preventDefault();const question=$('home-input').value.trim();if(!question||!authenticated||requesting)return;
- if(performMimic(question)){$('home-input').value='';$('home-input').style.height='auto';layoutComposer();return;}
- requesting=true;inputState();clearTimeout(pollTimer);
+ const local=runnableCommand(question);
+ if(local||performMimic(question)){$('home-input').value='';$('home-input').style.height='auto';commands.update();if(local)runCommand(local);layoutComposer();return;}
+ requesting=true;inputState();clearTimeout(pollTimer);commands.close();
  conversationId ||=crypto.randomUUID().replaceAll('-','');const title=question.replace(/\s+/g,' ');conversationTitle ||=title.length<=90?title:title.slice(0,87).trimEnd()+'…';
  const message=retryMessage?.question===question&&retryMessage.conversation_id===conversationId?retryMessage:{request_id:crypto.randomUUID().replaceAll('-',''),conversation_id:conversationId,robot_id:ROBOT,question};retryMessage=message;
  const optimistic={id:message.request_id,conversation_id:conversationId,robot_id:ROBOT,question,status:'queued',created_at:Date.now()/1000};mergeJobs([optimistic]);awaitingAnswers.add(optimistic.id);showLatest();
@@ -330,16 +353,11 @@ function reportMimic(id,state){
  const pending=previous.catch(()=>{}).then(()=>api(`jobs/${id}/mimic-result`,{method:'POST',keepalive:true,headers:{'X-Chat-CSRF':csrf},body:JSON.stringify({status:state})})).then(data=>{if(disposed)return;const existing=jobs.find(job=>job.id===id);if(existing){mergeJobs([data.job]);showLatest();}}).catch(()=>{});
  mimicReports.set(id,pending);
 }
-function toggleQuestions(open){questions.set(open);}
-$('robot-question-toggle').addEventListener('click',()=>toggleQuestions(!questions.open));
-$('robot-question-toggle').addEventListener('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();toggleQuestions(true);$('robot-questions').querySelector('button').focus();}});
-$('robot-curiosity').addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();toggleQuestions(false);$('robot-question-toggle').focus();}});
-document.addEventListener('pointerdown',event=>{if(!event.target.closest('#robot-curiosity'))toggleQuestions(false);});
-$('robot-questions').addEventListener('click',event=>{
- const button=event.target.closest('[data-suggestion]');if(!button)return;const item=suggestedAnswers.get(button.dataset.suggestion);if(!item)return;toggleQuestions(false);
+const suggestions=createSuggestions($('home-suggestions'),{juice,onPick(id){
+ const item=suggestedAnswers.get(id);if(!item||requesting)return;
  if(item.command)performMimic(item.question);else instantReply(item.question,item.answer);
- $('robot-question-toggle').focus({preventScroll:true});
-});
+ $('home-input').focus({preventScroll:true});
+}});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')&&$('home-history').hidden)scene?.stopMimic();});
 $('robot-touch').addEventListener('click',()=>{if(scene?.exploring)return;const reaction=reactions[reactionIndex++%reactions.length];say(reaction.text,{reaction:reaction.kind});});
 $('home-sound').addEventListener('click',()=>audio.toggle());
@@ -356,7 +374,7 @@ function changeTheme(theme){if(!['cyan','mint','violet','amber'].includes(theme)
 document.querySelectorAll('[name="home-theme"]').forEach(input=>input.addEventListener('change',()=>changeTheme(input.value)));
 try{changeTheme(localStorage.getItem('sato-home-theme')||'cyan');}catch{}
 new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()=>{measurePreviews();placeSpeech();}).observe($('home-speech'));window.visualViewport?.addEventListener('resize',layoutViewport);window.visualViewport?.addEventListener('scroll',layoutViewport);window.addEventListener('resize',()=>{layoutViewport();typing.finishAll();if(lastSpoken&&!speechPending)typing.set(bubble.body,fitChatPreview(bubble.body,answerPreview(lastSpoken)));renderHistory();measurePreviews();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&authenticated)refresh();});layoutViewport();
-function progress(value,text){$('home-progress').value=value;$('home-loading-stage').textContent=text;}
+function progress(value,text){$('home-progress').value=value;$('home-loading-stage').textContent=text;loadingBot.set(value);}
 async function start(){
  const chatReady=initializeChat();
  try{await document.fonts.load('700 16px Nunito');progress(20,'Carregando robô…');scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:kind=>{audio.setScenario(kind);$('home-explore').hidden=kind==='black';},onExplore:explorationChanged,onPortal:portalStage});
@@ -364,14 +382,17 @@ async function start(){
  }
  catch(error){console.warn('Companion scene unavailable',error);$('home-fallback').hidden=false;}
  if(disposed)return;progress(100,'Pronto!');
- await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:260));
+ // The robot finishes assembling before the loading screen leaves.
+ await loadingBot.done();
+ await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:220));
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(disposed)return;$('home-loading').hidden=true;$('home').dataset.sceneReady='true';
  // The interface waits for the robot to land, then everything pops in together.
  if(scene){await scene.arrive();if(disposed)return;$('robot-touch').hidden=false;}
- $('robot-curiosity').hidden=false;
- $('home-chat').hidden=false;layoutComposer();juice.reveal($('home-chat'));
+ $('home-chat').hidden=false;layoutComposer();const intro=juice.reveal($('home-chat'));
  await chatReady;if(disposed)return;document.body.dataset.ready='true';audio.cue('hello');juice.endIntro();
+ // The chips arrive last, after the composer's own controls have popped in.
+ await intro;await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:650));if(disposed)return;introDone=true;updateSuggestions();
 }
-window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);clearTimeout(previewTimer);typing.dispose();questions.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
+window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);clearTimeout(previewTimer);typing.dispose();loadingBot.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
 window.addEventListener('pageshow',event=>{if(event.persisted){inputState();layoutViewport();refresh();}});
 start();

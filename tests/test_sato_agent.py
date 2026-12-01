@@ -100,3 +100,13 @@ def test_eval_feigned_regex_matches_the_old_failure_modes():
     assert module.FEIGNED.search('Não tenho informações sobre leite.')
     assert not module.FEIGNED.search('Piada eu tenho uma... mas não sei se ela compila.')
     assert not module.FEIGNED.search('Não tenho informações confirmadas sobre o Léo nesse ponto.')
+
+
+def test_split_hint_strips_the_continuation_tag():
+    answer, hint = sato_agent.split_hint('Léo trabalha com IA.\n\n<sugestao>Quais projetos de IA ele tem?</sugestao>')
+    assert answer == 'Léo trabalha com IA.'
+    assert hint == 'Quais projetos de IA ele tem?'
+    assert sato_agent.split_hint('Sem dica.') == ('Sem dica.', '')
+    assert sato_agent.split_hint('Oi\n<sugestão>Como o Hermes funciona?</sugestão>')[1] == ''
+    assert sato_agent.split_hint('Oi <sugestao>' + 'x' * 90 + '</sugestao>')[1] == ''
+    assert sato_agent.public_answer('Oi\n<sugestao>E depois?</sugestao>') == 'Oi'

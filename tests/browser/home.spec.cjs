@@ -472,39 +472,40 @@ function seedLongConversation(chat,count=8){
 }
 function overlaps(a,b){return !!a&&!!b&&Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;}
 
-test('opening a conversation lands on the latest turn and pops it in instead of flashing the top',async({browser})=>{
+test('opening a conversation lands on the latest turn and pops its bubbles in one by one',async({browser})=>{
  const context=await browser.newContext({viewport:{width:393,height:852},reducedMotion:'no-preference'}),page=await context.newPage();
  try{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);seedLongConversation(chat);await ready(page);
   // Every frame while the thread opens: is the log painted, where is it scrolled, is anything animating.
-  await page.evaluate(()=>{window.__thread=[];const tick=()=>{const log=document.getElementById('home-messages');if(log.checkVisibility({checkVisibilityCSS:true,checkOpacity:true})&&log.clientHeight>40)__thread.push({end:log.scrollHeight-log.scrollTop-log.clientHeight,turns:log.querySelectorAll('.history-turn').length,animating:log.getAnimations({subtree:true}).length});if(!window.__threadDone)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
+  await page.evaluate(()=>{window.__thread=[];const tick=()=>{const log=document.getElementById('home-messages');if(log.checkVisibility({checkVisibilityCSS:true,checkOpacity:true})&&log.clientHeight>40)__thread.push({end:log.scrollHeight-log.scrollTop-log.clientHeight,turns:log.querySelectorAll('.history-turn').length,shown:[...log.querySelectorAll('.history-question,.history-answer')].filter(el=>el.offsetTop+el.offsetHeight>log.scrollTop&&el.offsetTop<log.scrollTop+log.clientHeight&&+getComputedStyle(el).opacity>.5).length});if(!window.__threadDone)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
   await page.locator('#home-history-toggle').click();await page.locator('.session-card').first().click();
-  await expect(page.locator('#home-messages')).not.toHaveAttribute('data-juice-hold',/.*/);await page.waitForTimeout(1200);
+  await expect(page.locator('#home-messages')).not.toHaveAttribute('data-juice-hold',/.*/);await page.waitForTimeout(2600);
   const frames=await page.evaluate(()=>{window.__threadDone=true;return __thread.filter(f=>f.turns>0);});
   expect(frames.length).toBeGreaterThan(0);
   // From its first painted frame the thread shows the end of the conversation, never its top.
   expect(Math.max(...frames.map(f=>f.end))).toBeLessThan(40);
-  // And the turns pop in: some animation runs on the first painted frames.
-  expect(frames.slice(0,6).some(f=>f.animating>0)).toBe(true);
+  // And the bubbles on screen arrive one at a time, never several on one frame.
+  for(let i=1;i<frames.length;i++)expect(frames[i].shown-frames[i-1].shown).toBeLessThanOrEqual(1);
+  expect(frames[0].shown).toBeLessThanOrEqual(1);expect(frames.at(-1).shown).toBeGreaterThan(2);
   await expect(page.locator('#home-messages .history-turn').last()).toBeInViewport();expect(errors).toEqual([]);
  }finally{await context.close();}
 });
 
-test('leaving the history pops the latest bubbles in after the overlay, and the "?" never covers them',async({browser})=>{
+test('leaving the history pops the latest bubbles and the logo in after the overlay',async({browser})=>{
  for(const [width,height] of [[393,852],[1440,900],[852,393]]){
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'no-preference'}),page=await context.newPage();
   try{
    const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);seedLongConversation(chat,1);await ready(page);
    await page.locator('#home-history-toggle').click();await chooseSession(page);await expect(page.locator('#home-messages')).not.toHaveAttribute('data-juice-hold',/.*/);
-   await page.evaluate(()=>{window.__leave=[];const ids=['home-speech','last-question','robot-question-toggle','home-history'];const tick=()=>{const frame={};for(const id of ids){const el=document.getElementById(id),seen=!!el&&el.checkVisibility({checkVisibilityCSS:true,visibilityProperty:true})&&+getComputedStyle(el).opacity>.05;frame[id]=seen;if(id==='home-speech'||id==='last-question')frame[id+'Animating']=!!el&&el.getAnimations().length>0;}__leave.push(frame);if(!window.__leaveDone)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
+   await page.evaluate(()=>{window.__leave=[];const ids=['home-speech','last-question','home-history'];const tick=()=>{const frame={};const brand=document.querySelector('.home-header .brand');frame.logo=brand.checkVisibility({checkVisibilityCSS:true,visibilityProperty:true})&&+getComputedStyle(document.querySelector('.home-header')).opacity>.05;for(const id of ids){const el=document.getElementById(id),seen=!!el&&el.checkVisibility({checkVisibilityCSS:true,visibilityProperty:true})&&+getComputedStyle(el).opacity>.05;frame[id]=seen;if(id==='home-speech'||id==='last-question')frame[id+'Animating']=!!el&&el.getAnimations().length>0;}__leave.push(frame);if(!window.__leaveDone)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
    await page.locator('#history-close').click();await expect(page.locator('#home-speech')).toBeVisible();await page.waitForTimeout(900);
    const frames=await page.evaluate(()=>{window.__leaveDone=true;return __leave;});
    // While the overlay is still on screen, none of the bubbles shows beneath it.
-   for(const f of frames)if(f['home-history'])expect(f['home-speech']||f['last-question'],`${width}`).toBe(false);
+   for(const f of frames)if(f['home-history'])expect(f['home-speech']||f['last-question']||f.logo,`${width}`).toBe(false);
+   expect(frames.at(-1).logo,`${width}`).toBe(true);
    // Once it is gone they animate in rather than appearing at once.
    expect(frames.some(f=>f['home-speechAnimating']),`${width}`).toBe(true);
-   const boxes=await page.evaluate(()=>Object.fromEntries(['home-speech','robot-question-toggle','last-question'].map(id=>{const el=document.getElementById(id);const shown=el.checkVisibility({checkVisibilityCSS:true,visibilityProperty:true})&&+getComputedStyle(el.closest('#robot-curiosity')||el).opacity>.05;const r=el.getBoundingClientRect();return [id,shown?{left:r.left,top:r.top,right:r.right,bottom:r.bottom}:null];})));
-   expect(overlaps(boxes['home-speech'],boxes['robot-question-toggle']),`${width}x${height}`).toBe(false);
+   const boxes=await page.evaluate(()=>Object.fromEntries(['home-speech','last-question'].map(id=>{const el=document.getElementById(id);const shown=el.checkVisibility({checkVisibilityCSS:true,visibilityProperty:true})&&+getComputedStyle(el).opacity>.05;const r=el.getBoundingClientRect();return [id,shown?{left:r.left,top:r.top,right:r.right,bottom:r.bottom}:null];})));
    const header=await page.locator('.home-header').boundingBox(),speech=boxes['home-speech'];expect(speech.top,`${width}`).toBeGreaterThanOrEqual(header.y+header.height);
    expect(errors).toEqual([]);
   }finally{await context.close();}
