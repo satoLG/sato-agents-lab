@@ -125,6 +125,11 @@ def test_career_names_attach_details_without_generic_career_words(vm):
     assert 'experience' in chat_context.collect(None, 'O que ele fez no Portal?')['owner_profile']
     assert 'experience' in chat_context.collect(None, 'Ele foi promovido?')['owner_profile']
     assert 'experience' not in chat_context.collect(None, 'Qual a capital da França?')['owner_profile']
+    install_short = career()
+    install_short['experience'][0]['organization'] = 'TEx'
+    knowledge.career_path().write_text(json.dumps(install_short), encoding='utf-8')
+    assert 'experience' in chat_context.collect(None, 'Ele definiu a arquitetura da TEx?')['owner_profile']
+    assert 'experience' not in chat_context.collect(None, 'Que dia é hoje?')['owner_profile']
 
 
 def test_front_authorship_reaches_both_chats_as_text_not_null(vm):
