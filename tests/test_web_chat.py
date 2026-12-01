@@ -330,3 +330,19 @@ def test_client_key_trusts_cloudflare_header_only_from_loopback(private_chat):
     with app.test_request_context(headers={"CF-Connecting-IP": "198.51.100.1"}, environ_base={"REMOTE_ADDR": "203.0.113.7"}):
         spoofed = auth.client_key()
     assert tunneled == direct == spoofed
+
+
+def test_answer_keeps_continuation_hint_out_of_the_reply(private_chat, monkeypatch):
+    calls = []
+    def run(payload, on_event):
+        calls.append(payload)
+        return 'Léo cria agentes.\n<sugestao>Quais agentes ele criou?</sugestao>'
+    monkeypatch.setattr(web_chat.RUNNER, 'run', run)
+    headers = authorize(private_chat)
+    created = private_chat.post('/api/lab/hermes-chat/jobs', json={'robot_id': 'guide:hermes', 'question': 'O que o Léo faz?'}, headers=headers).get_json()['id']
+    row = web_chat._claim()
+    web_chat._finish(row, answer=web_chat._answer(row))
+    assert '<sugestao>' in calls[0]['prompt']
+    job = private_chat.get('/api/lab/hermes-chat/jobs/' + created).get_json()
+    assert job['answer'] == 'Léo cria agentes.'
+    assert job['hint'] == 'Quais agentes ele criou?'

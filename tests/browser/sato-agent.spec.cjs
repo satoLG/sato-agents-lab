@@ -14,20 +14,42 @@ async function routes(page,{authenticated=false}={}){
  return posts;
 }
 
-test('three suggestions work before login, with keyboard and immediate replies',async({page})=>{
+test('suggestion chips work before login, pop in above the composer and leave after the first message',async({page})=>{
  await page.setViewportSize({width:393,height:852});
  await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:original.call(this,type,...args);};});
  const posts=await routes(page);await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true');
- const toggle=page.getByRole('button',{name:'Perguntas para começar',exact:true});await expect(toggle).toBeVisible();
- await toggle.focus();await page.keyboard.press('ArrowDown');await expect(page.locator('#robot-questions button')).toHaveCount(3);
- await expect(page.getByRole('button',{name:'Quem é Sato?',exact:true})).toBeFocused();
- await page.keyboard.press('Escape');await expect(toggle).toBeFocused();await expect(toggle).toHaveAttribute('aria-expanded','false');
- await toggle.click();await page.getByRole('button',{name:'Quem é Sato?',exact:true}).click();
+ const chips=page.locator('#home-suggestions .suggestion-chip');await expect(page.locator('#home-suggestions')).toBeVisible();await expect(chips).toHaveCount(3);
+ await expect(page.locator('#robot-curiosity')).toHaveCount(0);
+ const row=await page.locator('#home-suggestions').boundingBox(),composer=await page.locator('.home-composer').boundingBox();
+ expect(row.y+row.height).toBeLessThanOrEqual(composer.y+2);expect(row.x).toBeGreaterThanOrEqual(0);expect(row.x+row.width).toBeLessThanOrEqual(393);
+ expect(await page.locator('#home-suggestions').evaluate(el=>getComputedStyle(el).overflowX)).toBe('auto');
+ await expect(page.locator('#home-input')).toHaveAttribute('placeholder','Pergunte algo…');
+ await page.getByRole('button',{name:'Quem é Sato?',exact:true}).click();
  await expect(page.locator('#home-speech')).toContainText('Léo Sato é desenvolvedor');
- await toggle.click();const bounds=await page.locator('#robot-questions').boundingBox();expect(bounds.x).toBeGreaterThanOrEqual(11);expect(bounds.x+bounds.width).toBeLessThanOrEqual(382);
- await page.getByRole('button',{name:'No que ele tem trabalhado?',exact:true}).click();await expect(page.locator('#home-speech')).toContainText('jogos e experiências');
- await toggle.click();await page.getByRole('button',{name:'Imite um coelho'}).click();await expect(page.locator('#home-speech')).toContainText('Não consegui mostrar a imitação');
- await page.setViewportSize({width:393,height:480});await toggle.click();const short=await page.locator('#robot-questions').boundingBox();expect(short.y).toBeGreaterThanOrEqual(11);expect(short.y+short.height).toBeLessThanOrEqual(469);
+ await expect(page.locator('#home-suggestions')).toBeHidden();
+ await page.locator('#home-history-toggle').click();await page.locator('#history-close').click();
+ await expect(page.locator('#home-suggestions')).toBeHidden();
+ expect(posts).toEqual([]);
+});
+
+test('typing / lists the commands; arrows and Enter pick one, and a typed command is recognized',async({page})=>{
+ await page.setViewportSize({width:393,height:852});
+ await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:original.call(this,type,...args);};});
+ const posts=await routes(page,{authenticated:true});await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true');
+ const input=page.locator('#home-input'),menu=page.locator('#home-commands');
+ await input.click();await page.keyboard.type('/');await expect(menu).toBeVisible();
+ await expect(menu.locator('.command-option')).toHaveCount(4);await expect(input).toHaveAttribute('aria-expanded','true');
+ await page.keyboard.type('mi');await expect(menu.locator('.command-option')).toHaveCount(2);
+ await page.keyboard.press('Enter');await expect(input).toHaveValue('/mimic ');
+ await expect(page.locator('.home-composer')).toHaveAttribute('data-command','true');
+ await input.fill('');await page.keyboard.type('/');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
+ await expect(menu.locator('[aria-selected=true]')).toContainText('/nova');
+ await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(input).toHaveValue('/');
+ await page.getByRole('button',{name:'Quem é Sato?',exact:true}).click();await expect(page.locator('#home-suggestions')).toBeHidden();
+ await input.fill('/nova');await input.press('Enter');
+ await expect(page.locator('#home-suggestions')).toBeVisible();await expect(page.locator('#home-speech')).toBeHidden();await expect(input).toHaveValue('');
+ await input.fill('/hist');await menu.getByText('/historico').click();await expect(page.locator('#home-history')).toBeVisible();
+ await expect(input).toHaveValue('');
  expect(posts).toEqual([]);
 });
 
@@ -37,7 +59,7 @@ test('rabbit draws on the panel, deforms arms, hops and settles; missing mimic t
  await page.setViewportSize({width:393,height:852});
  await page.route('**/js/home-scene.js*',async route=>{const response=await route.fetch(),source=await response.text();await route.fulfill({response,body:frameLimitedSource(source.replace('return {arrive,react,setScenario,','window.__mimicQA={rig,world,camera,renderer,mimic};return {arrive,react,setScenario,'))});});
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
- await page.locator('#robot-question-toggle').click();await expect.poll(()=>page.locator('#robot-questions button').evaluateAll(nodes=>nodes.every(el=>{const r=el.getBoundingClientRect();return r.left>=8&&r.right<=innerWidth-8;}))).toBe(true);await page.evaluate(()=>{const {renderer,world,camera}=__mimicQA;renderer.render(world,camera);});await page.screenshot({path:testInfo.outputPath('questions-mobile.png')});
+ await expect(page.locator('#home-suggestions')).toBeVisible();await page.evaluate(()=>{const {renderer,world,camera}=__mimicQA;renderer.render(world,camera);});await page.screenshot({path:testInfo.outputPath('suggestions-mobile.png')});
  await page.getByRole('button',{name:'Imite um coelho'}).click();await expect(page.locator('#home-scene')).toHaveAttribute('data-reaction','rabbit');
  await page.waitForFunction(()=>window.__mimicQA?.rig.arms.every(arm=>arm.dir.y>.85&&arm.mesh.scale.y>1.4));
  expect(await page.evaluate(()=>__mimicQA.rig.visor.material.uniforms.uDrawing.value)).toBe(1);
@@ -54,9 +76,7 @@ test('rabbit draws on the panel, deforms arms, hops and settles; missing mimic t
  await expect(page.locator('#home-scene')).toHaveAttribute('data-reaction','rabbit');
  await page.locator('#robot-touch').click();await expect(page.locator('#home-scene')).toHaveAttribute('data-reaction','wave');
  expect(await page.evaluate(()=>__mimicQA.rig.visor.material.uniforms.uDrawing.value)).toBe(0);
- await page.setViewportSize({width:1440,height:900});await page.locator('#robot-question-toggle').click();await expect(page.locator('#robot-questions')).toBeVisible();
- await page.evaluate(()=>{const {renderer,world,camera}=__mimicQA;renderer.render(world,camera);});await page.screenshot({path:testInfo.outputPath('questions-desktop.png')});
- await page.keyboard.press('Escape');
+ await page.setViewportSize({width:1440,height:900});
  await page.locator('#home-input').fill('/mimic coelho');await page.locator('#home-send').click();await expect(page.locator('#home-scene')).toHaveAttribute('data-mimic','playing');
  await page.keyboard.press('Escape');await expect(page.locator('#home-scene')).toHaveAttribute('data-mimic','idle');
  await page.locator('#home-input').fill('/mimic coelho');await page.locator('#home-send').click();await page.locator('#home-input').fill('/mimic parar');await page.locator('#home-send').click();
@@ -65,20 +85,17 @@ test('rabbit draws on the panel, deforms arms, hops and settles; missing mimic t
 });
 const fs=require('node:fs'),path=require('node:path');
 
-test('question balloons float independently, return to the mark, and survive rapid toggles',async({page},testInfo)=>{
+test('suggestion chips pop in one at a time',async({page})=>{
  await page.emulateMedia({reducedMotion:'no-preference'});await page.setViewportSize({width:393,height:852});
- await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:original.call(this,type,...args);};});
+ await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:original.call(this,type,...args);};
+  // Which chips are opaque on each frame, from the first frame the row is shown.
+  window.__chips=[];const tick=()=>{const row=document.getElementById('home-suggestions');if(row&&!row.hidden)window.__chips.push([...row.children].map(el=>+getComputedStyle(el).opacity>.5?1:0).join(''));if(window.__chips.length<400)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
  await routes(page);await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true');
- const toggle=page.locator('#robot-question-toggle'),group=page.locator('#robot-questions');
- await toggle.click();await expect(group).toHaveAttribute('data-state','open');
- const balloons=page.locator('#robot-questions .question-bubble');await expect(balloons).toHaveCount(3);await expect(page.locator('.mime-icon')).toHaveCount(1);
- expect(await group.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
- const rects=await balloons.evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,bottom:r.bottom,width:r.width,background:getComputedStyle(el).backgroundColor,animated:el.getAnimations().length};}));
- expect(rects.every(r=>r.animated>0&&r.background!=='rgba(0, 0, 0, 0)')).toBe(true);expect(rects[1].x).toBeGreaterThan(rects[0].x+15);expect(rects[1].y-rects[0].bottom).toBeGreaterThan(2);
- await page.screenshot({path:testInfo.outputPath('floating-balloons-mobile.png')});
- await toggle.click();await expect(group).toHaveAttribute('data-state','closing');await expect(group).toBeVisible();await expect(group).toBeHidden();
- await toggle.click();await toggle.click();await toggle.click();await expect(group).toHaveAttribute('data-state','open');await expect(toggle).toHaveAttribute('aria-expanded','true');
- await page.keyboard.press('Escape');await expect(group).toBeHidden();await expect(toggle).toBeFocused();
+ await expect(page.locator('#home-suggestions')).toBeVisible();await page.waitForTimeout(1200);
+ const states=await page.evaluate(()=>window.__chips.filter((value,index,all)=>value!==all[index-1]));
+ expect(states.at(-1)).toBe('111');
+ for(let i=1;i<states.length;i++)expect([...states[i]].filter(c=>c==='1').length-[...states[i-1]].filter(c=>c==='1').length).toBeLessThanOrEqual(1);
+ expect(states).toContain('100');expect(states).toContain('110');
 });
 
 test('a generated tool timeline executes once and reports the actual browser outcome @scene',async({page},testInfo)=>{

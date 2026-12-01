@@ -219,6 +219,8 @@ def _public_job(row, conn=None):
     value = {key: row[key] for key in ("id", "robot_id", "conversation_id", "question", "status", "answer", "error", "attempts", "created_at", "updated_at")}
     try:
         action = json.loads(row['context'])
+        if row['status'] == 'done' and isinstance(action.get('hint'), str) and action['hint']:
+            value['hint'] = action['hint']
         if row['status'] == 'done' and mimic.valid_plan(action.get('mimic_plan')):
             value['mimic_plan'] = action['mimic_plan']
             value['mimic_result'] = action.get('mimic_result', {'status': 'planned'})
@@ -452,19 +454,23 @@ def _answer(row):
         + sato_agent.instructions(question)
         + " Para referências a um projeto, use somente as evidências do repositório correspondente. "
         "Preserve datas e não confunda o primeiro commit conhecido com a criação do repositório. "
-        "Use Markdown quando ajudar a leitura. Não repita respostas antigas sem conferir os fatos atuais."
+        "Use Markdown quando ajudar a leitura. Não repita respostas antigas sem conferir os fatos atuais. "
+        + sato_agent.HINT_RULE
     )
     prompt += "\nContexto JSON:\n" + json.dumps(context, ensure_ascii=False)
     prompt += "\nPergunta JSON:\n" + json.dumps(question, ensure_ascii=False)
     payload = {'id': row['id'], 'conversation_id': row['conversation_id'],
                'prompt': prompt, 'history': history, 'root': str(HERMES_ROOT)}
     output = RUNNER.run(payload, lambda kind, text: _progress(row['id'], kind, 'Preparando sua resposta.'))
+    output, hint = sato_agent.split_hint(output)
     targets = local.get("rag", {}).get("target_repositories", [])
-    if len(targets) == 1:
+    extra = {**({"repository": targets[0]} if len(targets) == 1 else {}), **({"hint": hint} if hint else {})}
+    if extra:
         conn = _connection()
         try:
-            saved = {**json.loads(row.get("context") or "{}"), "repository": targets[0]}
-            conn.execute("UPDATE jobs SET context=? WHERE id=?", (json.dumps(saved), row["id"]))
+            current = conn.execute("SELECT context FROM jobs WHERE id=?", (row["id"],)).fetchone()
+            saved = {**json.loads((current and current["context"]) or row.get("context") or "{}"), **extra}
+            conn.execute("UPDATE jobs SET context=? WHERE id=?", (json.dumps(saved, ensure_ascii=False), row["id"]))
             conn.commit()
         finally:
             conn.close()

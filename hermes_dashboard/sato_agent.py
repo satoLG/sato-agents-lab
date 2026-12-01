@@ -22,6 +22,7 @@ INTERNAL = re.compile(r'(?:/home/|/tmp/|/etc/|\b[A-Z]:[\\/]|\b[\w.-]+\.md\b|sato
 
 def public_answer(text, question=''):
     """Final boundary also covers old replies reused in a conversation."""
+    text = HINT_TAG.sub('\n', text or '').strip()
     if INTERNAL.search(text):
         return 'Posso te contar sobre o Léo Sato, seus projetos, sua experiência profissional e sua formação. Qual desses assuntos você quer conhecer?'
     if not asks_core(question):
@@ -29,6 +30,27 @@ def public_answer(text, question=''):
         if re.search(r'\bHermes\b', text, re.I):
             return IDENTITY
     return text
+
+
+# The home chat asks the model for a short next question for the visitor; the
+# page shows it as the message box placeholder. It travels as a final tag that
+# never reaches the visible answer.
+HINT_RULE = (
+    'Ao final da resposta, numa linha separada, escreva <sugestao>...</sugestao> com uma pergunta curta '
+    '(até 60 caracteres, na voz do visitante, sem aspas) que ele poderia mandar em seguida para continuar a conversa. '
+    'Essa linha não aparece para ele como parte da resposta.'
+)
+HINT_TAG = re.compile(r'\s*<sugest[aã]o>(.*?)</sugest[aã]o>\s*', re.I | re.S)
+
+
+def split_hint(text):
+    """Return the answer without the hint tag, and the hint when it is usable."""
+    hints = HINT_TAG.findall(text or '')
+    answer = HINT_TAG.sub('\n', text or '').strip()
+    hint = re.sub(r'\s+', ' ', hints[-1]).strip().strip('"“”\'') if hints else ''
+    if not hint or len(hint) > 80 or INTERNAL.search(hint) or re.search(r'\bhermes\b|[<>]', hint, re.I):
+        hint = ''
+    return answer, hint
 
 
 def asks_core(question):
