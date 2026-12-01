@@ -11,10 +11,27 @@ from threading import Lock
 
 
 WEB_PROVIDER = 'openrouter'
-# A fixed free model keeps the persona consistent between messages; the
-# openrouter/free router picked a different (often tiny) model every call.
-# Chosen with tools/eval_persona.py; override per environment if it disappears.
-WEB_MODEL = os.getenv('HERMES_WEB_CHAT_MODEL', 'nvidia/nemotron-3-ultra-550b-a55b:free')
+# Fixed models keep the persona consistent; the openrouter/free router picked a
+# different (often tiny) model every call. Free models have no uptime promise
+# (2026-12-01: the Nemotron free SKU hung for hours), so the site tries them in
+# order and only then the paid SKU. Léo's choice: Ernie first, Nemotron free,
+# Nemotron paid. The site reads this list from the ready event (warm_runner).
+DEFAULT_MODELS = ('baidu/ernie-5.5-flash-preview:free', 'nvidia/nemotron-3-ultra-550b-a55b:free',
+                  'nvidia/nemotron-3-ultra-550b-a55b')
+
+
+def _models():
+    # HERMES_WEB_CHAT_MODEL pins one model (the persona eval compares models with it).
+    if os.getenv('HERMES_WEB_CHAT_MODEL'):
+        return (os.environ['HERMES_WEB_CHAT_MODEL'],)
+    listed = tuple(m.strip() for m in os.getenv('HERMES_WEB_CHAT_MODELS', '').split(',') if m.strip())
+    return listed or DEFAULT_MODELS
+
+
+WEB_MODELS = _models()
+WEB_MODEL = WEB_MODELS[0]
+# Model of the request being answered; auxiliary calls stay on it.
+CURRENT = {'model': WEB_MODEL}
 
 
 def _without_tools(execute):
@@ -31,19 +48,20 @@ def _restrict_auxiliary_routing(auxiliary):
 
     @wraps(resolve)
     def free_client(provider, model=None, *args, **kwargs):
-        if (provider, model) != (WEB_PROVIDER, WEB_MODEL):
+        if provider != WEB_PROVIDER or model not in WEB_MODELS:
             return None, None
         return resolve(provider, model, *args, **kwargs)
 
     # The child is private to the dashboard. Pin even auxiliary calls which
     # would otherwise use the shared profile's provider discovery and reserves.
     auxiliary._resolve_task_provider_model = lambda *args, **kwargs: (
-        WEB_PROVIDER, WEB_MODEL, None, None, 'chat_completions'
+        WEB_PROVIDER, CURRENT['model'], None, None, 'chat_completions'
     )
     auxiliary.resolve_provider_client = free_client
     auxiliary._get_provider_chain = lambda: []
-    # This Hermes version recognises :free SKUs but not the free router alias.
-    auxiliary._is_free_model = lambda model: model == WEB_MODEL
+    # This Hermes version recognises :free SKUs but not the free router alias;
+    # the paid fallback is not free.
+    auxiliary._is_free_model = lambda model: model in WEB_MODELS and (':free' in model or model.endswith('/free'))
 
 
 def _bootstrap(root):
@@ -68,8 +86,12 @@ def _bootstrap(root):
 
 def _answer(request, cli_module, emit):
     # Fresh agents receive only explicit, conversation-scoped history. No /resume.
+    model = request.get('model') or WEB_MODEL
+    if model not in WEB_MODELS:
+        raise RuntimeError('Unexpected Hermes dashboard model route')
+    CURRENT['model'] = model
     cli = cli_module.HermesCLI(
-        provider=WEB_PROVIDER, model=WEB_MODEL, toolsets=[],
+        provider=WEB_PROVIDER, model=model, toolsets=[],
         max_turns=6, run_budget=180, ignore_rules=True,
     )
     # The CLI uses this chain both for credential resolution and agent setup.
@@ -84,7 +106,7 @@ def _answer(request, cli_module, emit):
     # turn runs in the gateway, which enforces the empty toolsets of
     # session.create. Local attributes only exist on an in-process AIAgent;
     # tool events are still refused while streaming (warm_runner).
-    if ((agent.provider, agent.model) != (WEB_PROVIDER, WEB_MODEL)
+    if ((agent.provider, agent.model) != (WEB_PROVIDER, model)
             or getattr(agent, '_fallback_chain', None)):
         raise RuntimeError('Unexpected Hermes dashboard model route')
     if getattr(agent, 'tools', None):
@@ -137,7 +159,7 @@ def main(argv=None):
         parser.error('--root is required with --serve')
     with contextlib.redirect_stdout(sys.stderr):
         module = _bootstrap(args.root)
-    write({'kind': 'ready', 'protocol': 3, 'allowed_tools': []})
+    write({'kind': 'ready', 'protocol': 3, 'allowed_tools': [], 'models': list(WEB_MODELS)})
     for line in sys.stdin:
         request = json.loads(line)
         request_id = request['id']

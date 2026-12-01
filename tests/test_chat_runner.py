@@ -16,13 +16,52 @@ def routed_model(monkeypatch):
     monkeypatch.setenv('HERMES_WEB_CHAT_MODEL', 'openrouter/free')
 
 
-def test_default_model_is_the_one_chosen_by_the_persona_eval(monkeypatch):
-    monkeypatch.delenv('HERMES_WEB_CHAT_MODEL')
-    spec = importlib.util.spec_from_file_location(
-        'web_chat_runner_default', Path(__file__).resolve().parents[1] / 'tools/web_chat_runner.py')
+def load_runner(name='web_chat_runner_default'):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / 'tools/web_chat_runner.py')
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
-    assert (runner.WEB_PROVIDER, runner.WEB_MODEL) == ('openrouter', 'nvidia/nemotron-3-ultra-550b-a55b:free')
+    return runner
+
+
+def test_default_chain_is_free_first_then_paid(monkeypatch):
+    monkeypatch.delenv('HERMES_WEB_CHAT_MODEL')
+    runner = load_runner()
+    assert runner.WEB_PROVIDER == 'openrouter'
+    assert runner.WEB_MODELS == ('baidu/ernie-5.5-flash-preview:free', 'nvidia/nemotron-3-ultra-550b-a55b:free',
+                                 'nvidia/nemotron-3-ultra-550b-a55b')
+    assert runner.WEB_MODEL == runner.WEB_MODELS[0]
+    monkeypatch.setenv('HERMES_WEB_CHAT_MODELS', 'a/one:free, b/two')
+    assert load_runner().WEB_MODELS == ('a/one:free', 'b/two')
+    # O eval fixa um modelo só.
+    monkeypatch.setenv('HERMES_WEB_CHAT_MODEL', 'x/pinned:free')
+    assert load_runner().WEB_MODELS == ('x/pinned:free',)
+
+
+def test_each_request_uses_its_chain_model_and_unknown_models_are_refused(monkeypatch):
+    monkeypatch.setenv('HERMES_WEB_CHAT_MODELS', 'a/free-one:free,b/paid')
+    monkeypatch.delenv('HERMES_WEB_CHAT_MODEL')
+    runner = load_runner()
+    built = []
+
+    class CLI:
+        def __init__(self, *, provider, model, **kwargs):
+            built.append(model)
+            self.agent = types.SimpleNamespace(tools=[], provider=provider, model=model, _fallback_chain=[],
+                                               run_conversation=lambda **_: {'final_response': 'ok'})
+        def _ensure_runtime_credentials(self): return True
+        def _init_agent(self): return True
+
+    module = types.SimpleNamespace(HermesCLI=CLI)
+    events = []
+    runner._answer({'prompt': 'oi', 'model': 'b/paid'}, module, lambda *event: events.append(event))
+    runner._answer({'prompt': 'oi'}, module, lambda *_: None)
+    assert built == ['b/paid', 'a/free-one:free'] and ('answer', 'ok') in events
+    with pytest.raises(RuntimeError, match='model route'):
+        runner._answer({'prompt': 'oi', 'model': 'z/other'}, module, lambda *_: None)
+    auxiliary = types.SimpleNamespace(resolve_provider_client=lambda provider, model, **_: ('client', model))
+    runner._restrict_auxiliary_routing(auxiliary)
+    assert auxiliary.resolve_provider_client('openrouter', 'b/paid') == ('client', 'b/paid')
+    assert auxiliary._is_free_model('a/free-one:free') and not auxiliary._is_free_model('b/paid')
 
 
 @pytest.mark.parametrize('exposed_tools', [[], [SEARCH]])
@@ -119,7 +158,7 @@ def test_persistent_runner_builds_fresh_agents_and_explicit_conversation_history
     runner.main(['--serve','--root','.'])
     assert len(instances)==3 and received==[('web-'+'a'*32,[]),('web-'+'a'*32,requests[1]['history']),('web-'+'b'*32,[])]
     events=[json.loads(line) for line in output.getvalue().splitlines()]
-    assert events[0]=={'kind':'ready','protocol':3,'allowed_tools':[]}
+    assert events[0]=={'kind':'ready','protocol':3,'allowed_tools':[],'models':['openrouter/free']}
     assert [event['request_id'] for event in events if event['kind']=='done']==['one','two','three']
 
 

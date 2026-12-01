@@ -19,11 +19,19 @@ def _stamp(path):
         return (str(path), None)
 
 
+class ModelUnavailable(RuntimeError):
+    """The model did not answer in time or failed: the caller may try the next model.
+    Tool-isolation and protocol violations stay plain RuntimeError and never fall back."""
+
+
 class WarmRunner:
-    def __init__(self, python, script, root, timeout=240, startup_timeout=45):
+    def __init__(self, python, script, root, timeout=240, startup_timeout=45, idle_timeout=None):
         self.python, self.script, self.root = str(python), Path(script), Path(root)
         self.timeout, self.startup_timeout = timeout, startup_timeout
+        # Seconds allowed without any event from the model (progress or answer).
+        self.idle_timeout = idle_timeout
         self.process = None
+        self.models = []
         self.lock = threading.RLock()
         self.requests = 0
         self.last_metrics = {}
@@ -51,13 +59,16 @@ class WarmRunner:
     def _next(self, deadline):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise RuntimeError('Hermes worker timed out')
+            raise ModelUnavailable('Hermes worker timed out')
         try:
             event = self.events.get(timeout=remaining)
         except queue.Empty:
-            raise RuntimeError('Hermes worker timed out') from None
-        if not isinstance(event, dict) or event.get('kind') in {'eof', 'protocol_error'}:
+            raise ModelUnavailable('Hermes worker timed out') from None
+        if not isinstance(event, dict) or event.get('kind') == 'protocol_error':
             raise RuntimeError('Hermes worker stopped unexpectedly')
+        if event.get('kind') == 'eof':
+            # The child exits after a provider failure ('error' then return).
+            raise ModelUnavailable('Hermes worker stopped unexpectedly')
         return event
 
     def start(self):
@@ -81,6 +92,7 @@ class WarmRunner:
             except Exception:
                 self.close()
                 raise
+            self.models = [m for m in ready.get('models') or [] if isinstance(m, str)]
             self.version, self.requests = version, 0
             LOG.info('Hermes warm worker ready pid=%s startup_s=%.3f', self.process.pid, time.monotonic() - started)
             return False
@@ -94,6 +106,7 @@ class WarmRunner:
 
     def run(self, payload, on_event):
         with self.lock:
+            idle_timeout = self.idle_timeout
             started = time.monotonic()
             try:
                 reused = self.start()
@@ -101,15 +114,20 @@ class WarmRunner:
                 self.process.stdin.write(json.dumps(payload, ensure_ascii=False) + '\n')
                 self.process.stdin.flush()
                 output = None
+                last = time.monotonic()
                 while True:
-                    event = self._next(started + self.timeout)
+                    deadline = started + self.timeout
+                    if idle_timeout:
+                        deadline = min(deadline, last + idle_timeout)
+                    event = self._next(deadline)
+                    last = time.monotonic()
                     if event.get('request_id') != payload['id']:
                         raise RuntimeError('Hermes worker response mismatch')
                     kind = event.get('kind')
                     if kind in {'search', 'tool.started', 'tool.completed'}:
                         raise RuntimeError('Hermes tool isolation failed')
                     if kind == 'error':
-                        raise RuntimeError('Hermes provider unavailable')
+                        raise ModelUnavailable('Hermes provider unavailable')
                     if kind == 'answer':
                         output = event.get('text')
                     elif kind == 'done':
@@ -117,10 +135,11 @@ class WarmRunner:
                     elif kind in {'model', 'thinking', 'reply', 'notice'}:
                         on_event(kind, str(event.get('text') or ''))
                 if not isinstance(output, str) or not output or len(output) > 10000:
-                    raise RuntimeError('Hermes returned no usable response')
+                    raise ModelUnavailable('Hermes returned no usable response')
                 self.requests += 1
                 rss = self._rss_bytes()
-                self.last_metrics = {'pid': pid, 'reused': reused, 'seconds': round(time.monotonic() - started, 3), 'rss_bytes': rss}
+                self.last_metrics = {'pid': pid, 'reused': reused, 'model': payload.get('model'),
+                                     'seconds': round(time.monotonic() - started, 3), 'rss_bytes': rss}
                 if self.requests >= 100 or rss > 384 * 1024 * 1024:
                     self.close()
                 return output

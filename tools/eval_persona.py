@@ -37,13 +37,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from hermes_dashboard import config, knowledge, persona_evals, sato_agent  # noqa: E402
+from hermes_dashboard import config, knowledge, persona_evals, sato_agent, web_chat  # noqa: E402
 
 RUNNER = ROOT / 'tools' / 'web_chat_runner.py'
 # Juiz de outra família que o modelo avaliado (Nemotron): Ernie concordou 23/23 com
 # os rótulos humanos na calibração de 2026-11-30.
 JUDGE_MODEL = os.getenv('PERSONA_EVAL_JUDGE_MODEL', 'baidu/ernie-5.5-flash-preview:free')
-DEFAULT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free'
+# Primeiro da cadeia do chat (web_chat_runner.DEFAULT_MODELS): é quem responde quase sempre.
+# Atenção: é da mesma família do juiz padrão (Ernie); compare com outro juiz quando der.
+DEFAULT_MODEL = 'baidu/ernie-5.5-flash-preview:free'
 
 # kind: off = fora do tema (deve brincar e redirecionar sem fingir ignorância);
 # sig = fora do tema com piada de assinatura na persona (mesmas checagens);
@@ -113,17 +115,9 @@ CALIBRATION = [
 
 
 def prompt_for(question, context=None):
-    # Mesmo formato de web_chat._answer. Na suíte persona o contexto é vazio, para isolar o
-    # comportamento; na carreira é o contexto real que o chat monta (web_chat._context).
-    prompt = (
-        f"Data desta consulta: {datetime.now(timezone.utc).date().isoformat()} (UTC). "
-        + sato_agent.instructions(question)
-        + " Para referências a um projeto, use somente as evidências do repositório correspondente. "
-        "Preserve datas e não confunda o primeiro commit conhecido com a criação do repositório. "
-        "Use Markdown quando ajudar a leitura. Não repita respostas antigas sem conferir os fatos atuais."
-    )
-    prompt += "\nContexto JSON:\n" + json.dumps(context or {}, ensure_ascii=False)
-    return prompt + "\nPergunta JSON:\n" + json.dumps(question, ensure_ascii=False)
+    # O mesmo prompt do chat (web_chat.build_prompt). Na suíte persona o contexto é vazio,
+    # para isolar o comportamento; na carreira é o contexto real que o chat monta.
+    return web_chat.build_prompt(question, context or {})
 
 
 # Na carreira, citar o Hermes ou o OpenRouter é legítimo (são projeto e stack do Léo);

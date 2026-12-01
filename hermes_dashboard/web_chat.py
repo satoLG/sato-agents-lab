@@ -17,7 +17,7 @@ from pathlib import Path
 from flask import jsonify, request
 
 from . import auth, config, lab, streaming, chat_context, sato_agent, mimic
-from .warm_runner import WarmRunner
+from .warm_runner import ModelUnavailable, WarmRunner
 
 LOG = logging.getLogger(__name__)
 DB_PATH = Path(os.getenv("HERMES_WEB_CHAT_DB", str(config.HERMES_HOME / "web-chat.sqlite3")))
@@ -28,7 +28,17 @@ MAX_ATTEMPTS = 3
 WORKER_LOCK = threading.Lock()
 WORKER_STARTED = False
 WORKER_WAKE = threading.Event()
-RUNNER = WarmRunner(HERMES_PYTHON, Path(__file__).resolve().parent.parent / 'tools/web_chat_runner.py', HERMES_ROOT)
+# Sem streaming de tokens, o modelo dá um sinal de progresso ao começar e depois
+# só a resposta: 15 s sem nenhum evento = modelo travado, passa para o próximo
+# da lista (web_chat_runner.DEFAULT_MODELS). Reiniciar o worker leva ~2 s.
+MODEL_IDLE_TIMEOUT = 15
+RUNNER = WarmRunner(HERMES_PYTHON, Path(__file__).resolve().parent.parent / 'tools/web_chat_runner.py', HERMES_ROOT,
+                    idle_timeout=MODEL_IDLE_TIMEOUT)
+UNAVAILABLE = "O Sato Agent está fora do ar agora. Tente de novo em alguns minutos."
+UNAVAILABLE_EN = "Sato Agent is unavailable right now. Please try again in a few minutes."
+# Prompt enxuto: o custo do modelo pago vem do contexto reenviado a cada mensagem.
+HISTORY_TURNS = 4
+HISTORY_ANSWER_CHARS = 600
 LEGACY_CONVERSATION = "00000000000000000000000000000001"
 OWNER = "sato"
 VISITOR_LIMIT = 30
@@ -434,7 +444,7 @@ def _answer(row):
                 conn.close()
             payload = {'id': row['id'], 'conversation_id': row['conversation_id'],
                        'prompt': prompt, 'history': [], 'root': str(HERMES_ROOT)}
-            return RUNNER.run(payload, lambda kind, text: _progress(row['id'], kind, 'Combinando expressão e movimentos…'))
+            return ask_model(payload, lambda kind, text: _progress(row['id'], kind, 'Combinando expressão e movimentos…'))
         result = mimic.plan(target, generate, lang)
         if result['plan']:
             conn = _connection()
@@ -454,9 +464,12 @@ def _answer(row):
         conn.close()
     previous_turns = [{"question": turn["question"], "repository": json.loads(turn["context"]).get("repository")}
                       for turn in past]
+    # O contexto usa as 8 perguntas anteriores; o modelo recebe só as últimas trocas,
+    # com respostas antigas encurtadas.
     history = []
-    for previous in reversed(past):
-        history.extend([{"role": "user", "content": previous["question"]}, {"role": "assistant", "content": sato_agent.public_answer(previous["answer"], previous["question"], lang)}])
+    for previous in reversed(past[:HISTORY_TURNS]):
+        history.extend([{"role": "user", "content": previous["question"]},
+                        {"role": "assistant", "content": _short(sato_agent.public_answer(previous["answer"], previous["question"], lang))}])
     context = _context(row["robot_id"], question=question, previous=previous_turns)
     if not context:
         raise RuntimeError('Current VM context unavailable')
@@ -466,20 +479,10 @@ def _answer(row):
     if lang == 'pt' and (answer := sato_agent.quick_answer(question, local)):
         _progress(row["id"], "reply", "Resposta pronta.")
         return answer
-    prompt = (
-        f"Data desta consulta: {datetime.now(timezone.utc).date().isoformat()} (UTC). "
-        + (sato_agent.LANG_RULE_EN if lang == 'en' else '')
-        + sato_agent.instructions(question)
-        + " Para referências a um projeto, use somente as evidências do repositório correspondente. "
-        "Preserve datas e não confunda o primeiro commit conhecido com a criação do repositório. "
-        "Use Markdown quando ajudar a leitura. Não repita respostas antigas sem conferir os fatos atuais. "
-        + sato_agent.hint_rule(lang)
-    )
-    prompt += "\nContexto JSON:\n" + json.dumps(context, ensure_ascii=False)
-    prompt += "\nPergunta JSON:\n" + json.dumps(question, ensure_ascii=False)
+    prompt = build_prompt(question, context, lang)
     payload = {'id': row['id'], 'conversation_id': row['conversation_id'],
                'prompt': prompt, 'history': history, 'root': str(HERMES_ROOT)}
-    output = RUNNER.run(payload, lambda kind, text: _progress(row['id'], kind, 'Preparando sua resposta.'))
+    output = ask_model(payload, lambda kind, text: _progress(row['id'], kind, 'Preparando sua resposta.'))
     output, hint = sato_agent.split_hint(output)
     targets = local.get("rag", {}).get("target_repositories", [])
     extra = {**({"repository": targets[0]} if len(targets) == 1 else {}), **({"hint": hint} if hint else {})}
@@ -497,9 +500,53 @@ def _answer(row):
     return sato_agent.public_answer(output, question, lang)
 
 
-def _finish(row, answer=None, error=None):
+def _short(text):
+    text = text or ''
+    return text if len(text) <= HISTORY_ANSWER_CHARS else text[:HISTORY_ANSWER_CHARS].rstrip() + '…'
+
+
+def _compact(value):
+    """Tira campos vazios do contexto: menos tokens, mesmo significado."""
+    if isinstance(value, dict):
+        items = ((key, _compact(item)) for key, item in value.items())
+        return {key: item for key, item in items if item not in (None, '', [], {})}
+    if isinstance(value, list):
+        return [item for item in map(_compact, value) if item not in (None, '', [], {})]
+    return value
+
+
+def build_prompt(question, context, lang='pt'):
+    """Prompt do chat; tools/eval_persona.py usa o mesmo, para medir o que vai ao ar."""
+    prompt = (
+        f"Data desta consulta: {datetime.now(timezone.utc).date().isoformat()} (UTC). "
+        + (sato_agent.LANG_RULE_EN if lang == 'en' else '')
+        + sato_agent.instructions(question)
+        + " Para referências a um projeto, use somente as evidências do repositório correspondente. "
+        "Preserve datas e não confunda o primeiro commit conhecido com a criação do repositório. "
+        "Use Markdown quando ajudar a leitura. Não repita respostas antigas sem conferir os fatos atuais. "
+        + sato_agent.hint_rule(lang)
+    )
+    prompt += "\nContexto JSON:\n" + json.dumps(_compact(context), ensure_ascii=False, separators=(',', ':'))
+    return prompt + "\nPergunta JSON:\n" + json.dumps(question, ensure_ascii=False)
+
+
+def ask_model(payload, on_event):
+    """Tenta os modelos na ordem; o próximo só entra se o anterior travar ou falhar."""
+    # A lista vem do worker (evento ready); o aquecimento em _worker já o iniciou.
+    # Sem worker ainda, a primeira tentativa usa o modelo padrão dele.
+    models = list(RUNNER.models) or [None]
+    for index, model in enumerate(models):
+        try:
+            return RUNNER.run({**payload, **({'model': model} if model else {})}, on_event)
+        except ModelUnavailable as exc:
+            LOG.warning('Hermes web chat model %s unavailable (%s); %s', model, exc,
+                        'trying the next one' if index + 1 < len(models) else 'no model left')
+    raise ModelUnavailable('No chat model answered')
+
+
+def _finish(row, answer=None, error=None, retry=True):
     now = time.time()
-    retry = error and row["attempts"] + 1 < MAX_ATTEMPTS
+    retry = retry and error and row["attempts"] + 1 < MAX_ATTEMPTS
     status = "queued" if retry else "failed" if error else "done"
     conn = _connection()
     try:
@@ -524,6 +571,11 @@ def _worker():
                 try:
                     _progress(row["id"], "running", "Sato Agent está preparando sua resposta.")
                     _finish(row, answer=_answer(row))
+                except ModelUnavailable:
+                    # A cadeia inteira já foi tentada: responder logo em vez de agendar
+                    # novas tentativas que deixam o visitante esperando minutos.
+                    LOG.warning("Hermes web chat job %s: no model answered", row["id"])
+                    _finish(row, error=UNAVAILABLE_EN if _lang(row) == 'en' else UNAVAILABLE, retry=False)
                 except Exception as exc:
                     LOG.warning("Hermes web chat job %s failed: %s", row["id"], type(exc).__name__)
                     _finish(row, error="Sato Agent indisponível; a pergunta será tentada novamente." if row["attempts"] + 1 < MAX_ATTEMPTS else "Sato Agent indisponível após três tentativas.")
