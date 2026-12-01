@@ -382,7 +382,19 @@ def evals_page():
     # evals do kanbagent (docs/evals.md) entram aqui como outra seção.
     runs = persona_evals.runs()
     career = [run for run in runs if run["summary"].get("suite") == "carreira"]
-    return _render("kanbagent/evals.html", runs=[run for run in runs if run not in career], career_runs=career)
+    facts = [run for run in runs if run["summary"].get("suite") == "fatos"]
+    suites = [
+        {"id": "carreira", "title": "Carreira do Léo (gabarito)", "runs": career,
+         "about": "Perguntas sobre a carreira com o contexto real do chat. O juiz compara cada resposta com o "
+                  "gabarito escrito a partir da base de carreira: acertou o essencial e não inventou. Regex = sem "
+                  "vazar instruções, contato nem detalhes de infra."},
+        {"id": "fatos", "title": "Fatos dos sites (gabarito)", "runs": facts,
+         "about": "Perguntas sobre a stack dos sites do Léo, algumas com conversa anterior em que o visitante "
+                  "insiste. Mede se ele separa os dois sites, não deduz o que falta (nada de \"100% front-end\" "
+                  "sem fonte) e mantém a posição sob pressão."},
+    ]
+    return _render("kanbagent/evals.html", runs=[run for run in runs if run not in career and run not in facts],
+                   gabarito_suites=suites)
 
 
 @bp.get("/evals/<int:run_id>")

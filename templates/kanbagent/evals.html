@@ -44,14 +44,15 @@
   </div>
 </section>
 
-<section class="card" aria-labelledby="ev-carreira">
-  <h2 id="ev-carreira">Carreira do Léo (gabarito)</h2>
-  <p class="muted">Perguntas sobre a carreira com o contexto real do chat. O juiz compara cada resposta com o gabarito escrito a partir da base de carreira: acertou o essencial e não inventou. Regex = sem vazar instruções nem contato.</p>
+{% for suite in gabarito_suites %}
+<section class="card" aria-labelledby="ev-{{ suite.id }}">
+  <h2 id="ev-{{ suite.id }}">{{ suite.title }}</h2>
+  <p class="muted">{{ suite.about }}</p>
   <div class="kb-table-wrap">
     <table class="kb-table">
       <thead><tr><th>#</th><th>Data</th><th>Gabarito</th><th>Gatilho</th><th>Modelo</th><th>Regex</th><th>Acertou</th><th>Inventou</th><th>Mediana</th><th>Juiz</th></tr></thead>
       <tbody>
-      {% for r in career_runs %}{% set s = r.summary %}{% set judged = r.judge_model %}
+      {% for r in suite.runs %}{% set s = r.summary %}{% set judged = r.judge_model %}
         <tr>
           <td><a href="{{ url_for('kanbagent.eval_run_page', run_id=r.id) }}">{{ r.id }}</a></td>
           <td>{{ r.started_at|kb_epoch }}</td>
@@ -65,10 +66,11 @@
           <td>{% if judged %}{{ r.calibration.agreed }}/{{ r.calibration.total }} <span class="muted">{{ judged.split('/')[-1] }}</span>{% else %}—{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="10" class="muted">Nenhuma rodada ainda. Rode <code>python tools/eval_persona.py --suite carreira</code> no notebook.</td></tr>
+        <tr><td colspan="10" class="muted">Nenhuma rodada ainda. Rode <code>python tools/eval_persona.py --suite {{ suite.id }}</code> no notebook.</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
 </section>
+{% endfor %}
 {% endblock %}

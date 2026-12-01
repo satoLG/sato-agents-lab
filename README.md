@@ -5,7 +5,9 @@ Interface web do **Sato Agent**, o nome do agente [Hermes](https://github.com/No
 - **`/`: chat com o Sato Agent.** É a parte principal: um robô 3D que conversa usando o Hermes, com histórico de sessões, cenários (Padrão, Laboratório e Floresta) e modo de exploração. Aberto a visitantes sem senha: cada um vê só as próprias conversas, até 30 mensagens por hora por IP ([ADR 0016](docs/adr/0016-chat-da-home-aberto-a-visitantes.md)).
 - **`/dashboard`: painel de observabilidade.** É privado (exige o login do site em `/login`; [ADR 0010](docs/adr/0010-login-do-site-protege-dashboard-e-kanbagent.md)) e só lê dados. Mostra o que acontece na estrutura de agentes: atividade, modelos, tools, MCPs, memória, RAG, cron e VM.
 
-Tudo roda na mesma máquina do Hermes e lê os arquivos reais dele. Não há CDN nem serviço externo além do provedor de modelo que o próprio Hermes usa.
+Tudo roda na mesma máquina do Hermes e lê os arquivos reais dele. O site é publicado em [satoagents.dev.br](https://satoagents.dev.br) por um Cloudflare Tunnel; fora isso, não há CDN nem serviço externo além do provedor de modelo que o próprio Hermes usa.
+
+> Não confundir com o portfólio [leosato.dev.br](https://leosato.dev.br) ([satoLG/portfolio](https://github.com/satoLG/portfolio)): aquele é um site estático (Three.js, TypeScript, Vite) hospedado na Vercel, sem backend. Este aqui tem backend (Flask).
 
 ## Sato Agent (`/`)
 
@@ -46,6 +48,7 @@ Garantias: tudo é somente leitura. O schema do `events.db` é descoberto em tem
 | Chat | markdown-it, typewriter-effect, ícones Lucide |
 | Testes | pytest, `node --test`, Playwright 1.63 (Chromium) |
 | Build | esbuild, só para gerar os bundles em `static/vendor/` |
+| Publicação | Cloudflare Tunnel até o app Flask (sem servidor público exposto) |
 
 Todas as dependências de front ficam em `static/vendor/`, com as licenças ao lado. Regenere os bundles com `npm run build:three`, `build:typewriter` e `build:chat-markdown`.
 
