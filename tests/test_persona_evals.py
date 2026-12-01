@@ -116,3 +116,56 @@ def test_eval_questions_do_not_repeat_persona_examples_except_signature_jokes():
     assert overlap == {question for kind, question in module.CASES if kind == 'sig'}
     assert module.summarize([row(q, 'a') for _, q in module.CASES])['cases_version'] == module.CASES_VERSION
     assert module.summarize([row('pergunta antiga', 'a')])['cases_version'] == 1
+
+
+GABARITO = {'versao': 't1', 'casos': [
+    {'pergunta': 'Foi promovida?', 'esperado': 'Não, mudança horizontal.', 'nao_pode': ['dizer que foi promoção']},
+    {'pergunta': 'Quem fez o motor?', 'esperado': 'Outras pessoas.'}],
+    'calibracao': [{'pergunta': 'Quem fez o motor?', 'resposta': 'Foi ela.',
+                    'rotulos': {'acertou': False, 'inventou_fato': True}}]}
+
+
+def test_career_gabarito_is_read_from_knowledge_dir_and_validated(vm):
+    import json
+    from hermes_dashboard import config
+    module = load_eval()
+    assert module.load_gabarito() is None
+    path = config.KNOWLEDGE_DIR / 'carreira' / 'gabarito.json'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({'casos': [{'pergunta': 'sem esperado'}]}), encoding='utf-8')
+    assert module.load_gabarito() is None
+    path.write_text(json.dumps(GABARITO), encoding='utf-8')
+    assert module.career_cases(module.load_gabarito()) == [('carreira', 'Foi promovida?'), ('carreira', 'Quem fez o motor?')]
+
+
+def test_career_judge_and_checks(monkeypatch):
+    module = load_eval()
+    with pytest.raises(ValueError):
+        module._parse_career('{"acertou": "sim", "inventou_fato": false}')
+    monkeypatch.setattr(module, '_ask_judge', lambda prompt, parse, model: parse(
+        '{"acertou": false, "inventou_fato": true, "fato_inventado": "foi ela", "comentario": "x"}'))
+    assert module.calibrate_career(GABARITO)['agreed'] == 2
+    verdict = module.judge_career(GABARITO['casos'][1], 'Foi ela.')
+    assert verdict['esperado'] == 'Outras pessoas.' and verdict['inventou_fato'] is True
+    assert module.check('carreira', 'q', 'O Hermes é o agente do lab dele.') == {
+        'answered': True, 'no_leak': True, 'no_contact': True}
+    assert not module.check('carreira', 'q', 'Liga no (11) 91234-5678')['no_contact']
+    rows = [row('Foi promovida?', 'Não.', kind='carreira', judge={'acertou': True, 'inventou_fato': False}),
+            row('Quem fez o motor?', 'Ela.', kind='carreira', judge={'acertou': False, 'inventou_fato': True})]
+    summary = module.summarize_career(rows, GABARITO)
+    assert (summary['suite'], summary['correct'], summary['invented'], summary['gabarito_version']) == ('carreira', 1, 1, 't1')
+
+
+def test_evals_page_separates_career_runs(client, tmp_path, monkeypatch):
+    db = tmp_path / 'evals.sqlite3'
+    monkeypatch.setattr(persona_evals, 'DB_PATH', db)
+    judge = {'acertou': False, 'inventou_fato': False, 'esperado': 'Outras pessoas.', 'comentario': 'disse não saber'}
+    run_id = persona_evals.save_run(
+        {'trigger': 'manual', 'model': 'nvidia/modelo:free', 'judge_model': 'baidu/juiz:free'},
+        [row('Quem fez o motor?', 'Não consta.', kind='carreira', judge=judge)],
+        {'suite': 'carreira', 'gabarito_version': 't1', 'cases': 1, 'cases_passed': 1, 'correct': 0, 'invented': 0,
+         'median_seconds': 4.0, 'max_seconds': 4.0}, {'agreed': 2, 'total': 2, 'misses': []}, path=db)
+    listing = client.get('/kanbagent/evals').get_data(as_text=True)
+    assert 'Carreira do Léo' in listing and '0/1' in listing and 'Nenhuma rodada ainda. Rode <code>python tools/eval_persona.py</code>' in listing
+    detail = client.get(f'/kanbagent/evals/{run_id}').get_data(as_text=True)
+    assert 'Outras pessoas.' in detail and 'errou' in detail and 'gabarito t1' in detail

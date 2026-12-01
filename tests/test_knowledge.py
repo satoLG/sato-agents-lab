@@ -52,8 +52,9 @@ def test_validation_catches_unknown_source_missing_authorship_and_bad_dates():
 def test_profile_projection_keeps_caveats_with_each_role_and_never_contact(vm):
     profile = knowledge.owner_profile(career())
     roles = {item['role']: item for item in profile['experience']}
-    assert roles['Dev II']['caveats'] == ['Mudança horizontal, não promoção.']
-    assert roles['Dev II']['fronts'][0]['authorship']['others'] == ['Motor']
+    assert roles['Dev II']['ressalvas'] == ['Mudança horizontal, não promoção.']
+    assert roles['Dev II']['frentes'][0]['autoria'] == {'feito_pelo_leo': ['Back-end'],
+                                                         'feito_por_outras_pessoas': ['Motor']}
     assert profile['birth_date'] == '2000-01-01'
     assert '0000-0000' not in json.dumps(profile) and 'a@b.c' not in json.dumps(profile)
 
@@ -77,7 +78,7 @@ def test_chat_prefers_career_base_over_legacy_profile(vm):
     basic = chat_context.collect(None, 'Oi')['owner_profile']
     assert basic['name'] == 'Pessoa Teste' and 'experience' not in basic
     detail = chat_context.collect(None, 'Me fala da experiência do Leonardo')['owner_profile']
-    assert detail['experience'][0]['caveats'] and detail['caveats'] == ['Não invente métricas.']
+    assert detail['experience'][0]['ressalvas'] and detail['ressalvas'] == ['Não invente métricas.']
 
 
 def test_invalid_base_falls_back_to_legacy(vm):

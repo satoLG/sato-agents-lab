@@ -101,6 +101,19 @@ def validate(data):
     return errors
 
 
+# Nomes em português na projeção: o modelo do chat confundia `authorship.others` e
+# respondia que a autoria "não estava especificada" (teste de 2026-11-30).
+_AUTHORSHIP = {'leo': 'feito_pelo_leo', 'team': 'entregue_pelo_time', 'others': 'feito_por_outras_pessoas'}
+
+
+def _front(front):
+    front = dict(front)
+    authorship = front.pop('authorship', {}) or {}
+    front['autoria'] = {_AUTHORSHIP.get(key, key): value for key, value in authorship.items()}
+    front.pop('sources', None)
+    return front
+
+
 def owner_profile(data=None):
     """Projeção no formato que o chat já usa (`owner_profile`). Nunca inclui contato privado.
 
@@ -121,8 +134,8 @@ def owner_profile(data=None):
                 'start': role.get('start'),
                 'end': role.get('end'),
                 'description': role.get('summary') or job.get('summary'),
-                'fronts': role.get('fronts', []),
-                'caveats': role.get('caveats', []) + job.get('caveats', []),
+                'frentes': [_front(front) for front in role.get('fronts', [])],
+                'ressalvas': role.get('caveats', []) + job.get('caveats', []),
                 'technologies': role.get('technologies') or job.get('technologies', []),
             })
     profile = {
@@ -139,7 +152,7 @@ def owner_profile(data=None):
         'education': data.get('education', []),
         'certificates': data.get('certificates', []),
         'projects': data.get('projects', []),
-        'caveats': data.get('caveats', []),
+        'ressalvas': data.get('caveats', []),
         'birth_date': person.get('private', {}).get('birth_date'),
         'sources': {'carreira': f"Base de carreira informada pelo próprio Léo, atualizada em {data.get('updated')}"},
     }

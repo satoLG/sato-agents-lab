@@ -371,7 +371,9 @@ def _epoch_filter(value):
 def evals_page():
     # Histórico dos evals da persona do Sato Agent (docs/evals-persona.md). Os
     # evals do kanbagent (docs/evals.md) entram aqui como outra seção.
-    return _render("kanbagent/evals.html", runs=persona_evals.runs())
+    runs = persona_evals.runs()
+    career = [run for run in runs if run["summary"].get("suite") == "carreira"]
+    return _render("kanbagent/evals.html", runs=[run for run in runs if run not in career], career_runs=career)
 
 
 @bp.get("/evals/<int:run_id>")
