@@ -174,7 +174,7 @@ def submit():
         return jsonify({"error": "Conversa ou mensagem inválida."}), 400
     client = None if who == OWNER else auth.client_key()
     # Prepare live context when claimed, not twice or while waiting in the queue.
-    context = {'robot': {'id': robot_id}, 'prepared_at': None}
+    context = {'robot': {'id': robot_id}, 'prepared_at': None, 'lang': 'en' if data.get('lang') == 'en' else 'pt'}
     now = time.time()
     conn = _connection()
     try:
@@ -258,11 +258,9 @@ def mimic_result(job_id):
         if previous not in {'completed', 'cancelled', 'unavailable'}:
             status = data['status']
             context['mimic_result'] = {'status': status, 'at': time.time()}
-            label = context['mimic_plan']['label']
-            answer = {'started': f'Estou representando {label} com meu visor e meus braços.',
-                      'completed': f'Representei {label} com meu visor e meus braços.',
-                      'cancelled': 'A imitação foi interrompida.',
-                      'unavailable': 'Não consegui mostrar a imitação agora. Tente de novo quando o robô estiver disponível.'}[status]
+            label = context.get('mimic_label') or context['mimic_plan']['label']
+            replies = MIMIC_RESULTS_EN if context.get('lang') == 'en' else MIMIC_RESULTS
+            answer = replies[status].format(label=label)
             conn.execute('UPDATE jobs SET context=?,answer=?,updated_at=? WHERE id=?',
                          (json.dumps(context, ensure_ascii=False), sato_agent.public_answer(answer), time.time(), job_id))
             conn.commit()
@@ -398,9 +396,27 @@ def _claim():
         conn.close()
 
 
+MIMIC_RESULTS = {'started': 'Estou representando {label} com meu visor e meus braços.',
+                 'completed': 'Representei {label} com meu visor e meus braços.',
+                 'cancelled': 'A imitação foi interrompida.',
+                 'unavailable': 'Não consegui mostrar a imitação agora. Tente de novo quando o robô estiver disponível.'}
+MIMIC_RESULTS_EN = {'started': "I'm acting out {label} with my visor and my arms.",
+                    'completed': 'I acted out {label} with my visor and my arms.',
+                    'cancelled': 'The imitation was stopped.',
+                    'unavailable': "I couldn't show the imitation right now. Try again when the robot is available."}
+
+
+def _lang(row):
+    try:
+        return 'en' if json.loads(row['context'] or '{}').get('lang') == 'en' else 'pt'
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError):
+        return 'pt'
+
+
 def _answer(row):
     started = time.monotonic()
     question = row["question"]
+    lang = _lang(row)
     stage = "Conhecendo melhor a sua pergunta."
     _progress(row["id"], "context", stage)
     target = mimic.intent(question)
@@ -419,18 +435,18 @@ def _answer(row):
             payload = {'id': row['id'], 'conversation_id': row['conversation_id'],
                        'prompt': prompt, 'history': [], 'root': str(HERMES_ROOT)}
             return RUNNER.run(payload, lambda kind, text: _progress(row['id'], kind, 'Combinando expressão e movimentos…'))
-        result = mimic.plan(target, generate)
+        result = mimic.plan(target, generate, lang)
         if result['plan']:
             conn = _connection()
             try:
                 current = conn.execute('SELECT context FROM jobs WHERE id=?', (row['id'],)).fetchone()
                 context = json.loads(current['context'])
-                context.update(mimic_plan=result['plan'], mimic_result={'status': 'planned'})
+                context.update(mimic_plan=result['plan'], mimic_result={'status': 'planned'}, mimic_label=result.get('label'))
                 conn.execute('UPDATE jobs SET context=? WHERE id=?', (json.dumps(context, ensure_ascii=False), row['id']))
                 conn.commit()
             finally:
                 conn.close()
-        return sato_agent.public_answer(result['answer'], question)
+        return sato_agent.public_answer(result['answer'], question, lang)
     conn = _connection()
     try:
         past = conn.execute("SELECT question,answer,context FROM jobs WHERE robot_id=? AND conversation_id=? AND status='done' AND created_at<? ORDER BY created_at DESC LIMIT 8", (row["robot_id"], row["conversation_id"], row["created_at"])).fetchall()
@@ -440,22 +456,24 @@ def _answer(row):
                       for turn in past]
     history = []
     for previous in reversed(past):
-        history.extend([{"role": "user", "content": previous["question"]}, {"role": "assistant", "content": sato_agent.public_answer(previous["answer"], previous["question"])}])
+        history.extend([{"role": "user", "content": previous["question"]}, {"role": "assistant", "content": sato_agent.public_answer(previous["answer"], previous["question"], lang)}])
     context = _context(row["robot_id"], question=question, previous=previous_turns)
     if not context:
         raise RuntimeError('Current VM context unavailable')
     context_seconds = time.monotonic() - started
     local = context.get("vm_context", {})
-    if answer := sato_agent.quick_answer(question, local):
+    # Shortcut answers are written in Portuguese only.
+    if lang == 'pt' and (answer := sato_agent.quick_answer(question, local)):
         _progress(row["id"], "reply", "Resposta pronta.")
         return answer
     prompt = (
         f"Data desta consulta: {datetime.now(timezone.utc).date().isoformat()} (UTC). "
+        + (sato_agent.LANG_RULE_EN if lang == 'en' else '')
         + sato_agent.instructions(question)
         + " Para referências a um projeto, use somente as evidências do repositório correspondente. "
         "Preserve datas e não confunda o primeiro commit conhecido com a criação do repositório. "
         "Use Markdown quando ajudar a leitura. Não repita respostas antigas sem conferir os fatos atuais. "
-        + sato_agent.HINT_RULE
+        + sato_agent.hint_rule(lang)
     )
     prompt += "\nContexto JSON:\n" + json.dumps(context, ensure_ascii=False)
     prompt += "\nPergunta JSON:\n" + json.dumps(question, ensure_ascii=False)
@@ -476,7 +494,7 @@ def _answer(row):
             conn.close()
     LOG.info('Hermes chat performance job=%s context_s=%.3f prompt_chars=%s history_messages=%s runner=%s',
              row['id'], context_seconds, len(prompt), len(history), RUNNER.last_metrics)
-    return sato_agent.public_answer(output, question)
+    return sato_agent.public_answer(output, question, lang)
 
 
 def _finish(row, answer=None, error=None):

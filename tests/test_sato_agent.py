@@ -110,3 +110,13 @@ def test_split_hint_strips_the_continuation_tag():
     assert sato_agent.split_hint('Oi\n<sugestão>Como o Hermes funciona?</sugestão>')[1] == ''
     assert sato_agent.split_hint('Oi <sugestao>' + 'x' * 90 + '</sugestao>')[1] == ''
     assert sato_agent.public_answer('Oi\n<sugestao>E depois?</sugestao>') == 'Oi'
+
+
+def test_english_suggestions_and_boundary(monkeypatch):
+    monkeypatch.setattr(sato_agent, 'context', lambda *args, **kwargs: {'owner_profile': {'name': 'Leonardo Sato'}, 'rag': {}})
+    data = sato_agent.suggestions('en')['suggestions']
+    assert [item['question'] for item in data] == ['Who is Sato?', 'What has he been working on?', 'Imitate a rabbit']
+    assert data[0]['answer'].startswith('Léo Sato (Leonardo Sato) is a software developer')
+    assert "Léo's work" in data[1]['answer']
+    assert sato_agent.public_answer('I am Hermes, nice.', lang='en') == "I'm Sato Agent, nice."
+    assert sato_agent.public_answer('see /home/x', lang='en') == sato_agent.REDIRECT_EN

@@ -185,11 +185,11 @@ export function createHomeJuice(root,audio){
  }
 
  // ---- input feedback -------------------------------------------------------
- const pressable='button,a[href],.scene-option,.theme-option';
+ const pressable='button,a[href],.scene-option,.theme-option,.lang-option';
  const pressTarget=el=>el.querySelector(':scope>.scene-preview,:scope>.theme-swatch')||el;
  const SOFT='.copy-button,#history-close,#settings-close,#chat-peek,#history-bottom,.history-more,#question-more,#speech-more,#history-earlier';
  const STRONG='#home-send,.session-card,#history-new,#home-login button';
- const clickKind=el=>el.matches('.scene-option,.theme-option')?'toggle':el.matches(SOFT)?'tap':el.matches(STRONG)?'thunk':'click';
+ const clickKind=el=>el.matches('.scene-option,.theme-option,.lang-option')?'toggle':el.matches(SOFT)?'tap':el.matches(STRONG)?'thunk':'click';
  let pressed=null,lastPointer=0;
  function pointerDown(event){
   const el=event.target.closest?.(pressable);if(!el||!root.contains(el)||el.id==='robot-touch'||el.disabled||event.button>0)return;
@@ -200,7 +200,7 @@ export function createHomeJuice(root,audio){
   if(event.detail!==0)return;const el=event.target.closest?.('button,a[href]');if(!el||!root.contains(el)||el.id==='robot-touch')return;
   const kind=clickKind(el);sound(kind);setTimeout(()=>sound(kind,{phase:'up'}),90);release(el,kind);
  }
- function radioChange(event){if(event.target.type==='radio'&&performance.now()-lastPointer>350){sound('toggle');const option=event.target.closest('.scene-option,.theme-option');if(option)release(pressTarget(option),'toggle');}}
+ function radioChange(event){if(event.target.type==='radio'&&performance.now()-lastPointer>350){sound('toggle');const option=event.target.closest('.scene-option,.theme-option,.lang-option');if(option)release(pressTarget(option),'toggle');}}
  const typingKeys=new Set(['Backspace','Delete','Enter',' ']);
  function keydown(event){
   if(!event.target.matches?.('#home-input,#home-password')||event.isComposing||event.ctrlKey||event.metaKey)return;

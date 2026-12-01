@@ -16,19 +16,24 @@ def plain(text):
 
 
 IDENTITY = 'Sou o Sato Agent. Estou aqui para apresentar o Léo Sato, seus trabalhos e sua trajetória profissional e acadêmica.'
+IDENTITY_EN = "I'm Sato Agent. I'm here to introduce Léo Sato, his work and his professional and academic path."
+REDIRECT = 'Posso te contar sobre o Léo Sato, seus projetos, sua experiência profissional e sua formação. Qual desses assuntos você quer conhecer?'
+REDIRECT_EN = 'I can tell you about Léo Sato, his projects, his professional experience and his education. Which of these would you like to know?'
 CORE = IDENTITY + ' Meu núcleo utiliza o Hermes Agent.'
 INTERNAL = re.compile(r'(?:/home/|/tmp/|/etc/|\b[A-Z]:[\\/]|\b[\w.-]+\.md\b|sato-agents-vm|owner-profile\.json|ignore_rules|vm_context)', re.I)
 
 
-def public_answer(text, question=''):
+def public_answer(text, question='', lang='pt'):
     """Final boundary also covers old replies reused in a conversation."""
+    en = lang == 'en'
     text = HINT_TAG.sub('\n', text or '').strip()
     if INTERNAL.search(text):
-        return 'Posso te contar sobre o Léo Sato, seus projetos, sua experiência profissional e sua formação. Qual desses assuntos você quer conhecer?'
+        return REDIRECT_EN if en else REDIRECT
     if not asks_core(question):
         text = re.sub(r'\b(?:sou|eu sou|como) (?:o )?Hermes(?: Agent)?\b', 'Sou o Sato Agent', text, flags=re.I)
+        text = re.sub(r"\b(?:I am|I'm) Hermes(?: Agent)?\b", "I'm Sato Agent", text, flags=re.I)
         if re.search(r'\bHermes\b', text, re.I):
-            return IDENTITY
+            return IDENTITY_EN if en else IDENTITY
     return text
 
 
@@ -40,6 +45,21 @@ HINT_RULE = (
     '(até 60 caracteres, na voz do visitante, sem aspas) que ele poderia mandar em seguida para continuar a conversa. '
     'Essa linha não aparece para ele como parte da resposta.'
 )
+HINT_RULE_EN = (
+    'At the end of the answer, on a separate line, write <sugestao>...</sugestao> with a short question '
+    "(up to 60 characters, in the visitor's voice, no quotes) they could send next to keep the conversation going. "
+    'That line is not shown to them as part of the answer.'
+)
+# The visitor picked English on the page: the context stays in Portuguese,
+# the reply follows the visitor.
+LANG_RULE_EN = ('The visitor chose English: always reply in English, translating any facts from the '
+                'Portuguese context naturally. Keep names, project titles and links as they are. ')
+
+
+def hint_rule(lang='pt'):
+    return HINT_RULE_EN if lang == 'en' else HINT_RULE
+
+
 HINT_TAG = re.compile(r'\s*<sugest[aã]o>(.*?)</sugest[aã]o>\s*', re.I | re.S)
 
 
@@ -120,7 +140,7 @@ def _is_public_repo(repo):
     return chat_context.CACHE.get(('sato-public-repo', repo), repo, 3600, check)[0]
 
 
-def _work_answer(facts):
+def _work_answer(facts, lang='pt'):
     projects = facts.get('rag', {}).get('project_overview', [])[:6]
     repos = list(dict.fromkeys(project.get('repo', '') for project in projects
                               if re.fullmatch(r'[\w.-]+/[\w.-]+', project.get('repo', ''))))
@@ -151,17 +171,46 @@ def _work_answer(facts):
         name = repo.split('/')[-1].replace('_', ' ').replace('-', ' ')
         if repo in prepared:
             name, description = prepared[repo]
+            if lang == 'en':
+                description = PREPARED_EN.get(repo, description)
+        elif lang == 'en':
+            # Repository descriptions are free text; English keeps only the name.
+            description = ''
         line = f'- **{name}**' + (f': {description}' if description else '.')
         lines.append(line + f' [Ver projeto](https://github.com/{repo})')
         if len(lines) == 3:
             break
-    work = ('Entre os trabalhos recentes do Léo estão:\n\n' + '\n'.join(lines)) if lines else (
-        'Você pode conhecer os trabalhos do Léo pelo [GitHub](https://github.com/satoLG) e pelo [portfólio](https://leosato.dev.br).')
-    return public_answer(work)
+    if lang == 'en':
+        work = ("Some of Léo's recent work:\n\n" + '\n'.join(lines)) if lines else (
+            "You can see Léo's work on [GitHub](https://github.com/satoLG) and in his [portfolio](https://leosato.dev.br).")
+    else:
+        work = ('Entre os trabalhos recentes do Léo estão:\n\n' + '\n'.join(lines)) if lines else (
+            'Você pode conhecer os trabalhos do Léo pelo [GitHub](https://github.com/satoLG) e pelo [portfólio](https://leosato.dev.br).')
+    return public_answer(work, lang=lang)
 
 
-def suggestions():
+PREPARED_EN = {
+    'satoLG/sato-agents-lab': 'A 3D experience with a character and interactive chat that presents his path and projects.',
+    'satoLG/defend_the_crystal': 'A cooperative 3D defense game in the browser: up to four people build defenses and protect a crystal.',
+    'satoLG/stick_figure_pwnage_tribute': 'An experience inspired by stick figure fight animations, with powers and a destructible scene.',
+}
+
+
+def _about_en(facts):
+    profile = facts.get('owner_profile', {})
+    name = profile.get('name', 'Leonardo Sato')
+    return (f'Léo Sato ({name}) is a software developer. You can get to know his path in his '
+            '[portfolio](https://leosato.dev.br) and his work on [GitHub](https://github.com/satoLG).')
+
+
+def suggestions(lang='pt'):
     facts = context('projetos recentes e trabalhos de Sato no GitHub')
+    if lang == 'en':
+        return {'suggestions': [
+            {'id': 'about', 'question': 'Who is Sato?', 'answer': _about_en(facts)},
+            {'id': 'work', 'question': 'What has he been working on?', 'answer': _work_answer(facts, 'en')},
+            {'id': 'rabbit', 'question': 'Imitate a rabbit', 'command': '/mimic rabbit'},
+        ]}
     return {'suggestions': [
         {'id': 'about', 'question': 'Quem é Sato?', 'answer': quick_answer('Quem é Sato?', facts)},
         {'id': 'work', 'question': 'No que ele tem trabalhado?', 'answer': _work_answer(facts)},

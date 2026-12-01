@@ -123,3 +123,12 @@ def test_invalid_derivations_fail_closed_and_get_one_correction_attempt(bad):
     result = mimic.plan('carro de corrida', lambda prompt: calls.append(prompt) or json.dumps(response))
     assert result['plan'] is None and len(calls) == 2
     assert 'violated the schema' in calls[1]
+
+
+def test_english_requests_and_replies():
+    from hermes_dashboard import mimic as module
+    assert module.intent('Can you imitate a cat?') == 'cat'
+    assert module.intent('act like the rain') == 'rain'
+    assert module.plan('coelho', None, 'en')['answer'] == "I'll act out a rabbit with my visor and my arms."
+    assert module.plan('', None, 'en')['answer'].startswith('Tell me what you want me to imitate')
+    assert 'English explanation' in module.planner_prompt('dragon', lang='en')

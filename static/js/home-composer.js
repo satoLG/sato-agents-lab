@@ -1,25 +1,30 @@
 // Composer helpers for the home chat: a Telegram-style command list that opens
 // on "/" (pick with the mouse, arrows + Enter/Tab, or just type the command),
 // and the row of suggestion chips shown above an empty conversation.
+import {t,getLang} from './i18n.js';
+// Each command has a name per language; typing either one works in both.
 export const COMMANDS=[
- {name:'/mimic',args:'algo',hint:'O robô imita algo com o visor e os braços',insert:'/mimic '},
- {name:'/mimic parar',hint:'Para a imitação em andamento',run:true},
- {name:'/nova',hint:'Começa uma conversa nova',run:true},
- {name:'/historico',hint:'Abre suas conversas anteriores',run:true},
+ {id:'mimic',names:{pt:'/mimic',en:'/mimic'},args:'algo',hint:'O robô imita algo com o visor e os braços'},
+ {id:'stop',names:{pt:'/mimic parar',en:'/mimic stop'},hint:'Para a imitação em andamento',run:true},
+ {id:'new',names:{pt:'/nova',en:'/new'},hint:'Começa uma conversa nova',run:true},
+ {id:'history',names:{pt:'/historico',en:'/history'},hint:'Abre suas conversas anteriores',run:true},
 ];
+const nameOf=command=>command.names[getLang()]||command.names.pt;
+const allNames=command=>[...new Set(Object.values(command.names))];
 const plain=text=>text.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 
 // The command typed at the start of a message, if any ("/mimic gato" → /mimic).
 export function matchCommand(text){
  const value=plain(text.trimStart());if(!value.startsWith('/'))return null;
- return [...COMMANDS].sort((a,b)=>b.name.length-a.name.length).find(command=>value===command.name||value.startsWith(command.name+' ')&&!command.run)||null;
+ const pairs=COMMANDS.flatMap(command=>allNames(command).map(name=>[name,command])).sort((a,b)=>b[0].length-a[0].length);
+ return pairs.find(([name,command])=>value===name||value.startsWith(name+' ')&&!command.run)?.[1]||null;
 }
 // A whole message that is exactly one of the commands that run on their own.
-export function runnableCommand(text){const value=plain(text.trim()).replace(/\s+/g,' ');return COMMANDS.find(command=>command.run&&value===command.name)||null;}
-// Commands still matching what has been typed after "/".
+export function runnableCommand(text){const value=plain(text.trim()).replace(/\s+/g,' ');return COMMANDS.find(command=>command.run&&allNames(command).includes(value))||null;}
+// Commands still matching what has been typed after "/", shown in the page language.
 export function filterCommands(text){
  const value=plain(text.trimStart());if(!value.startsWith('/')||/\n/.test(value))return [];
- return COMMANDS.filter(command=>command.name.startsWith(value));
+ return COMMANDS.filter(command=>allNames(command).some(name=>name.startsWith(value)));
 }
 
 export function createCommandMenu({input,menu,composer,onRun,onPick}){
@@ -28,8 +33,8 @@ export function createCommandMenu({input,menu,composer,onRun,onPick}){
   menu.replaceChildren();
   items.forEach((command,index)=>{
    const option=document.createElement('button');option.type='button';option.id=`home-command-${index}`;option.className='command-option';option.setAttribute('role','option');option.setAttribute('aria-selected',String(index===active));option.tabIndex=-1;
-   const name=document.createElement('strong');name.textContent=command.name;if(command.args){const args=document.createElement('em');args.textContent=` ${command.args}`;name.append(args);}
-   const hint=document.createElement('span');hint.textContent=command.hint;option.append(name,hint);
+   const name=document.createElement('strong');name.textContent=nameOf(command);if(command.args){const args=document.createElement('em');args.textContent=` ${t(command.args)}`;name.append(args);}
+   const hint=document.createElement('span');hint.textContent=t(command.hint);option.append(name,hint);
    option.addEventListener('pointerdown',event=>event.preventDefault());option.addEventListener('click',()=>choose(command));
    menu.append(option);
   });
@@ -48,7 +53,7 @@ export function createCommandMenu({input,menu,composer,onRun,onPick}){
  function close(){dismissed=input.value;items=[];menu.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');}
  function choose(command){
   if(command.run){input.value='';close();dismissed=null;update();onRun(command);}
-  else{input.value=command.insert;dismissed=null;update();onPick?.(command);}
+  else{input.value=nameOf(command)+' ';dismissed=null;update();onPick?.(command);}
   input.focus({preventScroll:true});
   input.setSelectionRange(input.value.length,input.value.length);
  }
