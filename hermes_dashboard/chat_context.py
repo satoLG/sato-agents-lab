@@ -134,7 +134,7 @@ def _career_terms(profile):
     names = []
     for job in profile.get("experience") or []:
         names += [job.get("organization"), job.get("role")]
-        names += [front.get("name") for front in job.get("fronts") or [] if isinstance(front, dict)]
+        names += [front.get("name") for front in job.get("frentes") or [] if isinstance(front, dict)]
     names += [school.get("institution") for school in profile.get("education") or [] if isinstance(school, dict)]
     names += [project.get("name") for project in profile.get("projects") or [] if isinstance(project, dict)]
     text = unicodedata.normalize("NFKD", " ".join(str(name) for name in names if name)).encode("ascii", "ignore")
@@ -167,7 +167,7 @@ def _owner_profile(question):
     # count: "o que ele fez no Portal de Finanças?" has no generic career word.
     details = details or set(re.findall(r"\w+", plain)) & _career_terms(data)
     if details or personal_languages:
-        fields += ("experience", "education", "certificates", "projects", "caveats", "project_languages")
+        fields += ("experience", "education", "certificates", "projects", "ressalvas", "project_languages")
     if owner and birth:
         fields += ("birth_date",)
     return scrub({key: data[key] for key in fields if key in data})

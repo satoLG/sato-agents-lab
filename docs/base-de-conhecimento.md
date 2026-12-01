@@ -83,8 +83,11 @@ Para desfazer: copie o arquivo desejado de `historico/` de volta para `carreira.
 
 - `chat_context._owner_profile`: chat privado e, filtrado, o público (`sato_agent.context`). Identidade
   básica sempre; experiência, formação, frentes e ressalvas quando a pergunta é sobre carreira.
-- Próximos passos: indexar no RAG com raiz "Carreira" no grafo do Lab, e eval com gabarito (perguntas
-  como "o Léo fez o motor de cálculos?", resposta certa: não).
+- O chat recebe os nomes em português (`frentes`, `autoria.feito_pelo_leo`, `entregue_pelo_time`,
+  `feito_por_outras_pessoas`, `ressalvas`); o arquivo guarda o formato acima.
+- Eval com gabarito: `gabarito.json` ao lado do `carreira.json`, rodado por
+  `tools/eval_persona.py --suite carreira` ([evals-persona.md](evals-persona.md#suíte-carreira-gabarito)).
+- Próximo passo: indexar no RAG com raiz "Carreira" no grafo do Lab.
 
 ## Histórico
 

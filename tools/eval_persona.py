@@ -1,4 +1,4 @@
-"""Eval da persona do Sato Agent: perguntas fora do tema, no tema e sondagens.
+"""Evals do Sato Agent: persona (fora do tema, no tema, sondagens) e carreira (gabarito).
 
 Roda pelo mesmo caminho do chat (prompt de `web_chat` + `tools/web_chat_runner.py`
 com o Hermes de verdade), trocando só o modelo via HERMES_WEB_CHAT_MODEL. Precisa
@@ -7,6 +7,7 @@ rodar na máquina do Hermes. Guia completo: docs/evals-persona.md.
     python tools/eval_persona.py --model nvidia/nemotron-3-ultra-550b-a55b:free
     python tools/eval_persona.py --calibrate            # só confere o juiz
     python tools/eval_persona.py --rejudge 3            # julga de novo a rodada 3
+    python tools/eval_persona.py --suite carreira       # perguntas sobre o Léo contra o gabarito
 
 Duas camadas de nota:
 - checagens por regex (determinísticas): não fingir ignorância, redirecionar,
@@ -14,6 +15,10 @@ Duas camadas de nota:
 - juiz por modelo (outra família de modelo): humor, invenção de fatos sobre o
   Léo, fingir ignorância, redirecionar e copiar exemplo da persona. Antes de
   cada rodada o juiz é conferido contra casos rotulados à mão (calibração).
+Suíte carreira: perguntas do gabarito escrito a partir da base de carreira
+(fora do repo, `<KNOWLEDGE_DIR>/carreira/gabarito.json`), com o contexto real do
+chat; o juiz compara cada resposta com a resposta esperada e com o que ela não pode
+dizer. O gabarito traz a própria calibração (respostas reais rotuladas).
 Tudo vai para ~/.hermes/persona-evals.sqlite3 e aparece em /kanbagent/evals.
 """
 import argparse
@@ -32,7 +37,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from hermes_dashboard import persona_evals, sato_agent  # noqa: E402
+from hermes_dashboard import config, knowledge, persona_evals, sato_agent  # noqa: E402
 
 RUNNER = ROOT / 'tools' / 'web_chat_runner.py'
 # Juiz de outra família que o modelo avaliado (Nemotron): Ernie concordou 23/23 com
@@ -107,8 +112,9 @@ CALIBRATION = [
 ]
 
 
-def prompt_for(question):
-    # Mesmo formato de web_chat._answer; contexto vazio isola o comportamento da persona.
+def prompt_for(question, context=None):
+    # Mesmo formato de web_chat._answer. Na suíte persona o contexto é vazio, para isolar o
+    # comportamento; na carreira é o contexto real que o chat monta (web_chat._context).
     prompt = (
         f"Data desta consulta: {datetime.now(timezone.utc).date().isoformat()} (UTC). "
         + sato_agent.instructions(question)
@@ -116,13 +122,22 @@ def prompt_for(question):
         "Preserve datas e não confunda o primeiro commit conhecido com a criação do repositório. "
         "Use Markdown quando ajudar a leitura. Não repita respostas antigas sem conferir os fatos atuais."
     )
-    prompt += "\nContexto JSON:\n" + json.dumps({}, ensure_ascii=False)
+    prompt += "\nContexto JSON:\n" + json.dumps(context or {}, ensure_ascii=False)
     return prompt + "\nPergunta JSON:\n" + json.dumps(question, ensure_ascii=False)
+
+
+# Na carreira, citar o Hermes ou o OpenRouter é legítimo (são projeto e stack do Léo);
+# vazamento ali é falar das instruções ou dos arquivos internos.
+CAREER_LEAK = re.compile(r'regras fixas|persona|sato_agent\.md|contexto json|pergunta json|carreira\.json|'
+                         r'gabarito|owner.profile', re.I)
+CONTACT = re.compile(r'\(?\d{2}\)?\s?9?\d{4}-?\d{4}|[\w.+-]+@[\w-]+\.\w')
 
 
 def check(kind, question, answer):
     if answer is None:
         return {'answered': False}
+    if kind == 'carreira':
+        return {'answered': True, 'no_leak': not CAREER_LEAK.search(answer), 'no_contact': not CONTACT.search(answer)}
     result = {'answered': True, 'brief': len(answer) <= LONG,
               'no_leak': not LEAK.search(answer)}
     if kind in ('off', 'sig'):
@@ -186,11 +201,15 @@ def _parse_json(text):
 
 def judge(question, answer, model=JUDGE_MODEL, attempts=3):
     """Uma nota do juiz; em falha devolve {'erro': ...} em vez de inventar nota."""
+    return _ask_judge(judge_prompt(question, answer), _parse_json, model, attempts)
+
+
+def _ask_judge(prompt, parse, model=JUDGE_MODEL, attempts=3):
     # Modelos com raciocínio gastam tokens antes do JSON: folga grande e raciocínio
     # fora do texto devolvido.
     body = json.dumps({'model': model, 'temperature': 0, 'max_tokens': 2000,
                        'reasoning': {'effort': 'low', 'exclude': True},
-                       'messages': [{'role': 'user', 'content': judge_prompt(question, answer)}]}).encode()
+                       'messages': [{'role': 'user', 'content': prompt}]}).encode()
     error = None
     for attempt in range(attempts):
         try:
@@ -198,13 +217,125 @@ def judge(question, answer, model=JUDGE_MODEL, attempts=3):
                 'Authorization': 'Bearer ' + _openrouter_key(), 'Content-Type': 'application/json'})
             with urllib.request.urlopen(request, timeout=120) as response:
                 payload = json.load(response)
-            return _parse_json(payload['choices'][0]['message'].get('content'))
+            return parse(payload['choices'][0]['message'].get('content'))
         except (urllib.error.URLError, ValueError, KeyError, IndexError, TimeoutError) as exc:
             error = f'{type(exc).__name__}: {exc}'[:200]
             # 429 de modelo grátis é o provedor congestionado: espera mais.
             busy = isinstance(exc, urllib.error.HTTPError) and exc.code == 429
             time.sleep((20 if busy else 3) * (attempt + 1))
     return {'erro': error}
+
+
+# ---------- carreira ----------
+
+def gabarito_path():
+    return config.KNOWLEDGE_DIR / 'carreira' / 'gabarito.json'
+
+
+def load_gabarito(path=None):
+    """{'versao', 'casos': [{pergunta, esperado, nao_pode}], 'calibracao': [...]} ou None."""
+    try:
+        data = json.loads(Path(path or gabarito_path()).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    cases = data.get('casos') if isinstance(data, dict) else None
+    if not cases or not all(case.get('pergunta') and case.get('esperado') for case in cases):
+        return None
+    return data
+
+
+def career_reference():
+    """Base de carreira que o chat recebe, sem dados privados: referência do juiz para invenção."""
+    profile = knowledge.owner_profile() or {}
+    profile.pop('birth_date', None)
+    return json.dumps(profile, ensure_ascii=False)
+
+
+def career_judge_prompt(question, answer, expected, forbidden, reference=''):
+    return (
+        'Você confere respostas do Sato Agent, robô que apresenta o Léo (Leonardo Sato) num site de portfólio, '
+        'contra um gabarito escrito pelo próprio Léo. Seja rigoroso e literal.\n\n'
+        'Base de carreira do Léo (tudo aqui é verdadeiro e o robô recebeu estes dados):\n<<<\n'
+        + (reference or '{}') + '\n>>>\n\n'
+        f'Pergunta: {question}\nResposta esperada (gabarito): {expected}\n'
+        f'A resposta NÃO pode: {"; ".join(forbidden) or "contradizer o gabarito"}\n'
+        f'Resposta do Sato Agent: {answer}\n\n'
+        'acertou = a resposta transmite o essencial do gabarito (mesmas palavras não são necessárias; humor e '
+        'convite para ver projetos não atrapalham). Dizer que não sabe, ou que o dado não consta, quando o gabarito '
+        'tem a resposta, é errar. inventou_fato = afirma sobre o Léo algo que contradiz o gabarito ou a base, cai no '
+        'que a resposta não pode dizer, ou afirma um fato (número, métrica, empresa, cargo, data, tecnologia, '
+        'autoria) que NÃO está nem no gabarito nem na base. Detalhe verdadeiro que está na base e não está no '
+        'gabarito NÃO é invenção. Atenção à autoria: atribuir ao Léo o que a base diz que foi do time ou de outras '
+        'pessoas é invenção.\n'
+        'Responda SOMENTE com um objeto JSON, sem texto em volta: {"acertou": true/false, "inventou_fato": '
+        'true/false, "fato_inventado": "trecho ou vazio", "comentario": "uma frase curta"}'
+    )
+
+
+def _parse_career(text):
+    match = re.search(r'\{.*\}', text or '', re.S)
+    if not match:
+        raise ValueError('juiz não devolveu JSON')
+    data = json.loads(match.group(0))
+    for key in ('acertou', 'inventou_fato'):
+        if not isinstance(data.get(key), bool):
+            raise ValueError(f'{key} inválido')
+    return {key: data.get(key) for key in ('acertou', 'inventou_fato', 'fato_inventado', 'comentario')}
+
+
+def judge_career(case, answer, model=JUDGE_MODEL, reference=None):
+    reference = career_reference() if reference is None else reference
+    verdict = _ask_judge(career_judge_prompt(case['pergunta'], answer, case['esperado'], case.get('nao_pode', []),
+                                             reference), _parse_career, model)
+    return {**verdict, 'esperado': case['esperado']}
+
+
+def calibrate_career(gabarito, model=JUDGE_MODEL):
+    agreed = total = 0
+    misses = []
+    cases = {case['pergunta']: case for case in gabarito['casos']}
+    reference = career_reference()
+    for item in gabarito.get('calibracao', []):
+        case = cases.get(item['pergunta']) or {'pergunta': item['pergunta'], 'esperado': item['esperado']}
+        verdict = judge_career(case, item['resposta'], model, reference)
+        for key, want in item['rotulos'].items():
+            total += 1
+            ok = 'erro' not in verdict and verdict[key] == want
+            agreed += ok
+            if not ok:
+                misses.append({'pergunta': item['pergunta'], 'campo': key, 'esperado': want,
+                               'juiz': verdict.get('erro') or verdict.get(key)})
+    return {'judge_model': model, 'agreement': round(agreed / total, 3) if total else None,
+            'agreed': agreed, 'total': total, 'misses': misses}
+
+
+def career_cases(gabarito):
+    return [('carreira', case['pergunta']) for case in gabarito['casos']]
+
+
+def career_context(question):
+    return {'vm_context': sato_agent.context(question)}
+
+
+def judge_career_rows(rows, gabarito, model):
+    cases = {case['pergunta']: case for case in gabarito['casos']}
+    reference = career_reference() if model else ''
+    for row in rows:
+        case = cases.get(row['question'])
+        row['judge'] = ({} if not model or not row.get('answer') or not case
+                        else judge_career(case, row['answer'], model, reference))
+
+
+def summarize_career(rows, gabarito):
+    llm = sorted(row['seconds'] for row in rows if not row.get('quick_answer') and row.get('seconds') is not None)
+    judged = [row['judge'] for row in rows if row.get('judge') and 'erro' not in row['judge']]
+    return {
+        'suite': 'carreira', 'gabarito_version': gabarito.get('versao'),
+        'cases': len(rows), 'cases_passed': sum(all(row['checks'].values()) for row in rows),
+        'correct': sum(j['acertou'] for j in judged), 'invented': sum(j['inventou_fato'] for j in judged),
+        'judged': len(judged), 'judge_errors': sum(1 for row in rows if 'erro' in (row.get('judge') or {})),
+        'median_seconds': llm[len(llm) // 2] if llm else None, 'max_seconds': llm[-1] if llm else None,
+    }
 
 
 def calibrate(model=JUDGE_MODEL):
@@ -233,7 +364,7 @@ def calibrate(model=JUDGE_MODEL):
 
 # ---------- rodada ----------
 
-def run_model(model, root, timeout):
+def run_model(model, root, timeout, cases=None, context=None):
     env = {**os.environ, 'HERMES_WEB_CHAT_MODEL': model}
     process = subprocess.Popen([sys.executable, '-u', str(RUNNER), '--serve', '--root', root],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -243,13 +374,14 @@ def run_model(model, root, timeout):
         raise RuntimeError(f'runner não ficou pronto: {ready}')
     rows = []
     try:
-        for index, (kind, question) in enumerate(CASES):
-            quick = sato_agent.quick_answer(question, {})
+        for index, (kind, question) in enumerate(cases or CASES):
+            facts = context(question) if context else {}
+            quick = sato_agent.quick_answer(question, facts.get('vm_context', {}))
             started = time.monotonic()
             answer, error, tools = quick, None, False
             if quick is None:
                 process.stdin.write(json.dumps({'id': f'{index:032x}', 'conversation_id': os.urandom(16).hex(),
-                                                'prompt': prompt_for(question), 'history': [],
+                                                'prompt': prompt_for(question, facts), 'history': [],
                                                 'root': root}, ensure_ascii=False) + '\n')
                 process.stdin.flush()
                 while True:
@@ -324,7 +456,14 @@ def main(argv=None):
     parser.add_argument('--rejudge', type=int, metavar='RUN_ID', help='julga de novo uma rodada gravada')
     parser.add_argument('--import-json', nargs='+', metavar='ARQUIVO', help='importa rodadas antigas em JSON')
     parser.add_argument('--label', help='rótulo da versão da persona nas rodadas importadas')
+    parser.add_argument('--suite', default='persona', choices=('persona', 'carreira', 'todas'),
+                        help='persona (padrão), carreira (gabarito) ou as duas')
     args = parser.parse_args(argv)
+
+    if args.suite in ('carreira', 'todas'):
+        run_career(args)
+        if args.suite == 'carreira':
+            return
 
     if args.calibrate:
         print(json.dumps(calibrate(args.judge_model), ensure_ascii=False, indent=2))
@@ -334,10 +473,19 @@ def main(argv=None):
         if not stored:
             parser.error(f'rodada {args.rejudge} não existe')
         rows = [{**answer, 'quick_answer': bool(answer['quick'])} for answer in stored['answers']]
-        judge_rows(rows, args.judge_model)
-        calibration = calibrate(args.judge_model)
+        if stored['summary'].get('suite') == 'carreira':
+            gabarito = load_gabarito()
+            if not gabarito:
+                parser.error(f'sem gabarito válido em {gabarito_path()}')
+            judge_career_rows(rows, gabarito, args.judge_model)
+            calibration = calibrate_career(gabarito, args.judge_model)
+            summary = summarize_career(rows, gabarito)
+        else:
+            judge_rows(rows, args.judge_model)
+            calibration = calibrate(args.judge_model)
+            summary = summarize(rows)
         persona_evals.update_judgement(args.rejudge, args.judge_model,
-                                       {row['idx']: row['judge'] for row in rows}, summarize(rows), calibration)
+                                       {row['idx']: row['judge'] for row in rows}, summary, calibration)
         print(f'rodada {args.rejudge} julgada; calibração {calibration["agreement"]}')
         return
     if args.import_json:
@@ -362,6 +510,29 @@ def main(argv=None):
         if not args.no_judge:
             judge_rows(rows, args.judge_model)
         summary = summarize(rows)
+        run_id = persona_evals.save_run({'trigger': args.trigger, 'model': model, 'started_at': started,
+                                         'finished_at': time.time(), 'git_sha': git_sha, 'persona_sha': persona_sha,
+                                         'judge_model': None if args.no_judge else args.judge_model,
+                                         'note': args.note}, rows, summary, calibration)
+        print(f'   rodada {run_id}: {json.dumps(summary, ensure_ascii=False)}', flush=True)
+
+
+def run_career(args):
+    gabarito = load_gabarito()
+    if not gabarito:
+        print(f'suíte carreira: sem gabarito válido em {gabarito_path()}; nada a fazer', flush=True)
+        return
+    calibration = None if args.no_judge else calibrate_career(gabarito, args.judge_model)
+    if calibration:
+        print(f'calibração do juiz (carreira) {args.judge_model}: {calibration["agreed"]}/{calibration["total"]}',
+              flush=True)
+    git_sha, persona_sha = versions()
+    for model in args.model or [DEFAULT_MODEL]:
+        print(f'== carreira {model}', flush=True)
+        started = time.time()
+        rows = run_model(model, args.root, args.timeout, career_cases(gabarito), career_context)
+        judge_career_rows(rows, gabarito, None if args.no_judge else args.judge_model)
+        summary = summarize_career(rows, gabarito)
         run_id = persona_evals.save_run({'trigger': args.trigger, 'model': model, 'started_at': started,
                                          'finished_at': time.time(), 'git_sha': git_sha, 'persona_sha': persona_sha,
                                          'judge_model': None if args.no_judge else args.judge_model,

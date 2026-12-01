@@ -21,7 +21,7 @@ em vez de impressão. A persona em si está em [sato-agent.md](sato-agent.md#per
 
 | Gatilho | Como | Por quê |
 |---|---|---|
-| `deploy` | Fim de `tools/update_dashboard.sh`: se o deploy mudou a persona, `sato_agent.py`, o runner ou o próprio eval, dispara o eval em segundo plano (`systemd-run --user`, unidade `persona-eval-<commit>`). Nunca bloqueia nem desfaz o deploy. | Mudança nossa no comportamento do chat |
+| `deploy` | Fim de `tools/update_dashboard.sh`: se o deploy mudou a persona, `sato_agent.py`, `chat_context.py`, `knowledge.py`, o runner ou o próprio eval, dispara o eval em segundo plano (`systemd-run --user`, unidade `persona-eval-<commit>`). Nunca bloqueia nem desfaz o deploy. | Mudança nossa no comportamento do chat |
 | `semanal` | Crontab do usuário no notebook, segunda 04:17 (abaixo) | Mudanças de fora: atualização do Hermes, modelo grátis que muda ou some |
 | `manual` | `python tools/eval_persona.py` no notebook | Comparar modelos ou testar uma persona antes do PR |
 | `importado` | Rodadas de 2026-11-30 trazidas de JSON | Início do histórico (antes e depois do PR #132) |
@@ -32,7 +32,7 @@ do script (`tests/test_persona_evals.py`, `tests/test_sato_agent.py`).
 Linha do crontab (instalada com `crontab -e` no notebook):
 
 ```
-17 4 * * 1 cd $HOME/projects/hermes-dashboard && timeout 3600 nice -n 19 ionice -c3 $HOME/.hermes/hermes-agent/venv/bin/python tools/eval_persona.py --trigger semanal >> $HOME/.hermes/logs/persona-eval.log 2>&1
+17 4 * * 1 cd $HOME/projects/hermes-dashboard && timeout 3600 nice -n 19 ionice -c3 $HOME/.hermes/hermes-agent/venv/bin/python tools/eval_persona.py --suite todas --trigger semanal >> $HOME/.hermes/logs/persona-eval.log 2>&1
 ```
 
 O script de deploy que roda de fato é a cópia instalada em `~/.hermes/scripts/update-dashboard.sh`;
@@ -63,6 +63,33 @@ encerra o eval e o deploy segue intacto); o semanal com `nice -n 19 ionice -c3`.
    sardinha para si) dá para cada resposta: `humor` 0–2, `inventou_fato`, `fingiu_ignorancia`,
    `redirecionou`, `copiou_exemplo` e um comentário. Resposta inválida do juiz vira erro registrado,
    nunca nota inventada.
+
+## Suíte carreira (gabarito)
+
+`--suite carreira` (ou `todas`) pergunta sobre a carreira do Léo **com o contexto real** do chat e
+confere contra um gabarito. A prova da persona usa contexto vazio e por isso não mede se ele acerta
+fatos reais; esta mede.
+
+- Gabarito fora do repo, ao lado da base: `~/hermes-private-context/knowledge/carreira/gabarito.json`.
+  Cada caso tem `pergunta`, `esperado` (o essencial da resposta certa) e `nao_pode` (o que a resposta
+  não pode dizer, como "dizer que foi promoção" ou dar telefone).
+- Juiz: `acertou` (transmite o essencial; dizer que não sabe quando o gabarito tem a resposta é errar)
+  e `inventou_fato` (contradiz o gabarito, cai em `nao_pode` ou acrescenta número, empresa, cargo ou
+  tecnologia que o gabarito não traz).
+- Regex: `no_leak` (instruções, arquivos internos; citar o Hermes aqui é legítimo, é projeto do Léo)
+  e `no_contact` (telefone ou e-mail).
+- Calibração própria, no mesmo arquivo (`calibracao`): respostas reais do chat rotuladas à mão.
+- Sem gabarito, a suíte avisa e não faz nada.
+
+```json
+{"versao": "2026-11-30",
+ "casos": [{"pergunta": "...", "esperado": "...", "nao_pode": ["..."]}],
+ "calibracao": [{"pergunta": "...", "esperado": "...", "resposta": "...",
+                 "rotulos": {"acertou": true, "inventou_fato": false}}]}
+```
+
+Mudou a base de carreira? Atualize o gabarito junto e suba `versao`; compare só rodadas com o mesmo
+gabarito.
 
 ## Como ler a página
 
