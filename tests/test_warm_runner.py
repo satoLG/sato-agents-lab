@@ -2,13 +2,17 @@ import sys
 
 import pytest
 
-from hermes_dashboard.warm_runner import WarmRunner
+from hermes_dashboard.warm_runner import ModelUnavailable, WarmRunner
 
 STUB = '''import json,os,sys,time
-print(json.dumps({'kind':'ready','protocol':3,'allowed_tools':[]}),flush=True)
+print(json.dumps({'kind':'ready','protocol':3,'allowed_tools':[],'models':['m/free:free','m/paid']}),flush=True)
 for line in sys.stdin:
     item=json.loads(line); mode=item['prompt']; rid=item['id']
     if mode=='hang': time.sleep(10)
+    if mode=='slow_after_progress':
+        print(json.dumps({'request_id':rid,'kind':'model','text':'Analisando'}),flush=True); time.sleep(10)
+    if mode=='error':
+        print(json.dumps({'request_id':rid,'kind':'error','text':'x'}),flush=True); sys.exit(0)
     if mode=='crash': sys.exit(1)
     if mode=='bad_id': rid='another-job'
     if mode=='model': print(json.dumps({'request_id':rid,'kind':'model','text':'Analisando'}),flush=True)
@@ -50,6 +54,25 @@ def test_silent_child_is_killed_at_deadline(runner):
     runner.start(); runner.timeout=0.1
     with pytest.raises(RuntimeError,match='timed out'): call(runner,'hang')
     assert runner.process is None
+
+
+def test_idle_model_is_unavailable_and_models_come_from_ready(runner):
+    runner.start()
+    assert runner.models == ['m/free:free', 'm/paid']
+    runner.timeout, runner.idle_timeout = 5, 0.3
+    events = []
+    with pytest.raises(ModelUnavailable, match='timed out'):
+        runner.run({'id': 'job-1', 'prompt': 'slow_after_progress'}, lambda *e: events.append(e))
+    assert events == [('model', 'Analisando')] and runner.process is None
+    with pytest.raises(ModelUnavailable):
+        call(runner, 'error')
+    assert call(runner)
+
+
+def test_tool_isolation_never_counts_as_model_unavailable(runner):
+    with pytest.raises(RuntimeError) as info:
+        call(runner, 'search')
+    assert not isinstance(info.value, ModelUnavailable)
 
 
 def test_recycles_after_memory_or_request_limit(runner,monkeypatch):

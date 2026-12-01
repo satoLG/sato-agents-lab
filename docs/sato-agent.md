@@ -192,6 +192,30 @@ descartam o processo; a fila durável mantém sua recuperação existente. Alter
 `config.yaml`, `.env`, `cli.py`, `run_agent.py` ou no runner também recriam o processo.
 Aquecer não faz inferência: o provedor é chamado somente ao processar uma mensagem.
 
+### Cadeia de modelos (2026-12-01)
+
+Modelo grátis não tem garantia: em 2026-12-01 o Nemotron Ultra `:free` ficou horas
+sem responder e o chat ficava "pensando" até 12 minutos (240 s × 3 tentativas, com
+todos os visitantes na fila atrás). Agora cada pergunta tenta, em ordem
+(`DEFAULT_MODELS` em `tools/web_chat_runner.py`, decisão do Léo):
+
+1. `baidu/ernie-5.5-flash-preview:free`
+2. `nvidia/nemotron-3-ultra-550b-a55b:free`
+3. `nvidia/nemotron-3-ultra-550b-a55b` (pago, US$ 0,50/M de entrada, US$ 2,15/M de saída)
+
+Sem streaming de tokens, o modelo dá um sinal de progresso ao começar e depois só
+a resposta; 15 s sem nenhum evento (`MODEL_IDLE_TIMEOUT`) descartam o processo
+(reinício leva ~2 s) e passam ao próximo modelo. Se nenhum responder, o job falha
+na hora com "O Sato Agent está fora do ar agora", sem novas tentativas agendadas.
+Tentativa de ferramenta ou erro de protocolo nunca caem para o próximo modelo.
+`HERMES_WEB_CHAT_MODELS` (lista separada por vírgula) troca a cadeia;
+`HERMES_WEB_CHAT_MODEL` fixa um modelo só (é o que o eval usa).
+
+Para baratear o pago, o prompt vai enxuto: só as últimas 4 trocas da conversa
+(respostas antigas cortadas em 600 caracteres; o contexto ainda usa as 8 perguntas
+anteriores para escolher repositórios), contexto JSON sem campos vazios nem
+espaços. O eval usa o mesmo `web_chat.build_prompt`.
+
 Os logs do serviço registram PID, reutilização do worker, RSS, tamanho do prompt,
 quantidade de mensagens de histórico e tempos de contexto/runner, sem registrar o
 conteúdo da pergunta ou credenciais nesses registros de desempenho.

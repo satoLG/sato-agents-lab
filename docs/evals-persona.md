@@ -11,7 +11,7 @@ em vez de impressão. A persona em si está em [sato-agent.md](sato-agent.md#per
 |---|---|
 | Persona (papel, tom, exemplos) | `hermes_dashboard/personas/sato_agent.md` |
 | Regras de segurança (acima da persona) | `hermes_dashboard/sato_agent.py`, `instructions()` |
-| Modelo do chat | `tools/web_chat_runner.py`, `WEB_MODEL` (sobrescreve com `HERMES_WEB_CHAT_MODEL`) |
+| Modelos do chat | `tools/web_chat_runner.py`, `DEFAULT_MODELS` em ordem de tentativa (o eval fixa um com `HERMES_WEB_CHAT_MODEL`; sem ele, avalia o primeiro da cadeia) |
 | Script do eval: casos, regex, juiz, calibração | `tools/eval_persona.py` |
 | Histórico (fora do git) | notebook, `~/.hermes/persona-evals.sqlite3` (módulo `hermes_dashboard/persona_evals.py`) |
 | Onde ver os resultados | **`/kanbagent/evals`** no site (exige login) |

@@ -90,6 +90,60 @@ def test_sato_invocation_uses_visitor_identity_without_vm_telemetry(private_chat
     assert any(event['kind']=='search' for event in job['progress'])
     assert any(event['kind']=='model' for event in job['progress'])
 
+def test_model_chain_falls_back_in_order_and_fails_fast(private_chat, monkeypatch):
+    from hermes_dashboard.warm_runner import ModelUnavailable
+    tried = []
+    monkeypatch.setattr(web_chat.RUNNER, 'models', ['free/a:free', 'free/b:free', 'paid/c'])
+    def run(payload, on_event):
+        tried.append(payload['model'])
+        if payload['model'] != 'paid/c':
+            raise ModelUnavailable('Hermes worker timed out')
+        return 'Resposta do pago.'
+    monkeypatch.setattr(web_chat.RUNNER, 'run', run)
+    assert web_chat.ask_model({'id': 'x', 'prompt': 'p'}, lambda *_: None) == 'Resposta do pago.'
+    assert tried == ['free/a:free', 'free/b:free', 'paid/c']
+    # Isolamento de tools nunca cai para o próximo modelo.
+    monkeypatch.setattr(web_chat.RUNNER, 'run', lambda *_: (_ for _ in ()).throw(RuntimeError('isolation failed')))
+    with pytest.raises(RuntimeError, match='isolation'):
+        web_chat.ask_model({'id': 'x', 'prompt': 'p'}, lambda *_: None)
+    # Nenhum modelo respondeu: o job falha na hora, com mensagem clara, sem nova tentativa.
+    monkeypatch.setattr(web_chat.RUNNER, 'run', lambda *_: (_ for _ in ()).throw(ModelUnavailable('timed out')))
+    headers = authorize(private_chat)
+    created = private_chat.post('/api/lab/hermes-chat/jobs', json={'robot_id': 'guide:hermes', 'question': 'Qual a CPU?'},
+                                headers=headers).get_json()['id']
+    row = web_chat._claim()
+    try:
+        web_chat._finish(row, answer=web_chat._answer(row))
+    except ModelUnavailable:
+        web_chat._finish(row, error=web_chat.UNAVAILABLE, retry=False)
+    job = private_chat.get('/api/lab/hermes-chat/jobs/' + created).get_json()
+    assert job['status'] == 'failed' and job['error'] == web_chat.UNAVAILABLE
+
+
+def test_prompt_is_compact_and_history_is_trimmed(private_chat, monkeypatch):
+    context = {'vm_context': {'owner_profile': {'name': 'Leonardo Sato', 'end': '', 'ressalvas': [], 'x': None,
+                                                'experience': [{'role': 'Dev', 'frentes': []}]}}}
+    prompt = web_chat.build_prompt('Oi?', context)
+    sent = prompt.split('Contexto JSON:\n')[1].split('\nPergunta JSON:')[0]
+    assert sent == '{"vm_context":{"owner_profile":{"name":"Leonardo Sato","experience":[{"role":"Dev"}]}}}'
+    assert '<sugestao>' in prompt  # o eval usa este mesmo prompt
+    payloads = []
+    monkeypatch.setattr(web_chat.RUNNER, 'run', lambda payload, _: payloads.append(payload) or 'ok')
+    headers = authorize(private_chat)
+    for index in range(6):
+        private_chat.post('/api/lab/hermes-chat/jobs', headers=headers, json={
+            'robot_id': 'guide:hermes', 'question': f'Pergunta {index}?', 'conversation_id': 'd' * 32})
+        row = web_chat._claim()
+        answer = 'x' * 900 if index == 0 else 'ok'
+        web_chat._answer(row)
+        web_chat._finish(row, answer=answer)
+    last = payloads[-1]['history']
+    assert len(last) == 2 * web_chat.HISTORY_TURNS
+    assert [turn['content'] for turn in last if turn['role'] == 'user'][0] == 'Pergunta 1?'
+    first = payloads[-1 - 4]['history']  # 2ª pergunta vê a resposta longa da 1ª, encurtada
+    assert len(first[1]['content']) <= web_chat.HISTORY_ANSWER_CHARS + 1 and first[1]['content'].endswith('…')
+
+
 def test_progress_stream_is_private_and_preserves_intermediate_events(private_chat):
     assert private_chat.get('/api/lab/hermes-chat/stream?robot_id=guide:hermes').status_code==401
     headers=authorize(private_chat)
