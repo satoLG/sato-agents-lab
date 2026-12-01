@@ -1,5 +1,6 @@
 {% extends "kanbagent/_layout.html" %}
 {% import "kanbagent/_macros.html" as ui %}
+{% import "kanbagent/_bot.html" as avatar with context %}
 {% set kb_page = 'settings' %}
 {% block title %}Ajustes · kanbagent{% endblock %}
 {% block kb_content %}
@@ -11,8 +12,9 @@
   <ul>
     {% for author, name in avatars %}
     <li>
-      <img class="kb-avatar lg" src="{{ kb_avatar(author) }}" alt="" width="64" height="64">
-      <div>
+      {% set b = kb_bot_of(author) %}
+      {% if b %}{{ avatar.bot(b, 64) }}{% else %}<img class="kb-avatar lg" src="{{ kb_avatar(author) }}" alt="" width="64" height="64">{% endif %}
+      <div class="kb-avatar-edit">
         <strong>{{ name }}</strong>
         <form method="post" action="{{ url_for('kanbagent.avatar_upload', author=author) }}" enctype="multipart/form-data" class="kb-form kb-inline">{{ ui.csrf() }}
           <input type="file" name="imagem" accept="image/png,image/jpeg,image/webp" required aria-label="Nova imagem de {{ name }}">

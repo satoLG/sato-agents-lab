@@ -10,7 +10,7 @@
   {% set last = runs[0] if runs else None %}
   {% if last %}
   <div class="stat-grid kb-stats">
-    <div class="card"><span class="muted">Última rodada</span><strong>{{ last.started_at|kb_epoch }}</strong><span class="muted">{{ last.trigger }} · {{ last.model.split('/')[-1] }}</span></div>
+    <div class="card"><span class="muted">Última rodada</span>{% set when = (last.started_at|kb_epoch).split(' ') %}<strong>{{ when[0] }}</strong><span class="muted">{{ when[1:]|join(' ') }} · {{ last.trigger }} · {{ last.model.split('/')[-1] }}</span></div>
     <div class="card"><span class="muted">Regex</span><strong>{{ last.summary.cases_passed }}/{{ last.summary.cases }}</strong></div>
     <div class="card"><span class="muted">Humor médio (0–2)</span><strong>{{ last.summary.humor_avg if last.summary.humor_avg is not none else '—' }}</strong></div>
     <div class="card"><span class="muted">Fatos inventados</span><strong>{{ last.summary.invented if last.judge_model else '—' }}</strong></div>

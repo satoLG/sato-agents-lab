@@ -56,7 +56,7 @@
       {% set who = name_of(m.autor) %}
       <li class="kb-msg{% if m.autor == 'sato' %} mine{% endif %}{% if m.status != 'done' %} {{ m.status }}{% endif %}" data-id="{{ m.id }}" data-status="{{ m.status }}"
           {% if team_by_slug.get(m.autor) %}style="--agent: {{ team_by_slug[m.autor].cor }}"{% endif %}>
-        <img src="{{ kb_avatar(m.autor) }}" alt="" width="32" height="32">
+        {% set b = kb_bot_of(m.autor) %}{% if b %}{{ avatar.bot(b, 32) }}{% else %}<img src="{{ kb_avatar(m.autor) }}" alt="" width="32" height="32">{% endif %}
         <div class="kb-msg-body">
           <p class="kb-msg-meta"><strong>{{ who }}</strong> <time datetime="{{ m.criado_em }}">{{ m.criado_em[11:16] }}</time></p>
           {% if m.status == 'done' %}<div data-rich>{{ m.texto }}</div>

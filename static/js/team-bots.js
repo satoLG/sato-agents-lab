@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import {createSceneArt} from './scene-art.js';
 import {createCompanionBot,poseCompanion} from './companion-bot.js';
+import {createSatoHead,poseSato} from './sato-head.js';
 
 // kanbagent Time page: the home companion robot, one per agent, in the agent's
 // shell and LED colours. A single small WebGL renderer draws each bot in turn and
@@ -21,9 +22,10 @@ function stage(){
  return {renderer,scene,camera,art:createSceneArt()};
 }
 
-function addBot(view,shell,led,reduced){
- const rig=createCompanionBot(view.art,{reduced,shell,led});
- rig.root.rotation.y=(Math.random()-.5)*.5;view.scene.add(rig.root);
+// O Sato (data-bot="sato") é a cabeça 3D de sato-head.js; os agentes são o robô.
+function addBot(view,slug,shell,led,reduced){
+ const rig=slug==='sato'?createSatoHead({reduced}):createCompanionBot(view.art,{reduced,shell,led});
+ if(slug!=='sato')rig.root.rotation.y=(Math.random()-.5)*.5;view.scene.add(rig.root);
  return {rig,time:Math.random()*10,canvases:[]};
 }
 
@@ -46,7 +48,7 @@ export function mountTeamBots(root=document){
  const bots=new Map();
  for(const canvas of canvases){
   const {bot:slug,botShell:shell,botLed:led}=canvas.dataset;
-  if(!bots.has(slug))bots.set(slug,addBot(view,shell,led,reduced));
+  if(!bots.has(slug))bots.set(slug,addBot(view,slug,shell,led,reduced));
   const size=Math.min(SIZE,Math.round(canvas.clientWidth*Math.min(devicePixelRatio||1,2))||SIZE);
   canvas.width=canvas.height=size;bots.get(slug).canvases.push(canvas);
  }
@@ -66,7 +68,7 @@ export function mountTeamBots(root=document){
   box.addEventListener('pointerleave',()=>bot.rig.face.look(null));
   box.addEventListener('click',()=>{bot.rig.face.mood('happy',1.4);bot.rig.gesture('wave',1.4);});
  }
- const step=(bot,dt)=>{bot.time+=dt;poseCompanion(bot.rig,bot.time,dt,{reduced:reduced()});};
+ const step=(bot,dt)=>{bot.time+=dt;pose(bot.rig,bot.time,dt,reduced());};
  if(reduced()){for(const bot of list){for(let i=0;i<30;i++)step(bot,STEP);draw(view,list,bot);}return {dispose(){observer.disconnect();}};}
  let last=performance.now(),raf=0;
  const frame=now=>{
@@ -80,11 +82,13 @@ export function mountTeamBots(root=document){
  return {dispose(){cancelAnimationFrame(raf);observer.disconnect();view.renderer.dispose();}};
 }
 
-// Uma imagem parada do robô (gera os avatares PNG padrão dos agentes).
-export function stillBot(shell,led,size=256){
+const pose=(rig,t,dt,reduced)=>rig.type==='sato'?poseSato(rig,t,dt,{reduced}):poseCompanion(rig,t,dt,{reduced});
+
+// Uma imagem parada do robô (gera os avatares PNG padrão dos agentes; slug 'sato' gera a do Sato).
+export function stillBot(shell,led,size=256,slug=''){
  const view=stage();view.renderer.setSize(size,size,false);
- const bot=addBot(view,shell,led,()=>true);bot.rig.root.rotation.y=.18;
- for(let i=0;i<40;i++){bot.time+=STEP;poseCompanion(bot.rig,bot.time,STEP,{reduced:true});}
+ const bot=addBot(view,slug,shell,led,()=>true);if(slug!=='sato')bot.rig.root.rotation.y=.18;
+ for(let i=0;i<40;i++){bot.time+=STEP;pose(bot.rig,bot.time,STEP,true);}
  view.renderer.render(view.scene,view.camera);
  const url=view.renderer.domElement.toDataURL('image/png');view.renderer.dispose();return url;
 }

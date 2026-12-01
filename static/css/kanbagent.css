@@ -13,8 +13,8 @@
 body.kb-body main { max-width: none; padding: 0 0 24px; }
 
 .kb-page { max-width: 1180px; margin: 0 auto; padding: 16px; }
-.kb-flash { margin: 12px 16px 0; border-radius: 8px; background: #22272b; color: var(--tile-ink-strong); border: 0; box-shadow: var(--raise); border-left: 4px solid var(--primary); }
-.kb-flash.error { border-left-color: var(--danger); }
+.kb-flash { margin: 0 0 16px; border-radius: 10px; background: #22272b; color: var(--tile-ink-strong); border: 1px solid #ffffff14; box-shadow: none; }
+.kb-flash.error { background: color-mix(in srgb, var(--danger) 14%, #22272b); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 
 /* barra do board */
 .kb-boardbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 12px 16px; background: #0000003d; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
@@ -29,6 +29,7 @@ body[data-page=dashboard] .kb-filters select option { color: #1d2125; }
 /* listas */
 .kb-board { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding: 12px 16px 16px; scroll-snap-type: x proximity; }
 .kb-list { flex: 0 0 272px; max-height: calc(100dvh - 150px); display: flex; flex-direction: column; background: var(--list); border-radius: 12px; padding: 8px; box-shadow: var(--raise); scroll-snap-align: start; }
+.kb-list:has(.kb-composer[open]) { max-height: none; }
 .kb-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 10px; }
 .kb-list-head h2 { margin: 0; font-size: .875rem; font-weight: 700; color: var(--tile-ink-strong); display: flex; align-items: center; gap: 8px; }
 .kb-list-head h2::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: var(--stage); }
@@ -109,8 +110,15 @@ body[data-page=dashboard] .kb-foot a { color: #fff; font-size: .85rem; opacity: 
 img.kb-avatar { object-fit: cover; background: var(--surface-2, #22272e); }
 .kb-avatar.lg { width: 64px; height: 64px; }
 .kb-avatars ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
-.kb-avatars li { display: flex; gap: 1rem; align-items: center; }
-.kb-avatars li > div { display: grid; gap: .4rem; }
+.kb-avatars ul { gap: 0; }
+.kb-avatars li { min-width: 0; display: flex; gap: 16px; align-items: center; padding: 14px 0; border-top: 1px solid #ffffff0f; }
+.kb-avatars li:first-child { border-top: 0; padding-top: 4px; }
+.kb-avatars li > .kb-bot, .kb-avatars li > img { flex: none; }
+.kb-avatar-edit { display: grid; gap: 8px; flex: 1; min-width: 0; }
+.kb-avatar-edit > * { min-width: 0; }
+.kb-avatar-edit .kb-form { margin: 0; }
+.kb-avatar-edit input[type=file] { flex: 1 1 120px; min-width: 0; max-width: 100%; padding: 6px; font-size: .8rem; }
+.kb-avatar-edit input[type=file]::file-selector-button { margin-right: 8px; padding: 4px 10px; border: 0; border-radius: 6px; background: #ffffff1a; color: var(--tile-ink-strong); font: inherit; cursor: pointer; }
 .kb-links { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; font-size: .85rem; }
 
 /* métricas e projetos */
@@ -118,18 +126,17 @@ img.kb-avatar { object-fit: cover; background: var(--surface-2, #22272e); }
 .kb-head h1 { color: #fff; text-shadow: 0 1px 2px #0006; margin: 0 0 4px; }
 .kb-head p { color: #dee4eacc; }
 .kb-stats { margin-bottom: 16px; }
-body[data-page=dashboard] .kb-stats .card { display: flex; flex-direction: column; gap: 4px; margin: 0; border-top: 4px solid var(--stat, var(--primary)); }
-.kb-stats .card:nth-child(2) { --stat: var(--label-entregue); }
-.kb-stats .card:nth-child(3) { --stat: var(--label-execucao); }
-.kb-stats .card:nth-child(4) { --stat: var(--label-revisao); }
-.kb-stats strong { font-size: 1.6rem; color: var(--tile-ink-strong); }
+body[data-page=dashboard] .kb-stats .card { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; padding: 14px 16px; border: 1px solid #ffffff0f; box-shadow: none; }
+.kb-stats .card > .muted:first-child { font-size: .78rem; }
+.kb-stats strong { font-size: clamp(1.3rem, 5vw, 1.6rem); line-height: 1.2; color: var(--tile-ink-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.kb-stats .card > .muted:not(:first-child) { font-size: .78rem; overflow-wrap: anywhere; }
 .kb-page .card h2 { font-size: 1rem; margin: 0 0 12px; }
 .kb-two { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); margin-bottom: 16px; }
 .kb-two > .card { margin: 0; }
 .kb-list-plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
 .kb-project > header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .kb-project > header h2 { margin: 0; }
-body[data-page=dashboard] .kb-project { border-left: 6px solid hsl(var(--hue, 210) 70% 68%); }
+.kb-project > header h2::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; vertical-align: middle; background: hsl(var(--hue, 210) 70% 68%); }
 .kb-new > summary { cursor: pointer; font-weight: 700; color: var(--tile-ink-strong); list-style: none; }
 .kb-new > summary::-webkit-details-marker { display: none; }
 .kb-inline { flex-direction: row; align-items: center; flex-wrap: wrap; }
@@ -261,6 +268,8 @@ body.kb-dragging .kb-list.kb-list-empty.kb-drop-ok .kb-cards { display: flex; mi
 .kb-bar-split .wait, .kb-dot.wait { background: repeating-linear-gradient(45deg, #ffffff22 0 4px, #ffffff0d 4px 8px); }
 .kb-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: .75rem; }
 .kb-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: -6px; }
+.kb-legend .kb-dot.agent { background: var(--primary); }
+.kb-legend { margin-top: 10px; }
 .kb-badge-wait-you { background: #ffffff0d; color: var(--tile-muted); }
 
 /* Spec do card: critérios de aceite (ADR 0013) */
@@ -276,7 +285,7 @@ body.kb-dragging .kb-list.kb-list-empty.kb-drop-ok .kb-cards { display: flex; mi
 
 /* Time (ADR 0014) */
 .kb-team { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
-.kb-agent { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 16px 16px; text-align: center; border-top: 4px solid var(--agent); }
+.kb-agent { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 16px 16px; text-align: center; border: 1px solid #ffffff0f; box-shadow: none; }
 .kb-agent p { margin: 0; }
 .kb-agent h2 { margin: 4px 0 0; font-size: 1.15rem; }
 .kb-agent-role { color: var(--agent); font-weight: 700; font-size: .88rem; margin-top: -6px !important; }
@@ -313,13 +322,13 @@ body.kb-dragging .kb-list.kb-list-empty.kb-drop-ok .kb-cards { display: flex; mi
 .kb-chat-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .kb-chat-list li a { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 8px; color: inherit; text-decoration: none; }
 .kb-chat-list li a:hover { background: #ffffff0d; }
-.kb-chat-list li a[aria-current="page"] { background: #ffffff14; box-shadow: inset 3px 0 0 var(--agent); }
+.kb-chat-list li a[aria-current="page"] { background: #ffffff14; }
 .kb-chat-pic { position: relative; flex: none; }
 .kb-chat-pic .kb-bot { box-shadow: 0 0 0 2px var(--agent); }
 .kb-chat-pic .kb-presence { right: -2px; bottom: -2px; border-width: 2px; }
 .kb-chat-who { display: grid; min-width: 0; }
 .kb-chat-who small { color: var(--muted, #9aa4af); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kb-chat-main { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; padding: 0; overflow: hidden; border-top: 4px solid var(--agent); }
+.kb-chat-main { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; padding: 0; overflow: hidden; border: 1px solid #ffffff0f; box-shadow: none; }
 .card > header.kb-chat-head { display: flex; flex-wrap: nowrap; gap: 12px; align-items: center; margin: 0; padding: 12px 16px; border-bottom: 1px solid #ffffff14; }
 .kb-chat-head .kb-bot { box-shadow: 0 0 0 2px var(--agent); }
 .kb-chat-head h1 { margin: 0; font-size: 1.15rem; }
@@ -327,7 +336,8 @@ body.kb-dragging .kb-list.kb-list-empty.kb-drop-ok .kb-cards { display: flex; mi
 .kb-chat-log { list-style: none; margin: 0; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; max-height: calc(100dvh - 300px); min-height: 240px; }
 .kb-chat-empty { margin: auto; text-align: center; }
 .kb-msg { display: flex; gap: 10px; align-items: flex-start; }
-.kb-msg > img { flex: none; border-radius: 50%; }
+.kb-msg > img, .kb-msg > .kb-bot { flex: none; border-radius: 50%; }
+.kb-msg > .kb-bot { box-shadow: 0 0 0 2px var(--agent, #5b6fd8); }
 .kb-msg-body { min-width: 0; max-width: 72ch; overflow-wrap: anywhere; }
 .kb-msg-meta { margin: 0 0 2px; font-size: .85rem; }
 .kb-msg-meta time { color: var(--muted, #9aa4af); font-size: .75rem; }
@@ -370,3 +380,30 @@ body.kb-dragging .kb-list.kb-list-empty.kb-drop-ok .kb-cards { display: flex; mi
 .kb-check { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; }
 .kb-check.ok { background: #3fb95022; }
 .kb-check.fail { background: #f8514933; font-weight: 600; }
+
+/* Fundo do board: fica preso à tela (no iOS o `background-attachment: fixed` não funciona e
+   o degradê terminava no meio da rolagem). */
+body[data-page=dashboard].kb-body { background: #12161b; }
+body.kb-body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(#0000002e, #0000002e), var(--board-bg); }
+/* Chat no celular: lista de agentes rola sem cortar o último na borda */
+@media (max-width: 760px) {
+  .kb-chat-list ul { padding-bottom: 4px; scroll-padding-inline: 16px; scrollbar-width: none; }
+  .kb-chat-list ul::-webkit-scrollbar { display: none; }
+}
+/* Custo do card: linhas com respiro e números alinhados */
+.kb-cost li { padding: 3px 0; font-variant-numeric: tabular-nums; }
+.kb-cost li > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Etiquetas minimalistas: a lista já diz a etapa, então a faixa colorida no topo do card some
+   (o elemento fica, o JS ainda atualiza a etapa nele); projeto e etapa viram texto com um ponto. */
+.kb-label[data-stage]:not(.kb-label-text) { display: none; }
+.kb-label-text, .kb-detail-head .kb-label-text { display: inline-flex; align-items: center; gap: 6px; height: auto; min-width: 0; padding: 1px 8px 1px 6px;
+  border-radius: 999px; background: #ffffff0f; color: var(--tile-ink); font-weight: 600; }
+.kb-label-text::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: hsl(var(--hue, 210) 70% 68%); }
+.kb-stage { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px 1px 6px; border-radius: 999px; background: #ffffff0f; color: var(--tile-ink-strong); font-weight: 600; }
+.kb-stage::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--stage); }
+.kb-list-head h2::before { width: 8px; height: 8px; border-radius: 50%; }
+.kb-badge-time { background: #ffffff12; }
+.kb-detail-side h2:not(:first-child) { margin-top: 20px; }
+.kb-detail-side .kb-links { padding-left: 0; list-style: none; }
