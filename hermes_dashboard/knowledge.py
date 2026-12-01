@@ -106,12 +106,16 @@ def validate(data):
 _AUTHORSHIP = {'leo': 'feito_pelo_leo', 'team': 'entregue_pelo_time', 'others': 'feito_por_outras_pessoas'}
 
 
+def _text(value):
+    """Lista de frases vira um texto só: um nível a menos de aninhamento no contexto."""
+    return ' '.join(str(item) for item in value) if isinstance(value, list) else value
+
+
 def _front(front):
-    front = dict(front)
-    authorship = front.pop('authorship', {}) or {}
-    front['autoria'] = {_AUTHORSHIP.get(key, key): value for key, value in authorship.items()}
-    front.pop('sources', None)
-    return front
+    result = {key: _text(value) for key, value in front.items() if key not in ('authorship', 'sources')}
+    authorship = front.get('authorship') or {}
+    result['autoria'] = {_AUTHORSHIP.get(key, key): _text(value) for key, value in authorship.items()}
+    return result
 
 
 def owner_profile(data=None):

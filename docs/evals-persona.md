@@ -129,6 +129,13 @@ $PY tools/eval_persona.py --no-judge                         # só regex
 
 ## Histórico de decisões
 
+- 2026-11-30, suíte carreira, rodadas 9 e 10: primeira versão do juiz marcava como invenção todo
+  detalhe verdadeiro fora do gabarito curto (8 de 13); passou a receber a base como referência e
+  concordou 14/14 com os rótulos. Linha de base (rodada 9) e nomes de campo em português (rodada 10)
+  empataram em 11/13: o modelo disse que a autoria vinha "com valores nulos". Era bug: `scrub`
+  cortava o contexto a 7 níveis e a autoria das frentes (e as listas de solução) chegavam como `null`
+  desde o PR #136. Corrigido (limite 10 e listas viram texto); teste de regressão em
+  `tests/test_knowledge.py`.
 - 2026-11-30, depois da rodada 6 (humor 1,58, 3 invenções, 6 cópias em 12): as 3 "invenções" eram falso
   positivo do juiz (indicar GitHub/LinkedIn); prompt do juiz e calibração (agora 31 rótulos) ganharam
   esse caso. Parte das cópias vinha da prova: perguntas iguais aos exemplos da persona. Prova v2 tirou
