@@ -44,6 +44,14 @@ def test_leader_and_seller_talk_but_only_the_leader_joins_card_groups(db):
     assert chat.mentions("@Líder @Vendedor @Revisor") == ["hermes", "revisor"]
 
 
+def test_seller_gets_the_whole_home_context(db, monkeypatch):
+    big = {"rag": "x" * 20000, "owner_profile": {"name": "Léo Sato"}}
+    monkeypatch.setattr(chat.sato_agent, "context", lambda question, previous=(): big)
+    prompt = chat.build_prompt("vendedor", [{"autor": "sato", "texto": "quem é?", "id": 1, "status": "done",
+                                             "criado_em": "x"}])
+    assert '"owner_profile": {"name": "Léo Sato"}' in prompt
+
+
 def test_worker_answers_with_the_agent_engine_and_role_prompt(db):
     card = kb.create_card("Exportar CSV", "quero CSV", "sato")
     chat.send("requisitos", f"o que falta no #{card}? e no #999")
