@@ -142,6 +142,7 @@ def test_career_judge_and_checks(monkeypatch):
     module = load_eval()
     with pytest.raises(ValueError):
         module._parse_career('{"acertou": "sim", "inventou_fato": false}')
+    monkeypatch.setattr(module, 'career_reference', lambda: '{"experience": []}')
     monkeypatch.setattr(module, '_ask_judge', lambda prompt, parse, model: parse(
         '{"acertou": false, "inventou_fato": true, "fato_inventado": "foi ela", "comentario": "x"}'))
     assert module.calibrate_career(GABARITO)['agreed'] == 2
@@ -169,3 +170,9 @@ def test_evals_page_separates_career_runs(client, tmp_path, monkeypatch):
     assert 'Carreira do Léo' in listing and '0/1' in listing and 'Nenhuma rodada ainda. Rode <code>python tools/eval_persona.py</code>' in listing
     detail = client.get(f'/kanbagent/evals/{run_id}').get_data(as_text=True)
     assert 'Outras pessoas.' in detail and 'errou' in detail and 'gabarito t1' in detail
+
+
+def test_career_judge_sees_the_base_as_reference():
+    module = load_eval()
+    prompt = module.career_judge_prompt('Q?', 'R', 'E', ['x'], '{"organization": "Empresa Real"}')
+    assert 'Empresa Real' in prompt and 'NÃO é invenção' in prompt
