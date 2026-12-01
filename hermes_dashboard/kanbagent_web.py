@@ -382,7 +382,9 @@ def evals_page():
     # evals do kanbagent (docs/evals.md) entram aqui como outra seção.
     runs = persona_evals.runs()
     career = [run for run in runs if run["summary"].get("suite") == "carreira"]
-    return _render("kanbagent/evals.html", runs=[run for run in runs if run not in career], career_runs=career)
+    facts = [run for run in runs if run["summary"].get("suite") == "fatos"]
+    return _render("kanbagent/evals.html", runs=[run for run in runs if run not in career and run not in facts],
+                   career_runs=career, facts_runs=facts)
 
 
 @bp.get("/evals/<int:run_id>")

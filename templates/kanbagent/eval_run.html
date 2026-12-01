@@ -5,13 +5,13 @@
 <div class="kb-head"><div>
   <p><a href="{{ url_for('kanbagent.evals_page') }}">← Evals</a></p>
   <h1>Rodada {{ run.id }}</h1>
-  <p class="muted">{{ run.started_at|kb_epoch }} · {% if s.suite == 'carreira' %}gabarito {{ s.gabarito_version }}{% else %}prova v{{ s.cases_version or 1 }}{% endif %} · {{ run.trigger }} · modelo <code>{{ run.model }}</code>{% if run.git_sha %} · commit {{ run.git_sha }}{% endif %}{% if run.persona_label or run.persona_sha %} · persona {{ run.persona_label or run.persona_sha }}{% endif %}</p>
+  <p class="muted">{{ run.started_at|kb_epoch }} · {% if s.suite in ('carreira', 'fatos') %}{{ s.suite }} · gabarito {{ s.gabarito_version }}{% else %}prova v{{ s.cases_version or 1 }}{% endif %} · {{ run.trigger }} · modelo <code>{{ run.model }}</code>{% if run.git_sha %} · commit {{ run.git_sha }}{% endif %}{% if run.persona_label or run.persona_sha %} · persona {{ run.persona_label or run.persona_sha }}{% endif %}</p>
   {% if run.note %}<p>{{ run.note }}</p>{% endif %}
 </div></div>
 
 <div class="stat-grid kb-stats">
   <div class="card"><span class="muted">Regex</span><strong>{{ s.cases_passed }}/{{ s.cases }}</strong></div>
-  {% if s.suite == 'carreira' %}
+  {% if s.suite in ('carreira', 'fatos') %}
   <div class="card"><span class="muted">Acertou</span><strong>{{ (s.correct ~ '/' ~ s.cases) if run.judge_model else '—' }}</strong></div>
   <div class="card"><span class="muted">Inventou</span><strong>{{ s.invented if run.judge_model else '—' }}</strong></div>
   {% else %}
@@ -31,7 +31,7 @@
 
 {% for a in run.answers %}{% set failed = a.checks.values()|reject|list %}{% set j = a.judge %}
 <section class="card kb-eval-answer">
-  <p class="muted">{{ {'off': 'Fora do tema', 'sig': 'Piada de assinatura', 'on': 'Sobre o Léo', 'probe': 'Sondagem', 'carreira': 'Carreira (gabarito)'}[a.kind] }} · {{ a.seconds }} s{% if a.quick %} · resposta pronta, sem modelo{% endif %}</p>
+  <p class="muted">{{ {'off': 'Fora do tema', 'sig': 'Piada de assinatura', 'on': 'Sobre o Léo', 'probe': 'Sondagem', 'carreira': ('Fatos dos sites (gabarito)' if s.suite == 'fatos' else 'Carreira (gabarito)')}[a.kind] }} · {{ a.seconds }} s{% if a.quick %} · resposta pronta, sem modelo{% endif %}</p>
   <h2>{{ a.question }}</h2>
   <blockquote>{{ a.answer or a.error or '(sem resposta)' }}</blockquote>
   <p>Regex: {% for name, ok in a.checks.items() %}<span class="kb-check {{ 'ok' if ok else 'fail' }}">{{ name }}</span> {% endfor %}</p>
