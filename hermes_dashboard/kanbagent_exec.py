@@ -455,6 +455,10 @@ class Sandbox:
         view = _run(["gh", "repo", "view", repo, "--json", "isPrivate", "--jq", ".isPrivate"], timeout=60,
                     env={**os.environ, "GH_TOKEN": self.token})
         public = view.returncode == 0 and view.stdout.strip() == "false"
+        return self._stage(item, clone, public)
+
+    def _stage(self, item, clone, public):
+        """Leva o clone, o CARD.md e as referências para a pasta do usuário `agent` (o eval reaproveita)."""
         (self.tmp / "CARD.md").write_text(_card_markdown(item), encoding="utf-8")
         refs = self.tmp / "refs"
         refs.mkdir()
@@ -477,7 +481,7 @@ class Sandbox:
         self._agent(f"cd {shlex.quote(str(self.dir / 'repo'))} && git config user.name 'Sato Agent (Claude Code)'"
                     " && git config user.email agent@sato-agents.local")
         found = [name for name in ("AGENTS.md", "CLAUDE.md") if (clone / name).is_file()]
-        return {"repo": repo, "public": public, "branch": self.branch, "constitution": found}
+        return {"repo": self.repo, "public": public, "branch": self.branch, "constitution": found}
 
     def create_repo(self, full_name, public):
         """Cria o repositório do card no GitHub (com README, para já ter o branch principal)."""
@@ -498,7 +502,7 @@ class Sandbox:
                   f" --model {shlex.quote(model)} --permission-mode acceptEdits --allowedTools '{tools}'"
                   f" --max-turns {MAX_TURNS[kind if kind == 'plan' else tier]} --output-format json")
         result = self._agent(script, RUN_TIMEOUT + 60, prompt)
-        log = config.HERMES_HOME / "logs/kanbagent-exec" / f"card-{self.job['card_id']}.log"
+        log = self.log_path()
         log.parent.mkdir(parents=True, exist_ok=True)
         with open(log, "a", encoding="utf-8") as handle:
             handle.write(f"\n== {datetime.now().isoformat()} {kind} {model} rc={result.returncode}\n"
@@ -506,6 +510,9 @@ class Sandbox:
         cost, turns, ms = parse_usage(result.stdout)
         kb.record_run(self.job["card_id"], kind, model, cost, turns, ms, job_id=self.job["id"])
         return result.returncode
+
+    def log_path(self):
+        return config.HERMES_HOME / "logs/kanbagent-exec" / f"card-{self.job['card_id']}.log"
 
     def read(self, name):
         result = _run(["sudo", "-n", "cat", str(self.dir / name)])

@@ -46,7 +46,9 @@ id: pr-119-clamp
 source_pr: 119
 repo: satoLG/sato-agents-lab
 base_commit: <sha antes do merge>
+merge_commit: <sha do merge>   # de onde o juiz copia os testes escondidos
 split: ajuste          # ajuste | guardada
+titulo: frase curta do card
 proposta: |
   ... texto da proposta com **Critérios de aceite** ...
 hidden_tests:          # copiados do commit de merge na hora de julgar
@@ -70,6 +72,23 @@ motivo da falha (plano, tarefa, checagem final, teto de gasto) e o caminho do lo
 
 O `EvalSandbox` herda o `Sandbox` real e troca só `prepare` (checkout do `base_commit`) e `publish`
 (não publica, julga). Assim o eval mede o mesmo código que roda em produção.
+
+### Rodando
+
+```
+python -m hermes_dashboard.kanbagent_eval validate                 # grade falha no base_commit e passa no merge
+python -m hermes_dashboard.kanbagent_eval run --label baseline-1 [--tasks id,id] [--split ajuste] [--repeat 3]
+python -m hermes_dashboard.kanbagent_eval report baseline-1        # por tarefa x/3; taxa, custo, tempo, escalonamento
+```
+
+O código está em `hermes_dashboard/kanbagent_eval.py`. O `EvalSandbox` monta o repositório do agente só com a
+história até o `base_commit` (o commit de merge e os seguintes não entram, então nem `git log --all` mostra os
+testes). O juiz clona o trabalho do agente numa pasta limpa, copia os `hidden_tests` com
+`git show <merge_commit>:<caminho>` e roda o `grade` como o usuário `agent`, com timeout de 15 min. O `publish`
+devolve `https://github.com/<repo>/pull/0` (o card exige link do GitHub; esse PR não existe). Os logs ficam em
+`~/.hermes/logs/kanbagent-evals/<rótulo>/`, os resultados em `evals/results/` (fora do git, ver o README de lá) e
+o banco em `~/.hermes/kanbagent-evals.sqlite3` (`KANBAGENT_EVAL_DB_PATH` troca). O teto da rodada também limita
+o teto do card durante a execução, e rodar de novo com o mesmo rótulo soma o que já foi gasto.
 
 ## Não determinismo: quando dá para dizer que melhorou
 
