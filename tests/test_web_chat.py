@@ -346,3 +346,21 @@ def test_answer_keeps_continuation_hint_out_of_the_reply(private_chat, monkeypat
     job = private_chat.get('/api/lab/hermes-chat/jobs/' + created).get_json()
     assert job['answer'] == 'Léo cria agentes.'
     assert job['hint'] == 'Quais agentes ele criou?'
+
+
+def test_english_visitor_gets_english_prompt_and_mimic_reply(private_chat, monkeypatch):
+    calls = []
+    def run(payload, on_event):
+        calls.append(payload)
+        return "Léo builds agents.\n<sugestao>Which agents did he build?</sugestao>"
+    monkeypatch.setattr(web_chat.RUNNER, 'run', run)
+    headers = authorize(private_chat)
+    created = private_chat.post('/api/lab/hermes-chat/jobs', json={'robot_id': 'guide:hermes', 'question': 'Who is Léo?', 'lang': 'en'}, headers=headers).get_json()['id']
+    row = web_chat._claim()
+    web_chat._finish(row, answer=web_chat._answer(row))
+    assert 'always reply in English' in calls[0]['prompt'] and 'keep the conversation going' in calls[0]['prompt']
+    job = private_chat.get('/api/lab/hermes-chat/jobs/' + created).get_json()
+    assert job['answer'] == 'Léo builds agents.' and job['hint'] == 'Which agents did he build?'
+    private_chat.post('/api/lab/hermes-chat/jobs', json={'robot_id': 'guide:hermes', 'question': 'imitate a rabbit', 'lang': 'en'}, headers=headers)
+    row = web_chat._claim()
+    assert web_chat._answer(row) == "I'll act out a rabbit with my visor and my arms."

@@ -6,7 +6,7 @@ async function routes(page,{authenticated=false}={}){
  await page.route('**/api/lab/hermes-chat/conversations*',route=>route.fulfill({json:{conversations:[]}}));
  await page.route('**/api/lab/hermes-chat/history?**',route=>route.fulfill({json:{jobs:[]}}));
  await page.route('**/api/lab/hermes-chat/jobs',route=>{posts.push(route.request().postDataJSON());return route.fulfill({status:500,json:{error:'Unexpected model request'}});});
- await page.route('**/api/sato-agent/suggestions',route=>route.fulfill({json:{suggestions:[
+ await page.route('**/api/sato-agent/suggestions*',route=>route.fulfill({json:{suggestions:[
   {id:'about',question:'Quem é Sato?',answer:'Léo Sato é desenvolvedor de software, com experiência em back-end e formação em Engenharia de Software.'},
   {id:'work',question:'No que ele tem trabalhado?',answer:'Léo tem desenvolvido jogos e experiências interativas, além de projetos de software.'},
   {id:'rabbit',question:'Imite um coelho',command:'/mimic coelho'},
@@ -128,4 +128,32 @@ test('curated library renders both choreography endpoints on the actual LED and 
  await page.screenshot({path:testInfo.outputPath('mimic-library-a.png'),fullPage:true});
  await page.evaluate(()=>renderMimicPhase(1));await page.screenshot({path:testInfo.outputPath('mimic-library-b.png'),fullPage:true});
  expect(errors).toEqual([]);
+});
+
+test('an English browser gets the page, chips and commands in English and can switch to Portuguese',async({browser})=>{
+ const context=await browser.newContext({locale:'en-US',viewport:{width:393,height:852}}),page=await context.newPage();
+ try{
+  await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:original.call(this,type,...args);};});
+  const posts=await routes(page,{authenticated:true});
+  await page.route('**/api/sato-agent/suggestions?lang=en',route=>route.fulfill({json:{suggestions:[
+   {id:'about',question:'Who is Sato?',answer:'Léo Sato is a software developer.'},
+   {id:'work',question:'What has he been working on?',answer:'Games and interactive experiences.'},
+   {id:'rabbit',question:'Imitate a rabbit',command:'/mimic rabbit'},
+  ]}}));
+  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true');
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  const input=page.locator('#home-input');await expect(input).toHaveAttribute('placeholder','Ask something…');
+  await expect(page.getByRole('button',{name:'Who is Sato?',exact:true})).toBeVisible();
+  await input.click();await page.keyboard.type('/');await expect(page.locator('#home-commands')).toContainText('/new');await expect(page.locator('#home-commands')).toContainText('Starts a new conversation');
+  await page.keyboard.press('Escape');await input.fill('');
+  await page.getByRole('button',{name:'Who is Sato?',exact:true}).click();await expect(page.locator('#home-speech')).toContainText('Léo Sato is a software developer.');
+  await input.fill('/new');await input.press('Enter');await expect(page.locator('#home-speech')).toBeHidden();
+  await page.getByRole('button',{name:'Settings'}).click();await expect(page.locator('#settings-title')).toHaveText('Settings');
+  await page.locator('.lang-option',{hasText:'Português'}).click();
+  await expect(page.locator('#settings-title')).toHaveText('Configurações');await expect(page.locator('html')).toHaveAttribute('lang','pt-BR');
+  await expect(input).toHaveAttribute('placeholder','Pergunte algo…');
+  await expect(page.locator('#home-suggestions .suggestion-chip').first()).toHaveText('Quem é Sato?');
+  await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await expect(input).toHaveAttribute('placeholder','Pergunte algo…');
+  expect(posts).toEqual([]);
+ }finally{await context.close();}
 });

@@ -165,3 +165,10 @@ html,body,#home{background:#111b21}
 #home[data-portal=black] #home-art{opacity:.16}
 /* A status line of fixed height so loading text never resizes the dialog. */
 #settings-status{height:16px;min-height:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* Language: a two-option segmented switch. */
+#home-settings .lang-field{margin:0 0 22px}
+.lang-options{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:#ffffff08}
+.lang-option{position:relative;display:grid;place-items:center;min-height:40px;border-radius:12px;cursor:pointer;font-size:13px;font-weight:700;color:var(--muted);transition:background .2s,color .2s}
+.lang-option input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+.lang-option:has(input:checked){background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink)}
+.lang-option:has(input:focus-visible){outline:2px dashed var(--accent);outline-offset:2px}

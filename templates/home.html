@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/sato-ui.css') }}">
 </head>
 <body data-page="home" data-ready="false">
-<main id="home" data-theme="cyan" data-scenario="black" aria-label="Converse com o Sato Agent">
+<main id="home" data-theme="cyan" data-scenario="black" aria-label="Converse com o Sato Agent" data-i18n-attr="aria-label">
   <svg class="logo-filters" aria-hidden="true"><defs><filter id="home-logo-ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.3333 -.3333 -.3333 1 0"/></filter></defs></svg>
   <header class="home-header">
     <a class="brand" href="/" aria-label="Sato Agents · início"><img src="{{ url_for('versioned_asset', version=asset_version, filename='sato-logo.png') }}" alt="Sato Agents" width="30" height="30"></a>
@@ -25,51 +25,54 @@
   <div id="home-scene" aria-hidden="true"></div>
   <div id="home-art" aria-hidden="true"></div>
   <div id="home-joystick" aria-hidden="true" hidden><span></span></div>
-  <p id="home-explore-hint" role="status" hidden>WASD ou setas · arraste para girar · Esc para sair</p>
-  <button id="chat-peek" class="glass scene-icon" type="button" aria-label="Mostrar últimas mensagens" aria-expanded="true" aria-controls="home-speech last-question" hidden>{{ icon('history') }}</button>
-  <button id="robot-touch" type="button" aria-label="Cumprimentar o robô" hidden></button>
+  <p id="home-explore-hint" role="status" data-i18n hidden>WASD ou setas · arraste para girar · Esc para sair</p>
+  <button id="chat-peek" class="glass scene-icon" type="button" aria-label="Mostrar últimas mensagens" data-i18n-attr="aria-label" aria-expanded="true" aria-controls="home-speech last-question" hidden>{{ icon('history') }}</button>
+  <button id="robot-touch" type="button" aria-label="Cumprimentar o robô" data-i18n-attr="aria-label" hidden></button>
   <div id="home-speech" aria-live="polite" aria-atomic="true" hidden></div>
   {{ loading('home-loading','home-progress','home-loading-stage','Carregando robô…','Sato Agent') }}
-  <p id="home-fallback" class="glass" hidden>O robô precisa de WebGL 2 para aparecer. Você pode continuar conversando abaixo.</p>
-  <section id="home-history" aria-label="Histórico da conversa" hidden>
-    <header class="history-header glass"><button id="history-close" class="icon-button" type="button" aria-label="Fechar histórico">{{ icon('arrow-left') }}</button><div><h2 id="history-title">Conversas</h2><span id="history-subtitle">Seu histórico com Sato Agent</span></div><button id="history-new" class="text-button" type="button">Nova conversa</button><button id="history-sessions" class="text-button" type="button" hidden>Lista de sessões</button></header>
-    <div id="home-sessions" aria-label="Sessões de conversa"></div>
-    <div id="history-thread" hidden><button id="history-earlier" class="text-button glass" type="button" hidden>Carregar mensagens anteriores</button><div id="home-messages" role="log" aria-live="polite" aria-relevant="additions text"></div></div>
-    <button id="history-bottom" class="icon-button glass" type="button" aria-label="Ir para a mensagem mais recente" hidden>{{ icon('chevron-down') }}</button>
+  <p id="home-fallback" class="glass" data-i18n hidden>O robô precisa de WebGL 2 para aparecer. Você pode continuar conversando abaixo.</p>
+  <section id="home-history" aria-label="Histórico da conversa" data-i18n-attr="aria-label" hidden>
+    <header class="history-header glass"><button id="history-close" class="icon-button" type="button" aria-label="Fechar histórico" data-i18n-attr="aria-label">{{ icon('arrow-left') }}</button><div><h2 id="history-title">Conversas</h2><span id="history-subtitle">Seu histórico com Sato Agent</span></div><button id="history-new" class="text-button" type="button" data-i18n>Nova conversa</button><button id="history-sessions" class="text-button" type="button" data-i18n hidden>Lista de sessões</button></header>
+    <div id="home-sessions" aria-label="Sessões de conversa" data-i18n-attr="aria-label"></div>
+    <div id="history-thread" hidden><button id="history-earlier" class="text-button glass" type="button" data-i18n hidden>Carregar mensagens anteriores</button><div id="home-messages" role="log" aria-live="polite" aria-relevant="additions text"></div></div>
+    <button id="history-bottom" class="icon-button glass" type="button" aria-label="Ir para a mensagem mais recente" data-i18n-attr="aria-label" hidden>{{ icon('chevron-down') }}</button>
   </section>
-  <section id="home-chat" aria-label="Chat com Sato Agent" hidden>
-    <div id="last-question" class="glass" hidden><span>Você</span><span id="last-question-text"></span><div class="bubble-actions"><button id="question-more" class="text-button" type="button" hidden><span>Ver mais</span></button><span class="bubble-meta"><button id="question-copy" class="copy-button" type="button" aria-label="Copiar pergunta" title="Copiar pergunta">{{ icon('copy') }}</button><time id="question-time"></time></span></div></div>
-    <div id="home-suggestions" role="group" aria-label="Sugestões para começar" hidden>
-      <button class="suggestion-chip glass" type="button" data-suggestion="about">Quem é Sato?</button>
-      <button class="suggestion-chip glass" type="button" data-suggestion="work">No que ele tem trabalhado?</button>
-      <button class="suggestion-chip glass" type="button" data-suggestion="rabbit"><svg class="mime-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7c0-2.5 2.7-4 6-4s6 1.5 6 4M4 8h16M6.5 10v4.5a5.5 5.5 0 0 0 11 0V10M9 14l-1 2m7-2 1 2M10 18h4"/><circle cx="9.5" cy="12" r=".65" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".65" fill="currentColor" stroke="none"/></svg><span>Imite um coelho</span></button>
+  <section id="home-chat" aria-label="Chat com Sato Agent" data-i18n-attr="aria-label" hidden>
+    <div id="last-question" class="glass" hidden><span data-i18n>Você</span><span id="last-question-text"></span><div class="bubble-actions"><button id="question-more" class="text-button" type="button" hidden><span data-i18n>Ver mais</span></button><span class="bubble-meta"><button id="question-copy" class="copy-button" type="button" aria-label="Copiar pergunta" title="Copiar pergunta" data-i18n-attr="aria-label,title">{{ icon('copy') }}</button><time id="question-time"></time></span></div></div>
+    <div id="home-suggestions" role="group" aria-label="Sugestões para começar" data-i18n-attr="aria-label" hidden>
+      <button class="suggestion-chip glass" type="button" data-suggestion="about" data-i18n>Quem é Sato?</button>
+      <button class="suggestion-chip glass" type="button" data-suggestion="work" data-i18n>No que ele tem trabalhado?</button>
+      <button class="suggestion-chip glass" type="button" data-suggestion="rabbit"><svg class="mime-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7c0-2.5 2.7-4 6-4s6 1.5 6 4M4 8h16M6.5 10v4.5a5.5 5.5 0 0 0 11 0V10M9 14l-1 2m7-2 1 2M10 18h4"/><circle cx="9.5" cy="12" r=".65" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".65" fill="currentColor" stroke="none"/></svg><span data-i18n>Imite um coelho</span></button>
     </div>
-    <div id="home-commands" class="glass" role="listbox" aria-label="Comandos" hidden></div>
+    <div id="home-commands" class="glass" role="listbox" aria-label="Comandos" data-i18n-attr="aria-label" hidden></div>
     <div class="home-composer glass">
       <p id="home-chat-status" class="sr-only" role="status">Conectando…</p>
-      <form id="home-login" hidden><label for="home-password">Entre para conversar com Sato Agent</label><div><input id="home-password" type="password" autocomplete="current-password" placeholder="Senha do chat" required><button class="icon-button" type="submit" aria-label="Entrar no chat" title="Entrar">{{ icon('log-in') }}</button></div></form>
+      <form id="home-login" hidden><label for="home-password" data-i18n>Entre para conversar com Sato Agent</label><div><input id="home-password" type="password" autocomplete="current-password" placeholder="Senha do chat" data-i18n-attr="placeholder" required><button class="icon-button" type="submit" aria-label="Entrar no chat" title="Entrar" data-i18n-attr="aria-label,title">{{ icon('log-in') }}</button></div></form>
       <div class="composer-row">
-        <button id="home-history-toggle" class="icon-button" type="button" aria-label="Abrir histórico da conversa" title="Histórico" aria-expanded="false" aria-controls="home-history">{{ icon('history') }}</button>
-        <form id="home-form"><label class="sr-only" for="home-input">Sua mensagem para Sato Agent. Digite / para ver os comandos.</label><textarea id="home-input" rows="1" maxlength="4000" placeholder="Pergunte algo…" autocomplete="off" required disabled aria-autocomplete="list" aria-controls="home-commands"></textarea><button id="home-send" class="icon-button" type="submit" aria-label="Enviar mensagem" disabled>{{ icon('arrow-up') }}</button></form>
+        <button id="home-history-toggle" class="icon-button" type="button" aria-label="Abrir histórico da conversa" title="Histórico" data-i18n-attr="title" aria-expanded="false" aria-controls="home-history">{{ icon('history') }}</button>
+        <form id="home-form"><label class="sr-only" for="home-input" data-i18n>Sua mensagem para Sato Agent. Digite / para ver os comandos.</label><textarea id="home-input" rows="1" maxlength="4000" placeholder="Pergunte algo…" autocomplete="off" required disabled aria-autocomplete="list" aria-controls="home-commands"></textarea><button id="home-send" class="icon-button" type="submit" aria-label="Enviar mensagem" data-i18n-attr="aria-label" disabled>{{ icon('arrow-up') }}</button></form>
         <button id="home-explore" class="icon-button" type="button" aria-label="Explorar cenário" title="Explorar cenário" aria-pressed="false" aria-describedby="home-explore-hint" hidden><svg class="explore-play" aria-hidden="true"><path d="m8 5 12 7-12 7Z"/></svg><svg class="explore-stop" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
-        <button id="home-settings-toggle" class="icon-button" type="button" aria-label="Configurações" title="Configurações" aria-haspopup="dialog" aria-controls="home-settings">{{ icon('settings-2') }}</button>
+        <button id="home-settings-toggle" class="icon-button" type="button" aria-label="Configurações" title="Configurações" data-i18n-attr="aria-label,title" aria-haspopup="dialog" aria-controls="home-settings">{{ icon('settings-2') }}</button>
       </div>
     </div>
   </section>
   <dialog id="home-settings" class="glass" aria-labelledby="settings-title">
-    <header><h2 id="settings-title">Configurações</h2><button id="settings-close" class="icon-button" type="button" aria-label="Fechar configurações">{{ icon('x') }}</button></header>
-    <fieldset><legend>Cenário</legend><div class="scene-options">
-      <label class="scene-option"><input type="radio" name="home-scenario" value="black" checked><span class="scene-preview preview-black">{{ icon('circle') }}</span><span>Padrão</span></label>
-      <label class="scene-option"><input type="radio" name="home-scenario" value="lab"><span class="scene-preview preview-lab">{{ icon('flask-conical') }}</span><span>Laboratório</span></label>
-      <label class="scene-option"><input type="radio" name="home-scenario" value="forest"><span class="scene-preview preview-forest">{{ icon('trees') }}</span><span>Floresta</span></label>
+    <header><h2 id="settings-title" data-i18n>Configurações</h2><button id="settings-close" class="icon-button" type="button" aria-label="Fechar configurações" data-i18n-attr="aria-label">{{ icon('x') }}</button></header>
+    <fieldset><legend data-i18n>Cenário</legend><div class="scene-options">
+      <label class="scene-option"><input type="radio" name="home-scenario" value="black" checked><span class="scene-preview preview-black">{{ icon('circle') }}</span><span data-i18n>Padrão</span></label>
+      <label class="scene-option"><input type="radio" name="home-scenario" value="lab"><span class="scene-preview preview-lab">{{ icon('flask-conical') }}</span><span data-i18n>Laboratório</span></label>
+      <label class="scene-option"><input type="radio" name="home-scenario" value="forest"><span class="scene-preview preview-forest">{{ icon('trees') }}</span><span data-i18n>Floresta</span></label>
     </div></fieldset>
     <p id="settings-status" role="status"></p>
-    <fieldset class="theme-field"><legend>Cor do chat</legend><div class="theme-options">
-      {% for value, label in [('cyan','Azul'),('mint','Verde'),('violet','Violeta'),('amber','Âmbar')] %}<label class="theme-option"><input type="radio" name="home-theme" value="{{ value }}" {% if value == 'cyan' %}checked{% endif %}><span class="theme-swatch swatch-{{ value }}"></span><span>{{ label }}</span></label>{% endfor %}
+    <fieldset class="theme-field"><legend data-i18n>Cor do chat</legend><div class="theme-options">
+      {% for value, label in [('cyan','Azul'),('mint','Verde'),('violet','Violeta'),('amber','Âmbar')] %}<label class="theme-option"><input type="radio" name="home-theme" value="{{ value }}" {% if value == 'cyan' %}checked{% endif %}><span class="theme-swatch swatch-{{ value }}"></span><span data-i18n>{{ label }}</span></label>{% endfor %}
     </div></fieldset>
-    <div class="settings-sound"><strong>Som do robô</strong><button id="home-sound" class="icon-button" type="button" aria-pressed="false" aria-label="Ativar som do robô" title="Som do robô"><span class="sound-waves">{{ icon('volume-2') }}</span><span class="sound-muted">{{ icon('volume-x') }}</span></button></div>
+    <fieldset class="lang-field"><legend data-i18n>Idioma</legend><div class="lang-options">
+      {% for value, label in [('pt','Português'),('en','English')] %}<label class="lang-option"><input type="radio" name="home-lang" value="{{ value }}" {% if value == 'pt' %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+    </div></fieldset>
+    <div class="settings-sound"><strong data-i18n>Som do robô</strong><button id="home-sound" class="icon-button" type="button" aria-pressed="false" aria-label="Ativar som do robô" title="Som do robô"><span class="sound-waves">{{ icon('volume-2') }}</span><span class="sound-muted">{{ icon('volume-x') }}</span></button></div>
   </dialog>
-  <noscript><div class="home-noscript glass"><p>Ative JavaScript para conversar com o Sato Agent.</p></div></noscript>
+  <noscript><div class="home-noscript glass"><p>Ative JavaScript para conversar com o Sato Agent. · Turn on JavaScript to chat with Sato Agent.</p></div></noscript>
 </main>
 <script type="module" src="{{ url_for('versioned_asset', version=asset_version, filename='js/home.js') }}"></script>
 </body>

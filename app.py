@@ -205,7 +205,7 @@ def api_lab_chat():
 
 @app.get("/api/sato-agent/suggestions")
 def api_sato_agent_suggestions():
-    return jsonify(sato_agent.suggestions())
+    return jsonify(sato_agent.suggestions('en' if request.args.get('lang') == 'en' else 'pt'))
 
 
 @app.get("/api/sato-agent/mimic/tools")

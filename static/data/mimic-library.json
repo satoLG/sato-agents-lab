@@ -7,6 +7,7 @@
       "rabbit",
       "bunny"
     ],
+    "label_en": "a rabbit",
     "recognition": "Two long upright ears, whiskers and nose, small vertical hops. Keep the ears high; never use this silhouette for wings."
   },
   "bird": {
@@ -17,6 +18,7 @@
       "ave",
       "bird"
     ],
+    "label_en": "a bird",
     "recognition": "Broad wings spread sideways and flap vertically, a small triangular beak. Bird emotion changes eyebrows, not the wing silhouette."
   },
   "cat": {
@@ -26,6 +28,7 @@
       "gatinho",
       "cat"
     ],
+    "label_en": "a cat",
     "recognition": "Two SHORT outward-pointing ears, slanted eyes and whiskers, curious head tilt. Short ears distinguish it from the rabbit."
   },
   "fish": {
@@ -35,6 +38,7 @@
       "peixinho",
       "fish"
     ],
+    "label_en": "a fish",
     "recognition": "Small side fins, swimming side-to-side; visor shows a fish profile with triangular tail and bubbles."
   },
   "car": {
@@ -45,6 +49,7 @@
       "car",
       "automobile"
     ],
+    "label_en": "a car",
     "recognition": "Round arms LOW at the sides are two wheels; windshield, headlights and grille on visor, subtle suspension bounce."
   },
   "train": {
@@ -54,6 +59,7 @@
       "locomotiva",
       "train"
     ],
+    "label_en": "a train",
     "recognition": "Locomotive face with two windows, central headlight and chimney; side arms reciprocate like piston rods."
   },
   "helicopter": {
@@ -62,6 +68,7 @@
       "helicoptero",
       "helicopter"
     ],
+    "label_en": "a helicopter",
     "recognition": "Long slender arms spread horizontally ABOVE the head as rotor blades; visor cockpit and skids, bounded hover with a back-and-forth rotor sweep (no real flight)."
   },
   "sailboat": {
@@ -71,6 +78,7 @@
       "barco a vela",
       "sailboat"
     ],
+    "label_en": "a sailboat",
     "recognition": "One upright thin arm is a mast, the other is a broad diagonal sail; visor sail and hull, gentle side-to-side rocking."
   },
   "clock": {
@@ -79,6 +87,7 @@
       "relogio",
       "clock"
     ],
+    "label_en": "a clock",
     "recognition": "Circular dial with hands on visor; two thin arms form differently oriented hands and sweep a short arc, without spinning the whole robot."
   },
   "umbrella": {
@@ -88,6 +97,7 @@
       "guarda chuva",
       "umbrella"
     ],
+    "label_en": "an umbrella",
     "recognition": "Two raised arms spread outward as a canopy; visor shows the dome, shaft and hooked handle. A slight tilt suggests shelter from rain."
   },
   "camera": {
@@ -97,6 +107,7 @@
       "camera fotografica",
       "maquina fotografica"
     ],
+    "label_en": "a camera",
     "recognition": "Two small round hands grip a camera; visor is a camera outline with round lens and flash; lens briefly narrows like a shutter."
   },
   "heart": {
@@ -105,6 +116,7 @@
       "coracao",
       "heart"
     ],
+    "label_en": "a heart",
     "recognition": "Heart outline on visor, two rounded hands frame it BELOW the visor without covering the drawing; slow heartbeat expands the hands and adds a tiny lift."
   },
   "tree": {
@@ -113,6 +125,7 @@
       "arvore",
       "tree"
     ],
+    "label_en": "a tree",
     "recognition": "Wide diagonal arms are branches, leafy tree pictogram with trunk on visor; slow sway in the wind, not upright animal ears."
   },
   "rain": {
@@ -121,6 +134,7 @@
       "chuva",
       "rain"
     ],
+    "label_en": "the rain",
     "recognition": "Round arms high above the body are cloud lobes; visor cloud and descending rain strokes. Clouds stay above, raindrops move down."
   },
   "wave": {
@@ -130,6 +144,7 @@
       "onda do mar",
       "wave"
     ],
+    "label_en": "a wave",
     "recognition": "Arms alternate high and low like rolling crests; visor shows water ripples and a curling wave; gentle body roll, no extra water objects."
   },
   "flower": {
@@ -138,6 +153,7 @@
       "flor",
       "flower"
     ],
+    "label_en": "a flower",
     "recognition": "Rounded arms unfold sideways as petals; five-petal flower pictogram and stem on visor; slow opening with a small lift."
   }
 }
