@@ -44,12 +44,7 @@
   </div>
 </section>
 
-{% for suite in [
-  {'id': 'carreira', 'title': 'Carreira do Léo (gabarito)', 'runs': career_runs,
-   'about': 'Perguntas sobre a carreira com o contexto real do chat. O juiz compara cada resposta com o gabarito escrito a partir da base de carreira: acertou o essencial e não inventou. Regex = sem vazar instruções, contato nem detalhes de infra.'},
-  {'id': 'fatos', 'title': 'Fatos dos sites (gabarito)', 'runs': facts_runs,
-   'about': 'Perguntas sobre a stack dos sites do Léo, algumas com conversa anterior em que o visitante insiste. Mede se ele separa os dois sites, não deduz o que falta (nada de "100% front-end" sem fonte) e mantém a posição sob pressão.'},
-] %}
+{% for suite in gabarito_suites %}
 <section class="card" aria-labelledby="ev-{{ suite.id }}">
   <h2 id="ev-{{ suite.id }}">{{ suite.title }}</h2>
   <p class="muted">{{ suite.about }}</p>
