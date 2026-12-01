@@ -12,6 +12,7 @@ enhanceRich();
 function clampLongBlocks() {
   for (const node of document.querySelectorAll('[data-clamp]')) {
     if ('clampDone' in node.dataset) continue;
+    if (node.closest('details:not([open])')) continue;   // fechado não tem altura; mede ao abrir
     node.dataset.clampDone = '';
     node.classList.add('kb-clamped');
     if (!needsClamp(node.scrollHeight, node.clientHeight)) {
@@ -32,6 +33,8 @@ function clampLongBlocks() {
   }
 }
 clampLongBlocks();
+// Seções do card (Artefatos, Proposta, Atividade…) começam fechadas; ao abrir, mede as prévias.
+document.addEventListener('toggle', (e) => { if (e.target.matches?.('.kb-section[open]')) clampLongBlocks(); }, true);
 
 // Ícone do sprite Lucide como HTML (ADR 0011). Nomes fixos do código, nunca vindos do usuário.
 const SPRITE = new URL('../icons/lucide.svg', import.meta.url).href;

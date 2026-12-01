@@ -71,18 +71,18 @@
 
   <div class="kb-detail-body">
     <div class="kb-detail-main">
-      <section aria-labelledby="kb-idea">
-        <h2 id="kb-idea">{{ icon('lightbulb') }}Ideia original</h2>
+      <details class="kb-section" open>
+        <summary><h2 id="kb-idea">{{ icon('lightbulb') }}Ideia original</h2></summary>
         <div class="kb-pre kb-box" data-rich>{{ card.ideia_original }}</div>
-      </section>
+      </details>
 
       {% if card.etapa_atual == 'aprovado' and not card.repo and not card.novo_repo %}
       <p class="notice kb-flash error" role="alert">{{ icon('triangle-exclamation-point') }} Este card não tem repositório. Defina um existente ou peça um novo para poder executar.</p>
       {% endif %}
 
       {% if card.artifacts %}
-      <section aria-labelledby="kb-artifacts">
-        <h2 id="kb-artifacts">{{ icon('package') }}Artefatos</h2>
+      <details class="kb-section">
+        <summary><h2 id="kb-artifacts">{{ icon('package') }}Artefatos</h2></summary>
         <ul class="kb-artifacts">
           {% for a in card.artifacts %}
           {% set url = url_for('kanbagent.artifact_file', card_id=card.id, artifact_id=a.id) %}
@@ -98,11 +98,11 @@
           </li>
           {% endfor %}
         </ul>
-      </section>
+      </details>
       {% endif %}
 
-      <section aria-labelledby="kb-refs">
-        <h2 id="kb-refs">{{ icon('paperclip') }}Referências</h2>
+      <details class="kb-section">
+        <summary><h2 id="kb-refs">{{ icon('paperclip') }}Referências</h2></summary>
         {% if card.refs %}
         <ul class="kb-refs">
           {% for r in card.refs %}
@@ -124,10 +124,10 @@
           </form>
         </div>
         {% endif %}
-      </section>
+      </details>
 
-      <section aria-labelledby="kb-proposal">
-        <h2 id="kb-proposal">{{ icon('file-text') }}Proposta</h2>
+      <details class="kb-section">
+        <summary><h2 id="kb-proposal">{{ icon('file-text') }}Proposta</h2></summary>
         {% if card.proposta and card.etapa_atual not in ('ideia', 'proposta', 'descartado') %}
         {% set sp = card.spec %}
         <div class="kb-spec" aria-label="Spec do card">
@@ -156,10 +156,10 @@
           </form>
         </details>
         {% endif %}
-      </section>
+      </details>
 
-      <section aria-labelledby="kb-durations">
-        <h2 id="kb-durations">{{ icon('timer') }}Tempo por etapa</h2>
+      <details class="kb-section">
+        <summary><h2 id="kb-durations">{{ icon('timer') }}Tempo por etapa</h2></summary>
         <ul class="kb-bars">
           {% for stage in kb_stages if stage in card.esforco.por_etapa %}{% set e = card.esforco.por_etapa[stage] %}
           <li>
@@ -173,10 +173,10 @@
         </ul>
         <p class="muted kb-legend"><span class="kb-dot agent"></span>agente <span class="kb-dot you"></span>você com o card aberto <span class="kb-dot wait"></span>espera</p>
         {% if card.ajustes %}<p class="muted">{{ card.ajustes }} volta(s) de ajuste.</p>{% endif %}
-      </section>
+      </details>
 
-      <section aria-labelledby="kb-timeline">
-        <h2 id="kb-timeline">{{ icon('list') }}Atividade</h2>
+      <details class="kb-section">
+        <summary><h2 id="kb-timeline">{{ icon('list') }}Atividade</h2></summary>
         <form method="post" action="{{ url_for('kanbagent.comment_form', card_id=card.id) }}" class="kb-form kb-comment">{{ ui.csrf() }}
           <textarea name="texto" rows="2" required placeholder="Escrever um comentário…" aria-label="Comentário"></textarea>
           <button class="btn small" type="submit">{{ icon('message-square') }} Comentar</button>
@@ -202,7 +202,7 @@
           </li>
           {% endfor %}
         </ol>
-      </section>
+      </details>
     </div>
 
     <aside class="kb-detail-side" aria-label="Ações">

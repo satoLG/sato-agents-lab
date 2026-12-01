@@ -407,3 +407,19 @@ body.kb-body::before { content: ''; position: fixed; inset: 0; z-index: -1; poin
 .kb-badge-time { background: #ffffff12; }
 .kb-detail-side h2:not(:first-child) { margin-top: 20px; }
 .kb-detail-side .kb-links { padding-left: 0; list-style: none; }
+
+/* Seções do card recolhíveis: só a primeira (Ideia original) começa aberta. */
+.kb-section > summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 8px; margin: 0 -8px; border-radius: 8px; }
+.kb-section > summary::-webkit-details-marker { display: none; }
+.kb-section > summary:hover { background: #ffffff0a; }
+.kb-section > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kb-section > summary h2 { flex: 1; margin: 0 !important; }
+.kb-section > summary::after { content: ''; flex: none; width: 8px; height: 8px; margin-right: 4px; border-right: 2px solid var(--tile-muted); border-bottom: 2px solid var(--tile-muted); transform: rotate(45deg); transition: transform .15s; }
+.kb-section[open] > summary::after { transform: rotate(-135deg); }
+.kb-section[open] > summary { margin-bottom: 10px; }
+.kb-detail-main { gap: 12px; }
+.kb-detail-main > .kb-section + .kb-section { border-top: 1px solid #ffffff0f; padding-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .kb-section > summary::after { transition: none; } }
+/* Balões [data-tip] escondidos ainda ocupam espaço: perto da borda direita (ex.: o do Custo)
+   abriam rolagem horizontal na página. O balão que passa da borda é cortado. */
+.kb-page { overflow-x: clip; }
