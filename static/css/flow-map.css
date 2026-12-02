@@ -16,14 +16,20 @@
 .flow-facts dt { font-size: .72rem; color: var(--tile-muted); text-transform: uppercase; letter-spacing: .04em; }
 .flow-facts dd { margin: 2px 0 0; color: var(--tile-ink-strong); font-size: .9rem; overflow-wrap: anywhere; }
 
-.flow-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 28px; }
-.flow-step { position: relative; min-width: 0; }
-/* Conector até o próximo passo: uma linha com seta, que corre quando o passo acende. */
-.flow-step:not(:last-child)::after {
-  content: ""; position: absolute; top: 34px; right: -26px; width: 24px; height: 2px;
-  background: linear-gradient(90deg, var(--tile-line), var(--tile-muted)); border-radius: 2px;
-}
-.flow-step details { height: 100%; border-radius: 10px; background: var(--tile); box-shadow: var(--raise); border: 1px solid var(--tile-line); transition: border-color .3s, box-shadow .3s; }
+.flow-head { display: grid; gap: 0; position: relative; }
+.flow-replay { justify-self: start; margin-bottom: 8px; }
+.flow-graph { width: 100%; overflow-x: auto; margin: 4px 0 12px; border-radius: 12px;
+  background: radial-gradient(circle at 1px 1px, #a6c5e21f 1px, transparent 0) 0 0 / 22px 22px, #0f1215a8; }
+.flow-graph:empty { display: none; }
+.flow-graph svg { display: block; }
+/* Linhas em movimento contínuo: o trabalho sempre "corre" de um passo ao próximo. */
+.flow-link-line { animation: flow-march 1.1s linear infinite; }
+@keyframes flow-march { to { stroke-dashoffset: -28; } }
+.flow-token { filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 2px #fff8); }
+
+.flow-steps-wrap > summary { cursor: pointer; color: var(--tile-muted); font-size: .9rem; padding: 4px 0; }
+.flow-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.flow-step details { border-radius: 10px; background: var(--tile); box-shadow: var(--raise); border: 1px solid var(--tile-line); }
 .flow-step summary { list-style: none; cursor: pointer; display: grid; gap: 4px; padding: 12px; }
 .flow-step summary::-webkit-details-marker { display: none; }
 .flow-num { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; background: var(--neutral); color: var(--tile-ink-strong); }
@@ -36,22 +42,11 @@
 .flow-code .i { width: 14px; height: 14px; flex: none; }
 .flow-change { margin: 14px 0 0; font-size: .85rem; }
 
-.flow-step.is-live details { border-color: var(--label-aprovado); box-shadow: 0 0 0 3px #4bce9740, var(--raise-hover); }
-.flow-step.is-live .flow-num { background: var(--label-aprovado); color: var(--primary-ink); }
-.flow-step.is-failed details { border-color: var(--danger); box-shadow: 0 0 0 3px #f8716840; }
-.flow-step.is-live::after { background: linear-gradient(90deg, var(--label-aprovado) 0 30%, var(--tile-line) 30%); background-size: 300% 100%; animation: flow-run 1.2s linear 2; }
-@keyframes flow-run { from { background-position: 100% 0; } to { background-position: 0 0; } }
-
 .flow-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 420px; overflow: auto; }
 .flow-feed li { padding: 6px 10px; border-radius: 6px; background: var(--tile); font-size: .88rem; }
 .flow-feed li.is-failed { border-left: 3px solid var(--danger); }
 .flow-feed time { font: .8rem var(--mono); color: var(--tile-muted); }
 
-@media (max-width: 900px) {
-  .flow-steps { grid-auto-flow: row; grid-auto-columns: auto; gap: 18px; }
-  .flow-step:not(:last-child)::after { top: auto; bottom: -16px; right: auto; left: 22px; width: 2px; height: 14px; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .flow-step.is-live::after { animation: none; }
-  .flow-step details { transition: none; }
+  .flow-link-line { animation: none; }
 }
