@@ -71,7 +71,7 @@ def test_every_route_outside_the_public_list_requires_a_session(anonymous):
 
 
 def test_public_list_is_explicit():
-    assert app_module.PUBLIC_PATHS == {"/", "/login", "/logout", "/api/lab/chat"}
+    assert app_module.PUBLIC_PATHS == {"/", "/login", "/logout", "/api/lab/chat", "/fluxos", "/api/fluxos/stream"}
     assert app_module.PUBLIC_PREFIXES == ("/assets/", "/static/", "/api/lab/hermes-chat/", "/api/sato-agent/")
     assert not app_module.is_public("/dashboard")
     assert not app_module.is_public("/api/lab/hermes-chatx")

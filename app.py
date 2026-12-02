@@ -15,7 +15,7 @@ from werkzeug.exceptions import NotFound
 
 from hermes_dashboard import activity, auth, cron, lab, mcp, memory, rag, stats, tools, vm, web_chat, webhooks
 from hermes_dashboard import db
-from hermes_dashboard import config, lab_feed, streaming, sato_agent, mimic
+from hermes_dashboard import config, flow_map, lab_feed, streaming, sato_agent, mimic
 from hermes_dashboard import kanbagent_web
 
 app = Flask(__name__)
@@ -49,7 +49,8 @@ app.register_blueprint(kanbagent_web.bp)
 
 # ADR 0010: só a home e o chat dela são públicos. Qualquer outra rota, inclusive
 # as que ainda vão nascer, exige a sessão do login do site.
-PUBLIC_PATHS = frozenset({"/", "/login", "/logout", "/api/lab/chat"})
+# ADR 0018: o mapa vivo dos fluxos (/fluxos) também é público.
+PUBLIC_PATHS = frozenset({"/", "/login", "/logout", "/api/lab/chat", "/fluxos", "/api/fluxos/stream"})
 PUBLIC_PREFIXES = ("/assets/", "/static/", "/api/lab/hermes-chat/", "/api/sato-agent/")
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -124,6 +125,18 @@ def json_guard(producer, empty):
         return jsonify(producer())
     except db.DatabaseUnavailable as e:
         return jsonify(dict(empty, error=str(e)))
+
+
+# --- mapa vivo dos fluxos (ADR 0018) ---
+
+@app.get("/fluxos")
+def fluxos():
+    return render_template("fluxos.html", flows=flow_map.page(), live=flow_map.collect(), names=flow_map.names())
+
+
+@app.get("/api/fluxos/stream")
+def api_fluxos_stream():
+    return streaming.response(flow_map.feed.messages())
 
 
 # --- companion ---

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Como funciona · Sato Agents{% endblock %}
+{% block top_title %}Como funciona{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/flow-map.css') }}">{% endblock %}
+{% block body_class %}flow-page{% endblock %}
+{% block content %}
+<div class="flow-wrap">
+  <header class="flow-intro">
+    <h1>Como o Sato Agents funciona</h1>
+    <p>Um mapa vivo dos processos deste site. Cada caixa é um passo, com as tecnologias que usa e os arquivos que o implementam. Quando algo acontece de verdade (uma pergunta no chat, uma mensagem no Telegram, uma sincronização do RAG, um card andando, um deploy), o passo acende.</p>
+    <p class="muted">O texto mora no código (<a href="https://github.com/satoLG/sato-agents-lab/blob/main/hermes_dashboard/flow_map.py">flow_map.py</a>) e um teste falha se um arquivo citado sumir, então o mapa muda junto com o mecanismo. Os eventos mostram só o tipo do passo e a hora, nunca o conteúdo.</p>
+    <p class="flow-status" id="flow-status" role="status">{{ live.eventos|length }} eventos nas últimas 24 h.</p>
+  </header>
+
+  <nav class="flow-index" aria-label="Fluxos">
+    {% for flow in flows %}<a href="#{{ flow.id }}">{{ flow.titulo }}</a>{% endfor %}
+  </nav>
+
+  {% for flow in flows %}
+  <section class="flow card" id="{{ flow.id }}" aria-labelledby="t-{{ flow.id }}">
+    <div class="flow-head">
+      <h2 id="t-{{ flow.id }}">{{ flow.titulo }}</h2>
+      <p>{{ flow.resumo }}</p>
+      {% if flow.fatos %}
+      <dl class="flow-facts">
+        {% for fact in flow.fatos %}<div><dt>{{ fact.rotulo }}</dt><dd>{{ fact.valor }}</dd></div>{% endfor %}
+      </dl>
+      {% endif %}
+    </div>
+    <ol class="flow-steps">
+      {% for step in flow.passos %}
+      <li class="flow-step" data-flow="{{ flow.id }}" data-step="{{ step.id }}">
+        <details>
+          <summary>
+            <span class="flow-num">{{ loop.index }}</span>
+            <span class="flow-name">{{ step.nome }}</span>
+            <span class="flow-tech">{{ step.tech }}</span>
+            <span class="flow-last" data-last>sem eventos recentes</span>
+          </summary>
+          <p>{{ step.explica }}</p>
+          <ul class="flow-code">
+            {% for ref in step.codigo %}<li><a href="{{ ref.url }}">{{ icon('file-text') }}{{ ref.arquivo }}{% if ref.simbolo %} · {{ ref.simbolo }}{% endif %}</a></li>{% endfor %}
+          </ul>
+        </details>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if flow.mudanca %}
+    <p class="flow-change muted">Última mudança no código deste fluxo: <a href="{{ flow.mudanca.url }}">{{ flow.mudanca.assunto }}</a> <time datetime="{{ flow.mudanca.at }}" data-when>{{ flow.mudanca.at[:10] }}</time></p>
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  <section class="flow card" aria-labelledby="t-agora">
+    <h2 id="t-agora">Agora</h2>
+    <p class="muted">Os eventos mais recentes, de todos os fluxos.</p>
+    <ol class="flow-feed" id="flow-feed" aria-live="polite">
+      {% for e in live.eventos[:30] %}
+      <li data-id="{{ e.id }}"><time datetime="{{ e.at }}" data-when>{{ e.at[11:16] }}</time> <strong>{{ names[e.fluxo].titulo }}</strong> · {{ names[e.fluxo].passos[e.passo] }} <span class="muted">{{ e.rotulo }}</span></li>
+      {% else %}
+      <li class="muted" data-empty>Nada nas últimas 24 h.</li>
+      {% endfor %}
+    </ol>
+  </section>
+</div>
+<script type="application/json" id="flow-data">{{ {'eventos': live.eventos, 'nomes': names}|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', filename='js/flow-map.js') }}"></script>{% endblock %}

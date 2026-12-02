@@ -23,6 +23,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0015](0015-evals-do-kanbagent.md) | Evals do kanbagent: tarefas de PRs antigos, testes escondidos e banco separado | Aceito |
 | [0016](0016-chat-da-home-aberto-a-visitantes.md) | Chat da home aberto a visitantes, sem senha, com limite por IP | Aceito |
 | [0017](0017-base-de-conhecimento-escrita-pelo-leo.md) | Base de conhecimento escrita pelo Léo, com fonte, autoria e diff aprovado | Aceito |
+| [0018](0018-mapa-vivo-dos-fluxos-publico.md) | Mapa vivo dos fluxos, público e gerado do código | Aceito |
 
 ## Modelo
 
