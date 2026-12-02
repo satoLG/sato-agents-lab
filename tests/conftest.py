@@ -125,6 +125,7 @@ def client(vm, site_login):
 ROUTES = [
     "/",
     "/dashboard",
+    "/fluxos",
     "/api/lab/state",
     "/api/stats",
     "/api/activity/heatmap?days=365",

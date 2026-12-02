@@ -20,6 +20,10 @@ navegador ──HTTP/SSE──> Flask (app.py, um processo) ──> hermes_dashb
                                 └─ worker do chat ──> warm_runner ──> processo Hermes sem tools
 ```
 
+Os processos de ponta a ponta (chat, Hermes, RAG, kanbagent, deploy) estão explicados e
+acontecendo ao vivo em `/fluxos`. Quem muda um desses mecanismos atualiza
+`hermes_dashboard/flow_map.py` no mesmo PR; `tests/test_flow_map.py` aponta referências quebradas.
+
 Uma máquina, um serviço (`hermes-dashboard.service`), sem orquestrador, sem
 serviços externos além do provedor de modelo do Hermes.
 
