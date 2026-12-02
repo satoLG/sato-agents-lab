@@ -49,6 +49,9 @@ class Feed:
                     self.condition.wait_for(lambda: self.version != version, timeout=15)
                     value, current = self.value, self.version
                 if current == version or value is None:
+                    # Sem valor ainda: espera a próxima versão em vez de girar.
+                    if value is None:
+                        version = current
                     yield ": heartbeat\n\n"
                     continue
                 version = current

@@ -112,3 +112,20 @@ def test_page_is_public_and_exposes_no_infrastructure(vm, anonymous):
     stream = anonymous.get('/api/fluxos/stream', buffered=False)
     assert stream.status_code == 200 and stream.mimetype == 'text/event-stream'
     stream.close()
+
+
+def test_feed_waits_for_the_first_value_instead_of_spinning():
+    from hermes_dashboard.streaming import Feed
+    feed = Feed(lambda: {'x': 1})
+    feed.started = True          # sem thread de coleta: o valor nunca chega
+    feed.version = 1             # versão nova, mas ainda sem valor
+    messages = feed.messages()
+    assert next(messages) == ": heartbeat\n\n"
+    started = time.monotonic()
+    feed.condition.acquire(); feed.condition.release()
+    import threading
+    threading.Timer(0.3, lambda: (setattr(feed, 'value', {'x': 1}), setattr(feed, 'version', 2),
+                                  feed.condition.acquire(), feed.condition.notify_all(), feed.condition.release())).start()
+    assert next(messages).startswith('id: 2')
+    assert time.monotonic() - started >= 0.25
+    messages.close()
