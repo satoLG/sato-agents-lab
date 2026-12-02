@@ -129,3 +129,14 @@ def test_feed_waits_for_the_first_value_instead_of_spinning():
     assert next(messages).startswith('id: 2')
     assert time.monotonic() - started >= 0.25
     messages.close()
+
+
+def test_graph_edges_and_layout_use_real_steps():
+    for flow_id, flow in flow_map.names().items():
+        steps = set(flow['passos'])
+        assert flow['ordem'] and set(flow['ordem']) == steps, flow_id
+        assert all(a in steps and b in steps for a, b, _, _ in flow['arestas']), flow_id
+        assert not flow['grade'] or set(flow['grade']) == steps, flow_id
+        # Todo passo além do primeiro recebe alguma aresta de ida: o pacote tem por onde chegar.
+        targets = {b for _, b, _, back in flow['arestas'] if not back}
+        assert set(flow['ordem'][1:]) <= targets, flow_id

@@ -64,6 +64,11 @@ FLOWS = (
         'id': 'hermes', 'titulo': 'Hermes atende um pedido',
         'resumo': 'Mensagens chegam ao Hermes por vários canais: Telegram, tarefas agendadas, '
                   'terminal ou o próprio chat do site. Cada passo fica registrado no banco dele.',
+        # O laço do agente: o modelo pede ferramenta, o resultado volta, até responder.
+        'arestas': (('entrada', 'modelo', ''), ('modelo', 'ferramentas', 'pede ferramenta'),
+                    ('ferramentas', 'modelo', 'resultado volta'), ('modelo', 'resposta', 'responde')),
+        # Posição (coluna, linha) no diagrama: as ferramentas ficam embaixo do modelo, em laço.
+        'grade': {'entrada': (0, 0), 'modelo': (1, 0), 'resposta': (2, 0), 'ferramentas': (1, 1)},
         'passos': (
             {'id': 'entrada', 'nome': 'Mensagem chega', 'tech': 'Hermes gateway · Telegram',
              'explica': 'O gateway recebe a mensagem do canal e abre (ou retoma) uma sessão.',
@@ -107,6 +112,7 @@ FLOWS = (
         'id': 'ideia', 'titulo': 'Da ideia à entrega',
         'resumo': 'O kanbagent leva uma ideia até código entregue. Agentes escrevem a proposta, '
                   'executam e revisam; o Léo aprova nos pontos de decisão.',
+        'voltas': (('revisao', 'proposta', 'pede ajuste'), ('revisao_codigo', 'execucao', 'corrigir')),
         'passos': (
             {'id': 'ideia', 'nome': 'Ideia', 'tech': 'kanbagent · Flask',
              'explica': 'Um card nasce com a ideia original, que nunca é apagada.',
@@ -176,9 +182,20 @@ FLOWS = (
 STEP = {(f['id'], s['id']) for f in FLOWS for s in f['passos']}
 
 
+def edges(flow):
+    """Arestas do grafo: (de, para, rótulo, volta?). Sem 'arestas', os passos seguem em linha."""
+    ids = [s['id'] for s in flow['passos']]
+    main = flow.get('arestas') or tuple((a, b, '') for a, b in zip(ids, ids[1:]))
+    return [[a, b, label, False] for a, b, label in main] + [[a, b, label, True] for a, b, label in flow.get('voltas', ())]
+
+
 def names():
-    """Títulos de fluxo e nomes de passo, para o feed ao vivo escrever em português."""
-    return {f['id']: {'titulo': f['titulo'], 'passos': {s['id']: s['nome'] for s in f['passos']}} for f in FLOWS}
+    """O que o grafo no navegador precisa: títulos, passos (nome e tecnologia) e arestas."""
+    return {f['id']: {'titulo': f['titulo'],
+                      'passos': {s['id']: s['nome'] for s in f['passos']},
+                      'tech': {s['id']: s['tech'] for s in f['passos']},
+                      'ordem': [s['id'] for s in f['passos']],   # o tojson do Flask ordena as chaves
+                      'arestas': edges(f), 'grade': f.get('grade')} for f in FLOWS}
 
 # Fila do chat: tipo de progresso -> passos acesos.
 CHAT_KIND = {

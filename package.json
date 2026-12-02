@@ -7,9 +7,11 @@
     "test:browser": "playwright test",
     "build:three": "node tools/build-three.mjs",
     "build:typewriter": "node tools/build-typewriter.mjs",
-    "build:chat-markdown": "node tools/build-chat-markdown.mjs"
+    "build:chat-markdown": "node tools/build-chat-markdown.mjs",
+    "build:joint": "node tools/build-joint.mjs"
   },
   "devDependencies": {
+    "@joint/core": "4.3.4",
     "@playwright/test": "1.63.0",
     "esbuild": "0.28.2",
     "markdown-it": "15.0.3",

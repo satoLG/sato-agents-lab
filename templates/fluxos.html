@@ -7,7 +7,7 @@
 <div class="flow-wrap">
   <header class="flow-intro">
     <h1>Como o Sato Agents funciona</h1>
-    <p>Um mapa vivo dos processos deste site. Cada caixa é um passo, com as tecnologias que usa e os arquivos que o implementam. Quando algo acontece de verdade (uma pergunta no chat, uma mensagem no Telegram, uma sincronização do RAG, um card andando, um deploy), o passo acende.</p>
+    <p>Um mapa vivo dos processos deste site. Cada caixa é um passo e cada linha leva o trabalho de um passo ao próximo. Quando algo acontece de verdade (uma pergunta no chat, uma mensagem no Telegram, uma sincronização do RAG, um card andando, um deploy), um pacote corre pela linha até o passo. Clique numa caixa para ver o que ela faz e onde está no código.</p>
     <p class="muted">O texto mora no código (<a href="https://github.com/satoLG/sato-agents-lab/blob/main/hermes_dashboard/flow_map.py">flow_map.py</a>) e um teste falha se um arquivo citado sumir, então o mapa muda junto com o mecanismo. Os eventos mostram só o tipo do passo e a hora, nunca o conteúdo.</p>
     <p class="flow-status" id="flow-status" role="status">{{ live.eventos|length }} eventos nas últimas 24 h.</p>
   </header>
@@ -26,7 +26,11 @@
         {% for fact in flow.fatos %}<div><dt>{{ fact.rotulo }}</dt><dd>{{ fact.valor }}</dd></div>{% endfor %}
       </dl>
       {% endif %}
+      <button class="btn ghost small flow-replay" type="button" data-replay="{{ flow.id }}" hidden>{{ icon('play') }} Rever o último</button>
     </div>
+    <div class="flow-graph" data-graph="{{ flow.id }}" role="img" aria-label="Diagrama do fluxo {{ flow.titulo }}: {% for step in flow.passos %}{{ step.nome }}{% if not loop.last %}, {% endif %}{% endfor %}"></div>
+    <details class="flow-steps-wrap">
+    <summary>Cada passo em detalhe: o que faz e onde está no código</summary>
     <ol class="flow-steps">
       {% for step in flow.passos %}
       <li class="flow-step" data-flow="{{ flow.id }}" data-step="{{ step.id }}">
@@ -45,6 +49,7 @@
       </li>
       {% endfor %}
     </ol>
+    </details>
     {% if flow.mudanca %}
     <p class="flow-change muted">Última mudança no código deste fluxo: <a href="{{ flow.mudanca.url }}">{{ flow.mudanca.assunto }}</a> <time datetime="{{ flow.mudanca.at }}" data-when>{{ flow.mudanca.at[:10] }}</time></p>
     {% endif %}
