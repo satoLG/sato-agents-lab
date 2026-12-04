@@ -264,12 +264,35 @@ def _repo_choice(conn, project_id, repo_id, repo, novo_repo):
     return repo_id, None
 
 
+def slugify(text):
+    return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")[:60] or "projeto"
+
+
+def _project_for_repo(conn, full_name):
+    """Projeto do repositório: o primeiro que já o tem ou um novo com o nome dele (ADR 0019).
+
+    Escolher um repositório no card basta para ele ganhar um quadro próprio."""
+    row = conn.execute(
+        "SELECT p.id FROM projects p JOIN project_repos pr ON pr.project_id = p.id JOIN repos r ON r.id = pr.repo_id"
+        " WHERE r.full_name=? AND p.arquivado_em IS NULL ORDER BY p.id LIMIT 1", (full_name,)).fetchone()
+    if row:
+        return row["id"]
+    name = full_name.split("/", 1)[1]
+    base = slug = slugify(name)
+    n = 2
+    while conn.execute("SELECT 1 FROM projects WHERE slug=?", (slug,)).fetchone():
+        slug, n = f"{base}-{n}", n + 1
+    return conn.execute("INSERT INTO projects (slug, nome, descricao, criado_em) VALUES (?,?,?,?)",
+                        (slug, name, f"Criado ao escolher {full_name}.", _now())).lastrowid
+
+
 def create_card(titulo, ideia_original, author, project_id=None, repo_id=None, occurred_at=None,
                 repo=None, novo_repo=None, publico=False):
     """Grava o card em `ideia` com o evento inicial `None → ideia`, na mesma transação.
 
     O repositório pode ser qualquer um do GitHub (`repo` = owner/repo, entra no projeto sozinho) ou um
-    repositório novo (`novo_repo`), que o executor cria antes de começar.
+    repositório novo (`novo_repo`), que o executor cria antes de começar. Sem projeto, o card com
+    repositório vai para o projeto dele (criado na hora se for o primeiro card do repo).
     """
     if not titulo or not ideia_original:
         raise ValueError("Card precisa de título e ideia original.")
@@ -277,6 +300,11 @@ def create_card(titulo, ideia_original, author, project_id=None, repo_id=None, o
         if project_id is not None and conn.execute(
                 "SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
             raise NotFound(f"Projeto {project_id} não existe.")
+        if project_id is None and (repo or novo_repo):
+            project_id = _project_for_repo(conn, _check_repo(novo_repo or repo))
+        elif project_id is None and repo_id is not None:
+            row = conn.execute("SELECT full_name FROM repos WHERE id=?", (repo_id,)).fetchone()
+            project_id = _project_for_repo(conn, row["full_name"]) if row else None
         repo_id, novo_repo = _repo_choice(conn, project_id, repo_id, repo, novo_repo)
         occurred = _iso(occurred_at)
         cursor = conn.execute(
@@ -303,11 +331,14 @@ def set_repo(card_id, author, repo=None, novo_repo=None, publico=False):
             raise InvalidTransition("O repositório fica fixo depois que a proposta é aprovada.")
         if author == "sato" and _open_job(conn, card_id):
             raise InvalidTransition(LOCKED)
-        repo_id, novo = _repo_choice(conn, row["project_id"], None, repo, novo_repo)
+        project_id = row["project_id"]
+        if project_id is None and (repo or novo_repo):
+            project_id = _project_for_repo(conn, _check_repo(novo_repo or repo))
+        repo_id, novo = _repo_choice(conn, project_id, None, repo, novo_repo)
         if repo_id is None and novo is None:
             raise ValueError("Escolha um repositório.")
-        conn.execute("UPDATE cards SET repo_id=?, novo_repo=?, novo_repo_publico=? WHERE id=?",
-                     (repo_id, novo, int(bool(publico)) if novo else 0, card_id))
+        conn.execute("UPDATE cards SET repo_id=?, novo_repo=?, novo_repo_publico=?, project_id=? WHERE id=?",
+                     (repo_id, novo, int(bool(publico)) if novo else 0, project_id, card_id))
         label = repo or f"{novo} (novo, {'público' if publico else 'privado'})"
         _insert_event(conn, card_id, "repo_changed", author, text=label)
 

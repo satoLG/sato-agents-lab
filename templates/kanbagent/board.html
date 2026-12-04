@@ -2,12 +2,21 @@
 {% import "kanbagent/_macros.html" as ui %}
 {% set kb_page = 'board' %}
 {% set kb_full = true %}
-{% block title %}Quadro · kanbagent{% endblock %}
-{% block top_title %}Quadro{% endblock %}
+{% block title %}{{ project.nome if project else 'Quadro' }} · kanbagent{% endblock %}
+{% macro here() %}{% if project %}{{ url_for('kanbagent.project_board', slug=project.slug, repo=filters.repo, **kwargs) }}{% else %}{{ url_for('kanbagent.board', **kwargs) }}{% endif %}{% endmacro %}
 {% block kb_content %}
 <div class="kb-boardbar">
-  <h1>Quadro</h1>
-  {{ ui.filters(projects, filters) }}
+  <h1>{{ project.nome if project else 'Quadro' }}</h1>
+  <nav class="kb-projtabs" aria-label="Quadro de qual projeto">
+    <a href="{{ url_for('kanbagent.board') }}"{% if not project %} aria-current="page"{% endif %}>Todos</a>
+    {% for p in projects %}<a href="{{ url_for('kanbagent.project_board', slug=p.slug) }}" style="--hue: {{ (p.id * 67) % 360 }}"{% if project and p.id == project.id %} aria-current="page"{% endif %}>{{ p.nome }}</a>{% endfor %}
+  </nav>
+  {% if project and project.repos|length > 1 %}
+  <form class="kb-filters" method="get" data-autosubmit>
+    <label>Repositório <select name="repo"><option value="">Todos os repos</option>{% for r in project.repos %}<option value="{{ r.id }}"{% if filters.repo == r.id %} selected{% endif %}>{{ r.full_name }}</option>{% endfor %}</select></label>
+    <noscript><button class="btn ghost small" type="submit">Filtrar</button></noscript>
+  </form>
+  {% endif %}
   {% if total_cost %}<span class="kb-chip kb-boardbar-cost" data-tip="Gasto do Claude nos cards filtrados (equivalente em API)" data-tip-pos="below">{{ icon('coins') }} US$ {{ '%.2f'|format(total_cost) }}</span>{% endif %}
   <form method="post" action="{{ url_for('kanbagent.sync_form') }}" class="kb-boardbar-end">{{ ui.csrf() }}<button class="btn ghost small" type="submit" data-tip="Sincronizar com o GitHub" data-tip-pos="below">{{ icon('refresh-cw') }} Sincronizar</button></form>
 </div>
@@ -28,7 +37,7 @@
            data-card="{{ c.id }}" data-stage="{{ stage }}" data-next="{{ '' if locked else kb_moves(c)|join(' ') }}"{% if locked %} data-watch-job="{{ c.id }}"{% endif %}>
           <span class="kb-labels">
             <span class="kb-label" data-stage="{{ stage }}" title="{{ kb_labels[stage] }}"></span>
-            {% if c.projeto %}<span class="kb-label kb-label-text" style="--hue: {{ (c.project_id * 67) % 360 }}">{{ c.projeto }}</span>{% endif %}
+            {% if c.projeto and not project %}<span class="kb-label kb-label-text" style="--hue: {{ (c.project_id * 67) % 360 }}">{{ c.projeto }}</span>{% endif %}
           </span>
           <strong class="kb-card-title">{{ c.titulo }}</strong>
           {% if c.repo %}<span class="kb-meta">{{ c.repo }}</span>{% endif %}
@@ -48,17 +57,7 @@
       {% endfor %}
     </ol>
     {% if stage == 'ideia' %}
-    <details class="kb-composer" {% if not columns.values()|sum(start=[]) %}open{% endif %}>
-      <summary>{{ icon('plus') }} Ideia</summary>
-      <form method="post" action="{{ url_for('kanbagent.create_card_form') }}" class="kb-form">
-        {{ ui.csrf() }}
-        <input name="titulo" maxlength="200" required placeholder="Título da ideia" aria-label="Título">
-        <textarea name="ideia" rows="4" required placeholder="Escreva solto, do seu jeito. O texto original nunca é alterado." aria-label="Ideia"></textarea>
-        {{ ui.project_select(projects, selected=filters.project) }}
-        {{ ui.repo_picker(gh_repos, gh_login) }}
-        <button class="btn small" type="submit">Anotar</button>
-      </form>
-    </details>
+    <a class="kb-ask-mapper" href="{{ url_for('kanbagent.chat_page', agent='requisitos') }}">{{ icon('message-circle') }} Conte a ideia ao Mapeador</a>
     {% endif %}
   </section>
   {% endfor %}
@@ -66,8 +65,8 @@
 {% if not show_discarded %}<div class="kb-trash" data-drop="descartado" data-stage="descartado" aria-hidden="true">{{ icon('trash') }} Solte aqui para descartar</div>{% endif %}
 <p class="kb-hint-drag muted">Arraste os cards entre as listas (no celular, segure o card antes de arrastar). Só acendem as listas para onde ele pode ir.</p>
 <p class="kb-foot">
-  {% if show_discarded %}<a href="{{ url_for('kanbagent.board', projeto=filters.project, repo=filters.repo) }}">Esconder descartados</a>
-  {% else %}<a href="{{ url_for('kanbagent.board', projeto=filters.project, repo=filters.repo, descartados=1) }}">Mostrar descartados ({{ columns['descartado']|length }})</a>{% endif %}
+  {% if show_discarded %}<a href="{{ here() }}">Esconder descartados</a>
+  {% else %}<a href="{{ here(descartados=1) }}">Mostrar descartados ({{ columns['descartado']|length }})</a>{% endif %}
 </p>
 
 <dialog class="kb-dialog card" id="kb-move" aria-labelledby="kb-move-title">

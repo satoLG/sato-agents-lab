@@ -130,6 +130,21 @@ def test_card_takes_any_github_repo_and_project_learns_it(db):
             kanbagent.create_card("C", "c", "sato", repo=bad)
 
 
+def test_choosing_a_repo_gives_the_card_a_project_board(db):
+    first = kanbagent.card(kanbagent.create_card("A", "a", "sato", repo="satoLG/Meu.Jogo"))
+    assert (first["projeto"], first["projeto_slug"]) == ("Meu.Jogo", "meu-jogo")
+    again = kanbagent.card(kanbagent.create_card("B", "b", "sato", repo="satoLG/Meu.Jogo"))
+    assert again["project_id"] == first["project_id"]                 # o mesmo repo cai no mesmo projeto
+    other = kanbagent.card(kanbagent.create_card("C", "c", "sato", repo="outro/meu-jogo"))
+    assert other["projeto_slug"] == "meu-jogo-2"                       # slug repetido ganha sufixo
+    loose = kanbagent.create_card("D", "d", "sato")
+    assert kanbagent.card(loose)["project_id"] is None                 # sem repo, sem projeto
+    kanbagent.set_repo(loose, "sato", repo="satoLG/Meu.Jogo")
+    assert kanbagent.card(loose)["project_id"] == first["project_id"]
+    novo = kanbagent.card(kanbagent.create_card("E", "e", "sato", novo_repo="satoLG/do-zero"))
+    assert novo["projeto"] == "do-zero"
+
+
 def test_new_repo_card_can_execute_and_repo_freezes_after_approval(db):
     card = kanbagent.create_card("Jogo", "ideia", "sato", novo_repo="satoLG/jogo-novo", publico=True)
     item = kanbagent.card(card)

@@ -114,9 +114,11 @@ FLOWS = (
                   'executam e revisam; o Léo aprova nos pontos de decisão.',
         'voltas': (('revisao', 'proposta', 'pede ajuste'), ('revisao_codigo', 'execucao', 'corrigir')),
         'passos': (
-            {'id': 'ideia', 'nome': 'Ideia', 'tech': 'kanbagent · Flask',
-             'explica': 'Um card nasce com a ideia original, que nunca é apagada.',
-             'codigo': ('hermes_dashboard/kanbagent.py::create_card',)},
+            {'id': 'ideia', 'nome': 'Ideia', 'tech': 'kanbagent · Hermes',
+             'explica': 'O Léo conta a ideia ao Mapeador no chat do time; quando ela fica clara, o '
+                        'Mapeador cria o card no projeto certo com as palavras do Léo, que nunca são apagadas.',
+             'codigo': ('hermes_dashboard/kanbagent_chat.py::create_card_from_reply',
+                        'hermes_dashboard/kanbagent.py::create_card')},
             {'id': 'proposta', 'nome': 'Proposta', 'tech': 'Hermes',
              'explica': 'O agente de requisitos (Hermes) transforma a ideia numa proposta com critérios '
                         'de aceite. A proposta aprovada vira a especificação.',
