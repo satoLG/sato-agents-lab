@@ -603,3 +603,21 @@ def test_settings_hide_retired_profiles_and_animate_sato(client):
     assert 'data-bot="sato"' in page and 'data-bot="planejador"' in page
     # o "claude" antigo segue nos eventos velhos, então a imagem dele continua servida
     assert client.get("/kanbagent/avatar/claude").status_code == 200
+
+
+def test_project_flow_is_edited_on_the_projects_page(client, monkeypatch):
+    lab = kb.create_project("lab", "Sato Agents")
+    page = client.get("/kanbagent/projetos").get_data(as_text=True)
+    assert 'name="auto_propor"' in page and 'switch role="switch"' in page and "Você aprova o merge" in page
+    assert "Fluxo manual" in client.get("/kanbagent/projetos/lab").get_data(as_text=True)
+    response = form(client, f"/kanbagent/projetos/{lab}/fluxo", auto_propor="1")
+    assert response.status_code == 303 and response.headers["Location"].endswith(f"#projeto-{lab}")
+    assert kb.flow(lab) == {"auto_propor": True, "auto_executar": False}
+    assert "Automático · propõe" in client.get("/kanbagent/projetos/lab").get_data(as_text=True)
+    kicked = []
+    monkeypatch.setattr("hermes_dashboard.kanbagent_web._kick", kicked.append)
+    form(client, "/kanbagent/cards", titulo="Nova", ideia="x", projeto=str(lab))
+    (card,) = kb.cards(project_id=lab)
+    assert card["etapa_atual"] == "proposta" and kicked == [card["job"]["id"]]   # o worker acorda na hora
+    form(client, f"/kanbagent/projetos/{lab}/fluxo")                              # tudo desligado
+    assert kb.flow(lab) == {"auto_propor": False, "auto_executar": False}

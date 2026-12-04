@@ -233,3 +233,33 @@ body.kb-app .kb-composer-bar textarea { flex: 1; inline-size: 100%; min-inline-s
 /* balão das dicas da barra de ícones: à direita do ícone */
 .kb-rail [data-tip][data-tip-pos=right]::after { left: calc(100% + 10px); bottom: auto; top: 50%; transform: translate(-4px, -50%); white-space: nowrap; }
 .kb-rail [data-tip][data-tip-pos=right]:hover::after, .kb-rail [data-tip][data-tip-pos=right]:focus-visible::after { transform: translate(0, -50%); }
+
+/* fluxo do projeto (ADR 0021): os passos em linha do tempo; os automáticos têm um interruptor */
+.kb-flow { margin-block: 14px; padding: 14px 16px; border: 1px solid var(--kb-line); border-radius: 14px; background: var(--kb-0); }
+.kb-flow h3 { margin: 0 0 10px; font-size: .95rem; }
+.kb-flow-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.kb-flow-steps > li { position: relative; display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding: 6px 8px 6px 28px;
+  border-radius: 10px; color: var(--kb-muted); font-size: .9rem; text-wrap: pretty; }
+.kb-flow-steps > li::before { content: ""; position: absolute; inset-inline-start: 10px; inset-block: 0; border-inline-start: 2px solid var(--kb-line); }
+.kb-flow-steps > li:first-child::before { inset-block-start: 50%; }
+.kb-flow-steps > li:last-child::before { inset-block-end: 50%; }
+.kb-flow-steps > li::after { content: ""; position: absolute; inset-inline-start: 6px; inset-block-start: calc(50% - 5px); inline-size: 10px; block-size: 10px;
+  border-radius: 50%; background: var(--kb-3); box-shadow: 0 0 0 3px var(--kb-0); }
+.kb-flow-gate { color: var(--kb-ink) !important; }
+.kb-flow-gate::after { background: var(--kb-accent) !important; }
+.kb-flow-who { display: inline-flex; align-items: center; gap: 6px; color: var(--kb-ink); font-weight: 600; }
+.kb-flow-who svg { inline-size: 15px; block-size: 15px; }
+.kb-flow-auto label { display: flex; align-items: center; gap: 10px; cursor: pointer; margin: 0; }
+.kb-flow-auto:hover { background: var(--kb-2); }
+.kb-flow .kb-hint { margin: 10px 0; font-size: .82rem; }
+
+/* interruptor: atributo nativo `switch` (Safari) com o mesmo desenho nos outros navegadores */
+.kb-app input[type="checkbox"][switch] { appearance: none; flex: none; position: relative; inline-size: 36px; block-size: 20px; margin: 0;
+  border-radius: 999px; background: var(--kb-3); border: 1px solid var(--kb-line); cursor: pointer; transition: background-color .15s; }
+.kb-app input[type="checkbox"][switch]::before { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; inline-size: 14px; block-size: 14px;
+  border-radius: 50%; background: var(--kb-ink); transition: translate .15s; }
+.kb-app input[type="checkbox"][switch]:checked { background: var(--kb-accent); border-color: var(--kb-accent); }
+.kb-app input[type="checkbox"][switch]:checked::before { translate: 16px 0; background: var(--kb-accent-ink); }
+.kb-app input[type="checkbox"][switch]:focus-visible { outline: 3px solid var(--kb-accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .kb-app input[type="checkbox"][switch], .kb-app input[type="checkbox"][switch]::before { transition: none; } }
+.kb-flow-chip { text-decoration: none; }

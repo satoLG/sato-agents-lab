@@ -19,12 +19,27 @@
 </details>
 
 {% for p in projects %}
-<section class="card kb-project" style="--hue: {{ (p.id * 67) % 360 }}">
+<section class="card kb-project" id="projeto-{{ p.id }}" style="--hue: {{ (p.id * 67) % 360 }}">
   <header><h2><a href="{{ url_for('kanbagent.project_board', slug=p.slug) }}">{{ p.nome }}</a></h2><span class="muted mono">{{ p.slug }}</span></header>
   {% if p.descricao %}<p>{{ p.descricao }}</p>{% endif %}
   <ul class="kb-links">
     {% for r in p.repos %}<li><a href="https://github.com/{{ r.full_name }}" rel="noopener" target="_blank">{{ r.full_name }}</a> · <a href="{{ url_for('kanbagent.project_board', slug=p.slug, repo=r.id) }}">cards</a></li>{% else %}<li class="muted">Sem repositórios.</li>{% endfor %}
   </ul>
+  <form class="kb-flow" method="post" action="{{ url_for('kanbagent.flow_form', project_id=p.id) }}">{{ ui.csrf() }}
+    <h3>Fluxo</h3>
+    <ol class="kb-flow-steps">
+      <li><span class="kb-flow-who">{{ icon('message-circle') }} Gatilho</span> Você conta a ideia ao Mapeador e o card nasce</li>
+      <li class="kb-flow-auto"><label><input type="checkbox" switch role="switch" name="auto_propor" value="1"{% if p.fluxo.auto_propor %} checked{% endif %}>
+        <span><span class="kb-flow-who">{{ icon('sparkles') }} Mapeador</span> escreve a proposta sozinho</span></label></li>
+      <li class="kb-flow-gate"><span class="kb-flow-who">{{ icon('lock') }} Aprovação</span> Você aprova a proposta</li>
+      <li class="kb-flow-auto"><label><input type="checkbox" switch role="switch" name="auto_executar" value="1"{% if p.fluxo.auto_executar %} checked{% endif %}>
+        <span><span class="kb-flow-who">{{ icon('play') }} Planejador e Programador</span> começam sozinhos (card com repositório)</span></label></li>
+      <li><span class="kb-flow-who">{{ icon('git-pull-request') }} Revisor</span> confere o PR critério por critério</li>
+      <li class="kb-flow-gate"><span class="kb-flow-who">{{ icon('lock') }} Aprovação</span> Você aprova o merge</li>
+    </ol>
+    <p class="muted kb-hint">Desligado, o passo espera você arrastar o card. As duas aprovações são sempre suas.</p>
+    <button class="btn small" type="submit">Salvar fluxo</button>
+  </form>
   <div class="kb-row">
     <form method="post" action="{{ url_for('kanbagent.add_repo_form', project_id=p.id) }}" class="kb-form kb-inline">{{ ui.csrf() }}
       <input name="repo" required placeholder="owner/repo" aria-label="Adicionar repositório a {{ p.nome }}">

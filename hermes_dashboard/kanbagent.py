@@ -93,6 +93,11 @@ _SCHEMA = (
         BEGIN SELECT RAISE(ABORT, 'kanbagent: events só recebe INSERT'); END""",
     """CREATE TRIGGER IF NOT EXISTS events_append_only_delete BEFORE DELETE ON events
         BEGIN SELECT RAISE(ABORT, 'kanbagent: events só recebe INSERT'); END""",
+    # Fluxo do projeto (ADR 0021): o que anda sozinho entre as aprovações do Sato.
+    """CREATE TABLE IF NOT EXISTS project_flows (
+        project_id INTEGER PRIMARY KEY REFERENCES projects(id), auto_propor INTEGER NOT NULL DEFAULT 0,
+        auto_executar INTEGER NOT NULL DEFAULT 0, atualizado_em TEXT NOT NULL
+    )""",
 )
 
 
@@ -312,6 +317,7 @@ def create_card(titulo, ideia_original, author, project_id=None, repo_id=None, o
             " novo_repo, novo_repo_publico) VALUES (?,?,?,?,?,?,?,?,?)",
             (project_id, repo_id, titulo, ideia_original, "ideia", occurred, occurred, novo_repo, int(bool(publico))))
         _insert_event(conn, cursor.lastrowid, "stage_change", author, to_stage="ideia", occurred_at=occurred)
+        _flow_after(conn, cursor.lastrowid, "ideia", occurred)
         return cursor.lastrowid
 
 
@@ -473,47 +479,105 @@ def ref(card_id, ref_id):
     return item
 
 
+# --- fluxo do projeto (ADR 0021) --------------------------------------------------------------------
+# Gatilho → agentes → aprovação. As duas aprovações do Sato (proposta e entrega/merge) não são
+# configuráveis; o que muda por projeto é se o passo seguinte a um gatilho anda sozinho.
+FLOW_OPTIONS = {
+    "auto_propor": "Card criado: o Mapeador já escreve a proposta",
+    "auto_executar": "Proposta aprovada: a execução começa sozinha (se o card tem repositório)",
+}
+FLOW_AUTHOR = "hermes"      # o Líder é quem move o card nos passos automáticos
+
+
+def _flow(conn, project_id):
+    row = conn.execute("SELECT * FROM project_flows WHERE project_id=?", (project_id,)).fetchone()         if project_id is not None else None
+    return {name: bool(row[name]) if row else False for name in FLOW_OPTIONS}
+
+
+def flow(project_id):
+    with closing(_connection()) as conn:
+        return _flow(conn, project_id)
+
+
+def set_flow(project_id, **options):
+    unknown = set(options) - set(FLOW_OPTIONS)
+    if unknown:
+        raise ValueError(f"Opção de fluxo desconhecida: {', '.join(sorted(unknown))}.")
+    with closing(_connection()) as conn, _transaction(conn):
+        if conn.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
+            raise NotFound(f"Projeto {project_id} não existe.")
+        current = {**_flow(conn, project_id), **{k: bool(v) for k, v in options.items()}}
+        conn.execute("INSERT INTO project_flows (project_id, auto_propor, auto_executar, atualizado_em) VALUES"
+                     " (?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET auto_propor=excluded.auto_propor,"
+                     " auto_executar=excluded.auto_executar, atualizado_em=excluded.atualizado_em",
+                     (project_id, int(current["auto_propor"]), int(current["auto_executar"]), _now()))
+        return current
+
+
+def _flow_after(conn, card_id, to_stage, occurred):
+    """Passo automático depois de uma mudança de etapa, se o fluxo do projeto pede. Devolve o pedido aberto.
+
+    `ideia` só conta na criação: o card que volta para ideia é para o Sato complementar."""
+    row = _card(conn, card_id)
+    options = _flow(conn, row["project_id"])
+    if to_stage == "ideia" and options["auto_propor"] and row["etapa_atual"] == "ideia" and             conn.execute("SELECT COUNT(*) FROM events WHERE card_id=? AND kind='stage_change'", (card_id,)).fetchone()[0] == 1:
+        return _change_stage(conn, card_id, "proposta", FLOW_AUTHOR, "Fluxo do projeto: proposta automática.",
+                             occurred, by_flow=True)
+    if to_stage == "aprovado" and options["auto_executar"] and (row["repo_id"] or row["novo_repo"])             and not _open_job(conn, card_id):
+        return _change_stage(conn, card_id, "execucao", FLOW_AUTHOR, "Fluxo do projeto: execução automática.",
+                             occurred, by_flow=True)
+    return None
+
+
 def change_stage(card_id, to_stage, author, text=None, occurred_at=None):
     """Valida com `can_transition`, grava o evento e atualiza `etapa_atual` atomicamente.
 
     Quando o Sato leva o card para `proposta`, abre um pedido ao Hermes (devolve o id do pedido);
-    enquanto ele está aberto, o Sato não move o card. Sair de `proposta` encerra o pedido.
+    enquanto ele está aberto, o Sato não move o card. Sair de `proposta` encerra o pedido. Se o fluxo
+    do projeto manda andar sozinho (ADR 0021), o passo seguinte entra na mesma transação.
     """
     text = text.strip() if isinstance(text, str) else text
     with closing(_connection()) as conn, _transaction(conn):
-        row = _card(conn, card_id)
-        from_stage = row["etapa_atual"]
-        if not can_transition(from_stage, to_stage):
-            raise InvalidTransition(f"Transição inválida: {from_stage} → {to_stage}.")
-        if author == "sato" and _open_job(conn, card_id):
-            raise InvalidTransition(LOCKED)
-        if to_stage == "execucao" and author == "sato" and not row["repo_id"] and not row["novo_repo"]:
-            raise InvalidTransition("Ligue o card a um repositório antes de executar.")
-        if (from_stage, to_stage) in NEEDS_TEXT and not text:
-            raise InvalidTransition(f"Voltar de {from_stage} para {to_stage} exige comentário.")
-        # Proposta vazia não vai para revisão (o sync com o GitHub pula etapas e fica de fora).
-        empty = not (row["proposta"] or "").strip()
-        if (from_stage, to_stage) == ("proposta", "revisao") and author != "github-sync" and empty:
-            raise InvalidTransition("A proposta ainda está vazia.")
-        if (from_stage, to_stage) == ("proposta", "revisao") and author not in (*team.PROPOSAL_AUTHORS, "github-sync"):
-            raise InvalidTransition("Quem manda a proposta para revisão é o agente Mapeador (ou o Sato).")
-        if (from_stage, to_stage) == ("revisao", "aprovado") and author not in ("sato", "github-sync"):
-            raise InvalidTransition("Só o Sato aprova a proposta.")
-        # A proposta aprovada é a spec: sem critério de aceite não há como conferir a entrega (ADR 0013).
-        if (from_stage, to_stage) == ("revisao", "aprovado") and author != "github-sync" \
-                and not spec.criteria(row["proposta"]):
-            raise InvalidTransition("A proposta não tem critérios de aceite (C1, C2…). Peça ajuste ao Hermes.")
-        occurred = _insert_event(conn, card_id, "stage_change", author, from_stage=from_stage,
-                                 to_stage=to_stage, text=text or None, occurred_at=occurred_at)
-        conn.execute("UPDATE cards SET etapa_atual=?, atualizado_em=? WHERE id=?", (to_stage, occurred, card_id))
-        if from_stage in JOB_STAGES:
-            conn.execute("UPDATE agent_jobs SET status='done', finished_at=? WHERE card_id=?"
-                         " AND status IN ('queued','running')", (occurred, card_id))
-        # O Sato (ou o Sato Agent, a pedido dele) chama o agente da etapa; a entrega chama o Revisor.
-        if to_stage in JOB_STAGES and (author == "sato" or (author, to_stage) == ("hermes", "proposta")
-                                       or (author in EXECUTORS and to_stage == "revisao_codigo")):
-            return _queue_job(conn, card_id, occurred, to_stage)
-        return None
+        job = _change_stage(conn, card_id, to_stage, author, text, occurred_at)
+        if author != "github-sync":
+            job = _flow_after(conn, card_id, to_stage, _iso(occurred_at)) or job
+        return job
+
+
+def _change_stage(conn, card_id, to_stage, author, text=None, occurred_at=None, by_flow=False):
+    row = _card(conn, card_id)
+    from_stage = row["etapa_atual"]
+    if not can_transition(from_stage, to_stage):
+        raise InvalidTransition(f"Transição inválida: {from_stage} → {to_stage}.")
+    if author == "sato" and _open_job(conn, card_id):
+        raise InvalidTransition(LOCKED)
+    if to_stage == "execucao" and author == "sato" and not row["repo_id"] and not row["novo_repo"]:
+        raise InvalidTransition("Ligue o card a um repositório antes de executar.")
+    if (from_stage, to_stage) in NEEDS_TEXT and not text:
+        raise InvalidTransition(f"Voltar de {from_stage} para {to_stage} exige comentário.")
+    # Proposta vazia não vai para revisão (o sync com o GitHub pula etapas e fica de fora).
+    empty = not (row["proposta"] or "").strip()
+    if (from_stage, to_stage) == ("proposta", "revisao") and author != "github-sync" and empty:
+        raise InvalidTransition("A proposta ainda está vazia.")
+    if (from_stage, to_stage) == ("proposta", "revisao") and author not in (*team.PROPOSAL_AUTHORS, "github-sync"):
+        raise InvalidTransition("Quem manda a proposta para revisão é o agente Mapeador (ou o Sato).")
+    if (from_stage, to_stage) == ("revisao", "aprovado") and author not in ("sato", "github-sync"):
+        raise InvalidTransition("Só o Sato aprova a proposta.")
+    # A proposta aprovada é a spec: sem critério de aceite não há como conferir a entrega (ADR 0013).
+    if (from_stage, to_stage) == ("revisao", "aprovado") and author != "github-sync" \
+            and not spec.criteria(row["proposta"]):
+        raise InvalidTransition("A proposta não tem critérios de aceite (C1, C2…). Peça ajuste ao Hermes.")
+    occurred = _insert_event(conn, card_id, "stage_change", author, from_stage=from_stage,
+                             to_stage=to_stage, text=text or None, occurred_at=occurred_at)
+    conn.execute("UPDATE cards SET etapa_atual=?, atualizado_em=? WHERE id=?", (to_stage, occurred, card_id))
+    if from_stage in JOB_STAGES:
+        conn.execute("UPDATE agent_jobs SET status='done', finished_at=? WHERE card_id=?"
+                     " AND status IN ('queued','running')", (occurred, card_id))
+    # O Sato (ou o Sato Agent, a pedido dele) chama o agente da etapa; a entrega chama o Revisor.
+    if to_stage in JOB_STAGES and (by_flow or author == "sato" or (author, to_stage) == ("hermes", "proposta")
+                                   or (author in EXECUTORS and to_stage == "revisao_codigo")):
+        return _queue_job(conn, card_id, occurred, to_stage)
+    return None
 
 
 # --- pedidos ao Hermes ------------------------------------------------------------------------------

@@ -17,6 +17,7 @@
     <noscript><button class="btn ghost small" type="submit">Filtrar</button></noscript>
   </form>
   {% endif %}
+  {% if project %}<a class="kb-chip kb-flow-chip" href="{{ url_for('kanbagent.projects_page') }}#projeto-{{ project.id }}" data-tip="Fluxo do projeto: o que anda sozinho" data-tip-pos="below">{{ icon('workflow') }} {% if project.fluxo.auto_propor or project.fluxo.auto_executar %}Automático{% if project.fluxo.auto_propor %} · propõe{% endif %}{% if project.fluxo.auto_executar %} · executa{% endif %}{% else %}Fluxo manual{% endif %}</a>{% endif %}
   {% if total_cost %}<span class="kb-chip kb-boardbar-cost" data-tip="Gasto do Claude nos cards filtrados (equivalente em API)" data-tip-pos="below">{{ icon('coins') }} US$ {{ '%.2f'|format(total_cost) }}</span>{% endif %}
   <form method="post" action="{{ url_for('kanbagent.sync_form') }}" class="kb-boardbar-end">{{ ui.csrf() }}<button class="btn ghost small" type="submit" data-tip="Sincronizar com o GitHub" data-tip-pos="below">{{ icon('refresh-cw') }} Sincronizar</button></form>
 </div>

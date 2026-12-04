@@ -48,6 +48,20 @@ o crontab roda o mesmo comando a cada 2 minutos para pegar o que sobrar. O worke
 falha, o card destrava e mostra o motivo com "↻ Pedir de novo". Ao voltar para `ideia` e ir de novo
 para `proposta`, o Hermes reescreve em cima de tudo que já foi escrito.
 
+## Fluxo do projeto (ADR 0021)
+
+Cada projeto tem um fluxo: gatilho → agentes → aprovação. As duas aprovações do Sato (proposta e
+merge da entrega) são fixas; o que se configura, na página Projetos, é se o passo depois de um gatilho
+anda sozinho (`project_flows`, `kanbagent.FLOW_OPTIONS`):
+
+- `auto_propor`: card criado no projeto → o Líder (`hermes`) leva o card para Proposta e o Mapeador
+  escreve. Só na criação: o card que volta para Ideia espera o Sato.
+- `auto_executar`: proposta aprovada → o Líder leva para Execução, se o card tem repositório (senão ele
+  espera na fila de execução).
+
+O passo automático entra na mesma transação da mudança que o disparou (`_flow_after`); o sync com o
+GitHub não dispara nada. O quadro do projeto mostra o fluxo num selo que leva à página Projetos.
+
 ## Repositório e referências do card
 
 ## A ideia nasce na conversa (ADR 0019)
