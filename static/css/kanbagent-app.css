@@ -179,6 +179,23 @@ body.kb-app .kb-composer-bar textarea { flex: 1; inline-size: 100%; min-inline-s
 /* páginas comuns dentro do painel: cartões sem o vidro do board */
 .kb-app .kb-pane .card { background: var(--kb-2); border-color: var(--kb-line); box-shadow: none; }
 .kb-app .kb-boardbar { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border-block-end: 1px solid var(--kb-line); }
+
+/* quadro por projeto: abas em pílula que rolam de lado quando não cabem */
+.kb-projtabs { display: flex; gap: 6px; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.kb-projtabs::-webkit-scrollbar { display: none; }
+.kb-app .kb-projtabs a { flex: none; display: inline-flex; align-items: center; gap: 6px; min-block-size: 32px; padding: 0 14px; border-radius: 999px;
+  color: var(--kb-muted); background: var(--kb-2); text-decoration: none; font-size: .85rem; white-space: nowrap; }
+.kb-app .kb-projtabs a[style]::before { content: ""; inline-size: 8px; block-size: 8px; border-radius: 50%; background: hsl(var(--hue) 70% 60%); }
+.kb-app .kb-projtabs a:hover { color: var(--kb-ink); background: var(--kb-3); }
+.kb-app .kb-projtabs a[aria-current] { color: var(--kb-accent-ink); background: var(--kb-accent); }
+.kb-app .kb-projtabs a[aria-current]::before { background: currentColor; }
+@media (pointer: coarse) { .kb-app .kb-projtabs a { min-block-size: var(--target-size); } }
+
+/* a coluna Ideia chama o Mapeador: as ideias nascem na conversa, não no quadro */
+.kb-ask-mapper { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px; min-block-size: 40px; padding: 8px 12px;
+  border: 1px dashed var(--kb-line); border-radius: 12px; color: var(--kb-muted); text-decoration: none; font-size: .85rem; }
+.kb-ask-mapper:hover, .kb-ask-mapper:focus-visible { color: var(--kb-ink); border-color: var(--kb-accent); }
+.kb-ask-mapper svg { inline-size: 16px; block-size: 16px; }
 .kb-app .kb-list { background: #141414; }
 
 /* --- celular -------------------------------------------------------------------------------- */

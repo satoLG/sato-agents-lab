@@ -65,7 +65,22 @@ def test_empty_board_renders(client):
     response = client.get("/kanbagent")
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert "lucide.svg#plus" in html and "Anotar" in html and "kanbagent.css" in html
+    assert "Conte a ideia ao Mapeador" in html and "/kanbagent/time/requisitos" in html and "kanbagent.css" in html
+    assert "Anotar" not in html                     # ideias nascem na conversa com o Mapeador (ADR 0019)
+
+
+def test_each_project_has_its_own_board(client):
+    lab = kb.create_project("lab", "Sato Agents")
+    kb.create_card("No lab", "x", "sato", project_id=lab)
+    kb.create_card("No portfólio", "y", "sato", repo="satoLG/portfolio")      # cria o projeto "portfolio"
+    html = client.get("/kanbagent/projetos/lab").get_data(as_text=True)
+    assert "No lab" in html and "No portfólio" not in html
+    assert re.search(r'href="/kanbagent/projetos/lab"[^>]*aria-current="page"', html)
+    assert 'href="/kanbagent/projetos/portfolio"' in html
+    everything = client.get("/kanbagent").get_data(as_text=True)
+    assert "No lab" in everything and "No portfólio" in everything
+    assert client.get("/kanbagent/projetos/nada").status_code == 404
+    assert 'href="/kanbagent/projetos/lab"' in client.get("/kanbagent/projetos").get_data(as_text=True)
 
 
 def test_full_flow_through_the_pages(client):
@@ -321,11 +336,11 @@ def test_new_idea_picks_any_github_repo_or_a_new_one(client, monkeypatch):
     from hermes_dashboard import kanbagent_github
     monkeypatch.setattr(kanbagent_github, "repos", lambda force=False: (
         "satoLG", [{"full_name": "satoLG/jogo", "private": True}, {"full_name": "satoLG/site", "private": False}]))
-    board = client.get("/kanbagent").get_data(as_text=True)
-    assert 'value="satoLG/jogo"' in board and "privado" in board and "Novo repositório" in board
+    loose = client.get(f"/kanbagent/card/{kb.create_card('Solta', 's', 'sato')}").get_data(as_text=True)
+    assert 'value="satoLG/jogo"' in loose and "privado" in loose and "Novo repositório" in loose
     form(client, "/kanbagent/cards", titulo="A", ideia="a", repo="satoLG/jogo")
     form(client, "/kanbagent/cards", titulo="B", ideia="b", repo="__novo__", novo_repo="jogo-2", publico="1")
-    a, b = sorted(kb.cards(), key=lambda c: c["id"])
+    _, a, b = sorted(kb.cards(), key=lambda c: c["id"])
     assert kb.card(a["id"])["repo"] == "satoLG/jogo"
     assert (kb.card(b["id"])["novo_repo"], kb.card(b["id"])["novo_repo_publico"]) == ("satoLG/jogo-2", 1)
     page = client.get(f"/kanbagent/card/{a['id']}").get_data(as_text=True)

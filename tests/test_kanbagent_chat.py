@@ -1,4 +1,6 @@
 """Chat direto com os agentes do time: mensagem pendente, worker que responde por motor, página."""
+import re
+
 import pytest
 
 from hermes_dashboard import kanbagent as kb
@@ -141,3 +143,42 @@ def test_in_a_group_only_mentioned_agents_reply(db):
     assert chat.chat_cost()["programador"] == pytest.approx(0.02)
     with pytest.raises(kb.NotFound):
         chat.send("card-999", "@Revisor oi")
+
+
+# --- o Mapeador cria o card pela conversa (ADR 0019) -------------------------------------------------
+
+def test_mapper_turns_the_conversation_into_a_card_in_the_right_project(db):
+    project = kb.create_project("lab", "Sato Agents")
+    chat.send("requisitos", "quero exportar os cards em CSV")
+    seen = []
+
+    def hermes(agent, prompt):
+        seen.append(prompt)
+        return 0, 'Fechado, anotei.\n<novo_card>{"titulo": "Exportar CSV", "projeto": "lab", "repo": null}</novo_card>', 0.0
+
+    chat.drain({"hermes": hermes})
+    assert "<novo_card>" in seen[0] and "`lab`: Sato Agents" in seen[0]
+    reply = chat.messages("requisitos")[-1]["texto"]
+    assert "<novo_card>" not in reply and reply.startswith("Fechado, anotei.")
+    (card,) = kb.cards()
+    assert re.search(rf"Card #{card['id']} criado em \*\*Sato Agents\*\*", reply)
+    assert (card["titulo"], card["project_id"], card["etapa_atual"]) == ("Exportar CSV", project, "ideia")
+    assert kb.card(card["id"])["ideia_original"] == "quero exportar os cards em CSV"   # as palavras do Sato
+
+    # a próxima ideia começa do zero: o que veio antes do card criado não entra nela
+    chat.send("requisitos", "e um modo escuro no satoLG/portfolio")
+    reply_with = 'Ok.\n<novo_card>{"titulo": "Modo escuro", "projeto": null, "repo": "satoLG/portfolio"}</novo_card>'
+    chat.drain({"hermes": lambda agent, prompt: (0, reply_with, 0.0)})
+    new = kb.card(max(c["id"] for c in kb.cards()))
+    assert new["ideia_original"] == "e um modo escuro no satoLG/portfolio"
+    assert new["repo"] == "satoLG/portfolio" and new["projeto"] == "portfolio"     # projeto do repo, criado sozinho
+
+
+def test_mapper_card_errors_stay_in_the_chat_and_other_agents_cannot_create(db):
+    chat.send("requisitos", "uma ideia")
+    chat.drain({"hermes": lambda a, p: (0, 'Vamos.\n<novo_card>{"titulo": ""}</novo_card>', 0.0)})
+    assert "Não consegui criar o card" in chat.messages("requisitos")[-1]["texto"]
+    chat.send("hermes", "cria aí")
+    chat.drain({"hermes": lambda a, p: (0, '<novo_card>{"titulo": "x"}</novo_card> feito', 0.0)})
+    assert kb.cards() == [] and "<novo_card>" in chat.messages("hermes")[-1]["texto"]
+    assert "<novo_card>" not in chat.build_prompt("hermes", [])

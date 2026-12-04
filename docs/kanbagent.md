@@ -50,6 +50,20 @@ para `proposta`, o Hermes reescreve em cima de tudo que já foi escrito.
 
 ## Repositório e referências do card
 
+## A ideia nasce na conversa (ADR 0019)
+
+O quadro não tem mais formulário de ideia: o Sato conta a ideia ao **Mapeador** (DM `requisitos`).
+O prompt dele leva os projetos (slug, nome, repos) e os repositórios do GitHub do Sato; quando o Sato
+concorda, o Mapeador termina a resposta com `<novo_card>{"titulo", "projeto", "repo", "novo_repo"}</novo_card>`.
+O worker do chat (`kanbagent_chat.create_card_from_reply`) cria o card em `ideia` com as mensagens do
+Sato desde o último card criado naquela conversa (a ideia original continua sendo as palavras dele) e
+troca o bloco por "Card #N criado em Projeto". Erro (JSON torto, repo inválido) aparece na conversa.
+Só o Mapeador, só na DM dele.
+
+Cada projeto tem o seu quadro (`/kanbagent/projetos/<slug>`, abas no topo; `/kanbagent` mostra todos).
+Card com repositório e sem projeto vai para o projeto que já tem o repo ou para um projeto novo com o
+nome dele (`kanbagent._project_for_repo`), na criação e ao trocar o repositório.
+
 Ao anotar a ideia, o repositório vem da lista do GitHub do Sato (`kanbagent_github.py`, cache de 10 min,
 mesmo token do executor) ou é um **repositório novo** (privado por padrão), que o executor cria antes de
 planejar. O repositório só muda até a proposta ser aprovada; depois fica fixo. Issues e PRs não são
@@ -228,7 +242,8 @@ fora da primeira versão.
 
 ## O que existe
 
-- Páginas (login do site): `/kanbagent` (quadro com filtros por projeto/repo e "Nova ideia"),
+- Páginas (login do site): `/kanbagent` (quadro de todos os projetos), `/kanbagent/projetos/<slug>`
+  (quadro de um projeto, com filtro por repo), `/kanbagent/conversas` e `/kanbagent/time/<agente>` (chat),
   `/kanbagent/card/<id>` (ideia, proposta editável, aprovar / pedir ajuste / descartar, links do GitHub,
   linha do tempo e tempo por etapa), `/kanbagent/metricas`, `/kanbagent/projetos`. Funciona sem JS;
   `static/js/kanbagent.js` só adiciona conforto (filtro automático, confirmação de descarte).

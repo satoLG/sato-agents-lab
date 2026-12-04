@@ -3,7 +3,7 @@
 {% set kb_page = 'projects' %}
 {% block title %}Projetos · kanbagent{% endblock %}
 {% block kb_content %}
-<div class="kb-head"><div><h1>Projetos</h1><p class="muted">Um projeto pode envolver vários repositórios.</p></div></div>
+<div class="kb-head"><div><h1>Projetos</h1><p class="muted">Cada projeto tem o seu quadro e pode envolver vários repositórios. Escolher um repositório num card cria o projeto dele sozinho.</p></div></div>
 
 <details class="card kb-new" {% if not projects %}open{% endif %}>
   <summary>Novo projeto</summary>
@@ -20,17 +20,17 @@
 
 {% for p in projects %}
 <section class="card kb-project" style="--hue: {{ (p.id * 67) % 360 }}">
-  <header><h2>{{ p.nome }}</h2><span class="muted mono">{{ p.slug }}</span></header>
+  <header><h2><a href="{{ url_for('kanbagent.project_board', slug=p.slug) }}">{{ p.nome }}</a></h2><span class="muted mono">{{ p.slug }}</span></header>
   {% if p.descricao %}<p>{{ p.descricao }}</p>{% endif %}
   <ul class="kb-links">
-    {% for r in p.repos %}<li><a href="https://github.com/{{ r.full_name }}" rel="noopener" target="_blank">{{ r.full_name }}</a> · <a href="{{ url_for('kanbagent.board', repo=r.id) }}">cards</a></li>{% else %}<li class="muted">Sem repositórios.</li>{% endfor %}
+    {% for r in p.repos %}<li><a href="https://github.com/{{ r.full_name }}" rel="noopener" target="_blank">{{ r.full_name }}</a> · <a href="{{ url_for('kanbagent.project_board', slug=p.slug, repo=r.id) }}">cards</a></li>{% else %}<li class="muted">Sem repositórios.</li>{% endfor %}
   </ul>
   <div class="kb-row">
     <form method="post" action="{{ url_for('kanbagent.add_repo_form', project_id=p.id) }}" class="kb-form kb-inline">{{ ui.csrf() }}
       <input name="repo" required placeholder="owner/repo" aria-label="Adicionar repositório a {{ p.nome }}">
       <button class="btn ghost" type="submit">Adicionar repo</button>
     </form>
-    <p><a href="{{ url_for('kanbagent.board', projeto=p.id) }}">Quadro do projeto</a> · <a href="{{ url_for('kanbagent.metrics_page', projeto=p.id) }}">Métricas</a></p>
+    <p><a href="{{ url_for('kanbagent.project_board', slug=p.slug) }}">Quadro do projeto</a> · <a href="{{ url_for('kanbagent.metrics_page', projeto=p.id) }}">Métricas</a></p>
   </div>
 </section>
 {% endfor %}

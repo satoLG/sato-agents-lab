@@ -229,7 +229,20 @@ def _github_context():
 
 @bp.get("")
 def board():
-    filters = _filters()
+    return _board(_filters())
+
+
+@bp.get("/projetos/<slug>")
+def project_board(slug):
+    """O quadro de um projeto (ADR 0019): cada repositório escolhido num card ganha o seu."""
+    try:
+        project_id = kb.project_by_slug(slug)
+    except kb.NotFound:
+        abort(404)
+    return _board({"project": project_id, "repo": _int(request.args.get("repo"))})
+
+
+def _board(filters):
     items = kb.cards(project_id=filters["project"], repo_id=filters["repo"])
     columns = {stage: [] for stage in kb.STAGES}
     for item in items:
@@ -240,8 +253,10 @@ def board():
              "stages": kb.STAGE_LABELS}
     show_discarded = request.args.get("descartados") == "1"
     total_cost = sum(i["custo"] for i in items if show_discarded or i["etapa_atual"] != "descartado")
-    return _render("kanbagent/board.html", columns=columns, projects=kb.projects(), filters=filters,
-                   show_discarded=show_discarded, rules=rules, total_cost=total_cost, **_github_context())
+    projects = kb.projects()
+    current = next((p for p in projects if p["id"] == filters["project"]), None)
+    return _render("kanbagent/board.html", columns=columns, projects=projects, filters=filters, project=current,
+                   show_discarded=show_discarded, rules=rules, total_cost=total_cost)
 
 
 @bp.get("/card/<int:card_id>")
