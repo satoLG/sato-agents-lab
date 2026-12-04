@@ -262,12 +262,11 @@ def projects_page():
 
 @bp.get("/time")
 def team_page():
-    busy = team.status(kb.open_jobs())
     stats = kb.team_stats()
     for slug, cost in chat.chat_cost().items():
         if slug in stats:
             stats[slug]["custo"] += cost
-    return _render("kanbagent/team.html", agents=team.team(), busy=busy, stats=stats)
+    return _render("kanbagent/team.html", stats=stats, **_sidebar())
 
 
 def _chat_json(rows):
@@ -292,13 +291,27 @@ def _conversation(conv):
             "cargo": kb.STAGE_LABELS[item["etapa_atual"]], "cor": "#8b98a9"}
 
 
+def _sidebar():
+    """Lista de conversas da barra lateral (estilo app de chat): o time em DM e os grupos dos cards,
+    separados por projeto. Vai em toda página de conversa."""
+    groups = chat.groups()
+    folders = {}
+    for g in groups:
+        folders.setdefault(g["projeto"] or "Sem projeto", []).append(g)
+    return {"agents": team.team(), "busy": team.status(kb.open_jobs()), "last": chat.last_messages(),
+            "groups": groups, "folders": folders, "name_of": chat.name_of, "kb_side": True}
+
+
+@bp.get("/conversas")
+def chats_page():
+    """Índice das conversas: no celular é a própria lista; no computador, a lista e um convite."""
+    return _render("kanbagent/conversations.html", **_sidebar())
+
+
 @bp.get("/time/<agent>")
 def chat_page(agent):
     current = _conversation(agent)
-    busy = team.status(kb.open_jobs())
-    return _render("kanbagent/chat.html", agents=team.team(), current=current, busy=busy,
-                   last=chat.last_messages(), groups=chat.groups(), messages=chat.conversation(agent),
-                   name_of=chat.name_of)
+    return _render("kanbagent/chat.html", current=current, messages=chat.conversation(agent), **_sidebar())
 
 
 @bp.get("/time/<agent>/mensagens")

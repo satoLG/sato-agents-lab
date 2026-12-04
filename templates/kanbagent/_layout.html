@@ -1,28 +1,64 @@
-{% extends "base.html" %}
-{% block body_class %}kb-body{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/kanbagent.css') }}">{% endblock %}
-{% block top_title %}Kanbagent{% endblock %}
-{% block shortcuts %}<li><a href="/dashboard">Dashboard</a></li>{% endblock %}
-{% block side %}
-<p class="app-side-label">Kanbagent</p>
-<nav class="kb-nav" aria-label="kanbagent">
-  <a href="{{ url_for('kanbagent.team_page') }}" {% if kb_page == 'team' %}aria-current="page"{% endif %}>{{ icon('users') }} Time</a>
-  <a href="{{ url_for('kanbagent.board') }}" {% if kb_page == 'board' %}aria-current="page"{% endif %}>{{ icon('square-kanban') }} Quadro</a>
-  <a href="{{ url_for('kanbagent.metrics_page') }}" {% if kb_page == 'metrics' %}aria-current="page"{% endif %}>{{ icon('chart-column') }} Métricas</a>
-  <a href="{{ url_for('kanbagent.evals_page') }}" {% if kb_page == 'evals' %}aria-current="page"{% endif %}>{{ icon('flask-conical') }} Evals</a>
-  <a href="{{ url_for('kanbagent.projects_page') }}" {% if kb_page == 'projects' %}aria-current="page"{% endif %}>{{ icon('folder-kanban') }} Projetos</a>
-  <a href="{{ url_for('kanbagent.settings_page') }}" {% if kb_page == 'settings' %}aria-current="page"{% endif %}>{{ icon('settings-2') }} Ajustes</a>
-</nav>
-{% endblock %}
-{% block content %}
-<div class="{{ 'kb-full' if kb_full else 'kb-page' }}">
-{% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}
-<p class="notice kb-flash {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
-{% endfor %}{% endwith %}
-{% block kb_content %}{% endblock %}
+{% from 'fragments/site-ui.html' import logo_filter -%}
+{% import "kanbagent/_side.html" as side with context -%}
+{#- Casca de app de chat do kanbagent: barra de ícones (rail), lista de conversas (só nas páginas de
+    conversa) e o painel. No celular a barra de ícones vira a barra de baixo e some dentro de uma conversa. -#}
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d0d0d">
+<title>{% block title %}kanbagent{% endblock %}</title>
+<link rel="icon" href="{{ url_for('static', filename='sato-logo.png') }}" type="image/png">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='sato-logo.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/board-ui.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/app-shell.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/rich-text.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/kanbagent.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/kanbagent-app.css') }}">
+</head>
+{%- set views = {'chat': 'detail', 'chats': 'list'} %}
+<body class="kb-body kb-app" data-page="dashboard" data-kb-page="{{ kb_page|default('') }}"
+      data-view="{{ views.get(kb_page, 'page') }}"{% if kb_side %} data-side{% endif %}>
+{{ logo_filter() }}
+<div class="kb-shell">
+  <nav class="kb-rail" aria-label="kanbagent">
+    <a class="kb-rail-brand" href="{{ url_for('kanbagent.chats_page') }}" aria-label="kanbagent · conversas">
+      <img src="{{ url_for('static', filename='sato-logo.png') }}" alt="" width="22" height="22" style="filter:url('#site-logo-ink') invert(1)"></a>
+    {% set items = [('chats', 'kanbagent.chats_page', 'message-circle', 'Conversas'), ('team', 'kanbagent.team_page', 'users', 'Time'), ('board', 'kanbagent.board', 'square-kanban', 'Quadro'), ('projects', 'kanbagent.projects_page', 'folder-kanban', 'Projetos'), ('metrics', 'kanbagent.metrics_page', 'chart-column', 'Métricas'), ('evals', 'kanbagent.evals_page', 'flask-conical', 'Evals')] %}
+    <ul class="kb-rail-main">
+      {% for id, endpoint, glyph, label in items %}
+      {% set active = kb_page == id or (id == 'chats' and kb_page == 'chat') %}
+      <li class="kb-rail-{{ id }}"><a href="{{ url_for(endpoint) }}"{% if active %} aria-current="page"{% endif %}
+             data-tip="{{ label }}" data-tip-pos="right">{{ icon(glyph) }}<span>{{ label }}</span></a></li>
+      {% endfor %}
+    </ul>
+    <ul class="kb-rail-foot">
+      <li><a href="{{ url_for('kanbagent.settings_page') }}"{% if kb_page == 'settings' %} aria-current="page"{% endif %} data-tip="Ajustes" data-tip-pos="right">{{ icon('settings-2') }}<span>Ajustes</span></a></li>
+      <li><a href="/dashboard" data-tip="Dashboard" data-tip-pos="right">{{ icon('layout-dashboard') }}<span>Dashboard</span></a></li>
+      <li><a href="/" data-tip="Início do site" data-tip-pos="right">{{ icon('house') }}<span>Início</span></a></li>
+      {% if session.get('web_chat_csrf') %}<li><form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ session.get('web_chat_csrf') }}">
+        <button type="submit" data-tip="Sair" data-tip-pos="right">{{ icon('log-out') }}<span>Sair</span></button></form></li>{% endif %}
+    </ul>
+  </nav>
+
+  {% if kb_side %}{{ side.list(current) }}{% endif %}
+
+  <main class="kb-pane" id="kb-pane">
+    {% block pane %}
+    <div class="kb-pane-body {{ 'kb-full' if kb_full else 'kb-page' }}">
+      {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}
+      <p class="notice kb-flash {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+      {% endfor %}{% endwith %}
+      {% block kb_content %}{% endblock %}
+    </div>
+    {% endblock %}
+  </main>
 </div>
-{% endblock %}
-{% block scripts %}<dialog class="kb-dialog card" id="kb-confirm" aria-labelledby="kb-confirm-title">
+
+<dialog class="kb-dialog card" id="kb-confirm" aria-labelledby="kb-confirm-title">
   <form method="dialog">
     <h2 id="kb-confirm-title"></h2>
     <p class="kb-dialog-message" data-confirm-message></p>
@@ -32,4 +68,7 @@
     </div>
   </form>
 </dialog>
-<script type="module" src="{{ url_for('static', filename='js/kanbagent.js') }}"></script>{% endblock %}
+<script type="module" src="{{ url_for('static', filename='js/ui-sounds.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/kanbagent.js') }}"></script>
+</body>
+</html>

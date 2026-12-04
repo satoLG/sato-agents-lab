@@ -1,0 +1,11 @@
+{% extends "kanbagent/_layout.html" %}
+{% set kb_page = 'chats' %}
+{% block title %}Conversas · kanbagent{% endblock %}
+{% block pane %}
+{# No celular só a lista aparece; no computador o painel convida a escolher alguém do time. #}
+<section class="kb-chat-welcome" aria-labelledby="kb-welcome-title">
+  <div class="kb-welcome-pics" aria-hidden="true">{% for a in agents %}<img src="{{ kb_avatar(a.slug) }}" alt="" width="44" height="44" style="--agent: {{ a.cor }}">{% endfor %}</div>
+  <h1 id="kb-welcome-title">Fale com o time</h1>
+  <p class="muted">Conte uma ideia ao <a href="{{ url_for('kanbagent.chat_page', agent='requisitos') }}">Mapeador</a>, pergunte ao <a href="{{ url_for('kanbagent.chat_page', agent='hermes') }}">Líder</a> como andam os cards ou abra o grupo de um card para falar com quem está nele.</p>
+</section>
+{% endblock %}

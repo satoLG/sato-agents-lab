@@ -247,7 +247,8 @@ def groups(limit=GROUPS_LISTED):
         members = [slug for slug in GROUP_MEMBERS if any(m["autor"] == slug for m in convo)]
         last = next((m for m in reversed(convo) if m["status"] == "done"), None)
         found.append({"conv": f"card-{item['id']}", "card_id": item["id"], "titulo": item["titulo"],
-                      "etapa": item["etapa_atual"], "members": members, "last": last})
+                      "etapa": item["etapa_atual"], "members": members, "last": last,
+                      "projeto": item.get("projeto"), "quando": row["quando"]})
     return found
 
 

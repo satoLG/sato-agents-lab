@@ -314,62 +314,7 @@ body.kb-dragging .kb-list.kb-list-empty.kb-drop-ok .kb-cards { display: flex; mi
 @keyframes kb-pulse { 50% { box-shadow: 0 0 0 5px #ffb02033; } }
 @media (prefers-reduced-motion: reduce) { .kb-presence.busy, .kb-agent-status svg { animation: none; } }
 
-/* Chat com o time (estilo Slack) */
-.kb-chat { display: grid; grid-template-columns: 240px 1fr; gap: 16px; min-height: calc(100dvh - 140px); }
-.kb-chat-list { display: grid; align-content: start; gap: 6px; }
-.kb-chat-list-title { margin: 0 0 4px; font-size: .85rem; }
-.kb-chat-list-title a { display: inline-flex; gap: 6px; align-items: center; color: inherit; text-decoration: none; opacity: .8; }
-.kb-chat-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.kb-chat-list li a { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 8px; color: inherit; text-decoration: none; }
-.kb-chat-list li a:hover { background: #ffffff0d; }
-.kb-chat-list li a[aria-current="page"] { background: #ffffff14; }
-.kb-chat-pic { position: relative; flex: none; }
-.kb-chat-pic .kb-bot { box-shadow: 0 0 0 2px var(--agent); }
-.kb-chat-pic .kb-presence { right: -2px; bottom: -2px; border-width: 2px; }
-.kb-chat-who { display: grid; min-width: 0; }
-.kb-chat-who small { color: var(--muted, #9aa4af); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kb-chat-main { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; padding: 0; overflow: hidden; border: 1px solid #ffffff0f; box-shadow: none; }
-.card > header.kb-chat-head { display: flex; flex-wrap: nowrap; gap: 12px; align-items: center; margin: 0; padding: 12px 16px; border-bottom: 1px solid #ffffff14; }
-.kb-chat-head .kb-bot { box-shadow: 0 0 0 2px var(--agent); }
-.kb-chat-head h1 { margin: 0; font-size: 1.15rem; }
-.kb-chat-head p { margin: 0; font-size: .85rem; }
-.kb-chat-log { list-style: none; margin: 0; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; max-height: calc(100dvh - 300px); min-height: 240px; }
-.kb-chat-empty { margin: auto; text-align: center; }
-.kb-msg { display: flex; gap: 10px; align-items: flex-start; }
-.kb-msg > img, .kb-msg > .kb-bot { flex: none; border-radius: 50%; }
-.kb-msg > .kb-bot { box-shadow: 0 0 0 2px var(--agent, #5b6fd8); }
-.kb-msg-body { min-width: 0; max-width: 72ch; overflow-wrap: anywhere; }
-.kb-msg-meta { margin: 0 0 2px; font-size: .85rem; }
-.kb-msg-meta time { color: var(--muted, #9aa4af); font-size: .75rem; }
-.kb-msg.mine .kb-msg-meta strong { color: var(--muted, #9aa4af); }
-.kb-msg-error { margin: 0; color: #ff8f8f; display: flex; gap: 6px; align-items: center; }
-.kb-msg-error svg { width: 15px; height: 15px; flex: none; }
-.kb-typing { display: inline-flex; gap: 4px; margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: #ffffff0d; }
-.kb-typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--agent); animation: kb-typing 1.2s ease-in-out infinite; }
-.kb-typing span:nth-child(2) { animation-delay: .2s; } .kb-typing span:nth-child(3) { animation-delay: .4s; }
-@keyframes kb-typing { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
-.kb-chat-form { position: relative; display: flex; gap: 8px; align-items: flex-end; padding: 12px 16px; border-top: 1px solid #ffffff14; }
-.kb-chat-form textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 40vh; }
-.kb-chat-note { position: absolute; left: 16px; bottom: 100%; margin: 0 0 6px; padding: 6px 10px; border-radius: 6px; background: #5c2323; color: #fff; font-size: .85rem; }
-@media (max-width: 760px) {
-  .kb-chat { grid-template-columns: 1fr; }
-  .kb-chat-list ul { display: flex; overflow-x: auto; gap: 6px; }
-  .kb-chat-list li a { flex-direction: column; gap: 4px; min-width: 74px; text-align: center; }
-  .kb-chat-who small { display: none; }
-  .kb-chat-log { max-height: calc(100dvh - 320px); }
-}
-@media (prefers-reduced-motion: reduce) { .kb-typing span { animation: none; opacity: .7; } }
-
-/* Grupos dos cards no chat do time */
-.kb-chat-list ul + .kb-chat-list-title { margin-top: 14px; }
-.kb-chat-group-pics { display: flex; flex: none; width: 36px; justify-content: center; }
-.kb-chat-group-pics img { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface, #1d2125); margin-left: -9px; }
-.kb-chat-group-pics img:first-child { margin-left: 0; }
-.kb-chat-group-head { width: auto; }
-.kb-chat-group-head img { width: 30px; height: 30px; margin-left: -10px; }
-.kb-msg[style*="--agent"] .kb-msg-meta strong { color: var(--agent); }
-.kb-chat-list-title { display: flex; gap: 6px; align-items: center; }
-.kb-chat-list-title svg { width: 15px; height: 15px; }
+/* Chat com o time: kanbagent-app.css */
 
 /* Evals: tabela do histórico rola na horizontal dentro do card no celular. */
 .kb-table-wrap { overflow-x: auto; margin-top: 12px; }
