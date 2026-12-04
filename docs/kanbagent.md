@@ -81,6 +81,17 @@ ligados à mão: nascem do fluxo. Links e arquivos de referência entram enquant
 | Líder | Hermes `default` (o núcleo) | nenhuma | o Sato Agent principal: cria cards, comenta, coordena e conversa |
 | Vendedor | persona da home (`personas/sato_agent.md`) no Hermes `default` | nenhuma | só conversa, como responde aos visitantes |
 
+### O Líder delega (ADR 0020)
+
+No chat (DM do Líder ou grupo de um card), o Líder pode pedir ajuda ao time terminando a resposta com até
+dois blocos `<delegar para="slug">pedido</delegar>` (slugs: `requisitos`, `planejador`, `programador`,
+`revisor`). O worker troca cada bloco por "@Nome, pedido" e cria a resposta pendente de cada agente na
+mesma conversa (`agent_messages.tipo='delegado'`, `origem` = a mensagem do Líder, `pedido`). Quando o
+último responde (ou falha), entra o fechamento do Líder (`tipo='fechamento'`), que junta as respostas
+para o Sato e não delega de novo. Limites: 2 agentes por resposta, uma rodada, 20 pedidos em 24 h
+(`DELEGATIONS_PER_DAY`); o que passa disso vira aviso na própria mensagem. Pedidos ficam na conversa do
+Líder, não na DM do agente. Ninguém mais delega.
+
 Você (Sato) aprova a proposta e a entrega. O Líder é o Sato Agent principal (Hermes `default`, autor
 `hermes` dos eventos): cria cards, comenta e chama o Mapeador, mas não escreve proposta: a API recusa. Ele
 tem robô de carcaça preta e olhos vermelhos e fala no grupo do card (`@Líder`). O Vendedor é a persona da

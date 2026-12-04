@@ -182,3 +182,74 @@ def test_mapper_card_errors_stay_in_the_chat_and_other_agents_cannot_create(db):
     chat.drain({"hermes": lambda a, p: (0, '<novo_card>{"titulo": "x"}</novo_card> feito', 0.0)})
     assert kb.cards() == [] and "<novo_card>" in chat.messages("hermes")[-1]["texto"]
     assert "<novo_card>" not in chat.build_prompt("hermes", [])
+
+
+# --- o Líder delega ao time (ADR 0020) ---------------------------------------------------------------
+
+def test_leader_delegates_then_wraps_up_for_sato_in_one_round(db):
+    chat.send("hermes", "o card do CSV está bem especificado?")
+    prompts = []
+
+    def hermes(agent, prompt):
+        prompts.append((agent, prompt))
+        if agent == "hermes" and "## Fechamento" in prompt:
+            return 0, 'Resumo: faltam critérios. <delegar para="revisor">de novo</delegar>', 0.0
+        if agent == "hermes":
+            return 0, ('Vou perguntar.\n<delegar para="requisitos">o card do CSV tem critérios de aceite?</delegar>\n'
+                       '<delegar para="vendedor">oi</delegar>'), 0.0
+        return 0, "Faltam critérios de aceite.", 0.0
+
+    def claude(agent, prompt):
+        prompts.append((agent, prompt))
+        return 0, "Sem plano ainda.", 0.01
+
+    assert chat.drain({"hermes": hermes, "claude": claude}) == 3     # Líder, Mapeador, fechamento do Líder
+    convo = chat.messages("hermes")
+    assert [m["autor"] for m in convo] == ["sato", "hermes", "requisitos", "hermes"]
+    leader, mapper, wrap = convo[1:]
+    assert "<delegar" not in leader["texto"] and "@Mapeador, o card do CSV tem critérios" in leader["texto"]
+    assert "Pedido ignorado: vendedor" in leader["texto"]
+    assert "## Delegar ao time" in prompts[0][1] and "requisitos (Mapeador)" in prompts[0][1]
+    assert prompts[1][0] == "requisitos" and "## Pedido do Líder para você" in prompts[1][1]
+    assert "Responda à última mensagem do Sato" not in prompts[1][1]
+    assert "## Fechamento" in prompts[2][1] and "Mapeador: Faltam critérios" in prompts[2][1]
+    assert wrap["texto"] == "Resumo: faltam critérios." and "<delegar" not in wrap["texto"]   # sem 2ª rodada
+    assert (mapper["tipo"], mapper["origem"]) == ("delegado", leader["id"])
+    assert chat.messages("requisitos") == []              # o pedido fica na conversa do Líder, não na DM dele
+
+
+def test_delegation_limits_per_reply_per_day_and_failures_still_close(db, monkeypatch):
+    monkeypatch.setattr(chat, "DELEGATIONS_PER_DAY", 1)
+    chat.send("hermes", "pergunta ao time")
+    asks = "".join(f'<delegar para="{s}">p {s}</delegar>' for s in ("planejador", "programador", "revisor"))
+
+    def hermes(agent, prompt):
+        if agent == "hermes":
+            return (0, "Fechei.", 0.0) if "## Fechamento" in prompt else (0, "Vou ver." + asks, 0.0)
+        return 0, "ok", 0.0
+
+    def claude(agent, prompt):
+        return 1, "limite do Claude", 0.0                    # o agente falha: o Líder fecha mesmo assim
+
+    chat.drain({"hermes": hermes, "claude": claude})
+    convo = chat.messages("hermes")
+    leader = convo[1]["texto"]
+    assert "no máximo 2 agentes por vez" in leader and "Limite de 1 pedidos ao time em 24 h" in leader
+    assert [(m["autor"], m["status"]) for m in convo[2:]] == [("planejador", "failed"), ("hermes", "done")]
+    assert convo[-1]["texto"] == "Fechei."
+
+
+def test_leader_delegates_inside_a_card_group_too(db):
+    card = kb.create_card("CSV", "quero CSV", "sato")
+    chat.send(f"card-{card}", "@Líder como está?")
+    replies = iter([(0, 'Pergunto.<delegar para="planejador">tem plano?</delegar>', 0.0), (0, "Tem.", 0.0)])
+    chat.drain({"hermes": lambda a, p: next(replies), "claude": lambda a, p: (0, "Ainda não.", 0.0)})
+    stored = [(m["autor"], m["texto"]) for m in chat.messages(f"card-{card}")]
+    assert stored[1:] == [("hermes", "Pergunto.\n@Planejador, tem plano?"), ("planejador", "Ainda não."), ("hermes", "Tem.")]
+
+
+def test_only_the_leader_can_delegate(db):
+    chat.send("requisitos", "pede pro revisor")
+    chat.drain({"hermes": lambda a, p: (0, 'Ok <delegar para="revisor">x</delegar>', 0.0)})
+    assert [m["autor"] for m in chat.messages("requisitos")] == ["sato", "requisitos"]
+    assert "## Delegar ao time" not in chat.build_prompt("requisitos", [])
