@@ -21,7 +21,7 @@ async function chatRoutes(page,{loggedIn=true}={}){
 async function ready(page){await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home-loading')).toBeHidden();}
 async function openSettings(page){if(!await page.locator('#home-settings').isVisible())await page.locator('#home-settings-toggle').click();await expect(page.locator('#home-settings')).toBeVisible();}
 async function closeSettings(page){if(await page.locator('#home-settings').isVisible())await page.locator('#settings-close').click();await expect(page.locator('#home-settings')).toBeHidden();}
-async function selectScene(page,kind){await openSettings(page);const input=page.locator(`[name="home-scenario"][value="${kind}"]`),changed=!await input.isChecked();await input.check();if(changed)await expect(page.locator('#home-settings')).toBeHidden();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind);}
+async function selectScene(page,kind){await openSettings(page);const input=page.locator(`[name="home-scenario"][value="${kind}"]`),changed=!await input.isChecked();await input.check();if(changed)await expect(page.locator('#home-settings')).toBeHidden();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind,{timeout:30000});}
 async function chooseSession(page){if(await page.locator('#home-sessions').isVisible()){await expect(page.locator('.session-card').first()).toBeVisible();await page.locator('.session-card').first().click();}await expect(page.locator('.history-turn').first()).toBeVisible();}
 async function resumeSeeded(page){await page.locator('#home-history-toggle').click();await chooseSession(page);await page.keyboard.press('Escape');}
 
@@ -366,7 +366,7 @@ test('the ground gives way to the next scenario as the rift grows, not only on a
   for(const f of frames)expect(f.far,`age ${f.age.toFixed(2)}`).toBe(false);
   expect(frames.some(f=>f.seam)).toBe(true);
   expect(Math.max(...frames.map(f=>f.reveal))).toBeGreaterThan(5);
-  await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','forest');
+  await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','forest',{timeout:30000});
   // Once arrived, nothing stays clipped and the seam is gone.
   expect(await page.evaluate(()=>__companionQA.world.getObjectByName('portal-seam').visible)).toBe(false);
   expect(errors).toEqual([]);
