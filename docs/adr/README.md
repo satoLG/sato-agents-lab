@@ -25,6 +25,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0017](0017-base-de-conhecimento-escrita-pelo-leo.md) | Base de conhecimento escrita pelo Léo, com fonte, autoria e diff aprovado | Aceito |
 | [0018](0018-mapa-vivo-dos-fluxos-publico.md) | Mapa vivo dos fluxos, público e gerado do código | Aceito |
 | [0019](0019-ideias-nascem-no-chat-e-quadro-por-projeto.md) | Ideias nascem no chat com o Mapeador; quadro por projeto | Aceito |
+| [0020](0020-lider-delega-ao-time-com-limites.md) | O Líder delega ao time no chat, com limites | Aceito |
 
 ## Modelo
 
