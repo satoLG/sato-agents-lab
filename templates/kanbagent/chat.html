@@ -1,79 +1,66 @@
 {% extends "kanbagent/_layout.html" %}
 {% import "kanbagent/_macros.html" as ui %}
 {% import "kanbagent/_bot.html" as avatar with context %}
-{% set kb_page = 'team' %}
-{% block title %}{{ current.nome }} · Time · kanbagent{% endblock %}
-{% block kb_content %}
+{% set kb_page = 'chat' %}
+{% block title %}{{ current.nome }} · kanbagent{% endblock %}
+{% block pane %}
 {% set team_by_slug = {} %}{% for a in agents %}{% set _ = team_by_slug.update({a.slug: a}) %}{% endfor %}
-<div class="kb-chat" style="--agent: {{ current.cor }}">
-  <nav class="kb-chat-list" aria-label="Conversas com o time">
-    <p class="kb-chat-list-title"><a href="{{ url_for('kanbagent.team_page') }}">{{ icon('users') }} Time</a></p>
-    <ul>
-      {% for a in agents %}
-      {% set prev = last.get(a.slug) %}
-      <li><a href="{{ url_for('kanbagent.chat_page', agent=a.slug) }}" {% if a.slug == current.slug %}aria-current="page"{% endif %} style="--agent: {{ a.cor }}">
-        <span class="kb-chat-pic">{{ avatar.bot(a, 36, 'busy' if busy.get(a.slug) else 'free') }}</span>
-        <span class="kb-chat-who"><strong>{{ a.nome }}</strong>
-          <small>{% if prev %}{{ (('Você: ' if prev.autor == 'sato' else '') ~ prev.texto)|truncate(42, true, '…') }}{% else %}{{ a.cargo }}{% endif %}</small></span>
-      </a></li>
-      {% endfor %}
-    </ul>
-    {% if groups %}
-    <p class="kb-chat-list-title">{{ icon('message-circle') }} Grupos dos cards</p>
-    <ul>
-      {% for g in groups %}
-      <li><a href="{{ url_for('kanbagent.chat_page', agent=g.conv) }}" {% if g.conv == current.slug %}aria-current="page"{% endif %} style="--agent: #8b98a9">
-        <span class="kb-chat-group-pics" aria-hidden="true">{% for slug in g.members[:3] %}<img src="{{ kb_avatar(slug) }}" alt="" width="22" height="22">{% endfor %}</span>
-        <span class="kb-chat-who"><strong>#{{ g.card_id }} {{ g.titulo }}</strong>
-          <small>{% if g.last %}{{ (name_of(g.last.autor) ~ ': ' ~ g.last.texto)|truncate(42, true, '…') }}{% else %}{{ kb_labels[g.etapa] }}{% endif %}</small></span>
-      </a></li>
-      {% endfor %}
-    </ul>
+<section class="kb-chat" style="--agent: {{ current.cor }}" aria-labelledby="kb-chat-title"
+         data-chat="{{ url_for('kanbagent.chat_messages', agent=current.slug) }}"
+         data-send="{{ url_for('kanbagent.chat_send', agent=current.slug) }}" data-csrf="{{ session.get('web_chat_csrf', '') }}"
+         data-agent-name="{{ current.nome }}">
+  <header class="kb-chat-head">
+    <a class="kb-back icon-button" href="{{ url_for('kanbagent.chats_page') }}" aria-label="Voltar para as conversas">{{ icon('arrow-left') }}</a>
+    {% if current.grupo %}
+    <span class="kb-conv-stack kb-chat-head-pic" aria-hidden="true">{% for a in agents if a.slug != 'vendedor' %}{% if loop.index <= 4 %}<img src="{{ kb_avatar(a.slug) }}" alt="" width="18" height="18">{% endif %}{% endfor %}</span>
+    <div class="kb-chat-who">
+      <h1 id="kb-chat-title">{{ current.nome }}</h1>
+      <p><span class="muted">Grupo do card</span> <span class="kb-tag">{{ current.cargo }}</span> <a href="{{ url_for('kanbagent.card_page', card_id=current.card_id) }}">abrir o card</a></p>
+    </div>
+    {% else %}
+    {% set job = busy.get(current.slug) %}
+    <span class="kb-chat-head-pic">{{ avatar.bot(current, 36, 'busy' if job else 'free') }}</span>
+    <div class="kb-chat-who">
+      <h1 id="kb-chat-title">{{ current.nome }}</h1>
+      <p><span class="kb-tag">{{ current.cargo }}</span> <span class="muted">{{ current.motor_desc }}</span>
+        {% if job %}<a class="kb-working" href="{{ url_for('kanbagent.card_page', card_id=job.card_id) }}">{{ icon('loader-circle') }} trabalhando no #{{ job.card_id }}</a>{% endif %}</p>
+    </div>
     {% endif %}
-  </nav>
+  </header>
 
-  <section class="kb-chat-main card" aria-labelledby="kb-chat-title" data-chat="{{ url_for('kanbagent.chat_messages', agent=current.slug) }}"
-           data-send="{{ url_for('kanbagent.chat_send', agent=current.slug) }}" data-csrf="{{ session.get('web_chat_csrf', '') }}"
-           data-agent-name="{{ current.nome }}">
-    <header class="kb-chat-head">
-      {% if current.grupo %}
-      <span class="kb-chat-group-pics kb-chat-group-head" aria-hidden="true">{% for a in agents if a.slug != 'vendedor' %}<img src="{{ kb_avatar(a.slug) }}" alt="" width="30" height="30">{% endfor %}</span>
-      <div>
-        <h1 id="kb-chat-title">{{ current.nome }}</h1>
-        <p class="muted">Grupo do card · {{ current.cargo }} · <a href="{{ url_for('kanbagent.card_page', card_id=current.card_id) }}">abrir o card</a></p>
-      </div>
-      {% else %}
-      {{ avatar.bot(current, 48) }}
-      <div>
-        <h1 id="kb-chat-title">{{ current.nome }}</h1>
-        <p class="muted">{{ current.cargo }} · {{ current.motor_desc }}
-          {% set job = busy.get(current.slug) %}{% if job %} · trabalhando no <a href="{{ url_for('kanbagent.card_page', card_id=job.card_id) }}">#{{ job.card_id }}</a>{% endif %}</p>
-      </div>
-      {% endif %}
-    </header>
+  <div class="kb-chat-scroll" tabindex="-1">
     <ol class="kb-chat-log" aria-live="polite" aria-label="Mensagens">
       {% for m in messages %}
       {% set who = name_of(m.autor) %}
-      <li class="kb-msg{% if m.autor == 'sato' %} mine{% endif %}{% if m.status != 'done' %} {{ m.status }}{% endif %}" data-id="{{ m.id }}" data-status="{{ m.status }}"
-          {% if team_by_slug.get(m.autor) %}style="--agent: {{ team_by_slug[m.autor].cor }}"{% endif %}>
-        {% set b = kb_bot_of(m.autor) %}{% if b %}{{ avatar.bot(b, 32) }}{% else %}<img src="{{ kb_avatar(m.autor) }}" alt="" width="32" height="32">{% endif %}
+      {% set mate = team_by_slug.get(m.autor) %}
+      <li class="kb-msg{% if m.autor == 'sato' %} mine{% endif %}{% if m.status != 'done' %} {{ m.status }}{% endif %}" data-id="{{ m.id }}"
+          data-status="{{ m.status }}" data-autor="{{ m.autor }}" data-at="{{ m.criado_em }}"{% if mate %} style="--agent: {{ mate.cor }}"{% endif %}>
+        <img class="kb-msg-pic" src="{{ kb_avatar(m.autor) }}" alt="" width="28" height="28" loading="lazy">
         <div class="kb-msg-body">
           <p class="kb-msg-meta"><strong>{{ who }}</strong> <time datetime="{{ m.criado_em }}">{{ m.criado_em[11:16] }}</time></p>
-          {% if m.status == 'done' %}<div data-rich>{{ m.texto }}</div>
-          {% elif m.status == 'failed' %}<p class="kb-msg-error">{{ icon('triangle-exclamation-point') }} Não respondeu: {{ m.erro }}</p>
-          {% else %}<p class="kb-typing" aria-label="{{ who }} está escrevendo"><span></span><span></span><span></span></p>{% endif %}
+          <div class="kb-bubble">
+            {% if m.status == 'done' %}<div data-rich>{{ m.texto }}</div>
+            {% elif m.status == 'failed' %}<p class="kb-msg-error">{{ icon('triangle-exclamation-point') }} Não respondeu: {{ m.erro }}</p>
+            {% else %}<p class="kb-typing" aria-label="{{ who }} está escrevendo"><span></span><span></span><span></span></p>{% endif %}
+          </div>
         </div>
       </li>
       {% else %}
-      <li class="kb-chat-empty muted">{% if current.grupo %}Nada ainda. Cite um agente com <code>@nome</code> para ele responder aqui.{% elif current.motor == 'persona' %}Pergunte o que um visitante da home perguntaria: ele responde do mesmo jeito.{% else %}Comece a conversa. Cite um card com <code>#N</code> para {{ current.nome }} ler o contexto dele.{% endif %}</li>
+      <li class="kb-chat-empty">
+        {% if current.grupo %}<p>Grupo do card <strong>#{{ current.card_id }}</strong>.</p><p class="muted">Cite um agente com <code>@nome</code> para ele responder aqui.</p>
+        {% elif current.motor == 'persona' %}<p>{{ current.resumo }}</p><p class="muted">Pergunte o que um visitante da home perguntaria: ele responde do mesmo jeito.</p>
+        {% else %}<p>{{ current.resumo }}</p><p class="muted">Cite um card com <code>#N</code> para {{ current.nome }} ler o contexto dele.</p>{% endif %}
+      </li>
       {% endfor %}
     </ol>
-    <form class="kb-chat-form" method="post" action="{{ url_for('kanbagent.chat_send', agent=current.slug) }}">{{ ui.csrf() }}
-      <textarea name="texto" rows="2" maxlength="4000" required
-        placeholder="{% if current.grupo %}Mensagem pro grupo. Só responde quem você citar: @Líder, @Mapeador, @Planejador, @Programador, @Revisor{% else %}Mensagem para {{ current.nome }} (Enter envia, Shift+Enter quebra linha){% endif %}"
-        aria-label="Mensagem para {{ current.nome }}"></textarea>
-      <button class="btn" type="submit" aria-label="Enviar">{{ icon('send') }}</button>
-    </form>
-  </section>
-</div>
+  </div>
+
+  <form class="kb-composer-bar" method="post" action="{{ url_for('kanbagent.chat_send', agent=current.slug) }}">{{ ui.csrf() }}
+    <label class="sr-only" for="kb-chat-input">Mensagem para {{ current.nome }}</label>
+    <textarea id="kb-chat-input" name="texto" rows="1" maxlength="4000" required enterkeyhint="send"
+      placeholder="{% if current.grupo %}Mensagem pro grupo · cite @Líder, @Mapeador, @Planejador, @Programador ou @Revisor{% else %}Mensagem para {{ current.nome }}{% endif %}"></textarea>
+    <button class="kb-send" type="submit" aria-label="Enviar">{{ icon('arrow-up') }}</button>
+  </form>
+  <p class="kb-composer-hint muted" aria-hidden="true">Enter envia · Shift+Enter quebra linha</p>
+</section>
 {% endblock %}

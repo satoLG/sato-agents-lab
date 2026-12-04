@@ -1,0 +1,53 @@
+{#- Lista de conversas (estilo app de chat): busca, o time em DM e os grupos dos cards por projeto.
+    A imagem parada de cada agente basta aqui; o robô 3D fica no cabeçalho da conversa e na página Time. -#}
+{% macro row_time(iso) %}{% if iso %}<time class="kb-conv-when" datetime="{{ iso }}">{{ iso[11:16] }}</time>{% endif %}{% endmacro %}
+
+{% macro list(current) %}
+{% set here = current.slug if current else none %}
+<aside class="kb-side" aria-labelledby="kb-side-title">
+  <header class="kb-side-head">
+    <h2 id="kb-side-title">Conversas</h2>
+    <label class="kb-search">{{ icon('search') }}<span class="sr-only">Buscar conversa</span>
+      <input type="search" placeholder="Buscar" autocomplete="off" data-conv-search></label>
+  </header>
+  <div class="kb-side-body" data-conv-list>
+    <section class="kb-conv-section" aria-labelledby="kb-side-team">
+      <h3 id="kb-side-team">Time</h3>
+      <ul>
+        {% for a in agents %}
+        {% set prev = last.get(a.slug) %}
+        {% set job = busy.get(a.slug) %}
+        <li><a class="kb-conv" href="{{ url_for('kanbagent.chat_page', agent=a.slug) }}"{% if a.slug == here %} aria-current="page"{% endif %}
+               style="--agent: {{ a.cor }}" data-conv-name="{{ a.nome }} {{ a.cargo }}">
+          <span class="kb-conv-pic"><img src="{{ kb_avatar(a.slug) }}" alt="" width="40" height="40">
+            <span class="kb-presence {{ 'busy' if job else 'free' }}" aria-hidden="true"></span></span>
+          <span class="kb-conv-text">
+            <span class="kb-conv-top"><strong>{{ a.nome }}</strong><span class="kb-conv-role">{{ a.cargo }}</span>{{ row_time(prev.criado_em if prev) }}</span>
+            <span class="kb-conv-preview">{% if job %}Trabalhando no #{{ job.card_id }}{% if job.progress %} · {{ job.progress }}{% endif %}
+              {% elif prev %}{{ ('Você: ' if prev.autor == 'sato' else '') ~ prev.texto }}{% else %}{{ a.curto }}{% endif %}</span>
+          </span>
+        </a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% for projeto, items in folders.items() %}
+    <details class="kb-conv-section kb-conv-folder" open>
+      <summary><h3>{{ icon('folder') }} {{ projeto }}</h3><span class="kb-count">{{ items|length }}</span></summary>
+      <ul>
+        {% for g in items %}
+        <li><a class="kb-conv" href="{{ url_for('kanbagent.chat_page', agent=g.conv) }}"{% if g.conv == here %} aria-current="page"{% endif %}
+               data-conv-name="#{{ g.card_id }} {{ g.titulo }} {{ projeto }}">
+          <span class="kb-conv-pic kb-conv-stack" aria-hidden="true">{% for slug in (g.members or ['hermes'])[:4] %}<img src="{{ kb_avatar(slug) }}" alt="" width="20" height="20" loading="lazy">{% endfor %}</span>
+          <span class="kb-conv-text">
+            <span class="kb-conv-top"><strong>#{{ g.card_id }} {{ g.titulo }}</strong>{{ row_time(g.last.criado_em if g.last else g.quando) }}</span>
+            <span class="kb-conv-preview">{% if g.last %}{{ name_of(g.last.autor) }}: {{ g.last.texto }}{% else %}{{ kb_labels[g.etapa] }}{% endif %}</span>
+          </span>
+        </a></li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endfor %}
+    <p class="kb-conv-none muted" data-conv-none hidden>Nenhuma conversa com esse nome.</p>
+  </div>
+</aside>
+{% endmacro %}

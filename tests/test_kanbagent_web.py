@@ -5,6 +5,7 @@ import pytest
 
 from hermes_dashboard import kanbagent as kb
 from hermes_dashboard import kanbagent_sync
+from hermes_dashboard import kanbagent_chat as chat
 
 TOKEN = "token-de-teste-do-kanbagent"
 
@@ -163,7 +164,20 @@ def test_dashboard_and_kanbagent_share_the_side_menu(client):
     assert 'class="app-side"' in dashboard and 'role="tablist"' in dashboard
     assert 'href="/kanbagent"' in dashboard
     board = client.get("/kanbagent").get_data(as_text=True)
-    assert 'class="app-side"' in board and 'href="/dashboard"' in board and "app-menu" in board
+    # O kanbagent tem a própria casca de app de chat: barra de ícones com o caminho de volta ao dashboard.
+    assert 'class="kb-rail"' in board and 'href="/dashboard"' in board and 'href="/kanbagent/conversas"' in board
+    assert 'aria-current="page"' in board and "kb-side" not in board
+
+
+def test_conversations_list_groups_cards_by_project(client):
+    project = kb.create_project("sato", "Sato Agents")
+    card_id = kb.create_card("Exportar CSV", "csv", "sato", project_id=project)
+    chat.send(f"card-{card_id}", "@Planejador custa quanto?")
+    page = client.get("/kanbagent/conversas").get_data(as_text=True)
+    assert 'data-view="list"' in page and "data-conv-search" in page and "Fale com o time" in page
+    assert "Sato Agents" in page and f'/kanbagent/time/card-{card_id}' in page and "Mapeador" in page
+    chat_page = client.get("/kanbagent/time/requisitos").get_data(as_text=True)
+    assert 'data-view="detail"' in chat_page and "kb-composer-bar" in chat_page and "kb-back" in chat_page
 
 
 def test_login_page_has_no_side_menu(anonymous):
@@ -556,7 +570,7 @@ def test_chat_lists_card_groups_and_posts_into_them(client, monkeypatch):
     kb.change_stage(card_id, "proposta", "github-sync")
     kb.add_comment(card_id, "planejador", "Plano de execução (planejado pelo sonnet):\n1. [haiku] CSV")
     page = client.get("/kanbagent/time/revisor").get_data(as_text=True)
-    assert "Grupos dos cards" in page and f"/kanbagent/time/card-{card_id}" in page
+    assert "Sem projeto" in page and f"/kanbagent/time/card-{card_id}" in page   # pasta do projeto na lista
     page = client.get(f"/kanbagent/time/card-{card_id}").get_data(as_text=True)
     assert "Grupo do card" in page and "@Programador, plano pronto:" in page and "Planejador" in page
     response = client.post(f"/kanbagent/time/card-{card_id}/mensagem", json={"texto": "@Planejador quanto custa?"},

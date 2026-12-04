@@ -380,26 +380,35 @@ function setupDrag(board) {
 
 
 // Chat com um agente do time: envia sem recarregar e acompanha a resposta (pendente → texto). Sem JS o
-// formulário envia e a página recarrega.
+// formulário envia e a página recarrega. Mensagens seguidas do mesmo autor se juntam (sem repetir nome e
+// foto) e cada dia ganha um separador, como num app de chat.
 const chatBox = document.querySelector('[data-chat]');
 if (chatBox) {
-  // No celular a lista de conversas rola de lado: mostra a conversa aberta.
-  document.querySelector('.kb-chat-list a[aria-current="page"]')?.scrollIntoView({block: 'nearest', inline: 'center'});
+  const scroller = chatBox.querySelector('.kb-chat-scroll');
   const log = chatBox.querySelector('.kb-chat-log');
-  const form = chatBox.querySelector('.kb-chat-form');
+  const form = chatBox.querySelector('.kb-composer-bar');
   const input = form.querySelector('textarea');
+  const send = form.querySelector('.kb-send');
   const headers = {'Content-Type': 'application/json', 'X-Chat-CSRF': chatBox.dataset.csrf};
+  const GAP = 5 * 60 * 1000;   // até 5 min do mesmo autor = mesma sequência
   let timer = null;
-  const scrollDown = () => { log.scrollTop = log.scrollHeight; };
+  const nearBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
+  const scrollDown = () => { scroller.scrollTop = scroller.scrollHeight; };
+  const svgIcon = (name) => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', `${document.querySelector('.kb-send use')?.getAttribute('href').split('#')[0]}#${name}`);
+    svg.append(use);
+    return svg;
+  };
   const render = (m) => {
     const li = document.createElement('li');
-    const mine = m.autor === 'sato';
-    li.className = `kb-msg${mine ? ' mine' : ''}${m.status !== 'done' ? ` ${m.status}` : ''}`;
-    li.dataset.id = m.id;
-    li.dataset.status = m.status;
-    const img = document.createElement('img');
-    img.src = m.avatar;
-    img.alt = ''; img.width = 32; img.height = 32;
+    li.className = `kb-msg${m.autor === 'sato' ? ' mine' : ''}${m.status !== 'done' ? ` ${m.status}` : ''}`;
+    Object.assign(li.dataset, {id: m.id, status: m.status, autor: m.autor, at: m.criado_em});
+    const mate = document.querySelector(`.kb-conv[href$="/time/${m.autor}"]`);
+    if (mate?.style.getPropertyValue('--agent')) li.style.setProperty('--agent', mate.style.getPropertyValue('--agent'));
+    const img = Object.assign(document.createElement('img'), {src: m.avatar, alt: '', width: 28, height: 28, className: 'kb-msg-pic'});
     const body = document.createElement('div');
     body.className = 'kb-msg-body';
     const meta = document.createElement('p');
@@ -408,28 +417,59 @@ if (chatBox) {
     who.textContent = m.nome;
     const time = document.createElement('time');
     time.dateTime = m.criado_em;
-    time.textContent = ` ${clock(m.criado_em)}`;
-    meta.append(who, time);
-    body.append(meta);
-    if (m.status === 'done') body.append(richElement(m.texto));
+    time.textContent = clock(m.criado_em);
+    meta.append(who, ' ', time);
+    const bubble = document.createElement('div');
+    bubble.className = 'kb-bubble';
+    if (m.status === 'done') bubble.append(richElement(m.texto));
     else if (m.status === 'failed') {
       const p = document.createElement('p');
       p.className = 'kb-msg-error';
-      p.textContent = `Não respondeu: ${m.erro || 'erro'}`;
-      body.append(p);
+      p.append(svgIcon('triangle-exclamation-point'), `Não respondeu: ${m.erro || 'erro'}`);
+      bubble.append(p);
     } else {
       const p = document.createElement('p');
       p.className = 'kb-typing';
       p.setAttribute('aria-label', `${m.nome} está escrevendo`);
       p.append(document.createElement('span'), document.createElement('span'), document.createElement('span'));
-      body.append(p);
+      bubble.append(p);
     }
+    body.append(meta, bubble);
     li.append(img, body);
     return li;
   };
+  // Separadores de dia e sequências do mesmo autor, recalculados a cada mudança.
+  const dayKey = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toDateString(); };
+  const dayLabel = (iso) => {
+    const d = new Date(iso), today = new Date(), yesterday = new Date(Date.now() - 864e5);
+    if (d.toDateString() === today.toDateString()) return 'Hoje';
+    if (d.toDateString() === yesterday.toDateString()) return 'Ontem';
+    return d.toLocaleDateString('pt-BR', {weekday: 'long', day: 'numeric', month: 'long'});
+  };
+  const arrange = () => {
+    for (const sep of log.querySelectorAll('.kb-day')) sep.remove();
+    const items = [...log.querySelectorAll('.kb-msg')];
+    let prev = null;
+    for (const li of items) {
+      if (!prev || dayKey(prev.dataset.at) !== dayKey(li.dataset.at)) {
+        const sep = document.createElement('li');
+        sep.className = 'kb-day';
+        sep.setAttribute('role', 'separator');
+        sep.textContent = dayLabel(li.dataset.at);
+        li.before(sep);
+        prev = null;
+      }
+      const joined = prev && prev.dataset.autor === li.dataset.autor
+        && new Date(li.dataset.at) - new Date(prev.dataset.at) < GAP;
+      li.classList.toggle('cont', !!joined);
+      prev?.classList.toggle('cont-next', !!joined);
+      li.classList.remove('cont-next');
+      prev = li;
+    }
+  };
   const upsert = (m) => {
     log.querySelector('.kb-chat-empty')?.remove();
-    const old = log.querySelector(`[data-id="${m.id}"]`);
+    const old = log.querySelector(`.kb-msg[data-id="${m.id}"]`);
     const node = render(m);
     if (old) old.replaceWith(node); else log.append(node);
   };
@@ -439,19 +479,21 @@ if (chatBox) {
     const first = pending();
     if (!first) return;
     try {
+      const stick = nearBottom();
       const after = Number(first.dataset.id) - 1;
       const response = await fetch(`${chatBox.dataset.chat}?depois=${after}`, {credentials: 'same-origin'});
       if (response.ok) for (const m of await response.json()) upsert(m);
-      scrollDown();
+      arrange();
+      if (stick) scrollDown();
     } catch { /* tenta de novo */ }
     if (pending()) timer = setTimeout(poll, 2500);
   };
+  const syncSend = () => { send.disabled = !input.value.trim(); };
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const texto = input.value.trim();
     if (!texto) return;
-    const button = form.querySelector('button');
-    button.disabled = true;
+    send.disabled = true;
     try {
       const response = await fetch(chatBox.dataset.send, {method: 'POST', credentials: 'same-origin', headers,
                                                            body: JSON.stringify({texto})});
@@ -459,20 +501,24 @@ if (chatBox) {
       if (!response.ok) { alertBox(data.error || 'Não foi possível enviar.'); return; }
       input.value = '';
       for (const m of data) upsert(m);
+      arrange();
       scrollDown();
       if (!timer) timer = setTimeout(poll, 1500);
     } catch {
       alertBox('Sem conexão. Tente de novo.');
     } finally {
-      button.disabled = false;
+      syncSend();
       input.focus();
     }
   });
+  input.addEventListener('input', syncSend);
+  // Enter envia; Shift+Enter quebra linha. Durante a composição de um IME (keyCode 229 cobre o Safari),
+  // o Enter só confirma o caractere.
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-      event.preventDefault();
-      form.requestSubmit();
-    }
+    if (event.key !== 'Enter' || event.shiftKey) return;
+    event.preventDefault();
+    if (event.isComposing || event.keyCode === 229) return;
+    form.requestSubmit();
   });
   function alertBox(text) {
     let note = form.querySelector('.kb-chat-note');
@@ -486,8 +532,43 @@ if (chatBox) {
     setTimeout(() => note.remove(), 5000);
   }
   for (const t of log.querySelectorAll('time[datetime]')) t.textContent = clock(t.dateTime);
+  arrange();
+  syncSend();
   scrollDown();
+  if (matchMedia('(hover: hover)').matches) input.focus({preventScroll: true});
   if (pending()) timer = setTimeout(poll, 1500);
+}
+
+// Lista de conversas: busca pelo nome, papel, título do card ou projeto; horários no fuso do navegador.
+const convList = document.querySelector('[data-conv-list]');
+if (convList) {
+  const search = document.querySelector('[data-conv-search]');
+  const none = convList.querySelector('[data-conv-none]');
+  const plain = (text) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  const filter = () => {
+    const query = plain(search.value.trim());
+    let shown = 0;
+    for (const link of convList.querySelectorAll('.kb-conv')) {
+      const hit = !query || plain(link.dataset.convName || link.textContent).includes(query);
+      link.parentElement.hidden = !hit;
+      shown += hit;
+    }
+    for (const section of convList.querySelectorAll('.kb-conv-section')) {
+      section.hidden = !section.querySelector('li:not([hidden])');
+      if (query && section.tagName === 'DETAILS') section.open = true;
+    }
+    none.hidden = shown > 0;
+  };
+  // Também ao carregar: o navegador pode devolver o texto da busca ao voltar para a página.
+  if (search) { search.addEventListener('input', filter); if (search.value) filter(); }
+  const today = new Date().toDateString();
+  for (const t of convList.querySelectorAll('time[datetime]')) {
+    const d = new Date(t.dateTime);
+    if (Number.isNaN(d.getTime())) continue;
+    t.textContent = d.toDateString() === today ? clock(t.dateTime)
+      : d.toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'});
+  }
+  convList.querySelector('[aria-current="page"]')?.scrollIntoView({block: 'nearest'});
 }
 
 function clock(iso) {
