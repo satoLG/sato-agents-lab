@@ -34,7 +34,6 @@ LOCK_PATH = config.HERMES_HOME / "kanbagent-chat.lock"
 HISTORY = 12                 # mensagens anteriores que vão no prompt
 MAX_TEXT = 4000              # tamanho máximo de uma mensagem do Sato
 STALE = timedelta(minutes=20)
-CLAUDE_MODEL = {"planejador": "sonnet", "programador": "sonnet"}
 CLAUDE_TIMEOUT = 5 * 60
 CARD_REF = re.compile(r"(?<![\w&])#(\d{1,6})\b")
 GROUP = re.compile(r"card-(\d{1,9})")
@@ -214,7 +213,7 @@ def mentions(text):
     """Agentes do grupo citados com @nome (ou @slug), na ordem, sem repetir."""
     known = {}
     for slug in GROUP_MEMBERS:
-        known[slug] = known[team.AGENTS[slug]["nome"].lower()] = slug
+        known[slug] = known[team.AGENTS[slug]["nome"].lower()] = known[team.name(slug).lower()] = slug
     return list(dict.fromkeys(known[m.lower()] for m in MENTION.findall(text) if m.lower() in known))
 
 
@@ -232,14 +231,16 @@ def send(agent, text, now=None):
     if len(text) > MAX_TEXT:
         raise ValueError(f"Mensagem longa demais (máximo {MAX_TEXT} caracteres).")
     when = kb._iso(now)
+    # Nomes antes da transação: ler os ajustes dos agentes dentro dela esperaria o próprio lock.
+    repliers = mentions(text)[:MAX_MENTIONS] if card_id is not None else [agent]
+    names = {slug: team.name(slug) for slug in repliers}
     with closing(kb._connection()) as conn, kb._transaction(conn):
         _ensure(conn)
         busy = {r[0] for r in conn.execute("SELECT autor FROM agent_messages WHERE agent=? AND status IN"
                                             " ('pending','running')", (agent,))}
-        repliers = mentions(text)[:MAX_MENTIONS] if card_id is not None else [agent]
         for slug in repliers:
             if slug in busy:
-                raise kb.InvalidTransition(f"{team.AGENTS[slug]['nome']} ainda está respondendo.")
+                raise kb.InvalidTransition(f"{names[slug]} ainda está respondendo.")
         conn.execute("INSERT INTO agent_messages (agent, autor, texto, criado_em, atualizado_em)"
                      " VALUES (?,?,?,?,?)", (agent, "sato", text, when, when))
         for slug in repliers:
@@ -403,7 +404,7 @@ def plan_delegations(text):
             notes.append(f"no máximo {MAX_DELEGATIONS} agentes por vez")
             return ""
         asked.append((slug, request))
-        return f"\n@{team.AGENTS[slug]['nome']}, {request}\n"
+        return f"\n@{team.name(slug)}, {request}\n"
 
     clean = re.sub(r"\n{3,}", "\n\n", DELEGATE.sub(swap, text)).strip()
     return clean, asked, list(dict.fromkeys(notes))
@@ -459,7 +460,7 @@ def _cards_context(text):
 
 
 def name_of(autor):
-    return team.AGENTS[autor]["nome"] if autor in team.AGENTS else NAMES.get(autor, autor)
+    return team.name(autor) if autor in team.AGENTS else NAMES.get(autor, autor)
 
 
 VENDOR_PROMPT = """{instrucoes}
@@ -491,7 +492,7 @@ def build_vendor_prompt(history):
 def _leader_extra(message):
     if (message or {}).get("tipo") == WRAP_UP:
         return WRAP_UP_PROMPT
-    quem = ", ".join(f"{s} ({team.AGENTS[s]['nome']})" for s in DELEGATES)
+    quem = ", ".join(f"{s} ({team.name(s)})" for s in DELEGATES)
     return LEADER_PROMPT.format(limite=MAX_DELEGATIONS, quem=quem)
 
 
@@ -504,7 +505,7 @@ def build_prompt(agent, history, conv=None, message=None):
 
 
 def _build_prompt(agent, history, conv=None, message=None):
-    data = team.AGENTS[agent]
+    data = team.agent(agent)
     if data["motor"] == "persona":
         return build_vendor_prompt(history)
     others = ", ".join(f"{a['nome']} ({a['cargo'].lower()})" for a in team.team())
@@ -518,21 +519,21 @@ def _build_prompt(agent, history, conv=None, message=None):
         return GROUP_PROMPT.format(nome=data["nome"], cargo=data["cargo"], resumo=data["resumo"],
                                    faz="; ".join(data["faz"]).lower(), nao_faz=data["nao_faz"], card=card_id,
                                    time=others, acoes=ACTIONS[data["motor"]],
-                                   extra=_leader_extra(message) if agent == LEADER else "",
+                                   extra=(_leader_extra(message) if agent == LEADER else "") + team.instructions_block(agent),
                                    cards=_cards_context(f"#{card_id} {last_sato}"), historico="\n".join(lines))
     return PROMPT.format(nome=data["nome"], cargo=data["cargo"], resumo=data["resumo"],
                          faz="; ".join(data["faz"]).lower(), nao_faz=data["nao_faz"],
                          motor=team.agent(agent)["motor_desc"] if data["motor"] == "hermes" else
-                         f"Claude ({CLAUDE_MODEL.get(agent, 'sonnet')})",
+                         f"Claude ({data['modelo_chat'] or 'sonnet'})",
                          time=others, acoes=ACTIONS[data["motor"]], cards=_cards_context(last_sato),
                          extra=(mapper_context() if agent == MAPPER and conv in (None, MAPPER) else
-                                _leader_extra(message) if agent == LEADER else ""),
+                                _leader_extra(message) if agent == LEADER else "") + team.instructions_block(agent),
                          historico="\n".join(lines))
 
 
 def run_claude(agent, prompt):
     """Claude como `agent`, na pasta dele, sem ferramentas: (código, texto, custo)."""
-    model = CLAUDE_MODEL.get(agent, "sonnet")
+    model = team.agent(agent)["modelo_chat"] or "sonnet"
     script = (f"cd /home/agent && timeout {CLAUDE_TIMEOUT} /home/agent/.local/bin/claude -p \"$0\""
               f" --model {shlex.quote(model)} --max-turns 1 --output-format json")
     result = subprocess.run(["sudo", "-n", "-u", "agent", "-H", "bash", "-c", script, prompt],

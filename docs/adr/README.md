@@ -27,6 +27,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0019](0019-ideias-nascem-no-chat-e-quadro-por-projeto.md) | Ideias nascem no chat com o Mapeador; quadro por projeto | Aceito |
 | [0020](0020-lider-delega-ao-time-com-limites.md) | O Líder delega ao time no chat, com limites | Aceito |
 | [0021](0021-fluxo-configuravel-por-projeto.md) | Fluxo configurável por projeto: gatilho → agentes → aprovação | Aceito |
+| [0022](0022-agentes-ajustaveis-sem-codigo.md) | Agentes ajustáveis sem código, dentro do papel | Aceito |
 
 ## Modelo
 

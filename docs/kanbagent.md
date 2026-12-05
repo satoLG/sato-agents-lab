@@ -95,6 +95,25 @@ ligados à mão: nascem do fluxo. Links e arquivos de referência entram enquant
 | Líder | Hermes `default` (o núcleo) | nenhuma | o Sato Agent principal: cria cards, comenta, coordena e conversa |
 | Vendedor | persona da home (`personas/sato_agent.md`) no Hermes `default` | nenhuma | só conversa, como responde aos visitantes |
 
+### Ajustar os agentes sem código (ADR 0022)
+
+Em `/kanbagent/agentes/<slug>` (botão de engrenagem na página Time) o Sato muda, por agente:
+
+| Campo | Onde vale | Limite |
+|---|---|---|
+| Nome | chat, @menção (o nome padrão continua valendo), prompts dos colegas, páginas | uma palavra, 2–20, único, não reservado |
+| Cargo, frase curta, resumo, cor | páginas e prompts | 60 / 100 / 400 caracteres, `#rrggbb` |
+| Faz / Não faz | descrição do papel nos prompts | 6 linhas de 120 / 300 caracteres |
+| Instruções | fim de todo prompt dele: chat e a tarefa da etapa (proposta, plano, cada tarefa, revisão) | 2000 caracteres |
+| Modelo no chat | Planejador e Programador (Claude): haiku, sonnet ou opus | só o chat |
+
+O Vendedor só muda a aparência: o que ele diz é a persona pública (`personas/sato_agent.md`). Fica no
+código: motor e perfil do Hermes, etapa de cada agente, permissões (quem escreve proposta, move, aprova,
+delega, cria card), limites (ferramentas, tempo, tarefas, delegações) e o modelo da execução, que sai do
+plano. As instruções entram com um aviso de que não vencem as regras do pedido; isso orienta o modelo,
+mas quem garante as regras é o servidor, que recusa o que o papel não permite. Os ajustes ficam em
+`agent_settings` (JSON só com o que difere do padrão); campo apagado volta ao padrão.
+
 ### O Líder delega (ADR 0020)
 
 No chat (DM do Líder ou grupo de um card), o Líder pode pedir ajuda ao time terminando a resposta com até

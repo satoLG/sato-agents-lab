@@ -85,3 +85,12 @@ def test_missing_hermes_binary_is_a_clear_error(db, tmp_path, monkeypatch):
 ])
 def test_progress_lines_are_short_and_readable(event, text):
     assert worker.describe(event) == text
+
+
+def test_proposal_prompt_carries_the_mapper_instructions(db):
+    from hermes_dashboard import kanbagent_team as team
+    team.save("requisitos", {"instrucoes": "Critério sempre com teste automatizado."})
+    asked()
+    prompts = []
+    worker.drain(lambda prompt, on_event: (prompts.append(prompt), (1, "parei"))[1])
+    assert "Critério sempre com teste automatizado." in prompts[0]

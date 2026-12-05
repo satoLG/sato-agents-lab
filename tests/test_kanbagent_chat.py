@@ -262,3 +262,50 @@ def test_mapper_card_follows_the_project_flow(db):
     chat.drain({"hermes": lambda a, p: (0, 'Ok.<novo_card>{"titulo": "CSV", "projeto": "lab"}</novo_card>', 0.0)})
     assert "a proposta já começou" in chat.messages("requisitos")[-1]["texto"]
     assert kb.cards()[0]["etapa_atual"] == "proposta"
+
+
+# --- agentes ajustados sem código (ADR 0022) ------------------------------------------------------------
+
+def test_sato_renames_and_instructs_agents_within_limits(db):
+    from hermes_dashboard import kanbagent_team as team
+    saved = team.save("revisor", {"nome": "Cético", "cargo": "Revisor chato", "cor": "#112233",
+                                  "faz": "Confere PR\n\nCobra teste", "instrucoes": "Seja duro.", "modelo_chat": "opus"})
+    assert saved == {"nome": "Cético", "cargo": "Revisor chato", "cor": "#112233", "faz": ["Confere PR", "Cobra teste"],
+                     "instrucoes": "Seja duro."}                    # modelo do chat só existe nos agentes Claude
+    assert team.agent("revisor")["nome"] == "Cético" and team.agent("revisor")["personalizado"]
+    assert chat.mentions("@cético e @Revisor") == ["revisor"]         # nome novo e o antigo funcionam
+    prompt = chat.build_prompt("revisor", [])
+    assert "agente Cético (Revisor chato)" in prompt and "## Preferências do Sato para você\nSeja duro." in prompt
+    assert "Cético (revisor chato)" in chat.build_prompt("hermes", [])  # os colegas conhecem o nome novo
+
+    for bad, message in (({"nome": "Mapeador"}, "já é de outro agente"), ({"nome": "sato"}, "reservado"),
+                         ({"nome": "dois nomes"}, "uma palavra"), ({"cor": "vermelho"}, "#rrggbb"),
+                         ({"instrucoes": "x" * 2001}, "2000"), ({"faz": "\n".join("abcdefg")}, "até 6 linhas")):
+        with pytest.raises(ValueError, match=message):
+            team.save("revisor", bad)
+    with pytest.raises(ValueError):
+        team.save("planejador", {"modelo_chat": "gpt-5"})
+    team.save("planejador", {"modelo_chat": "opus"})
+    seen = {}
+    chat.send("planejador", "oi")
+    chat.drain({"claude": lambda agent, prompt: (seen.update(p=prompt), (0, "oi", 0.0))[1]})
+    assert "Motor: Claude (opus)" in seen["p"]
+
+    assert team.save("vendedor", {"instrucoes": "fale de mim", "nome": "Anfitrião"}) == {"nome": "Anfitrião"}
+    assert team.instructions_block("vendedor") == ""                  # a persona pública não muda por aqui
+    team.save("revisor", {"nome": "", "cargo": "", "faz": "", "cor": "", "instrucoes": ""})
+    assert not team.agent("revisor")["personalizado"]                 # tudo apagado = padrão
+    team.reset("vendedor")
+    assert team.name("vendedor") == "Vendedor"
+
+
+def test_mentions_inside_send_do_not_wait_for_their_own_lock(db):
+    import time
+    from hermes_dashboard import kanbagent_team as team
+    team.save("planejador", {"nome": "Arquiteto"})
+    card = kb.create_card("CSV", "x", "sato")
+    team.overrides(force=True)
+    team._cache["at"] = 0                          # força a leitura do banco durante o send
+    started = time.monotonic()
+    sent = chat.send(f"card-{card}", "@Arquiteto quanto custa?")
+    assert time.monotonic() - started < 2 and sent[-1]["autor"] == "planejador"

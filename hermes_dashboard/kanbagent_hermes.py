@@ -126,7 +126,8 @@ def handle(job, runner=run_requisitos):
             kb.job_progress(job["id"], text)
 
     try:
-        code, text = runner(PROMPT.format(id=item["id"], titulo=item["titulo"]), on_event)
+        code, text = runner(PROMPT.format(id=item["id"], titulo=item["titulo"]) + team.instructions_block("requisitos"),
+                            on_event)
     except Exception as error:   # o pedido nunca fica preso por erro nosso
         LOG.exception("kanbagent: Hermes falhou no card %s", item["id"])
         code, text = 1, str(error)

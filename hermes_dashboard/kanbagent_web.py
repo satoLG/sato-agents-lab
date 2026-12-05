@@ -365,6 +365,37 @@ def settings_page():
                    custom={a: kanbagent_avatars.custom(a) is not None for a in names})
 
 
+@bp.get("/agentes/<slug>")
+def agent_page(slug):
+    """Ajustar um agente sem código (ADR 0022): o que muda aqui e o que continua no código."""
+    current = team.agent(slug)
+    if current is None:
+        abort(404)
+    return _render("kanbagent/agent.html", agent=current, fields=team.editable(slug), models=team.CHAT_MODELS,
+                   limits=team.LIMITS, max_faz=team.MAX_FAZ)
+
+
+@bp.post("/agentes/<slug>")
+def agent_save(slug):
+    if slug not in team.AGENTS:
+        abort(404)
+    try:
+        team.save(slug, request.form)
+        flash(f"{team.name(slug)} atualizado. Vale a partir da próxima mensagem ou pedido.", "info")
+    except ValueError as error:
+        flash(str(error), "error")
+    return redirect(url_for("kanbagent.agent_page", slug=slug), code=303)
+
+
+@bp.post("/agentes/<slug>/padrao")
+def agent_reset(slug):
+    if slug not in team.AGENTS:
+        abort(404)
+    team.reset(slug)
+    flash(f"{team.name(slug)} voltou ao padrão.", "info")
+    return redirect(url_for("kanbagent.agent_page", slug=slug), code=303)
+
+
 @bp.get("/avatar/<author>")
 def avatar(author):
     try:

@@ -263,3 +263,21 @@ body.kb-app .kb-composer-bar textarea { flex: 1; inline-size: 100%; min-inline-s
 .kb-app input[type="checkbox"][switch]:focus-visible { outline: 3px solid var(--kb-accent); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .kb-app input[type="checkbox"][switch], .kb-app input[type="checkbox"][switch]::before { transition: none; } }
 .kb-flow-chip { text-decoration: none; }
+
+/* ajustes de um agente (ADR 0022): rótulo em cima, ajuda logo abaixo, uma coluna */
+.kb-app .kb-agent-head { display: flex; align-items: center; justify-content: flex-start; gap: 16px; }
+.kb-agent-form, .kb-agent-fixed { max-inline-size: 720px; }
+.kb-agent-form fieldset { margin: 0; padding: 12px 0 4px; border: 0; border-block-start: 1px solid var(--kb-line); display: grid; gap: 14px; }
+.kb-agent-form legend { padding: 0 0 4px; font-weight: 600; }
+.kb-field { display: grid; gap: 4px; }
+.kb-field label { font-size: .85rem; color: var(--kb-ink); }
+.kb-app .kb-agent-form :where(input:not([type=color]), textarea, select) { font-size: max(1rem, 1em); }
+.kb-help { margin: 0; font-size: .8rem; color: var(--kb-muted); text-wrap: pretty; }
+.kb-field-color input[type=color] { inline-size: 56px; block-size: 36px; padding: 2px; border-radius: 8px; cursor: pointer; }
+.kb-agent-fixed { margin-block-start: 16px; }
+.kb-agent-fixed h2 { display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+.kb-agent-fixed h2 svg { inline-size: 16px; block-size: 16px; }
+.kb-agent-fixed ul { margin: 0 0 12px; padding-inline-start: 18px; display: grid; gap: 6px; color: var(--kb-muted); font-size: .9rem; }
+.kb-agent-actions { display: flex; gap: 8px; margin: 0; }
+.kb-agent-actions .kb-agent-talk { flex: 1; }
+.kb-agent-edit { display: inline-grid; place-items: center; min-inline-size: 44px; }
