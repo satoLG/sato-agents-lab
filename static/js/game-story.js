@@ -8,7 +8,8 @@ import {STORY,ENDINGS,START,wrap} from './story-script.js';
 // image assets). Each story node draws a small pixel scene with a 16x16
 // robot, types its text letter by letter and offers two choices with a
 // shrinking timer. Keyboard (arrows, 1/2, Enter), mouse and touch work: the
-// choices are real buttons laid over the canvas. The 3D robot stands in the
+// two choices are big buttons under the screen, red on the left and blue on
+// the right; the other menus are real buttons laid over the canvas rows. The 3D robot stands in the
 // room in front of the book and reacts with its face (ADR 0024).
 export const SCREEN={width:256,height:192,scene:112};
 export const PALETTE=['#000000','#0000d7','#d70000','#d700d7','#00d700','#00d7d7','#d7d700','#d7d7d7','#000000','#0000ff','#ff0000','#ff00ff','#00ff00','#00ffff','#ffff00','#ffffff'];
@@ -64,8 +65,11 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
  const display=document.createElement('div');display.className='story-display';
  const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;canvas.setAttribute('aria-hidden','true');
  const buttons=document.createElement('div');buttons.className='story-options';buttons.setAttribute('role','group');
+ const choices=document.createElement('div');choices.className='story-choices';choices.setAttribute('role','group');
  const live=document.createElement('p');live.className='sr-only';live.setAttribute('aria-live','polite');
- display.append(canvas,buttons);border.append(display);screen.append(border,live);layer.append(screen);
+ display.append(canvas,buttons);border.append(display);screen.append(border,choices,live);layer.append(screen);
+ const box=()=>menu?.kind==='choice'?choices:buttons,inMenu=el=>buttons.contains(el)||choices.contains(el);
+ function mark(){[...box().children].forEach((button,i)=>{button.dataset.selected=String(i===menu.index);});}
  const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
  const patterns=new Map();
  function pattern(a,b){const key=`${a}-${b}`;if(!patterns.has(key)){const tile=document.createElement('canvas');tile.width=tile.height=2;const c=tile.getContext('2d');c.fillStyle=PALETTE[a];c.fillRect(0,0,2,2);c.fillStyle=PALETTE[b];c.fillRect(0,0,1,1);c.fillRect(1,1,1,1);patterns.set(key,ctx.createPattern(tile,'repeat'));}return patterns.get(key);}
@@ -97,19 +101,22 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
  function say(text){live.textContent='';requestAnimationFrame(()=>{live.textContent=text;});}
  // A menu: labels with their canvas rects and actions; buttons mirror it.
  function setMenu(items,{index=0,kind='menu'}={}){
-  const focused=buttons.contains(document.activeElement)||document.activeElement===layer;
-  menu={items,index:Math.min(index,items.length-1),kind};buttons.replaceChildren(...items.map((item,i)=>{
+  const focused=inMenu(document.activeElement)||document.activeElement===layer;
+  menu={items,index:Math.min(index,items.length-1),kind};
+  (kind==='choice'?buttons:choices).replaceChildren();
+  box().replaceChildren(...items.map((item,i)=>{
    const button=document.createElement('button');button.type='button';button.className='story-option';button.textContent=sentence(item.label);
-   const [x,y,w,h]=item.rect;Object.assign(button.style,{left:`${x/W*100}%`,top:`${y/H*100}%`,width:`${w/W*100}%`,height:`${h/H*100}%`});
+   if(kind==='choice'){button.classList.add('story-choice');button.dataset.side=i?'right':'left';}
+   else{const [x,y,w,h]=item.rect;Object.assign(button.style,{left:`${x/W*100}%`,top:`${y/H*100}%`,width:`${w/W*100}%`,height:`${h/H*100}%`});}
    button.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse')select(i);});
    button.addEventListener('focus',()=>select(i,false));
    button.addEventListener('click',event=>{if(event.detail===0)return;event.stopPropagation();select(i,false);confirm();});
    return button;
   }));
-  if(focused)buttons.children[menu.index]?.focus({preventScroll:true});
+  mark();if(focused)box().children[menu.index]?.focus({preventScroll:true});
  }
- function clearMenu(){const focused=buttons.contains(document.activeElement);menu=null;buttons.replaceChildren();if(focused)layer.focus({preventScroll:true});}
- function select(i,beep=true){if(!menu||i===menu.index||i<0||i>=menu.items.length)return;menu.index=i;if(beep)sound('cursor');if(buttons.contains(document.activeElement))buttons.children[i]?.focus({preventScroll:true});}
+ function clearMenu(){const focused=inMenu(document.activeElement);menu=null;buttons.replaceChildren();choices.replaceChildren();if(focused)layer.focus({preventScroll:true});}
+ function select(i,beep=true){if(!menu||i===menu.index||i<0||i>=menu.items.length)return;menu.index=i;mark();if(beep)sound('cursor');if(inMenu(document.activeElement))box().children[i]?.focus({preventScroll:true});}
  function confirm(){if(!menu)return;const item=menu.items[menu.index];sound('choose');item.action();}
 
  // Screens.
@@ -138,7 +145,7 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
   onEnding({ending:id,found:found.length,fresh});
  }
  function typed(){
-  if(node.choices){setMenu(node.choices.map((choice,i)=>({label:`${i+1} ${L(choice.pt,choice.en)}`,rect:[4,158+i*13,248,12],action:()=>go(choice.to)})),{kind:'choice'});say(node.choices.map((choice,i)=>`${i+1}: ${sentence(L(choice.pt,choice.en))}`).join('. '));}
+  if(node.choices){setMenu(node.choices.map(choice=>({label:L(choice.pt,choice.en),action:()=>go(choice.to)})),{kind:'choice'});say(node.choices.map((choice,i)=>`${i+1}: ${sentence(L(choice.pt,choice.en))}`).join('. '));}
   else if(node.next)setMenu([{label:L('> CONTINUAR','> CONTINUE'),rect:[4,171,248,12],action:()=>go(node.next)}],{kind:'next'});
   else if(node.ending!==undefined)endingAt=time+(reduced()?.3:1.1);
  }
@@ -237,7 +244,10 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
    if(typing()&&left<0&&left>-chars.length-1&&Math.floor(time*6)%2)rect(4+width(part)+2,118+i*10,5,7,BC);});
  }
  function drawMenu(){
-  if(!menu)return;menu.items.forEach((item,i)=>{const [x,y,w,h]=item.rect,on=i===menu.index;if(on)rect(x,y,w,h,BW);
+  if(!menu)return;
+  // The choices are the red and blue buttons under the screen.
+  if(menu.kind==='choice'){const on=reduced()||Math.floor(time*2)%2;print('<',8,166,on?BR:R,2);print('>',W-18,166,on?BC:C,2);centre(L('ESCOLHA','CHOOSE'),168,BW);return;}
+  menu.items.forEach((item,i)=>{const [x,y,w,h]=item.rect,on=i===menu.index;if(on)rect(x,y,w,h,BW);
    const label=item.label;print(label,menu.kind==='choice'||menu.kind==='next'?x+4:x+(w-width(label))/2,y+3,on?K:menu.kind==='choice'?BC:BW);});
  }
  function draw(){

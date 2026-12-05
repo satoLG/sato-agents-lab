@@ -36,7 +36,7 @@ export function createForestTerrain(){
 // peek out from behind trunks. Heights are the target centre when up.
 const range=(x,z,lift)=>({x,z,y:forestGroundHeight(x,z)+lift});
 export const ARCHERY={
- stand:{x:-1.6,z:.4},aim:{x:-3,z:-6.5},stump:{x:.35,z:1.9},
+ stand:{x:-1.6,z:.4},aim:{x:-3,z:-6.5},stump:{x:-2.7,z:1.6},
  bushes:[[-5.7,-4.3,1.05],[-3.3,-4.9,.95],[-.9,-4.1,.85],[-6.2,-6.9,1.1],[-.6,-6.9,.95]],
  pop:[range(-5.75,-4.95,1.65),range(-3.3,-5.55,1.6),range(-.95,-4.7,1.5),range(-6.25,-7.6,1.7),range(-.6,-7.55,1.6),range(-3.7,-9.1,2.2)],
  move:[{a:range(-5.4,-9,2.2),b:range(-.9,-9.35,2.2)},{a:range(-5.6,-5.1,1.65),b:range(-3.4,-5.6,1.6)}],
@@ -116,7 +116,7 @@ export async function createHomeForest(root,art){
  const {stump}=ARCHERY,stumpY=forestGroundHeight(stump.x,stump.z),bark=new T.MeshStandardMaterial({color:'#6b4f36',roughness:1,flatShading:true}),rings=new T.MeshStandardMaterial({color:'#c8a873',roughness:1});
  const stumpMesh=new T.Mesh(new T.CylinderGeometry(.34,.42,.5,9),[bark,rings,rings]);stumpMesh.position.set(stump.x,stumpY+.22,stump.z);stumpMesh.name='archery-stump';root.add(stumpMesh);
  const bowRest=new T.Mesh(new T.TorusGeometry(.42,.022,5,14,1.9),new T.MeshStandardMaterial({color:'#8a5a2e',roughness:.8}));bowRest.rotation.set(-Math.PI/2,0,.4);bowRest.position.set(stump.x-.05,stumpY+.49,stump.z);bowRest.name='archery-bow-rest';root.add(bowRest);
- obstacles.push({x:stump.x,z:stump.z,radius:.42});
+ obstacles.push({x:stump.x,z:stump.z,radius:.42,low:true});
  // Shore and trunks inside the playable clearing are solid too.
  for(const tree of trees)if(tree.x>-12&&tree.x<9&&tree.z>-11&&tree.z<11)obstacles.push({x:tree.x,z:tree.z,radius:.3});
  for(let z=-9;z<-.7;z+=.35){const p=forestWaterProfile(z);obstacles.push({minX:p.center-p.width-.35,maxX:p.center+p.width+.35,minZ:z-.2,maxZ:z+.2});}
@@ -128,5 +128,5 @@ export async function createHomeForest(root,art){
  }
  stones.name='shore-stones';root.add(stones);
  return {navigation:{minX:-11,maxX:7,minZ:-8.5,maxZ:8.5,obstacles},groundHeight:forestGroundHeight,
-  interactions:[{id:'archery',position:new T.Vector3(stump.x,stumpY+.5,stump.z),radius:1.9}],game:'archery',tick(t){water.userData.waterTime.value=t;grass.tick(t);}};
+  interactions:[{id:'archery',position:new T.Vector3(stump.x,stumpY+.5,stump.z),radius:1.9,marker:{y:stumpY+1.35,size:1.1}}],game:'archery',tick(t){water.userData.waterTime.value=t;grass.tick(t);}};
 }

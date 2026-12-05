@@ -24,11 +24,10 @@ export function createHomeLaboratory(root,art){
  for(const [x,z,w,d] of [[0,-10,18,.3],[0,10,18,.3],[-9,0,.3,20],[9,0,.3,20]]){
   const wall=box(root,w,5.4,d,surface(wallMap,Math.max(w,d),5.4,'#ccd6da'),x,2.57,z);wall.name='test-chamber-wall';
  }
- // The combat test console: a pedestal with a red button on a marked pad.
+ // The combat test console: a pedestal with a red button.
  const station=new T.Group();station.name='combat-console';station.position.set(COMBAT.console.x,0,COMBAT.console.z);root.add(station);
  art.cylinder(station,.3,.9,'#2b3034',0,.45,0,.24).name='combat-console-pedestal';
  art.cylinder(station,.13,.08,art.glow('#ff3b30'),0,.94,0).name='combat-console-button';
- art.ring(station,.95,.035,art.glow('#ff3b30'),0,.02,0,true).name='combat-console-pad';
- return {navigation:{minX:-8.8,maxX:8.8,minZ:-9.8,maxZ:9.8,obstacles:[{x:COMBAT.console.x,z:COMBAT.console.z,radius:.35}]},groundHeight:()=>0,
-  interactions:[{id:'combat',position:new T.Vector3(COMBAT.console.x,0,COMBAT.console.z),radius:1.9}],game:'combat'};
+ return {navigation:{minX:-8.8,maxX:8.8,minZ:-9.8,maxZ:9.8,obstacles:[{x:COMBAT.console.x,z:COMBAT.console.z,radius:.35,low:true}]},groundHeight:()=>0,
+  interactions:[{id:'combat',position:new T.Vector3(COMBAT.console.x,0,COMBAT.console.z),radius:1.9,marker:{y:1.45,size:1.1}}],game:'combat'};
 }

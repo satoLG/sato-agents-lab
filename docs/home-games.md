@@ -11,8 +11,16 @@ Cada cenário da home ganha um minigame, com ranking público
 
 ## Como funciona
 
-- **Entrada**: o botão do jogo na barra do chat (alvo na floresta, espadas no laboratório, livro no
-  quarto) ou, explorando, `E`/toque perto do toco com o arco, do console vermelho do lab ou do livro.
+- **Entrada**: só dentro da cena. A barra do chat tem apenas o botão de explorar; uma seta 3D grande
+  gira sobre o objeto que abre o jogo (toco com o arco, console vermelho do lab, livro do quarto) e,
+  perto dele, `E`/toque abre o diálogo. A seta some durante o jogo (`showMarkers`).
+- **Diálogo**: duas linhas de resumo, de propósito misteriosas, nome e ranking. Os controles aparecem
+  como dica durante o jogo.
+- **Modo jogo**: explorando ou jogando, `#home` não deixa selecionar texto nem abrir menus de toque,
+  e o pinça/duplo toque do navegador não dão zoom na página (`touch-action:none`, `gesturestart`).
+- **Câmera ao explorar** (`home-navigation.js`): começa mais afastada (`ZOOM.start`) e a roda do
+  mouse ou a pinça com dois dedos aproximam e afastam. Obstáculos baixos (`low`: toco, console) não
+  puxam a câmera para perto, então a vista de frente mantém o enquadramento.
 - **Cena** (`home-scene.js`): `startGame(kind, hooks)` cria o jogo, que assume o robô, a câmera e uma
   camada de entrada (`#game-layer`); `stopGame()` devolve tudo. Portal, exploração, imitação e
   reações ficam bloqueados durante o jogo.
@@ -37,7 +45,8 @@ Cada cenário da home ganha um minigame, com ranking público
 
 ## Teste de combate
 
-- O braço direito vira espada (o mesmo braço-remo, esticado e afinado); o esquerdo fica de guarda.
+- O braço direito vira espada (o mesmo braço-remo, esticado e afinado) com empunhadura: guarda,
+  cabo, pomo e uma gema azul onde a lâmina sai do corpo. O esquerdo fica de guarda.
   Câmera alta atrás do robô, sob o teto, seguindo-o pela sala.
 - Ondas: robôs pretos de olhos vermelhos são marcados no chão, caem do teto e cercam o jogador. Cada
   onda (`waveRules`) traz mais robôs, com mais vida, mais rápidos e com preparo de soco mais curto;
@@ -47,12 +56,15 @@ Cada cenário da home ganha um minigame, com ranking público
 - Espada: combo de três golpes (o terceiro gira 360° e vale o dobro), mira suave no robô mais
   próximo, rastro azul na lâmina, faíscas e uma pausa curta no impacto. Acertos empurram e fazem o
   robô cambalear; o último o derruba como boneco de pano, até deitar no chão e sumir.
+- Golpe giratório: segurar o ataque por 0,8 s carrega (a lâmina brilha, o anel do botão enche); ao
+  soltar, a espada gira 2,3 voltas e acerta todos em volta, com alcance maior e dano 3.
 - Esquiva: arrancada curta com imagens residuais azuis, atravessa socos (invulnerável) e cancela o
   golpe em curso. Recarga de 0,55 s.
 - Pontos: 100 × onda por robô, +5% por acerto do combo (até +100%); onda concluída vale 250 × onda,
   em dobro sem levar dano, e devolve 20 de vida. A partida acaba quando a vida zera.
-- Controles: WASD/setas, J/clique/Espaço ataca, Shift/K/botão direito esquiva. No toque, arrastar
-  na metade esquerda anda e os botões à direita atacam e esquivam.
+- Controles: WASD/setas, J/clique/Espaço ataca (segurar carrega o giro), Shift/K/botão direito
+  esquiva. No toque, arrastar na metade esquerda anda; o botão da espada é um analógico: arrastar
+  mira o golpe (trava só num robô perto da direção), soltar ataca e segurar até carregar gira.
 - No servidor a partida vale de 10 s a 1 h, com até 3000 pontos por segundo jogado.
 
 ## Código-Fonte (história do livro)
@@ -63,27 +75,32 @@ Cada cenário da home ganha um minigame, com ranking público
   procedural.
 - Fluxo: tela de carga com listras na borda, tela de título (começar, coleção de finais, liga/desliga
   o tempo), cenas com texto digitado letra a letra com bipes e duas escolhas. A escolha em destaque
-  aparece invertida; com o tempo ligado, uma barra de 10 s encolhe e escolhe a destacada ao zerar.
+  ganha contorno branco; com o tempo ligado, uma barra de 10 s encolhe e escolhe a destacada ao zerar.
   Sob movimento reduzido o texto aparece inteiro, sem tremida, e o tempo começa desligado.
 - Roteiro (`static/js/story-script.js`, em português e inglês): 8 finais, 5 ruins (FIM com estática e
   tremida), 2 bons e 1 verdadeiro (FINAL). Num final dá para voltar à última escolha ou recomeçar;
   em "Produção em chamas", "Defender o lab" leva ao laboratório e abre o teste de combate.
 - O robô 3D fica de pé diante do livro, muda a expressão a cada cena e vira para a câmera quando
   fala com quem está do outro lado da tela.
-- Controles: setas/WASD e Enter (ou 1 e 2), mouse e toque. As opções são botões de verdade sobre o
-  canvas (foco, leitor de tela) e uma região `aria-live` lê o texto e as escolhas.
+- Controles: setas/WASD e Enter (ou 1 e 2), mouse e toque. As duas escolhas são botões grandes sob
+  a tela, vermelho à esquerda e azul à direita; os outros menus são botões sobre as linhas do canvas.
+  Uma região `aria-live` lê o texto e as escolhas.
 - Ranking: cada final alcançado é postado (pontuação = número do final) e o ranking conta finais
   diferentes por nome. A coleção local fica em `localStorage` (`sato-story-endings`).
 
 ## Testes
 
 - `tests/test_games.py`: dono do nome, partida única, tempos e pontuações impossíveis, limite por IP.
-- `tests/browser/home-archery.spec.cjs`: entrada pelo botão e pelo toco, acerto real com pontuação,
+- `tests/browser/home-archery.spec.cjs`: entrada pelo toco (seta some no jogo), acerto real com pontuação,
   envio ao ranking, mouse/teclado/toque e saída.
 - `tests/game-combat.test.mjs`: regras das ondas e pontuação.
 - `tests/browser/home-combat.spec.cjs`: espada e combo derrubando robôs (boneco de pano até o chão),
-  dano, derrota e ranking, esquiva atravessando soco, toque, ondas e entrada pelo console.
+  dano, derrota e ranking, esquiva atravessando soco, analógico de ataque (mira e giro carregado),
+  empunhadura, ondas e entrada pelo console.
 - `tests/story-script.test.mjs`: todos os finais alcançáveis, saídas válidas, textos que cabem na tela
   e na fonte de pixels.
 - `tests/browser/home-story.spec.cjs`: boot, título, texto digitado, escolhas por teclado/mouse,
-  finais postados no ranking, voltar à última escolha, tempo, "Defender o lab" e celular.
+  botões vermelho/azul, finais postados no ranking, voltar à última escolha, tempo, "Defender o lab"
+  e celular.
+- `tests/browser/home-exploration.spec.cjs`: enquadramento da floresta, câmera mais afastada ao
+  explorar, zoom pela roda e pela pinça, e o modo jogo sem seleção de texto.

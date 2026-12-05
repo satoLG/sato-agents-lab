@@ -12,7 +12,7 @@ async function setup(page){
  await page.route('**/api/games/*/leaderboard*',route=>route.fulfill({json:{entries:[]}}));
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
-  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;}};`;
+  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x,0,z);},get marker(){return sets.get(currentScenario).root.getObjectByName('game-marker')?.visible;},};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
@@ -21,9 +21,14 @@ async function setup(page){
 }
 const qa=(page,fn,arg)=>page.evaluate(fn,arg);
 const story=page=>qa(page,()=>{const q=__gameQA.game.qa;return {phase:q.phase,node:q.node,menu:q.menu,index:q.index,found:q.found,typing:q.typing};});
+// Games start inside the scene: explore, walk up to the object under the big
+// arrow and press E (there is no menu button for them).
+async function open(page,x,z){
+ await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.evaluate(([x,z])=>__gameQA.place(x,z),[x,z]);
+ await expect(page.locator('#home-interact')).toBeVisible();await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();
+}
 async function begin(page,name='Leitor Azul'){
- await expect(page.locator('#home-play')).toHaveAttribute('aria-label','Ler o livro');
- await page.locator('#home-play').click();await expect(page.locator('#game-dialog')).toBeVisible();
+ await open(page,2.4,-1.2);
  await expect(page.locator('#game-title')).toHaveText('Código-Fonte');await expect(page.locator('#story-intro')).toBeVisible();await expect(page.locator('#game-intro')).toBeHidden();
  await page.locator('#game-name').fill(name);await page.locator('#game-start').click();
  await expect(page.locator('.story-screen canvas')).toBeVisible();await expect(page.locator('#game-dialog')).toBeHidden();
@@ -46,7 +51,9 @@ test('the 8-bit screen boots, types the story and branches to a ranked ending',a
  // The text types letter by letter; Enter completes it, then the choices show.
  await expect.poll(async()=>(await story(page)).typing).toBe(true);
  await page.keyboard.press('Enter');await choices(page,false);
- await expect(options).toHaveCount(2);await expect(options.nth(1)).toHaveText('2 ler o livro');
+ await expect(options).toHaveCount(2);await expect(options.nth(1)).toHaveText('Ler o livro');
+ // The two choices are the big buttons under the screen: red left, blue right.
+ await expect(page.locator('.story-choice')).toHaveCount(2);await expect(page.locator('.story-choice').first()).toHaveAttribute('data-side','left');await expect(page.locator('.story-choice').nth(1)).toHaveAttribute('data-side','right');
  await expect(page.locator('.story-screen [aria-live]')).toContainText('2: Ler o livro');
  await page.keyboard.press('ArrowDown');expect((await story(page)).index).toBe(1);await page.keyboard.press('Enter');
  await expect.poll(async()=>(await story(page)).node).toBe('read');await choices(page);

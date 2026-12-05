@@ -55,6 +55,27 @@ test('forest works all around, stops at shore/hedges and returns to the robot',a
  await scenario(page,'Padrão','black');await expect(page.locator('#home-explore')).toBeVisible();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);
 });
 
+test('forest front view keeps its framing; exploring starts farther and the wheel or a pinch zooms',async({page})=>{
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'forest');
+ await expect(page.locator('#home')).toHaveAttribute('data-scenario','forest',{timeout:30000});await page.waitForTimeout(800);
+ // The archery stump in front of the robot no longer pulls the camera in (and the fov out).
+ expect((await sample(page)).fov).toBeLessThan(50);
+ await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.waitForTimeout(900);
+ const reach=s=>Math.hypot(s.camera[0]-s.position[0],s.camera[1]-s.position[1]-1.15,s.camera[2]-s.position[2]);
+ const start=reach(await sample(page));expect(start).toBeGreaterThan(5.3);
+ // Playing, the page is a game screen: no text selection, no browser gestures.
+ expect(await page.locator('#home').evaluate(el=>[getComputedStyle(el).userSelect,getComputedStyle(el).touchAction])).toEqual(['none','none']);
+ await page.mouse.move(1100,400);await page.mouse.wheel(0,-900);await page.waitForTimeout(700);
+ const near=reach(await sample(page));expect(near).toBeLessThan(start-1.5);
+ // Pinching two fingers together pulls the camera back out (spreading them zooms in).
+ await page.locator('#home').evaluate(home=>{
+  const fire=(type,id,x,y)=>home.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:id,isPrimary:id===11,button:0,clientX:x,clientY:y,bubbles:true,cancelable:true}));
+  fire('pointerdown',11,1000,400);fire('pointerdown',12,1300,400);fire('pointermove',12,1100,400);fire('pointerup',12,1100,400);fire('pointerup',11,1000,400);
+ });
+ await page.waitForTimeout(700);expect(reach(await sample(page))).toBeGreaterThan(near+2);
+ expect(errors).toEqual([]);
+});
+
 test('default ASCII room is explorable and offers the book within reach',async({page})=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'black');
  await expect(page.locator('#home')).toHaveAttribute('data-room','ready');await expect(page.locator('#home-art')).toHaveCSS('opacity','0');

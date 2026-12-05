@@ -337,10 +337,10 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   stopMimic();navigation.setActive(false);reaction=null;nearby(null);
   const create=kind==='combat'?module.createCombatGame:kind==='story'?module.createStoryGame:module.createArcheryGame;
   game=create({world,camera,rig,art,area:set.navigation,groundHeight:set.groundHeight,reduced:()=>reduced.matches,...hooks});
-  container.dataset.game=kind;resizePending=true;return game;
+  for(const each of sets.values())each.showMarkers?.(false);container.dataset.game=kind;resizePending=true;return game;
  }
  function stopGame(){
-  if(!game)return;game.dispose();game=null;delete container.dataset.game;
+  if(!game)return;game.dispose();game=null;delete container.dataset.game;for(const set of sets.values())set.showMarkers?.(true);
   rig.root.position.set(0,0,0);rig.root.rotation.set(0,.12,0);rig.hips.rotation.set(0,0,0);navigation.resetFront();resizePending=true;
  }
  const reactionFaces={wave:['happy',1.6],hello:['happy',2.2],boop:['ouch',.45],dance:['happy',4.2],shy:['happy',1.8]};

@@ -13,15 +13,21 @@ async function setup(page,{claim}={}){
  await page.route('**/api/games/archery/leaderboard*',route=>route.fulfill({json:{game:'archery',entries:api.scores.length?[{rank:1,name:'Robô Azul',score:api.scores[0].score}]:[]}}));
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
-  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig.root.position.toArray();},place(x,z){rig.root.position.set(x,0,z);},get bow(){return !!rig.root.getObjectByName('archery-bow');}};`;
+  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig.root.position.toArray();},place(x,z){rig.root.position.set(x,0,z);},get marker(){return sets.get(currentScenario).root.getObjectByName('game-marker')?.visible;},get bow(){return !!rig.root.getObjectByName('archery-bow');}};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
  await expect(page.locator('#home')).toHaveAttribute('data-scenario','forest',{timeout:30000});
  return api;
 }
+// Games start inside the scene: explore, walk up to the object under the big
+// arrow and press E (there is no menu button for them).
+async function open(page,x,z){
+ await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.evaluate(([x,z])=>__gameQA.place(x,z),[x,z]);
+ await expect(page.locator('#home-interact')).toBeVisible();await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();
+}
 async function begin(page,name='Robô Azul'){
- await page.locator('#home-play').click();await expect(page.locator('#game-dialog')).toBeVisible();
+ await open(page,-2.7,2.8);
  await page.locator('#game-name').fill(name);await page.locator('#game-start').click();
  await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-dialog')).toBeHidden();
 }
@@ -35,8 +41,9 @@ async function standingTarget(page){
 
 test('play from the forest: aim, draw, hit, then the round is ranked under the chosen name',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);
- await expect(page.locator('#home-play')).toBeVisible();
+ await expect(page.locator('#home-play')).toHaveCount(0);expect(await page.evaluate(()=>__gameQA.marker)).toBe(true);
  await begin(page);
+ expect(await page.evaluate(()=>__gameQA.marker)).toBe(false);
  // The chat steps aside and the HUD counts down.
  await expect(page.locator('#home-chat')).toBeHidden();await expect(page.locator('#game-time')).toHaveText('60');
  await expect(page.locator('#game-countdown')).toHaveText(/[123]/);
@@ -89,7 +96,7 @@ test('mouse hold, keyboard Space and a touch slingshot each shoot an arrow',asyn
 
 test('a name owned by someone else keeps the dialog open with the reason',async({page})=>{
  await setup(page,{claim:route=>route.fulfill({status:409,json:{error:'Esse nome já está em uso. Escolha outro.'}})});
- await page.locator('#home-play').click();await page.locator('#game-name').fill('Alpha');await page.locator('#game-start').click();
+ await open(page,-2.7,2.8);await page.locator('#game-name').fill('Alpha');await page.locator('#game-start').click();
  await expect(page.locator('#game-status')).toHaveText('Esse nome já está em uso. Escolha outro.');
  await expect(page.locator('#game-dialog')).toBeVisible();await expect(page.locator('#game-layer')).toBeHidden();
  // Too short a name never reaches the server.
@@ -100,7 +107,7 @@ test('a name owned by someone else keeps the dialog open with the reason',async(
 test('exploring to the stump offers the game',async({page})=>{
  await setup(page);
  await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();
- await page.evaluate(()=>__gameQA.place(.35,3.1));
+ await page.evaluate(()=>__gameQA.place(-2.7,2.8));
  const interact=page.locator('#home-interact');await expect(interact).toBeVisible();await expect(interact).toContainText('Jogar tiro ao alvo');
  await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();
 });

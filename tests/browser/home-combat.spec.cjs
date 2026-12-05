@@ -13,15 +13,21 @@ async function setup(page){
  await page.route('**/api/games/combat/leaderboard*',route=>route.fulfill({json:{game:'combat',entries:api.scores.map((s,i)=>({rank:i+1,name:s.name,score:s.score}))}}));
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
-  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x,0,z);}};`;
+  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x,0,z);},get marker(){return sets.get(currentScenario).root.getObjectByName('game-marker')?.visible;},};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
  await expect(page.locator('#home')).toHaveAttribute('data-scenario','lab',{timeout:30000});
  return api;
 }
+// Games start inside the scene: explore, walk up to the object under the big
+// arrow and press E (there is no menu button for them).
+async function open(page,x,z){
+ await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.evaluate(([x,z])=>__gameQA.place(x,z),[x,z]);
+ await expect(page.locator('#home-interact')).toBeVisible();await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();
+}
 async function begin(page,name='Espada Azul'){
- await page.locator('#home-play').click();await expect(page.locator('#game-dialog')).toBeVisible();
+ await open(page,-2.6,2.6);
  await expect(page.locator('#game-title')).toHaveText('Teste de combate');await expect(page.locator('#combat-intro')).toBeVisible();await expect(page.locator('#game-intro')).toBeHidden();
  await page.locator('#game-name').fill(name);await page.locator('#game-start').click();
  await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-dialog')).toBeHidden();
@@ -37,8 +43,9 @@ async function arena(page){
 
 test('the sword cuts robots down, they fall like rag dolls, and a lost fight is ranked',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);
- await expect(page.locator('#home-play')).toHaveAttribute('aria-label','Entrar no teste de combate');
+ expect(await page.evaluate(()=>__gameQA.marker)).toBe(true);
  await begin(page);
+ expect(await page.evaluate(()=>__gameQA.marker)).toBe(false);
  await expect(page.locator('#home-chat')).toBeHidden();await expect(page.locator('[data-for=combat].game-hud')).toBeVisible();await expect(page.locator('[data-for=archery].game-hud')).toBeHidden();
  await expect(page.locator('#game-hp')).toHaveAttribute('aria-valuenow','100');
  // The right arm stretches into a long blade.
@@ -93,8 +100,24 @@ test('touch: drag on the left to move, buttons to attack and dash',async({page})
  await expect(page.locator('.combat-stick')).toBeVisible();
  await expect.poll(()=>qa(page,s=>__gameQA.game.qa.player.pos.z-s,start[2])).toBeLessThan(-1);
  await page.evaluate(()=>window.__lift());await expect(page.locator('.combat-stick')).toBeHidden();
- await page.locator('#combat-attack').dispatchEvent('pointerdown',{pointerType:'touch',pointerId:4,button:0});
+ // The attack pad is a stick: drag to aim, let go to strike that way.
+ await page.locator('#combat-attack').evaluate(pad=>{
+  const r=pad.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  window.__pad=(type,x,y)=>pad.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:4,button:0,clientX:cx+x,clientY:cy+y,bubbles:true,cancelable:true}));
+  window.__pad('pointerdown',0,0);window.__pad('pointermove',40,0);
+ });
+ expect(await qa(page,()=>!!__gameQA.game.qa.player.swing)).toBe(false);
+ await page.evaluate(()=>window.__pad('pointerup',40,0));
  expect(await qa(page,()=>!!__gameQA.game.qa.player.swing)).toBe(true);
+ expect(await qa(page,()=>__gameQA.game.qa.player.yaw)).toBeCloseTo(Math.PI/2,1);
+ // Held until charged, letting go spins the blade all the way round.
+ await page.waitForTimeout(600);
+ await page.evaluate(()=>window.__pad('pointerdown',0,0));
+ await expect.poll(()=>qa(page,()=>!!__gameQA.game.qa.player.charge?.full),{timeout:4000}).toBe(true);
+ await expect(page.locator('#combat-attack')).toHaveAttribute('data-full','true');
+ await page.evaluate(()=>window.__pad('pointerup',0,0));
+ expect(await qa(page,()=>!!__gameQA.game.qa.player.swing?.spin)).toBe(true);
+ expect(await qa(page,()=>__gameQA.game.qa.hilt)).toBe(true);
  await page.waitForTimeout(700);
  await page.locator('#combat-dash').dispatchEvent('pointerdown',{pointerType:'touch',pointerId:5,button:0});
  expect(await qa(page,()=>!!__gameQA.game.qa.player.dash)).toBe(true);

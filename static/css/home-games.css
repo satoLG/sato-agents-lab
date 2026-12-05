@@ -22,8 +22,11 @@
 @keyframes game-pop{from{opacity:0;transform:translateY(8px) scale(.7)}15%{opacity:1;transform:none}to{opacity:0;transform:translateY(-38px)}}
 @media(prefers-reduced-motion:reduce){.game-pop{animation:none;opacity:1}}
 
-#home-play svg{width:20px;height:20px}
-#home-play svg:nth-child(n+2),#home-play[data-game=combat] svg:first-child,#home-play[data-game=story] svg:first-child{display:none}#home-play[data-game=combat] svg:nth-child(2),#home-play[data-game=story] svg:nth-child(3){display:block}
+/* Exploring or playing, the page is a game screen: no text selection, no
+   callouts, no browser pinch or double-tap zoom (home-navigation.js zooms the camera). */
+html:has(#home:is([data-exploring=true],[data-game])),#home:is([data-exploring=true],[data-game]),#home:is([data-exploring=true],[data-game]) *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#home:is([data-exploring=true],[data-game]){touch-action:none;overscroll-behavior:none}
+#home :is(input,textarea){-webkit-user-select:text;user-select:text}
 
 /* Only the running game's own HUD, controls and intro show. */
 #game-layer:not([data-kind=archery]) [data-for=archery],#game-layer:not([data-kind=combat]) [data-for=combat],
@@ -44,9 +47,15 @@
 @media(pointer:coarse){.combat-pad{display:flex}}
 .combat-pad button{width:64px;height:64px;border-radius:50%;touch-action:none}
 .combat-pad button svg{width:28px;height:28px}
-#combat-attack{width:84px;height:84px}
-#combat-attack svg{width:34px;height:34px}
-.combat-pad button[data-pressed=true]{scale:.92;background:#5dd9a855}
+/* The attack pad is a stick: the knob follows the thumb to aim, and a ring
+   fills while the spin charges (game-combat.js sets --charge). */
+#combat-attack{--charge:0;position:relative;width:112px;height:112px;padding:0;border-radius:50%;
+ background:radial-gradient(circle,#16354666 54%,#0000 55%),conic-gradient(#8fe6ff calc(var(--charge)*360deg),#ffffff1f 0)}
+#combat-attack[data-full=true]{box-shadow:0 0 0 3px #8fe6ff,0 0 26px #8fe6ffaa}
+.combat-aim-knob{position:absolute;left:50%;top:50%;display:grid;place-items:center;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:#e9f6ff2e;box-shadow:inset 0 0 0 1px #ffffff4d;pointer-events:none}
+.combat-aim-knob svg{width:28px;height:28px}
+#combat-attack[data-pressed=true] .combat-aim-knob{background:#5dd9a866}
+.combat-pad button[data-pressed=true]:not(#combat-attack){scale:.92;background:#5dd9a855}
 .combat-stick{position:absolute;width:100px;height:100px;margin:-50px;border-radius:50%;border:1px solid #def7ff66;background:#16354650;pointer-events:none}
 .combat-stick span{position:absolute;left:31px;top:31px;width:38px;height:38px;border-radius:50%;background:#d8f5ff90}
 .combat-hurt{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,#0000 45%,#ff1e1e88)}
@@ -60,7 +69,7 @@
 #game-dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 #game-dialog h1{margin:0;font-size:22px}
 #game-dialog p,#game-dialog li{font-size:13px;line-height:1.5;color:#b9ccd5}
-.game-controls{margin:8px 0 16px;padding-left:18px}
+#game-dialog [data-for]>p{margin:0 0 16px;font-size:15px;line-height:1.55;color:#d2e2e9}
 .game-final{margin:4px 0;font-size:15px!important}
 .game-final strong{font-size:40px;color:#fff;font-variant-numeric:tabular-nums}
 #game-rank{margin:0 0 14px;color:#ffd45a!important}
@@ -85,14 +94,22 @@
    crisp pixels inside a coloured border (game-story.js). */
 #game-layer[data-kind=story]{cursor:default}
 #game-layer[data-kind=story] #game-banner{top:calc(18px + env(safe-area-inset-top));font-size:min(4.6vw,22px)}
-.story-screen{position:absolute;left:clamp(12px,4vw,56px);top:50%;translate:0 -50%;width:min(60vw,calc((100dvh - 96px)*1.25))}
+.story-screen{position:absolute;left:clamp(12px,4vw,56px);top:50%;translate:0 -50%;width:min(60vw,calc((100dvh - 200px)*1.25))}
 .story-border{padding:clamp(10px,4.2%,30px);border-radius:6px;background:#0000d7;box-shadow:0 0 0 6px #17181c,0 0 0 7px #3a3d45,0 24px 60px #000a}
 .story-display{position:relative;aspect-ratio:4/3}
 .story-display canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 .story-options{position:absolute;inset:0;pointer-events:none}
 .story-option{position:absolute;margin:0;padding:0;border:0;background:transparent;color:transparent;font-size:1px;cursor:pointer;pointer-events:auto;border-radius:0}
 .story-option:focus-visible{outline:2px dashed #00ffff;outline-offset:2px}
+/* The two choices: big buttons under the screen, red left and blue right. */
+.story-choices{display:flex;gap:clamp(10px,2vw,18px);min-height:68px;margin-top:clamp(10px,2dvh,16px)}
+.story-option.story-choice{position:static;flex:1 1 0;min-height:68px;padding:10px 14px;border:0;border-radius:12px;color:#fff;font:800 clamp(14px,1.5vw,18px)/1.25 ui-monospace,Consolas,monospace;text-align:center;text-shadow:0 2px 0 #0006;cursor:pointer;
+ background:var(--tone);box-shadow:0 6px 0 var(--edge),0 12px 24px #0008;transition:translate .08s,box-shadow .08s}
+.story-choice[data-side=left]{--tone:#d11b2a;--edge:#7a0c15}
+.story-choice[data-side=right]{--tone:#1d4fd8;--edge:#0d2a80}
+.story-choice[data-selected=true],.story-choice:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.story-choice:active{translate:0 4px;box-shadow:0 2px 0 var(--edge),0 6px 14px #0008}
 .story-shake{animation:story-shake .5s steps(2) both}
 @keyframes story-shake{0%,100%{transform:none}20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-4px,-2px)}80%{transform:translate(3px,4px)}}
-@media(max-aspect-ratio:6/5){.story-screen{left:50%;top:calc(64px + env(safe-area-inset-top));translate:-50% 0;width:min(94vw,calc(58dvh*1.25))}}
+@media(max-aspect-ratio:6/5){.story-screen{left:50%;top:calc(64px + env(safe-area-inset-top));translate:-50% 0;width:min(94vw,calc(48dvh*1.25))}}
 @media(prefers-reduced-motion:reduce){.story-shake{animation:none}}
