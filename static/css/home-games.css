@@ -23,6 +23,36 @@
 @media(prefers-reduced-motion:reduce){.game-pop{animation:none;opacity:1}}
 
 #home-play svg{width:20px;height:20px}
+#home-play:not([data-game=combat]) svg:last-child,#home-play[data-game=combat] svg:first-child{display:none}
+
+/* Only the running game's own HUD, controls and intro show. */
+#game-layer:not([data-kind=archery]) [data-for=archery],#game-layer:not([data-kind=combat]) [data-for=combat],
+#game-dialog:not([data-kind=archery]) [data-for=archery],#game-dialog:not([data-kind=combat]) [data-for=combat],
+#game-dialog[data-result=true] [data-for]{display:none!important}
+#game-layer[data-kind=combat]{cursor:default}
+
+.game-hp{display:flex;align-items:center;gap:6px}
+.game-hp-bar{--hp:1;position:relative;display:inline-block;width:min(26vw,150px);height:10px;border-radius:6px;background:#0007;box-shadow:inset 0 0 0 1px #fff3;overflow:hidden}
+.game-hp-bar>span{position:absolute;inset:0;transform-origin:left;scale:var(--hp) 1;background:linear-gradient(90deg,#3fd98b,#8ef0b8);transition:scale .18s ease-out}
+.game-hp-bar[data-low=true]>span{background:linear-gradient(90deg,#ff4d4d,#ff9a7a)}
+@media(max-width:520px){.game-hud[data-for=combat]{left:calc(12px + env(safe-area-inset-left));translate:none;gap:8px;padding:8px 12px;font-size:11px}.game-hud[data-for=combat] strong{font-size:14px}.game-hp-bar{width:18vw}}
+#game-banner{position:absolute;top:24%;left:50%;translate:-50% 0;margin:0;font-size:min(9vw,46px);font-weight:800;color:#fff;text-shadow:0 4px 24px #000a;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
+#game-banner[data-show=true]{opacity:1}
+
+/* Touch buttons of the combat test, bottom right, thumb sized. */
+.combat-pad{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));display:none;gap:14px;align-items:flex-end}
+@media(pointer:coarse){.combat-pad{display:flex}}
+.combat-pad button{width:64px;height:64px;border-radius:50%;touch-action:none}
+.combat-pad button svg{width:28px;height:28px}
+#combat-attack{width:84px;height:84px}
+#combat-attack svg{width:34px;height:34px}
+.combat-pad button[data-pressed=true]{scale:.92;background:#5dd9a855}
+.combat-stick{position:absolute;width:100px;height:100px;margin:-50px;border-radius:50%;border:1px solid #def7ff66;background:#16354650;pointer-events:none}
+.combat-stick span{position:absolute;left:31px;top:31px;width:38px;height:38px;border-radius:50%;background:#d8f5ff90}
+.combat-hurt{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,#0000 45%,#ff1e1e88)}
+.combat-hurt[data-on=true]{animation:combat-hurt .45s ease-out}
+@keyframes combat-hurt{from{opacity:1}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){.combat-hurt[data-on=true]{animation:none;opacity:.6}}
 
 #game-dialog{position:fixed;margin:auto;width:min(440px,calc(100% - 28px));max-height:calc(100dvh - 32px);padding:22px;border-radius:28px;color:#dfedf2;background:#17242de8!important;overflow:auto;overscroll-behavior:contain}
 #game-dialog::backdrop{background:#0008;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);overflow:hidden;overscroll-behavior:contain}

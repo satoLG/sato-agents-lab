@@ -6,18 +6,18 @@ Cada cenário da home ganha um minigame, com ranking público
 | Cenário | Jogo | Estado |
 |---|---|---|
 | Floresta | Tiro ao alvo (`static/js/game-archery.js`) | Pronto |
-| Laboratório | Teste de combate | Planejado |
+| Laboratório | Teste de combate (`static/js/game-combat.js`) | Pronto |
 | Padrão (quarto) | História com escolhas no livro | Planejado |
 
 ## Como funciona
 
-- **Entrada**: o botão de alvo na barra do chat (só no cenário que tem jogo) ou, explorando,
-  `E`/toque perto do toco com o arco.
+- **Entrada**: o botão do jogo na barra do chat (alvo na floresta, espadas no laboratório; só no
+  cenário que tem jogo) ou, explorando, `E`/toque perto do toco com o arco ou do console vermelho do lab.
 - **Cena** (`home-scene.js`): `startGame(kind, hooks)` cria o jogo, que assume o robô, a câmera e uma
   camada de entrada (`#game-layer`); `stopGame()` devolve tudo. Portal, exploração, imitação e
   reações ficam bloqueados durante o jogo.
-- **Página** (`home-games.js`): diálogo com nome e ranking, HUD, contagem regressiva e pontos que
-  saltam do alvo. Nome e token ficam em `localStorage` (`sato-games-player`).
+- **Página** (`home-games.js`): diálogo com nome e ranking, HUD de cada jogo (`data-for`), contagem
+  regressiva, faixa de onda e pontos que saltam. Nome e token ficam em `localStorage` (`sato-games-player`).
 - **Servidor** (`hermes_dashboard/games.py`): `POST /api/games/player`, `POST /api/games/<jogo>/runs`,
   `POST /api/games/<jogo>/scores`, `GET /api/games/<jogo>/leaderboard`. Limites em `games.GAMES`.
 
@@ -35,8 +35,31 @@ Cada cenário da home ganha um minigame, com ranking público
   alcança; puxada fraca cai antes.
 - Durante o jogo a neblina da floresta fica mais leve para os alvos distantes serem legíveis.
 
+## Teste de combate
+
+- O braço direito vira espada (o mesmo braço-remo, esticado e afinado); o esquerdo fica de guarda.
+  Câmera alta atrás do robô, sob o teto, seguindo-o pela sala.
+- Ondas: robôs pretos de olhos vermelhos são marcados no chão, caem do teto e cercam o jogador. Cada
+  onda (`waveRules`) traz mais robôs, com mais vida, mais rápidos e com preparo de soco mais curto;
+  no máximo 8 na sala e de 1 a 3 atacando ao mesmo tempo (os outros esperam em roda).
+- Soco: os olhos arregalam e o punho recua (preparo), depois o robô avança. Acerto tira vida, joga o
+  jogador para trás girando e deixa 0,7 s de invulnerabilidade.
+- Espada: combo de três golpes (o terceiro gira 360° e vale o dobro), mira suave no robô mais
+  próximo, rastro azul na lâmina, faíscas e uma pausa curta no impacto. Acertos empurram e fazem o
+  robô cambalear; o último o derruba como boneco de pano, até deitar no chão e sumir.
+- Esquiva: arrancada curta com imagens residuais azuis, atravessa socos (invulnerável) e cancela o
+  golpe em curso. Recarga de 0,55 s.
+- Pontos: 100 × onda por robô, +5% por acerto do combo (até +100%); onda concluída vale 250 × onda,
+  em dobro sem levar dano, e devolve 20 de vida. A partida acaba quando a vida zera.
+- Controles: WASD/setas, J/clique/Espaço ataca, Shift/K/botão direito esquiva. No toque, arrastar
+  na metade esquerda anda e os botões à direita atacam e esquivam.
+- No servidor a partida vale de 10 s a 1 h, com até 3000 pontos por segundo jogado.
+
 ## Testes
 
 - `tests/test_games.py`: dono do nome, partida única, tempos e pontuações impossíveis, limite por IP.
 - `tests/browser/home-archery.spec.cjs`: entrada pelo botão e pelo toco, acerto real com pontuação,
   envio ao ranking, mouse/teclado/toque e saída.
+- `tests/game-combat.test.mjs`: regras das ondas e pontuação.
+- `tests/browser/home-combat.spec.cjs`: espada e combo derrubando robôs (boneco de pano até o chão),
+  dano, derrota e ranking, esquiva atravessando soco, toque, ondas e entrada pelo console.

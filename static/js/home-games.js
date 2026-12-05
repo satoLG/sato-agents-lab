@@ -4,6 +4,11 @@ import {t} from './i18n.js';
 // the game itself; this module owns the player's name and token, asks the
 // server for a run before each round and posts the score after it.
 const STORE='sato-games-player';
+// Each scenario's game: its title, the button that opens it and the hints.
+export const GAMES={
+ archery:{title:'Tiro ao alvo',play:'Jogar tiro ao alvo',hint:'Mire e segure para puxar a flecha · solte para atirar',touch:'Arraste para trás e solte para atirar'},
+ combat:{title:'Teste de combate',play:'Entrar no teste de combate',hint:'WASD para andar · J ou clique para atacar · Shift ou K para esquivar',touch:'Arraste à esquerda para andar · botões à direita para atacar e esquivar'},
+};
 const NAME=/^[\p{L}\p{N}_][\p{L}\p{N}_ .-]*[\p{L}\p{N}_.]$/u;
 
 function storedPlayer(){try{const value=JSON.parse(localStorage.getItem(STORE)||'null');return value&&typeof value.name==='string'&&typeof value.token==='string'?value:null;}catch{return null;}}
@@ -19,6 +24,10 @@ export function createHomeGames({home,scene,audio}){
  const $=id=>document.getElementById(id);
  const layer=$('game-layer'),dialog=$('game-dialog'),form=$('game-form'),name=$('game-name'),status=$('game-status');
  let game=null,run=null,kind='archery',hintTimer=0;
+ function setKind(next){
+  if(!GAMES[next])return;kind=next;dialog.dataset.kind=layer.dataset.kind=kind;
+  $('game-title').textContent=t(GAMES[kind].title);$('game-layer-title').textContent=t(GAMES[kind].title);
+ }
  function setStatus(text,error=false){status.textContent=text;status.dataset.error=String(error);}
  async function loadBoard(highlight){
   const list=$('game-board');
@@ -33,10 +42,10 @@ export function createHomeGames({home,scene,audio}){
    $('game-board-empty').hidden=entries.length>0;
   }catch{list.replaceChildren();$('game-board-empty').hidden=false;$('game-board-empty').textContent=t('Ranking indisponível agora.');}
  }
- function open({result=null}={}){
-  if(dialog.open)return;
+ function open({result=null,kind:next=kind}={}){
+  if(dialog.open)return;if(!game)setKind(next);
   const player=storedPlayer();if(!name.value)name.value=player?.name||'';
-  $('game-result').hidden=!result;$('game-intro').hidden=!!result;
+  $('game-result').hidden=!result;dialog.dataset.result=String(!!result);
   $('game-start').querySelector('span').textContent=result?t('Jogar de novo'):t('Jogar');
   if(!result)setStatus('');
   dialog.showModal();
@@ -64,22 +73,31 @@ export function createHomeGames({home,scene,audio}){
  async function play(player){
    if(!game){
    home.dataset.game=kind;layer.hidden=false;
-   const controller=await scene.startGame(kind,{layer,sound:(name,options)=>audio.ui?.(name,options),onHud:hud,onHit:pop,onEnd:result=>finish(player,result)});
+   const controller=await scene.startGame(kind,{layer,sound:(name,options)=>audio.ui?.(name,options),onHud:hud,onHit:pop,onBanner:banner,onEnd:result=>finish(player,result)});
    if(!controller){end();setStatus(t('Não deu para começar agora.'),true);return;}
    game={controller,running:false};
   }
   run=player.offline?null:await api(`/api/games/${kind}/runs`,{}).then(data=>data.run).catch(()=>null);
   game.player=player;game.running=true;dialog.close();layer.focus({preventScroll:true});
-  $('game-hint').textContent=matchMedia('(pointer:coarse)').matches?t('Arraste para trás e solte para atirar'):t('Mire e segure para puxar a flecha · solte para atirar');$('game-hint').hidden=false;clearTimeout(hintTimer);hintTimer=setTimeout(()=>{$('game-hint').hidden=true;},6000);
+  $('game-hint').textContent=t(matchMedia('(pointer:coarse)').matches?GAMES[kind].touch:GAMES[kind].hint);$('game-hint').hidden=false;clearTimeout(hintTimer);hintTimer=setTimeout(()=>{$('game-hint').hidden=true;},6000);
   game.controller.start();
  }
- function hud({phase,score,streak,time,countdown}){
-  $('game-score').textContent=score.toLocaleString();$('game-time').textContent=String(time);$('game-streak').textContent=String(streak);
-  layer.querySelector('.game-streak').dataset.hot=String(streak>=3);
+ function hud({phase,score,streak,time,countdown,hp,maxHp,wave,combo}){
+  if(hp===undefined){
+   $('game-score').textContent=score.toLocaleString();$('game-time').textContent=String(time);$('game-streak').textContent=String(streak);
+   layer.querySelector('[data-for=archery] .game-streak').dataset.hot=String(streak>=3);
+  }else{
+   const bar=$('game-hp'),value=Math.max(0,Math.round(hp/maxHp*100));bar.style.setProperty('--hp',value/100);bar.setAttribute('aria-valuenow',String(value));bar.dataset.low=String(value<=30);
+   $('game-wave').textContent=String(wave);$('game-points').textContent=score.toLocaleString();$('game-combo').textContent=String(combo);
+   layer.querySelector('[data-for=combat] .game-streak').dataset.hot=String(combo>=5);
+  }
   $('game-countdown').textContent=phase==='countdown'&&countdown>0?String(countdown):'';
  }
- function pop({points,bullseye,x,y}){
-  const label=document.createElement('span');label.className='game-pop';label.dataset.bull=String(bullseye);label.textContent=`+${points}`;
+ // A short line in the middle: a new wave, a cleared one.
+ let bannerTimer=0;
+ function banner(text,seconds=1.6){const el=$('game-banner');el.textContent=text;el.dataset.show='true';clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>{el.dataset.show='false';},seconds*1000);}
+ function pop({points,bullseye=false,x,y,text}){
+  const label=document.createElement('span');label.className='game-pop';label.dataset.bull=String(bullseye);label.textContent=text||`+${points}`;
   label.style.left=`${x}px`;label.style.top=`${y}px`;layer.append(label);setTimeout(()=>label.remove(),950);
  }
  async function finish(player,result){
@@ -94,10 +112,11 @@ export function createHomeGames({home,scene,audio}){
  }
  // Leaving: the robot puts the bow down and the page comes back.
  function end(){
-  clearTimeout(hintTimer);if(!game&&!home.dataset.game)return;
+  clearTimeout(hintTimer);clearTimeout(bannerTimer);$('game-banner').textContent='';if(!game&&!home.dataset.game)return;
   game=null;run=null;scene.stopGame();layer.hidden=true;delete home.dataset.game;layer.querySelectorAll('.game-pop').forEach(el=>el.remove());$('game-countdown').textContent='';
  }
  $('game-quit').addEventListener('click',()=>{if(game)game.running=false;end();});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&game?.running&&!dialog.open){event.preventDefault();game.running=false;end();}});
- return {open,end,get playing(){return !!game?.running;}};
+ setKind(kind);
+ return {open,end,get playing(){return !!game?.running;},get kind(){return kind;}};
 }

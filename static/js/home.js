@@ -11,7 +11,7 @@ import {planMimic} from './robot-mimic.js';
 import {createLoadingBot} from './loading-bot.js';
 import {t,locale,getLang,setLang,applyI18n} from './i18n.js';
 import {createCommandMenu,createSuggestions,runnableCommand} from './home-composer.js';
-import {createHomeGames} from './home-games.js';
+import {createHomeGames,GAMES} from './home-games.js';
 
 const $=id=>document.getElementById(id),API='/api/lab/hermes-chat',ROBOT='guide:hermes';
 const bubble=createSpeechBubble();$('home-speech').append(bubble.el);
@@ -371,10 +371,10 @@ $('home-explore').addEventListener('click',()=>scene?.setExploring(!scene.explor
 // Reaching the room's book while exploring offers it: E or a tap reads it.
 let interactTimer=0;
 let games=null;
-const interactLabel=id=>id==='archery'?t('Jogar tiro ao alvo'):t('Ler o livro');
+const interactLabel=id=>GAMES[id]?t(GAMES[id].play):t('Ler o livro');
 function nearChanged(id){const button=$('home-interact');clearTimeout(interactTimer);button.hidden=!id;button.dataset.state='idle';button.dataset.target=id||'';button.querySelector('.interact-label').textContent=interactLabel(id);}
-function interact(){const button=$('home-interact');if(button.hidden)return;if(button.dataset.target==='archery'){scene?.setExploring(false);games?.open();return;}audio.ui?.('portalArrive');button.dataset.state='soon';button.querySelector('.interact-label').textContent=t('Em breve: uma história com escolhas');clearTimeout(interactTimer);interactTimer=setTimeout(()=>{button.dataset.state='idle';button.querySelector('.interact-label').textContent=interactLabel(button.dataset.target);},2600);}
-$('home-play').addEventListener('click',()=>games?.open());
+function interact(){const button=$('home-interact');if(button.hidden)return;if(GAMES[button.dataset.target]){scene?.setExploring(false);games?.open({kind:button.dataset.target});return;}audio.ui?.('portalArrive');button.dataset.state='soon';button.querySelector('.interact-label').textContent=t('Em breve: uma história com escolhas');clearTimeout(interactTimer);interactTimer=setTimeout(()=>{button.dataset.state='idle';button.querySelector('.interact-label').textContent=interactLabel(button.dataset.target);},2600);}
+$('home-play').addEventListener('click',()=>{const kind=$('home-play').dataset.game;if(GAMES[kind])games?.open({kind});});
 $('home-interact').addEventListener('click',interact);
 document.addEventListener('keydown',event=>{if(event.key.toLowerCase()==='e'&&!event.repeat&&scene?.exploring&&scene.near&&!event.target.closest('input,textarea,[contenteditable=true]')){event.preventDefault();interact();}});
 const settings=$('home-settings');let settingsRevision=0;juice.dialog(settings);
@@ -403,7 +403,7 @@ new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()
 function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);loadingBot.set(value);}
 async function start(){
  const chatReady=initializeChat();
- try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;$('home-play').hidden=game!=='archery';},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged});games=createHomeGames({home:$('home'),scene,audio});
+ try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;const play=$('home-play');play.hidden=!GAMES[game];if(GAMES[game]){play.dataset.game=game;play.setAttribute('aria-label',t(GAMES[game].play));play.title=t(GAMES[game].play);}},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged});games=createHomeGames({home:$('home'),scene,audio});
   let saved;try{saved=localStorage.getItem('sato-home-scenario');}catch{}if(['lab','forest'].includes(saved)){progress(85,t('Preparando cenário…'));document.querySelector(`[name="home-scenario"][value="${saved}"]`).checked=true;await changeScenario(saved,{immediate:true});}
  }
  catch(error){console.warn('Companion scene unavailable',error);$('home-fallback').hidden=false;}
