@@ -27,6 +27,10 @@ DB_PATH = Path(os.getenv("HERMES_GAMES_DB", str(config.HERMES_HOME / "games.sqli
 GAMES = {
     "archery": {"min_seconds": 55, "max_seconds": 900, "per_second": 500, "max_score": 60000,
                 "detail": {"hits": 400, "shots": 600, "best_streak": 400, "bullseyes": 400}},
+    # Lab combat lasts until the robot falls: a round can be short, and later
+    # waves are worth much more than early ones.
+    "combat": {"min_seconds": 10, "max_seconds": 3600, "per_second": 3000, "max_score": 10_000_000,
+               "detail": {"kills": 5000, "wave": 500, "hits": 20000, "best_combo": 5000}},
 }
 NAME_MIN, NAME_MAX = 3, 16
 NAME_RE = re.compile(r"^[\w][\w .\-]*[\w.]$")

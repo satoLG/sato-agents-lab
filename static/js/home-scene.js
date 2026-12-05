@@ -333,14 +333,15 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  async function startGame(kind,hooks){
   const set=sets.get(currentScenario);
   if(disposed||game||transition||arrival||set?.game!==kind||currentScenario!==desiredScenario)return null;
-  const {createArcheryGame}=await import('./game-archery.js');if(disposed||game)return null;
+  const module=kind==='combat'?await import('./game-combat.js'):await import('./game-archery.js');if(disposed||game)return null;
   stopMimic();navigation.setActive(false);reaction=null;nearby(null);
-  game=createArcheryGame({world,camera,rig,groundHeight:set.groundHeight,reduced:()=>reduced.matches,...hooks});
+  const create=kind==='combat'?module.createCombatGame:module.createArcheryGame;
+  game=create({world,camera,rig,art,area:set.navigation,groundHeight:set.groundHeight,reduced:()=>reduced.matches,...hooks});
   container.dataset.game=kind;resizePending=true;return game;
  }
  function stopGame(){
   if(!game)return;game.dispose();game=null;delete container.dataset.game;
-  rig.root.position.set(0,0,0);rig.root.rotation.y=.12;navigation.resetFront();resizePending=true;
+  rig.root.position.set(0,0,0);rig.root.rotation.set(0,.12,0);rig.hips.rotation.set(0,0,0);navigation.resetFront();resizePending=true;
  }
  const reactionFaces={wave:['happy',1.6],hello:['happy',2.2],boop:['ouch',.45],dance:['happy',4.2],shy:['happy',1.8]};
  function stopMimic(){const wasActive=performer.active;performer.stop();if(container.dataset.mimic==='playing'){container.dataset.mimic='idle';container.dataset.reaction='idle';}return wasActive;}

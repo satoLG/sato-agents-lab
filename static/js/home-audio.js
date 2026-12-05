@@ -77,6 +77,17 @@ export function createCompanionAudio(onState){
   miss(at,p){grit(at,.08,'lowpass',500*p,.7,2.2);},
   targetUp(at,p){blip(at,300*p,620*p,.07,.35);},
   start(at,p){blip(at,520*p,1040*p,.16,.6,'square',true);},
+  // Lab combat: blade whoosh, a bright slash on contact, the enemy's heavy
+  // punch, the dash zip, a crunch and fizz when a robot drops, a charging
+  // whine before a punch, the thud of one landing, and the wave alarm.
+  swing(at,p){grit(at,.13,'bandpass',1800*p,1.4,2.2);blip(at,900*p,500*p,.08,.18,'triangle');},
+  slash(at,p){grit(at,.06,'highpass',3000,.8,3);blip(at,1200*p,600*p,.07,.55,'square',true);blip(at,180*p,90*p,.08,.6);},
+  punch(at,p){blip(at,140*p,50*p,.16,1,'square',true);grit(at,.1,'lowpass',900,.8,4);},
+  dash(at,p){grit(at,.16,'bandpass',2600*p,.9,1.8);blip(at,400*p,1600*p,.12,.35,'sawtooth',true);},
+  enemyDown(at,p){grit(at,.25,'bandpass',600*p,.7,3);[880,660,440,220].forEach((f,i)=>blip(at+i*.05,f*p,f*p*.6,.06,.4,'square',true));},
+  charge(at,p){blip(at,300*p,900*p,.3,.25,'sawtooth',true);},
+  land(at,p){blip(at,120*p,45*p,.14,.7);grit(at,.06,'lowpass',700,.8,2);},
+  wave(at,p){[0,.16].forEach(d=>blip(at+d,660*p,990*p,.12,.5,'square',true));},
   key(at,p){const pitch=p*(.9+Math.random()*.25);grit(at,.012+Math.random()*.01,'bandpass',(2500+Math.random()*1600)*pitch,1.5,3);blip(at,160*pitch,90*pitch,.022,.4,'sine',true);},
  };
  function playUi(kind,pitch,delay){

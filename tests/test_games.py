@@ -18,10 +18,10 @@ def claim(client, name, token=None):
     return client.post("/api/games/player", json={"name": name, **({"token": token} if token else {})})
 
 
-def play(client, seconds=60, score=900, name="Robô", token=None, detail=None):
-    run = client.post("/api/games/archery/runs", json={}).get_json()["run"]
+def play(client, seconds=60, score=900, name="Robô", token=None, detail=None, game="archery"):
+    run = client.post(f"/api/games/{game}/runs", json={}).get_json()["run"]
     client.clock["now"] += seconds
-    return client.post("/api/games/archery/scores", json={
+    return client.post(f"/api/games/{game}/scores", json={
         "run": run, "name": name, "token": token, "score": score,
         "detail": detail or {"hits": 20, "shots": 30, "best_streak": 6, "bullseyes": 4}})
 
@@ -93,3 +93,16 @@ def test_visitors_are_rate_limited_per_ip(board, monkeypatch):
     assert board.post("/api/games/archery/runs", json={}, environ_base={"REMOTE_ADDR": "10.0.0.9"}).status_code == 200
     board.clock["now"] += games.WINDOW_SECONDS + 1
     assert board.post("/api/games/archery/runs", json={}).status_code == 200
+
+
+def test_each_game_has_its_own_board_and_rules(board):
+    token = claim(board, "Espada").get_json()["token"]
+    fight = {"kills": 7, "wave": 3, "hits": 25, "best_combo": 9}
+    # A combat round ends when the robot falls, so a short one still counts.
+    assert play(board, seconds=12, score=1800, name="Espada", token=token, detail=fight, game="combat").status_code == 200
+    assert play(board, seconds=8, score=100, name="Espada", token=token, detail=fight, game="combat").status_code == 422
+    # Archery keeps its 55-second minimum, and the boards stay apart.
+    assert play(board, seconds=12, score=100, name="Espada", token=token).status_code == 422
+    combat = board.get("/api/games/combat/leaderboard").get_json()["entries"]
+    assert combat == [{"rank": 1, "name": "Espada", "score": 1800}]
+    assert board.get("/api/games/archery/leaderboard").get_json()["entries"] == []

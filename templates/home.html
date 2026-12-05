@@ -29,10 +29,13 @@
   <p id="home-explore-hint" role="status" data-i18n hidden>WASD ou setas · arraste para girar · Esc para sair</p>
   <button id="home-interact" class="glass" type="button" aria-keyshortcuts="E" hidden><kbd aria-hidden="true">E</kbd><span class="interact-label" aria-live="polite">Ler o livro</span></button>
   <section id="game-layer" tabindex="-1" aria-labelledby="game-layer-title" hidden>
-    <h2 id="game-layer-title" class="sr-only" data-i18n>Tiro ao alvo</h2>
-    <div class="game-hud glass"><span><span data-i18n>Pontos</span> <strong id="game-score">0</strong></span><span><span data-i18n>Tempo</span> <strong id="game-time">60</strong></span><span class="game-streak"><span data-i18n>Sequência</span> <strong id="game-streak">0</strong></span></div>
+    <h2 id="game-layer-title" class="sr-only"></h2>
+    <div class="game-hud glass" data-for="archery"><span><span data-i18n>Pontos</span> <strong id="game-score">0</strong></span><span><span data-i18n>Tempo</span> <strong id="game-time">60</strong></span><span class="game-streak"><span data-i18n>Sequência</span> <strong id="game-streak">0</strong></span></div>
+    <div class="game-hud glass" data-for="combat"><span class="game-hp"><span data-i18n>Vida</span> <span id="game-hp" class="game-hp-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Vida" data-i18n-attr="aria-label"><span></span></span></span><span><span data-i18n>Onda</span> <strong id="game-wave">1</strong></span><span><span data-i18n>Pontos</span> <strong id="game-points">0</strong></span><span class="game-streak"><span data-i18n>Combo</span> <strong id="game-combo">0</strong></span></div>
     <p id="game-countdown" aria-live="assertive"></p>
-    <p id="game-hint" class="glass" data-i18n>Mire e segure para puxar a flecha · solte para atirar</p>
+    <p id="game-banner" aria-live="polite"></p>
+    <div class="combat-pad" data-for="combat"><button id="combat-dash" class="icon-button glass" type="button" tabindex="-1" aria-label="Esquivar" title="Esquivar" data-i18n-attr="aria-label,title">{{ icon('zap') }}</button><button id="combat-attack" class="icon-button glass" type="button" tabindex="-1" aria-label="Atacar" title="Atacar" data-i18n-attr="aria-label,title">{{ icon('swords') }}</button></div>
+    <p id="game-hint" class="glass"></p>
     <button id="game-quit" class="icon-button glass" type="button" aria-label="Sair do jogo" title="Sair do jogo" data-i18n-attr="aria-label,title">{{ icon('x') }}</button>
   </section>
   <button id="chat-peek" class="glass scene-icon" type="button" aria-label="Mostrar últimas mensagens" data-i18n-attr="aria-label" aria-expanded="true" aria-controls="home-speech last-question" hidden>{{ icon('history') }}</button>
@@ -62,7 +65,7 @@
         <form id="home-form"><label class="sr-only" for="home-input" data-i18n>Sua mensagem para Sato Agent. Digite / para ver os comandos.</label><textarea id="home-input" rows="1" maxlength="4000" placeholder="Pergunte algo…" autocomplete="off" required disabled aria-autocomplete="list" aria-controls="home-commands"></textarea><button id="home-send" class="icon-button" type="submit" aria-label="Enviar mensagem" data-i18n-attr="aria-label" disabled>{{ icon('arrow-up') }}</button></form>
         <button id="home-explore" class="icon-button" type="button" aria-label="Explorar cenário" title="Explorar cenário" aria-pressed="false" aria-describedby="home-explore-hint" hidden><svg class="explore-play" aria-hidden="true"><path d="m8 5 12 7-12 7Z"/></svg><svg class="explore-stop" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
         <button id="home-settings-toggle" class="icon-button" type="button" aria-label="Configurações" title="Configurações" data-i18n-attr="aria-label,title" aria-haspopup="dialog" aria-controls="home-settings">{{ icon('settings-2') }}</button>
-        <button id="home-play" class="icon-button" type="button" aria-label="Jogar tiro ao alvo" title="Jogar tiro ao alvo" data-i18n-attr="aria-label,title" aria-haspopup="dialog" aria-controls="game-dialog" hidden>{{ icon('target') }}</button>
+        <button id="home-play" class="icon-button" type="button" aria-label="Jogar tiro ao alvo" title="Jogar tiro ao alvo" aria-haspopup="dialog" aria-controls="game-dialog" hidden>{{ icon('target') }}{{ icon('swords') }}</button>
       </div>
     </div>
   </section>
@@ -83,10 +86,12 @@
     <div class="settings-sound"><strong data-i18n>Som do robô</strong><button id="home-sound" class="icon-button" type="button" aria-pressed="false" aria-label="Ativar som do robô" title="Som do robô"><span class="sound-waves">{{ icon('volume-2') }}</span><span class="sound-muted">{{ icon('volume-x') }}</span></button></div>
   </dialog>
   <dialog id="game-dialog" class="glass" aria-labelledby="game-title">
-    <header><h1 id="game-title" data-i18n>Tiro ao alvo</h1><button id="game-close" class="icon-button" type="button" aria-label="Fechar" data-i18n-attr="aria-label">{{ icon('x') }}</button></header>
+    <header><h1 id="game-title">Tiro ao alvo</h1><button id="game-close" class="icon-button" type="button" aria-label="Fechar" data-i18n-attr="aria-label">{{ icon('x') }}</button></header>
     <div id="game-result" hidden><p class="game-final"><strong id="game-final">0</strong> <span data-i18n>pontos</span></p><p id="game-rank" role="status"></p></div>
-    <div id="game-intro"><p data-i18n>Acerte os alvos que surgem atrás das moitas e das árvores em 60 segundos. Centro, alvos em movimento e acertos seguidos valem mais.</p>
+    <div id="game-intro" data-for="archery"><p data-i18n>Acerte os alvos que surgem atrás das moitas e das árvores em 60 segundos. Centro, alvos em movimento e acertos seguidos valem mais.</p>
       <ul class="game-controls"><li data-i18n>Mouse: mire e segure o botão para puxar, solte para atirar.</li><li data-i18n>Teclado: setas para mirar, segure e solte o Espaço.</li><li data-i18n>Toque: arraste para trás, como um estilingue, e solte.</li></ul></div>
+    <div id="combat-intro" data-for="combat"><p data-i18n>Robôs de teste chegam em ondas, cada vez mais numerosos e rápidos. O braço vira espada: encadeie golpes e esquive quando os olhos vermelhos acenderem. A partida acaba quando sua vida zera.</p>
+      <ul class="game-controls"><li data-i18n>Teclado: WASD ou setas para andar, J ou clique para atacar, Shift ou K para esquivar.</li><li data-i18n>Toque: arraste à esquerda para andar e use os botões à direita.</li></ul></div>
     <form id="game-form" novalidate><label for="game-name" data-i18n>Seu nome no ranking</label><div class="game-name-row"><input id="game-name" name="name" minlength="3" maxlength="16" autocomplete="nickname" spellcheck="false" required aria-describedby="game-status"><button id="game-start" class="game-start" type="submit"><span data-i18n>Jogar</span></button></div><p id="game-status" role="status"></p></form>
     <section class="game-board" aria-labelledby="game-board-title"><h2 id="game-board-title">{{ icon('trophy') }}<span data-i18n>Ranking</span></h2><ol id="game-board"></ol><p id="game-board-empty" data-i18n hidden>Ninguém jogou ainda. Seja o primeiro!</p></section>
   </dialog>
