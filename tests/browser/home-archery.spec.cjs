@@ -51,6 +51,9 @@ test('play from the forest: aim, draw, hit, then the round is ranked under the c
  expect(await page.evaluate(()=>!!__gameQA.game&&__gameQA.bow)).toBe(true);
  const index=await standingTarget(page);
  const shot=await page.evaluate(async i=>{
+  // The +points pop lives under a second; count it as it appears, so a slow
+  // runner cannot miss it.
+  window.__pops=0;new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.classList?.contains('game-pop'))window.__pops++;}).observe(document.getElementById('game-layer'),{childList:true,subtree:true});
   const qa=__gameQA.game.qa,target=qa.targets[i],center=target.disc.getWorldPosition(target.disc.position.clone());
   qa.aimAt(center);qa.draw(1);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));qa.release();
   return {shots:__gameQA.game.stats.shots};
@@ -58,7 +61,7 @@ test('play from the forest: aim, draw, hit, then the round is ranked under the c
  expect(shot.shots).toBe(1);
  await expect.poll(()=>page.evaluate(()=>__gameQA.game.stats.hits),{timeout:5000}).toBe(1);
  const hit=await page.evaluate(()=>__gameQA.game.stats);expect(hit.score).toBeGreaterThan(0);
- await expect(page.locator('#game-score')).toHaveText(String(hit.score));await expect(page.locator('.game-pop')).toHaveCount(1);
+ await expect(page.locator('#game-score')).toHaveText(String(hit.score));expect(await page.evaluate(()=>window.__pops)).toBe(1);
  // Time's up: the score goes to the server with the run and the token.
  await page.evaluate(()=>__gameQA.game.qa.skip(61));
  await expect(page.locator('#game-dialog')).toBeVisible();await expect(page.locator('#game-final')).toHaveText(String(hit.score));
