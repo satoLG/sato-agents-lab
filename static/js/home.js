@@ -367,6 +367,12 @@ $('robot-touch').addEventListener('click',()=>{if(scene?.exploring)return;const 
 $('home-sound').addEventListener('click',()=>audio.toggle());
 function explorationChanged(active){const button=$('home-explore');button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',active?t('Parar exploração'):t('Explorar cenário'));button.title=active?t('Parar exploração'):t('Explorar cenário');$('home-explore-hint').hidden=!active;}
 $('home-explore').addEventListener('click',()=>scene?.setExploring(!scene.exploring));
+// Reaching the room's book while exploring offers it: E or a tap reads it.
+let interactTimer=0;
+function nearChanged(id){const button=$('home-interact');clearTimeout(interactTimer);button.hidden=!id;button.dataset.state='idle';button.querySelector('.interact-label').textContent=t('Ler o livro');}
+function interact(){const button=$('home-interact');if(button.hidden)return;audio.ui?.('portalArrive');button.dataset.state='soon';button.querySelector('.interact-label').textContent=t('Em breve: uma história com escolhas');clearTimeout(interactTimer);interactTimer=setTimeout(()=>{button.dataset.state='idle';button.querySelector('.interact-label').textContent=t('Ler o livro');},2600);}
+$('home-interact').addEventListener('click',interact);
+document.addEventListener('keydown',event=>{if(event.key.toLowerCase()==='e'&&!event.repeat&&scene?.exploring&&scene.near&&!event.target.closest('input,textarea,[contenteditable=true]')){event.preventDefault();interact();}});
 const settings=$('home-settings');let settingsRevision=0;juice.dialog(settings);
 document.querySelector(`[name="home-lang"][value="${getLang()}"]`).checked=true;
 document.querySelectorAll('[name="home-lang"]').forEach(input=>input.addEventListener('change',()=>setLang(input.value)));
@@ -393,7 +399,7 @@ new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()
 function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);loadingBot.set(value);}
 async function start(){
  const chatReady=initializeChat();
- try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:kind=>{audio.setScenario(kind);$('home-explore').hidden=kind==='black';},onExplore:explorationChanged,onPortal:portalStage});
+ try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged});
   let saved;try{saved=localStorage.getItem('sato-home-scenario');}catch{}if(['lab','forest'].includes(saved)){progress(85,t('Preparando cenário…'));document.querySelector(`[name="home-scenario"][value="${saved}"]`).checked=true;await changeScenario(saved,{immediate:true});}
  }
  catch(error){console.warn('Companion scene unavailable',error);$('home-fallback').hidden=false;}

@@ -19,7 +19,7 @@ export async function createHomeWallpaper(home,layer){
    el.setAttribute('transform',`translate(${x} ${y})`);drawings.push(d);grid.set(`${column},${row}`,d);
   }
  }
- const visible=()=>home.dataset.scenario==='black'&&home.dataset.history!=='true'&&!document.querySelector('dialog[open]')&&!document.hidden;
+ const visible=()=>home.dataset.scenario==='black'&&home.dataset.room!=='ready'&&home.dataset.history!=='true'&&!document.querySelector('dialog[open]')&&!document.hidden;
  function touch(event){
   if(!visible()||event.target.closest('button,a,input,textarea,dialog,#home-chat,#home-speech,#home-history')){hover=null;wake();return;}
   const rect=home.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;let distance=19,nearest=null;
