@@ -44,5 +44,5 @@ export async function createMiniEnvironment(kind,art){
  pixelateTextures(root,64);
  const fade=createExteriorFade(root);fade(1);
  const skybox=createSkybox(kind);
- return {root,skybox,navigation:nature?.navigation,groundHeight:nature?.groundHeight,interactions:nature?.interactions||[],setPixelScale(scale){nature?.setPixelScale?.(scale);},highlight(id){nature?.highlight?.(id);},tick(t){nature?.tick?.(t);},setLevel(level){fade(1-level);skybox.visible=level>.002;skybox.material.forEach(material=>material.color.setScalar(level));}};
+ return {root,skybox,navigation:nature?.navigation,groundHeight:nature?.groundHeight,interactions:nature?.interactions||[],game:nature?.game||null,setPixelScale(scale){nature?.setPixelScale?.(scale);},highlight(id){nature?.highlight?.(id);},tick(t){nature?.tick?.(t);},setLevel(level){fade(1-level);skybox.visible=level>.002;skybox.material.forEach(material=>material.color.setScalar(level));}};
 }

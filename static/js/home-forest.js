@@ -31,6 +31,18 @@ export function createForestTerrain(){
  return geometry;
 }
 
+// The archery range (see game-archery.js): the robot shoots from the stand
+// toward the hedge; targets pop up behind bushes, slide behind the hedge or
+// peek out from behind trunks. Heights are the target centre when up.
+const range=(x,z,lift)=>({x,z,y:forestGroundHeight(x,z)+lift});
+export const ARCHERY={
+ stand:{x:-1.6,z:.4},aim:{x:-3,z:-6.5},stump:{x:.35,z:1.9},
+ bushes:[[-5.7,-4.3,1.05],[-3.3,-4.9,.95],[-.9,-4.1,.85],[-6.2,-6.9,1.1],[-.6,-6.9,.95]],
+ pop:[range(-5.75,-4.95,1.65),range(-3.3,-5.55,1.6),range(-.95,-4.7,1.5),range(-6.25,-7.6,1.7),range(-.6,-7.55,1.6),range(-3.7,-9.1,2.2)],
+ move:[{a:range(-5.4,-9,2.2),b:range(-.9,-9.35,2.2)},{a:range(-5.6,-5.1,1.65),b:range(-3.4,-5.6,1.6)}],
+ peek:[{tree:range(-4.9,-3.1,0),y:1.35},{tree:range(-2.7,-7.3,0),y:1.4}],
+};
+
 // The floor shader multiplies by mix(1, photo, .23); the grass uses the
 // photo's average colour (linear) in the same proportion.
 function floorAverage(map){
@@ -88,7 +100,7 @@ export async function createHomeForest(root,art){
  const shrubs=[];
  for(let i=0;i<54;i++){
   const z=-2-random()*25,p=forestWaterProfile(z),x=i%3===0?-4-random()*8:p.center+(i%2?1:-1)*(p.width+1.3+random()*2.2);
-  if(Math.abs(x)<1.8&&z>-7)continue;
+  if(Math.abs(x)<1.8&&z>-7||x>-7&&x<.5&&z>-6.5&&z<2.5)continue;
   shrubs.push({x,z,y:forestGroundHeight(x,z),size:.38+random()*.72,tint:['#b4b536','#aaa62a','#d58b37','#c28296'][i%4]});
  }
  const obstacles=[];
@@ -99,6 +111,12 @@ export async function createHomeForest(root,art){
   shrubs.push({x,z,y:forestGroundHeight(x,z),size:1.35+random()*.45,tint:i%3?'#829847':'#b0ae44'});
   obstacles.push({x,z,radius:.95});
  }
+ // Range cover, and a stump by the stand with the bow on it.
+ for(const [x,z,size] of ARCHERY.bushes){shrubs.push({x,z,y:forestGroundHeight(x,z),size,tint:'#8f9f45'});obstacles.push({x,z,radius:size*.75});}
+ const {stump}=ARCHERY,stumpY=forestGroundHeight(stump.x,stump.z),bark=new T.MeshStandardMaterial({color:'#6b4f36',roughness:1,flatShading:true}),rings=new T.MeshStandardMaterial({color:'#c8a873',roughness:1});
+ const stumpMesh=new T.Mesh(new T.CylinderGeometry(.34,.42,.5,9),[bark,rings,rings]);stumpMesh.position.set(stump.x,stumpY+.22,stump.z);stumpMesh.name='archery-stump';root.add(stumpMesh);
+ const bowRest=new T.Mesh(new T.TorusGeometry(.42,.022,5,14,1.9),new T.MeshStandardMaterial({color:'#8a5a2e',roughness:.8}));bowRest.rotation.set(-Math.PI/2,0,.4);bowRest.position.set(stump.x-.05,stumpY+.49,stump.z);bowRest.name='archery-bow-rest';root.add(bowRest);
+ obstacles.push({x:stump.x,z:stump.z,radius:.42});
  // Shore and trunks inside the playable clearing are solid too.
  for(const tree of trees)if(tree.x>-12&&tree.x<9&&tree.z>-11&&tree.z<11)obstacles.push({x:tree.x,z:tree.z,radius:.3});
  for(let z=-9;z<-.7;z+=.35){const p=forestWaterProfile(z);obstacles.push({minX:p.center-p.width-.35,maxX:p.center+p.width+.35,minZ:z-.2,maxZ:z+.2});}
@@ -109,5 +127,6 @@ export async function createHomeForest(root,art){
   dummy.position.set(x,forestGroundHeight(x,z)+r*.25,z);dummy.rotation.set(random()*.6,random()*6,random()*.5);dummy.scale.set(r*1.5,r*.75,r);dummy.updateMatrix();stones.setMatrixAt(i,dummy.matrix);stones.setColorAt(i,color.setHSL(.11+random()*.07,.08,.48+random()*.18));
  }
  stones.name='shore-stones';root.add(stones);
- return {navigation:{minX:-11,maxX:7,minZ:-8.5,maxZ:8.5,obstacles},groundHeight:forestGroundHeight,tick(t){water.userData.waterTime.value=t;grass.tick(t);}};
+ return {navigation:{minX:-11,maxX:7,minZ:-8.5,maxZ:8.5,obstacles},groundHeight:forestGroundHeight,
+  interactions:[{id:'archery',position:new T.Vector3(stump.x,stumpY+.5,stump.z),radius:1.9}],game:'archery',tick(t){water.userData.waterTime.value=t;grass.tick(t);}};
 }

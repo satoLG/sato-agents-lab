@@ -1,0 +1,52 @@
+/* Mini games of the home (game-archery.js, home-games.js). */
+#home[data-game] :is(#home-chat,#home-speech,#chat-peek,#robot-touch,#home-interact,#home-explore-hint,#home-joystick,.home-header){display:none!important}
+
+#game-layer{position:absolute;inset:0;z-index:6;touch-action:none;-webkit-user-select:none;user-select:none;cursor:crosshair;outline:none}
+.game-hud{position:absolute;top:calc(12px + env(safe-area-inset-top));left:50%;translate:-50% 0;display:flex;gap:18px;padding:9px 18px;border-radius:18px;color:#e9f6ee;font-size:13px;white-space:nowrap;pointer-events:none}
+.game-hud span>span{color:#a9c4b4}
+.game-hud strong{font-variant-numeric:tabular-nums;font-size:17px;margin-left:3px}
+.game-streak[data-hot=true] strong{color:#ffd45a}
+#game-quit{position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:42px;height:42px}
+#game-hint{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:50%;translate:-50% 0;margin:0;padding:8px 14px;border-radius:14px;font-size:12px;color:#d8ece0;pointer-events:none;text-align:center;max-width:calc(100% - 32px)}
+#game-countdown{position:absolute;inset:0;display:grid;place-items:center;margin:0;font-size:min(22vw,140px);font-weight:800;color:#fff;text-shadow:0 6px 30px #0009;pointer-events:none}
+#game-countdown:empty{display:none}
+
+.archery-reticle{--power:0;position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;pointer-events:none;
+ background:conic-gradient(#ffd45a calc(var(--power)*360deg),#ffffff2e 0);
+ mask:radial-gradient(circle,#0000 12px,#000 13px);-webkit-mask:radial-gradient(circle,#0000 12px,#000 13px)}
+.archery-reticle::after{content:'';position:absolute;inset:14px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0008}
+@media(pointer:coarse){.archery-reticle{width:44px;height:44px;margin:-22px 0 0 -22px}}
+
+.game-pop{position:absolute;left:0;top:0;translate:-50% -50%;font-weight:800;font-size:20px;color:#fff;text-shadow:0 2px 8px #000a;pointer-events:none;animation:game-pop .9s ease-out forwards}
+.game-pop[data-bull=true]{color:#ffd45a;font-size:25px}
+@keyframes game-pop{from{opacity:0;transform:translateY(8px) scale(.7)}15%{opacity:1;transform:none}to{opacity:0;transform:translateY(-38px)}}
+@media(prefers-reduced-motion:reduce){.game-pop{animation:none;opacity:1}}
+
+#home-play svg{width:20px;height:20px}
+
+#game-dialog{position:fixed;margin:auto;width:min(440px,calc(100% - 28px));max-height:calc(100dvh - 32px);padding:22px;border-radius:28px;color:#dfedf2;background:#17242de8!important;overflow:auto;overscroll-behavior:contain}
+#game-dialog::backdrop{background:#0008;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);overflow:hidden;overscroll-behavior:contain}
+#game-dialog[open]{animation:history-enter .24s ease-out}
+#game-dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+#game-dialog h1{margin:0;font-size:22px}
+#game-dialog p,#game-dialog li{font-size:13px;line-height:1.5;color:#b9ccd5}
+.game-controls{margin:8px 0 16px;padding-left:18px}
+.game-final{margin:4px 0;font-size:15px!important}
+.game-final strong{font-size:40px;color:#fff;font-variant-numeric:tabular-nums}
+#game-rank{margin:0 0 14px;color:#ffd45a!important}
+#game-form label{display:block;font-size:13px;font-weight:700;margin-bottom:8px;color:#d4e6ed}
+.game-name-row{display:flex;gap:8px}
+#game-name{flex:1;min-width:0;padding:10px 14px;border-radius:14px;border:1px solid #9bdce433;background:#0003;color:#edf6f9;font-size:16px}
+#game-name:user-invalid{border-color:#f4a08a}
+.game-start{padding:10px 20px;border-radius:14px;background:#5dd9a8;color:#0b1c15;font-weight:800}
+.game-start:hover{background:#7de9bd}
+#game-status{min-height:20px;margin:8px 0 0}
+#game-status[data-error=true]{color:#f4c2a4}
+.game-board{margin-top:14px;padding:14px;border-radius:20px;background:#ffffff06}
+.game-board h2{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:15px}
+.game-board h2 svg{width:18px;height:18px;color:#ffd45a}
+#game-board{margin:0;padding:0;list-style:none;font-size:13px}
+#game-board li{display:grid;grid-template-columns:28px 1fr auto;gap:8px;padding:6px 4px;border-radius:10px;color:#cfe0e7}
+#game-board li[data-me=true]{background:#5dd9a81f;color:#fff;font-weight:700}
+#game-board .rank{color:#8fa8b5;font-variant-numeric:tabular-nums}
+#game-board .points{font-variant-numeric:tabular-nums}

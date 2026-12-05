@@ -1,0 +1,103 @@
+import {t} from './i18n.js';
+
+// Menus, HUD and ranking of the home mini games (ADR 0024). The scene runs
+// the game itself; this module owns the player's name and token, asks the
+// server for a run before each round and posts the score after it.
+const STORE='sato-games-player';
+const NAME=/^[\p{L}\p{N}_][\p{L}\p{N}_ .-]*[\p{L}\p{N}_.]$/u;
+
+function storedPlayer(){try{const value=JSON.parse(localStorage.getItem(STORE)||'null');return value&&typeof value.name==='string'&&typeof value.token==='string'?value:null;}catch{return null;}}
+function savePlayer(player){try{localStorage.setItem(STORE,JSON.stringify(player));}catch{}}
+async function api(path,body){
+ const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw Object.assign(new Error(data.error||t('Ranking indisponível agora.')),{status:response.status});
+ return data;
+}
+
+export function createHomeGames({home,scene,audio}){
+ const $=id=>document.getElementById(id);
+ const layer=$('game-layer'),dialog=$('game-dialog'),form=$('game-form'),name=$('game-name'),status=$('game-status');
+ let game=null,run=null,kind='archery',hintTimer=0;
+ function setStatus(text,error=false){status.textContent=text;status.dataset.error=String(error);}
+ async function loadBoard(highlight){
+  const list=$('game-board');
+  try{
+   const {entries}=await api(`/api/games/${kind}/leaderboard?limit=10`);
+   list.replaceChildren(...entries.map(entry=>{
+    const item=document.createElement('li');item.dataset.me=String(!!highlight&&entry.name.toLowerCase()===highlight.toLowerCase());
+    const rank=document.createElement('span'),who=document.createElement('span'),points=document.createElement('span');
+    rank.className='rank';rank.textContent=`${entry.rank}.`;who.textContent=entry.name;points.className='points';points.textContent=entry.score.toLocaleString();
+    item.append(rank,who,points);return item;
+   }));
+   $('game-board-empty').hidden=entries.length>0;
+  }catch{list.replaceChildren();$('game-board-empty').hidden=false;$('game-board-empty').textContent=t('Ranking indisponível agora.');}
+ }
+ function open({result=null}={}){
+  if(dialog.open)return;
+  const player=storedPlayer();if(!name.value)name.value=player?.name||'';
+  $('game-result').hidden=!result;$('game-intro').hidden=!!result;
+  $('game-start').querySelector('span').textContent=result?t('Jogar de novo'):t('Jogar');
+  if(!result)setStatus('');
+  dialog.showModal();
+  if(!result||!name.value)name.focus();else $('game-start').focus();
+  loadBoard(player?.name);
+ }
+ // A taken name, a bad one or an unreachable server keep the dialog open.
+ async function claim(){
+  const value=name.value.trim().replace(/\s+/g,' ');
+  if(value.length<3||value.length>16||!NAME.test(value)){name.setCustomValidity(t('Use de 3 a 16 letras ou números.'));setStatus(t('Use de 3 a 16 letras ou números.'),true);name.focus();return null;}
+  name.setCustomValidity('');
+  const player=storedPlayer(),token=player&&player.name.toLowerCase()===value.toLowerCase()?player.token:undefined;
+  if(token)return player;
+  try{const claimed=await api('/api/games/player',{name:value,token});savePlayer(claimed);return claimed;}
+  catch(error){setStatus(error.message,true);if(error.status===409)name.select();return error.status>=500||!error.status?{name:value,offline:true}:null;}
+ }
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();$('game-start').disabled=true;setStatus(t('Preparando…'));
+  try{const player=await claim();if(player)await play(player);}finally{$('game-start').disabled=false;}
+ });
+ name.addEventListener('input',()=>{name.setCustomValidity('');if(status.dataset.error==='true')setStatus('');});
+ $('game-close').addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('close',()=>{if(!game?.running)end();});
+
+ async function play(player){
+   if(!game){
+   home.dataset.game=kind;layer.hidden=false;
+   const controller=await scene.startGame(kind,{layer,sound:(name,options)=>audio.ui?.(name,options),onHud:hud,onHit:pop,onEnd:result=>finish(player,result)});
+   if(!controller){end();setStatus(t('Não deu para começar agora.'),true);return;}
+   game={controller,running:false};
+  }
+  run=player.offline?null:await api(`/api/games/${kind}/runs`,{}).then(data=>data.run).catch(()=>null);
+  game.player=player;game.running=true;dialog.close();layer.focus({preventScroll:true});
+  $('game-hint').textContent=matchMedia('(pointer:coarse)').matches?t('Arraste para trás e solte para atirar'):t('Mire e segure para puxar a flecha · solte para atirar');$('game-hint').hidden=false;clearTimeout(hintTimer);hintTimer=setTimeout(()=>{$('game-hint').hidden=true;},6000);
+  game.controller.start();
+ }
+ function hud({phase,score,streak,time,countdown}){
+  $('game-score').textContent=score.toLocaleString();$('game-time').textContent=String(time);$('game-streak').textContent=String(streak);
+  layer.querySelector('.game-streak').dataset.hot=String(streak>=3);
+  $('game-countdown').textContent=phase==='countdown'&&countdown>0?String(countdown):'';
+ }
+ function pop({points,bullseye,x,y}){
+  const label=document.createElement('span');label.className='game-pop';label.dataset.bull=String(bullseye);label.textContent=`+${points}`;
+  label.style.left=`${x}px`;label.style.top=`${y}px`;layer.append(label);setTimeout(()=>label.remove(),950);
+ }
+ async function finish(player,result){
+  if(!game)return;game.running=false;$('game-final').textContent=result.score.toLocaleString();
+  let message=t('Sua pontuação não entrou no ranking (servidor indisponível).');
+  if(run&&!player.offline){
+   try{const saved=await api(`/api/games/${kind}/scores`,{run,name:player.name,token:player.token,score:result.score,detail:result.detail});
+    message=saved.best>result.score?t('Seu recorde continua {best}. Posição no ranking: {rank}º.').replace('{best}',saved.best.toLocaleString()).replace('{rank}',saved.rank):t('Novo recorde! Posição no ranking: {rank}º.').replace('{rank}',saved.rank);}
+   catch(error){message=error.message;}
+  }
+  run=null;$('game-rank').textContent=message;setStatus('');open({result});
+ }
+ // Leaving: the robot puts the bow down and the page comes back.
+ function end(){
+  clearTimeout(hintTimer);if(!game&&!home.dataset.game)return;
+  game=null;run=null;scene.stopGame();layer.hidden=true;delete home.dataset.game;layer.querySelectorAll('.game-pop').forEach(el=>el.remove());$('game-countdown').textContent='';
+ }
+ $('game-quit').addEventListener('click',()=>{if(game)game.running=false;end();});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&game?.running&&!dialog.open){event.preventDefault();game.running=false;end();}});
+ return {open,end,get playing(){return !!game?.running;}};
+}

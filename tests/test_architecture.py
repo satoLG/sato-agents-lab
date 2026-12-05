@@ -88,9 +88,9 @@ def test_domain_modules_do_not_import_the_flask_app():
 def test_hermes_sqlite_sources_are_opened_read_only():
     """ADR 0008: Hermes sources are read-only; only modules that own a database
     may open it for writing: the chat queue (web_chat.py), the kanbagent
-    (kanbagent.py, ADR 0009) and the persona eval history (persona_evals.py,
-    docs/evals-persona.md)."""
-    own_databases = {"web_chat.py", "kanbagent.py", "persona_evals.py"}
+    (kanbagent.py, ADR 0009), the persona eval history (persona_evals.py,
+    docs/evals-persona.md) and the mini game rankings (games.py, ADR 0024)."""
+    own_databases = {"web_chat.py", "kanbagent.py", "persona_evals.py", "games.py"}
     offenders = []
     for path in DOMAIN:
         if path.name in own_databases:
