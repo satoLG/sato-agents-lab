@@ -42,11 +42,13 @@ async function standingTarget(page){
 test('play from the forest: aim, draw, hit, then the round is ranked under the chosen name',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);
  await expect(page.locator('#home-play')).toHaveCount(0);expect(await page.evaluate(()=>__gameQA.marker)).toBe(true);
+ // The countdown lasts 3 s; record what it shows, so a slow runner cannot miss it.
+ await page.evaluate(()=>{window.__countdown=[];const el=document.getElementById('game-countdown');new MutationObserver(()=>window.__countdown.push(el.textContent)).observe(el,{childList:true,characterData:true,subtree:true});});
  await begin(page);
  expect(await page.evaluate(()=>__gameQA.marker)).toBe(false);
  // The chat steps aside and the HUD counts down.
  await expect(page.locator('#home-chat')).toBeHidden();await expect(page.locator('#game-time')).toHaveText('60');
- await expect(page.locator('#game-countdown')).toHaveText(/[123]/);
+ await expect.poll(()=>page.evaluate(()=>window.__countdown.some(text=>/[123]/.test(text)))).toBe(true);
  // The robot stands on the range holding a bow.
  expect(await page.evaluate(()=>!!__gameQA.game&&__gameQA.bow)).toBe(true);
  const index=await standingTarget(page);
