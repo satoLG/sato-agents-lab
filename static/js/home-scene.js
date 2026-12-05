@@ -42,14 +42,15 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // ever recompiles for it mid-crossing.
  const sweep=new T.Plane(),sweepPoint=new T.Vector3(),keepAll=()=>sweep.set(T.Object3D.DEFAULT_UP,1e6);
  keepAll();renderer.clippingPlanes=[sweep];
- // While the rift grows, the ground between it and the camera, and whatever
- // stands there, gives way to the next world with it: the world being left is
- // clipped inside a prism from the rift toward the camera, as wide as the rift
- // seen from the camera. Every scenario material carries these planes from the
- // start (intersected, so only the prism is cut); idle, the top plane sits
- // far below the ground and nothing is clipped.
+ // When the rift swallows the view, whatever of the world being left stands
+ // in front of it, the ground included, gives way inside the rift's own
+ // outline as seen from the camera: it is clipped inside a cone from the
+ // camera through a polygon around the rift's ellipse, in front of the rift.
+ // So the whole rift grows at once, never a strip along the ground. Every
+ // scenario material carries these planes from the start (intersected, so
+ // only the cone is cut); idle, the first plane keeps everything.
  renderer.localClippingEnabled=true;
- const reveal=[0,1,2,3,4].map(()=>new T.Plane()),revealShape=reveal.map(()=>new T.Plane()),revealIdle=()=>reveal[4].set(T.Object3D.DEFAULT_UP,1e6);
+ const SIDES=12,reveal=Array.from({length:SIDES+1},()=>new T.Plane()),revealShape=reveal.map(()=>new T.Plane()),revealIdle=()=>reveal[0].set(T.Object3D.DEFAULT_UP,1e6);
  revealIdle();
  const portal=createPortal(world);
  // Whether the rift already spans every screen corner, using the shader's own
@@ -66,38 +67,29 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   }
   return true;
  }
- // The prism: behind the camera-side face of the rift, in front of a plane
- // `tr.reveal` metres toward the camera, between the planes through the
- // camera and the rift's sides, and below its top.
- const revealPoint=new T.Vector3(),revealNormal=new T.Vector3(),revealSide=new T.Vector3();
+ // The cone: in front of the rift, inside the planes through the camera and
+ // each side of a polygon drawn around the rift's ellipse (the shader's own).
+ const revealSide=new T.Vector3(),revealCorners=Array.from({length:SIDES},()=>new T.Vector3()),revealA=new T.Vector3(),revealB=new T.Vector3(),revealCenter=new T.Vector3();
  function shapeReveal(tr,open){
-  const rift=portal.group.position,back=tr.back,depth=tr.reveal,eye=camera.position;
-  const half=1.22*Math.min(open*2.4,Math.max(1,open)),top=1.66*(open<1?open*open:open);
+  const rift=portal.group.position,back=tr.back,eye=camera.position,grow=1/Math.cos(Math.PI/SIDES);
+  // Wide enough to take in the rift's glowing edge too.
+  const rx=1.22*Math.min(open*2.4,Math.max(1,open))*grow*1.3,ry=1.66*(open<1?open*open:open)*grow*1.3;
   revealSide.set(back.z,0,-back.x);
-  revealShape[0].setFromNormalAndCoplanarPoint(back,revealPoint.copy(rift).addScaledVector(back,.02));
-  revealShape[1].setFromNormalAndCoplanarPoint(revealNormal.copy(back).negate(),revealPoint.copy(rift).addScaledVector(back,-depth));
-  for(const [i,sign] of [[2,1],[3,-1]]){
-   revealPoint.copy(rift).addScaledVector(revealSide,sign*half).sub(eye);
-   revealNormal.crossVectors(revealPoint,UP).normalize();if(revealNormal.dot(revealSide)*sign<0)revealNormal.negate();
-   revealShape[i].setFromNormalAndCoplanarPoint(revealNormal,eye);
-  }
-  revealShape[4].set(UP,-(rift.y+top));
-  // The rift's edge outlines the prism on the ground: along each side, from
-  // the rift to the front, and across the front while it is still in view.
-  const span=revealPoint.copy(rift).sub(eye).dot(back),ahead=Math.min(depth,span-.3),front=half*(span-ahead)/span;
-  tr.seam=!reduced.matches&&depth>.05;
-  if(tr.seam){
-   const ground=(along,across)=>{const x=rift.x-back.x*along+revealSide.x*across,z=rift.z-back.z*along+revealSide.z*across;return [x,sets.get(currentScenario)?.groundHeight?.(x,z)??tr.floorFrom,z];};
-   const left=ground(ahead,-front),right=ground(ahead,front);
-   portal.outline([[ground(0,-half),left],[ground(0,half),right],...(depth<span-.3?[[left,right]]:[])]);
-  }
+  revealShape[0].setFromNormalAndCoplanarPoint(back,revealA.copy(rift).addScaledVector(back,.02));
+  revealCorners.forEach((corner,i)=>{const angle=i/SIDES*Math.PI*2;corner.copy(rift).addScaledVector(revealSide,Math.cos(angle)*rx).addScaledVector(UP,Math.sin(angle)*ry);});
+  revealCenter.copy(rift).sub(eye);
+  revealCorners.forEach((corner,i)=>{
+   revealA.copy(corner).sub(eye);revealB.copy(revealCorners[(i+1)%SIDES]).sub(eye);
+   revealA.cross(revealB).normalize();if(revealA.dot(revealCenter)>0)revealA.negate();
+   revealShape[i+1].setFromNormalAndCoplanarPoint(revealA,eye);
+  });
  }
  // Nothing of the world being left writes depth where the ground gave way, so
  // its skybox would show there. Like the rift's mask, a depth-only floor at
- // the ground, kept to the prism, holds the next world in place.
+ // the ground, kept to the cone, holds the next world in place.
  const revealKeep=reveal.map(()=>new T.Plane());
  const revealFloor=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({colorWrite:false,clippingPlanes:revealKeep}));
- revealFloor.name='portal-reveal-floor';revealFloor.renderOrder=-1000;revealFloor.frustumCulled=false;revealFloor.visible=false;world.add(revealFloor);
+ portal.keepBelow(revealKeep);revealFloor.name='portal-reveal-floor';revealFloor.renderOrder=-1000;revealFloor.frustumCulled=false;revealFloor.visible=false;world.add(revealFloor);
  // Each scenario already owns its materials (copied by its exterior fade), so
  // the companion and the chute never carry these planes.
  function prepareReveal(set){
@@ -252,14 +244,14 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(tr.coverAt===null&&age>=DIVE&&(riftCoversScreen(open)||age>=ARRIVE-.25))tr.coverAt=age;
   const rift=portal.group.position,reach=tr.camera.clone().sub(rift).dot(tr.back)*-1+1.5,cut=tr.coverAt===null?0:smooth((age-tr.coverAt)/Math.max(.12,ARRIVE-tr.coverAt-.02));
   tr.cut=cut;tr.sweepAt=rift.clone().addScaledVector(tr.back,.2-(reach+.2)*cut);
-  // The ground gives way from the rift toward the camera while the rift
-  // grows, reaching past the camera just before the arrival.
-  tr.reveal=reach*smooth((age-ENTER)/(ARRIVE-.15-ENTER));tr.shape=revealShape;shapeReveal(tr,open);
+  // The ground in front gives way with the rift's dive, all of it at once.
+  tr.reveal=dive>0?1:0;tr.shape=revealShape;
+  portal.below=!!tr.reveal;if(tr.reveal)shapeReveal(tr,open);
  }
  function arrivePortal(){
   const tr=transition,next=sets.get(tr.to);sets.get(currentScenario)?.setLevel(0);
   if(next){next.root.position.set(0,0,0);next.root.rotation.y=next.skybox.rotation.y=0;}
-  portalStage('arrive');transition=null;portal.group.visible=portal.eraser.visible=portal.seam.visible=revealFloor.visible=false;revealIdle();rig.root.visible=true;portal.flash=1;delete home.dataset.portal;
+  portalStage('arrive');transition=null;portal.group.visible=portal.eraser.visible=revealFloor.visible=false;portal.below=false;revealIdle();rig.root.visible=true;portal.flash=1;delete home.dataset.portal;
   activateScenario(tr.to);next?.setLevel(1);
  }
  // Two passes while a rift is open: the next world, then the current one
@@ -267,13 +259,13 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function drawPortal(){
   renderer.autoClear=true;keepAll();revealIdle();if(!transition)return;
   const tr=transition,from=sets.get(currentScenario),next=sets.get(tr.to);
-  applyLook(tr.to);from?.setLevel(0);next?.setLevel(1);portal.group.visible=portal.eraser.visible=false;portal.glitch.visible=portal.seam.visible=revealFloor.visible=false;rig.root.visible=tr.inNext;
+  applyLook(tr.to);from?.setLevel(0);next?.setLevel(1);portal.group.visible=portal.eraser.visible=false;portal.glitch.visible=revealFloor.visible=false;rig.root.visible=tr.inNext;
   renderer.render(world,camera);
   applyLook(currentScenario);next?.setLevel(0);from?.setLevel(1);portal.group.visible=true;portal.eraser.visible=currentScenario==='black'&&!sets.has('black');portal.glitch.visible=portal.flash>.001;rig.root.visible=tr.inFrom;
   if(tr.reveal>0){
    reveal.forEach((plane,i)=>{plane.copy(revealShape[i]);revealKeep[i].copy(plane).negate();});
    revealFloor.position.set(portal.group.position.x,tr.floorFrom,portal.group.position.z);revealFloor.scale.set(80,1,80);
-   revealFloor.visible=true;portal.seam.visible=tr.seam;
+   revealFloor.visible=true;
   }
   renderer.autoClear=false;renderer.clearDepth();if(tr.cut>0)sweep.setFromNormalAndCoplanarPoint(sweepPoint.copy(tr.back).negate(),tr.sweepAt);
  }
