@@ -165,7 +165,7 @@ html,body,#home{background:#111b21}
 #home[data-portal=black]:not([data-room=ready]) #home-art{opacity:.16}
 #home-interact{position:absolute;z-index:3;bottom:184px;left:50%;translate:-50% 0;display:flex;align-items:center;gap:8px;padding:7px 14px 7px 8px;border:1px solid #5dff9a55;border-radius:18px;color:#c9ffd8;font:inherit;font-size:13px;cursor:pointer;touch-action:manipulation}
 #home-interact kbd{display:grid;place-items:center;min-width:22px;height:22px;border-radius:6px;background:#5dff9a26;color:#5dff9a;font:700 12px ui-monospace,Consolas,monospace}
-#home-interact[data-state=soon]{border-color:#7fe9ff66;color:#d6f8ff}
+
 @media(pointer:coarse){#home-interact kbd{display:none}#home-interact{padding:9px 16px}}
 /* A status line of fixed height so loading text never resizes the dialog. */
 #settings-status{height:16px;min-height:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

@@ -288,7 +288,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
    const set=await createMiniEnvironment('room',art);if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale);world.add(set.root,set.skybox);
    const fog=world.fog;world.fog=looks.black.fog;const compiled=renderer.compileAsync(set.root,camera,world);world.fog=fog;await compiled;if(disposed){disposeSet(set);return;}
    sets.set('black',set);home.dataset.room='ready';
-   if(currentScenario==='black'&&!transition){set.setLevel(1);onScenario?.('black',true);}
+   if(currentScenario==='black'&&!transition){set.setLevel(1);onScenario?.('black',true,set.game||null);}
   }catch(error){console.warn('Room unavailable',error);}
  }
  async function setScenario(kind,{immediate=false}={}){
@@ -333,9 +333,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  async function startGame(kind,hooks){
   const set=sets.get(currentScenario);
   if(disposed||game||transition||arrival||set?.game!==kind||currentScenario!==desiredScenario)return null;
-  const module=kind==='combat'?await import('./game-combat.js'):await import('./game-archery.js');if(disposed||game)return null;
+  const module=kind==='combat'?await import('./game-combat.js'):kind==='story'?await import('./game-story.js'):await import('./game-archery.js');if(disposed||game)return null;
   stopMimic();navigation.setActive(false);reaction=null;nearby(null);
-  const create=kind==='combat'?module.createCombatGame:module.createArcheryGame;
+  const create=kind==='combat'?module.createCombatGame:kind==='story'?module.createStoryGame:module.createArcheryGame;
   game=create({world,camera,rig,art,area:set.navigation,groundHeight:set.groundHeight,reduced:()=>reduced.matches,...hooks});
   container.dataset.game=kind;resizePending=true;return game;
  }

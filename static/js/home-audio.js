@@ -88,6 +88,15 @@ export function createCompanionAudio(onState){
   charge(at,p){blip(at,300*p,900*p,.3,.25,'sawtooth',true);},
   land(at,p){blip(at,120*p,45*p,.14,.7);grit(at,.06,'lowpass',700,.8,2);},
   wave(at,p){[0,.16].forEach(d=>blip(at+d,660*p,990*p,.12,.5,'square',true));},
+  // Book story: an 8-bit terminal. A square beep per typed letter, a two
+  // note cursor move, a confirm chirp, the loading screech, a falling buzz
+  // under static for a bad ending and a rising arpeggio for a good one.
+  beep(at,p){blip(at,880*p,880*p,.025,.22,'square',true);},
+  cursor(at,p){blip(at,520*p,520*p,.03,.35,'square',true);blip(at+.035,780*p,780*p,.03,.3,'square',true);},
+  choose(at,p){[523,784,1047].forEach((f,i)=>blip(at+i*.05,f*p,f*p,.05,.4,'square',true));},
+  loading(at,p){for(let i=0;i<8;i++)blip(at+i*.06,(i%2?1800:600)*p,(i%2?1800:600)*p,.05,.25,'square',true);grit(at,.5,'bandpass',2400,.6,1.2);},
+  bad(at,p){grit(at,.9,'highpass',1800,.5,2.2);blip(at,330*p,55*p,.9,.7,'sawtooth',true);},
+  good(at,p){[523,659,784,1047,1319].forEach((f,i)=>blip(at+i*.09,f*p,f*p,.14,.45,'square',true));},
   key(at,p){const pitch=p*(.9+Math.random()*.25);grit(at,.012+Math.random()*.01,'bandpass',(2500+Math.random()*1600)*pitch,1.5,3);blip(at,160*pitch,90*pitch,.022,.4,'sine',true);},
  };
  function playUi(kind,pitch,delay){

@@ -7,12 +7,12 @@ Cada cenário da home ganha um minigame, com ranking público
 |---|---|---|
 | Floresta | Tiro ao alvo (`static/js/game-archery.js`) | Pronto |
 | Laboratório | Teste de combate (`static/js/game-combat.js`) | Pronto |
-| Padrão (quarto) | História com escolhas no livro | Planejado |
+| Padrão (quarto) | Código-Fonte, história com escolhas no livro (`static/js/game-story.js`) | Pronto |
 
 ## Como funciona
 
-- **Entrada**: o botão do jogo na barra do chat (alvo na floresta, espadas no laboratório; só no
-  cenário que tem jogo) ou, explorando, `E`/toque perto do toco com o arco ou do console vermelho do lab.
+- **Entrada**: o botão do jogo na barra do chat (alvo na floresta, espadas no laboratório, livro no
+  quarto) ou, explorando, `E`/toque perto do toco com o arco, do console vermelho do lab ou do livro.
 - **Cena** (`home-scene.js`): `startGame(kind, hooks)` cria o jogo, que assume o robô, a câmera e uma
   camada de entrada (`#game-layer`); `stopGame()` devolve tudo. Portal, exploração, imitação e
   reações ficam bloqueados durante o jogo.
@@ -55,6 +55,26 @@ Cada cenário da home ganha um minigame, com ranking público
   na metade esquerda anda e os botões à direita atacam e esquivam.
 - No servidor a partida vale de 10 s a 1 h, com até 3000 pontos por segundo jogado.
 
+## Código-Fonte (história do livro)
+
+- Abrir o livro liga um computador de 8 bits desenhado em código: canvas de 256×192 ampliado com
+  pixels nítidos, borda colorida e paleta de 15 cores no estilo dos micros dos anos 80. Nada de
+  imagem, fonte ou personagem de outro jogo: fonte 5×7 própria, cenas e robô de 16×16 em pixel art
+  procedural.
+- Fluxo: tela de carga com listras na borda, tela de título (começar, coleção de finais, liga/desliga
+  o tempo), cenas com texto digitado letra a letra com bipes e duas escolhas. A escolha em destaque
+  aparece invertida; com o tempo ligado, uma barra de 10 s encolhe e escolhe a destacada ao zerar.
+  Sob movimento reduzido o texto aparece inteiro, sem tremida, e o tempo começa desligado.
+- Roteiro (`static/js/story-script.js`, em português e inglês): 8 finais, 5 ruins (FIM com estática e
+  tremida), 2 bons e 1 verdadeiro (FINAL). Num final dá para voltar à última escolha ou recomeçar;
+  em "Produção em chamas", "Defender o lab" leva ao laboratório e abre o teste de combate.
+- O robô 3D fica de pé diante do livro, muda a expressão a cada cena e vira para a câmera quando
+  fala com quem está do outro lado da tela.
+- Controles: setas/WASD e Enter (ou 1 e 2), mouse e toque. As opções são botões de verdade sobre o
+  canvas (foco, leitor de tela) e uma região `aria-live` lê o texto e as escolhas.
+- Ranking: cada final alcançado é postado (pontuação = número do final) e o ranking conta finais
+  diferentes por nome. A coleção local fica em `localStorage` (`sato-story-endings`).
+
 ## Testes
 
 - `tests/test_games.py`: dono do nome, partida única, tempos e pontuações impossíveis, limite por IP.
@@ -63,3 +83,7 @@ Cada cenário da home ganha um minigame, com ranking público
 - `tests/game-combat.test.mjs`: regras das ondas e pontuação.
 - `tests/browser/home-combat.spec.cjs`: espada e combo derrubando robôs (boneco de pano até o chão),
   dano, derrota e ranking, esquiva atravessando soco, toque, ondas e entrada pelo console.
+- `tests/story-script.test.mjs`: todos os finais alcançáveis, saídas válidas, textos que cabem na tela
+  e na fonte de pixels.
+- `tests/browser/home-story.spec.cjs`: boot, título, texto digitado, escolhas por teclado/mouse,
+  finais postados no ranking, voltar à última escolha, tempo, "Defender o lab" e celular.

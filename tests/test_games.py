@@ -106,3 +106,24 @@ def test_each_game_has_its_own_board_and_rules(board):
     combat = board.get("/api/games/combat/leaderboard").get_json()["entries"]
     assert combat == [{"rank": 1, "name": "Espada", "score": 1800}]
     assert board.get("/api/games/archery/leaderboard").get_json()["entries"] == []
+
+
+def test_the_story_ranks_by_distinct_endings_found(board):
+    def ending(name, token, number, seconds=20):
+        return play(board, seconds=seconds, score=number, name=name, token=token, detail={"ending": number}, game="story")
+
+    ana = claim(board, "Leitora").get_json()["token"]
+    bia = claim(board, "Leitor2").get_json()["token"]
+    assert ending("Leitora", ana, 3).get_json() == {"score": 1, "best": 1, "rank": 1, "endings": 8}
+    # The same ending again counts once; a new one adds to the collection.
+    assert ending("Leitora", ana, 3).get_json()["score"] == 1
+    assert ending("Leitora", ana, 6).get_json()["score"] == 2
+    assert ending("Leitor2", bia, 0).get_json() == {"score": 1, "best": 1, "rank": 2, "endings": 8}
+    assert ending("Leitor2", bia, 5).get_json()["rank"] == 1  # tied at 2: who got there first
+    board_entries = board.get("/api/games/story/leaderboard").get_json()["entries"]
+    assert board_entries == [{"rank": 1, "name": "Leitora", "score": 2}, {"rank": 2, "name": "Leitor2", "score": 2}]
+    # An ending number must exist and match the score; reading takes a moment.
+    assert ending("Leitora", ana, 8).status_code == 400
+    assert play(board, seconds=20, score=2, name="Leitora", token=ana, detail={"ending": 1}, game="story").status_code == 400
+    assert play(board, seconds=20, score=1, name="Leitora", token=ana, detail={}, game="story").status_code == 400
+    assert ending("Leitora", ana, 1, seconds=1).status_code == 422

@@ -98,10 +98,10 @@ export function createHomeRoom(root,art){
    {minX:maxX-.34,maxX,minZ:0,maxZ:2.6},
   ]},
   groundHeight:()=>0,
-  interactions:[{id:'book',position:BOOK,radius:2.05}],
+  interactions:[{id:'story',position:BOOK,radius:2.05}],game:'story',
   setPixelScale:kit.setPixelScale,
   // The book breathes; brighter while the robot is close enough to read it.
-  highlight(id){near=id==='book';},
+  highlight(id){near=id==='story';},
   tick(time){kit.tick(time);const m=bookGlow();m.emissiveIntensity=(near?2.2:1)+(time?Math.sin(time*2.4)*.45:0);},
  };
 }
