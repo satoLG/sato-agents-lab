@@ -16,7 +16,7 @@ from . import kanbagent as kb
 from . import kanbagent_spec as spec
 from . import kanbagent_team as team
 from . import config
-from .kanbagent_hermes import run_hermes, single_worker, describe
+from .kanbagent_hermes import run_chain, run_hermes, single_worker, describe
 
 LOG = logging.getLogger(__name__)
 LOCK_PATH = config.HERMES_HOME / "kanbagent-review.lock"
@@ -218,7 +218,8 @@ class GitHubTools:
                 "changed": data["additions"] + data["deletions"]}
 
     def hermes(self, prompt, on_event):
-        return run_hermes(prompt, on_event, skill=None, profile=team.AGENTS["revisor"]["perfil"])
+        code, text, _, _ = run_chain("revisor", prompt, on_event)
+        return code, text
 
     def claude(self, model, prompt):
         script = (f"cd /home/agent && timeout {CLAUDE_TIMEOUT} {self.CLAUDE} -p \"$0\" --model {shlex.quote(model)}"

@@ -92,7 +92,16 @@ PROPOSAL_AUTHORS = ("sato", "requisitos")    # quem escreve a proposta (a spec)
 
 # --- ajustes do Sato (ADR 0022) ----------------------------------------------------------------------
 CHAT_MODELS = ("haiku", "sonnet", "opus")
-CHAT_MODEL_DEFAULT = {"planejador": "sonnet", "programador": "sonnet"}
+# --- motores (ADR 0023) -------------------------------------------------------------------------------
+# "hermes" = o Hermes no perfil do agente com o modelo do perfil; "hermes:<modelo>" = o mesmo perfil
+# (skills, memória, ferramentas) com outro modelo (`hermes -m`); "claude:<nível>" = Claude Code, sem
+# ferramentas, só para conversa. Quem tem etapa no Hermes (Mapeador, Revisor) fica nos motores Hermes:
+# a proposta e a revisão precisam das ferramentas do perfil.
+ENGINE_DEFAULT = {"planejador": "claude:sonnet", "programador": "claude:sonnet"}
+HERMES_ONLY = ("requisitos", "revisor")
+FIXED_ENGINE = ("vendedor",)
+MODEL_ID = re.compile(r"^[\w.\-]+/[\w.\-:]+$")        # dono/modelo[:variante], como no OpenRouter
+CUSTOM = "hermes:outro"
 IDENTITY = ("nome", "cargo", "curto", "resumo", "cor")
 LIMITS = {"nome": 20, "cargo": 60, "curto": 100, "resumo": 400, "nao_faz": 300, "instrucoes": 2000}
 MAX_FAZ, MAX_FAZ_ITEM = 6, 120
@@ -106,10 +115,53 @@ _cache = {"at": 0.0, "data": {}, "db": None}
 def editable(slug):
     """Campos que o Sato pode mudar neste agente. O Vendedor é a persona pública da home: aqui só a
     aparência; o que ele diz vem de `personas/sato_agent.md` e da base de conhecimento."""
-    if slug == "vendedor":
+    if slug in FIXED_ENGINE:
         return IDENTITY
-    fields = IDENTITY + ("faz", "nao_faz", "instrucoes")
-    return fields + ("modelo_chat",) if AGENTS[slug]["motor"] == "claude" else fields
+    return IDENTITY + ("faz", "nao_faz", "instrucoes", "motor", "reserva", "motor_reserva")
+
+
+def engine_choices(slug):
+    """Motores que o agente aceita, na ordem do formulário (`hermes:outro` pede o id do modelo)."""
+    hermes = ("hermes", CUSTOM)
+    return hermes if slug in HERMES_ONLY else hermes + tuple(f"claude:{m}" for m in CHAT_MODELS)
+
+
+def parse_engine(engine):
+    """("hermes", None) | ("hermes", "dono/modelo") | ("claude", "sonnet") | ("persona", None)."""
+    kind, _, model = (engine or "").partition(":")
+    return kind, model or None
+
+
+def engine_label(engine, slug=None):
+    kind, model = parse_engine(engine)
+    if kind == "claude":
+        return f"Claude {model.capitalize()}"
+    if kind == "persona":
+        return "Persona da home"
+    perfil = AGENTS.get(slug, {}).get("perfil") if slug else None
+    where = f"perfil {perfil}" if perfil else "núcleo"
+    return f"Hermes ({where}) · {model}" if model else f"Hermes ({where})"
+
+
+def engines(slug):
+    """O motor principal e, se ligada, a reserva: a ordem em que o agente tenta responder."""
+    data = agent(slug)
+    chain = [data["motor"]]
+    if data["reserva"] and data["motor_reserva"] and data["motor_reserva"] != data["motor"]:
+        chain.append(data["motor_reserva"])
+    return chain
+
+
+def _engine_value(slug, form, field):
+    choice = str(form.get(field) or "").strip()
+    if choice == CUSTOM:
+        model = str(form.get(f"{field}_modelo") or "").strip()
+        if not MODEL_ID.match(model) or len(model) > 100:
+            raise ValueError("Modelo do Hermes no formato dono/modelo (ex.: anthropic/claude-sonnet-4.5).")
+        return f"hermes:{model}"
+    if choice not in engine_choices(slug):
+        raise ValueError(f"Motor que {AGENTS[slug]['nome']} não usa: {choice or '(vazio)'}.")
+    return choice
 
 
 def overrides(force=False):
@@ -130,12 +182,18 @@ def agent(slug, custom=None):
     if not base:
         return None
     mine = (overrides() if custom is None else custom).get(slug) or {}
-    data = {**base, "instrucoes": "", "modelo_chat": CHAT_MODEL_DEFAULT.get(slug),
-            **{k: v for k, v in mine.items() if k in editable(slug)}}
-    motor = ("Hermes · perfil " + data["perfil"] if data["perfil"] else "Hermes · núcleo") \
-        if data["motor"] == "hermes" else "Claude Code" if data["motor"] == "claude" else "Persona da home (Hermes)"
-    return {"slug": slug, "motor_label": MOTOR_LABEL[data["motor"]], "motor_desc": motor, "personalizado": bool(mine),
-            "padrao": base, **data}
+    data = {**base, **_defaults(slug), **{k: v for k, v in mine.items() if k in editable(slug)}}
+    kind = parse_engine(data["motor"])[0]
+    desc = "Persona da home (Hermes)" if kind == "persona" else engine_label(data["motor"], slug)
+    if data["reserva"] and data["motor_reserva"]:
+        desc += f" · reserva: {engine_label(data['motor_reserva'], slug)}"
+    return {"slug": slug, "motor_label": MOTOR_LABEL[kind], "motor_desc": desc, "tipo_motor": kind,
+            "personalizado": bool(mine), "padrao": base, **data}
+
+
+def _defaults(slug):
+    motor = "persona" if AGENTS[slug]["motor"] == "persona" else ENGINE_DEFAULT.get(slug, "hermes")
+    return {"instrucoes": "", "motor": motor, "reserva": False, "motor_reserva": ""}
 
 
 def team():
@@ -151,10 +209,20 @@ def clean(slug, form):
     """Valida o formulário e devolve só o que difere do padrão (vazio = volta ao padrão)."""
     if slug not in AGENTS:
         raise ValueError(f"Agente desconhecido: {slug}.")
-    base, out = {**AGENTS[slug], "instrucoes": "", "modelo_chat": CHAT_MODEL_DEFAULT.get(slug)}, {}
-    for field in editable(slug):
+    base, out = {**AGENTS[slug], **_defaults(slug)}, {}
+    fields = editable(slug)
+    if "motor" in fields and form.get("motor") is not None:
+        engine = _engine_value(slug, form, "motor")
+        backup = form.get("reserva") in ("1", True, "on")
+        spare = _engine_value(slug, form, "motor_reserva") if backup or form.get("motor_reserva") else ""
+        if backup and spare == engine:
+            raise ValueError("A reserva precisa ser outro motor.")
+        for field, value in (("motor", engine), ("reserva", backup), ("motor_reserva", spare)):
+            if value != base[field]:
+                out[field] = value
+    for field in fields:
         raw = form.get(field)
-        if raw is None:
+        if raw is None or field in ("motor", "reserva", "motor_reserva"):
             continue
         if field == "faz":
             items = [" ".join(line.split()) for line in str(raw).splitlines() if line.strip()]
@@ -177,8 +245,6 @@ def clean(slug, form):
                 raise ValueError(f"Nome {value} já é de outro agente ou reservado.")
         if field == "cor" and not COLOR.match(value):
             raise ValueError("Cor no formato #rrggbb.")
-        if field == "modelo_chat" and value not in CHAT_MODELS:
-            raise ValueError(f"Modelo do chat: {', '.join(CHAT_MODELS)}.")
         if value != base[field]:
             out[field] = value
     return out

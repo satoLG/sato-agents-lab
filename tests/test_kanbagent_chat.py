@@ -40,7 +40,7 @@ def test_leader_and_seller_talk_but_only_the_leader_joins_card_groups(db):
         return 0, "O Léo é engenheiro de software.", 0.0
 
     assert chat.drain({"hermes": hermes, "claude": None, "persona": persona}) == 2
-    assert "Líder" in seen["hermes"] and "Hermes · núcleo" in seen["hermes"]
+    assert "Líder" in seen["hermes"] and "Hermes (núcleo)" in seen["hermes"]
     assert "Sato Agent" in seen["vendedor"] and "falando com o próprio Léo" in seen["vendedor"]
     assert [m["texto"] for m in chat.messages("vendedor")][-1] == "O Léo é engenheiro de software."
     assert chat.mentions("@Líder @Vendedor @Revisor") == ["hermes", "revisor"]
@@ -269,7 +269,7 @@ def test_mapper_card_follows_the_project_flow(db):
 def test_sato_renames_and_instructs_agents_within_limits(db):
     from hermes_dashboard import kanbagent_team as team
     saved = team.save("revisor", {"nome": "Cético", "cargo": "Revisor chato", "cor": "#112233",
-                                  "faz": "Confere PR\n\nCobra teste", "instrucoes": "Seja duro.", "modelo_chat": "opus"})
+                                  "faz": "Confere PR\n\nCobra teste", "instrucoes": "Seja duro.", "motor": "hermes"})
     assert saved == {"nome": "Cético", "cargo": "Revisor chato", "cor": "#112233", "faz": ["Confere PR", "Cobra teste"],
                      "instrucoes": "Seja duro."}                    # modelo do chat só existe nos agentes Claude
     assert team.agent("revisor")["nome"] == "Cético" and team.agent("revisor")["personalizado"]
@@ -284,12 +284,12 @@ def test_sato_renames_and_instructs_agents_within_limits(db):
         with pytest.raises(ValueError, match=message):
             team.save("revisor", bad)
     with pytest.raises(ValueError):
-        team.save("planejador", {"modelo_chat": "gpt-5"})
-    team.save("planejador", {"modelo_chat": "opus"})
+        team.save("planejador", {"motor": "claude:gpt-5"})
+    team.save("planejador", {"motor": "claude:opus"})
     seen = {}
     chat.send("planejador", "oi")
     chat.drain({"claude": lambda agent, prompt: (seen.update(p=prompt), (0, "oi", 0.0))[1]})
-    assert "Motor: Claude (opus)" in seen["p"]
+    assert "Motor: Claude Opus" in seen["p"]
 
     assert team.save("vendedor", {"instrucoes": "fale de mim", "nome": "Anfitrião"}) == {"nome": "Anfitrião"}
     assert team.instructions_block("vendedor") == ""                  # a persona pública não muda por aqui
@@ -309,3 +309,83 @@ def test_mentions_inside_send_do_not_wait_for_their_own_lock(db):
     started = time.monotonic()
     sent = chat.send(f"card-{card}", "@Arquiteto quanto custa?")
     assert time.monotonic() - started < 2 and sent[-1]["autor"] == "planejador"
+
+
+# --- motor e reserva por agente (ADR 0023) --------------------------------------------------------------
+
+def test_engine_choices_respect_each_role(db):
+    from hermes_dashboard import kanbagent_team as team
+    assert team.agent("planejador")["motor"] == "claude:sonnet" and team.engines("planejador") == ["claude:sonnet"]
+    with pytest.raises(ValueError, match="não usa"):
+        team.save("revisor", {"motor": "claude:opus"})              # a revisão precisa das ferramentas do perfil
+    with pytest.raises(ValueError, match="dono/modelo"):
+        team.save("revisor", {"motor": "hermes:outro", "motor_modelo": "rm -rf /"})
+    with pytest.raises(ValueError, match="outro motor"):
+        team.save("hermes", {"motor": "hermes", "reserva": "1", "motor_reserva": "hermes"})
+    team.save("revisor", {"motor": "hermes:outro", "motor_modelo": "deepseek/deepseek-chat:free",
+                          "reserva": "1", "motor_reserva": "hermes"})
+    assert team.engines("revisor") == ["hermes:deepseek/deepseek-chat:free", "hermes"]
+    assert "reserva: Hermes (perfil revisor)" in team.agent("revisor")["motor_desc"]
+    team.save("revisor", {"motor": "hermes:outro", "motor_modelo": "deepseek/deepseek-chat:free",
+                          "motor_reserva": "hermes"})               # reserva desligada: só o principal
+    assert team.engines("revisor") == ["hermes:deepseek/deepseek-chat:free"]
+    assert team.save("vendedor", {"motor": "claude:opus"}) == {}    # a persona da home não troca de motor
+    assert team.engines("vendedor") == ["persona"]
+
+
+def test_chat_falls_back_to_the_reserve_engine_and_says_so(db):
+    from hermes_dashboard import kanbagent_team as team
+    team.save("hermes", {"motor": "hermes", "reserva": "1", "motor_reserva": "claude:haiku"})
+    calls = []
+
+    def hermes(agent, prompt, model=None):
+        calls.append(("hermes", model))
+        return 1, "429 rate limit", 0.0
+
+    def claude(agent, prompt, model=None):
+        calls.append(("claude", model))
+        return 0, "Respondi.", 0.01
+
+    chat.send("hermes", "oi")
+    chat.drain({"hermes": hermes, "claude": claude})
+    reply = chat.messages("hermes")[-1]
+    assert calls == [("hermes", None), ("claude", "haiku")]
+    assert reply["status"] == "done" and reply["texto"] == "Respondi." and reply["motor"] == "Claude Haiku"
+    assert "pela reserva" in reply["aviso"] and "429 rate limit" in reply["aviso"]
+
+    team.save("hermes", {"motor": "hermes"})                          # sem reserva: a falha aparece
+    calls.clear()
+    chat.send("hermes", "oi de novo")
+    chat.drain({"hermes": hermes, "claude": claude})
+    assert calls == [("hermes", None)] and chat.messages("hermes")[-1]["status"] == "failed"
+
+
+def test_empty_answer_counts_as_failure_and_both_errors_show(db):
+    from hermes_dashboard import kanbagent_team as team
+    team.save("planejador", {"motor": "claude:opus", "reserva": "1", "motor_reserva": "hermes"})
+    chat.send("planejador", "oi")
+    chat.drain({"claude": lambda a, p, model=None: (0, "  ", 0.0), "hermes": lambda a, p: (1, "fora do ar", 0.0)})
+    reply = chat.messages("planejador")[-1]
+    assert reply["status"] == "failed" and "Claude Opus" in reply["erro"] and "fora do ar" in reply["erro"]
+
+
+def test_proposal_and_review_try_the_reserve_hermes_model(db, monkeypatch):
+    from hermes_dashboard import kanbagent_hermes as worker, kanbagent_team as team
+    team.save("requisitos", {"motor": "hermes", "reserva": "1", "motor_reserva": "hermes:outro",
+                             "motor_reserva_modelo": "qwen/qwen3-coder:free"})
+    seen = []
+
+    def fake(prompt, on_event, skill=None, profile=None, model=None):
+        seen.append((profile, model, skill))
+        return (1, "limite") if model is None else (0, "proposta")
+
+    code, text, used, failed = worker.run_chain("requisitos", "p", lambda e: None, skill="kanbagent-proposta",
+                                                runner=fake)
+    assert (code, text, used) == (0, "proposta", "hermes:qwen/qwen3-coder:free") and "limite" in failed[0]
+    assert seen == [("requisitos", None, "kanbagent-proposta"), ("requisitos", "qwen/qwen3-coder:free", "kanbagent-proposta")]
+    monkeypatch.setattr(worker, "run_hermes", fake)
+    seen.clear()
+    assert worker.run_requisitos("p", lambda e: None) == (0, "proposta")
+    team.reset("requisitos")
+    seen.clear()
+    assert worker.run_requisitos("p", lambda e: None) == (1, "limite") and len(seen) == 1

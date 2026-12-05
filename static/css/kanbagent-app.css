@@ -281,3 +281,14 @@ body.kb-app .kb-composer-bar textarea { flex: 1; inline-size: 100%; min-inline-s
 .kb-agent-actions { display: flex; gap: 8px; margin: 0; }
 .kb-agent-actions .kb-agent-talk { flex: 1; }
 .kb-agent-edit { display: inline-grid; place-items: center; min-inline-size: 44px; }
+
+/* Motor e reserva do agente (ADR 0023): o campo do modelo só aparece com "Hermes com outro modelo";
+   o motor reserva só com a troca ligada. */
+.kb-engine { display: grid; gap: 8px; }
+.kb-engine-model { display: none; }
+.kb-engine:has(select option[value="hermes:outro"]:checked) .kb-engine-model { display: grid; }
+.kb-switch-row { display: flex; align-items: center; gap: 10px; }
+.kb-backup { display: none; }
+.kb-engines:has(#f-reserva:checked) .kb-backup { display: block; }
+.kb-msg-note { margin: 3px 0 0 4px; font-size: .7rem; color: var(--kb-muted); }
+.kb-msg-note svg { inline-size: 12px; block-size: 12px; vertical-align: -2px; }

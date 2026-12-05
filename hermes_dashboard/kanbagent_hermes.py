@@ -71,7 +71,7 @@ def single_worker(lock_path=None):
         yield True
 
 
-def run_hermes(prompt, on_event, timeout=TIMEOUT, skill="kanbagent-proposta", profile=None):
+def run_hermes(prompt, on_event, timeout=TIMEOUT, skill="kanbagent-proposta", profile=None, model=None):
     """Roda o Hermes (com a skill de proposta por padrão) no perfil do agente; devolve (código de saída,
     texto final ou erro). Sem perfil, é o Sato Agent principal."""
     if not HERMES_BIN.exists():
@@ -79,7 +79,8 @@ def run_hermes(prompt, on_event, timeout=TIMEOUT, skill="kanbagent-proposta", pr
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as handle:
         handle.write(prompt)
         query = handle.name
-    command = [str(HERMES_BIN), *(["-p", profile] if profile else []), "chat", "--query-file", query, "--oneshot", *(["-s", skill] if skill else []),
+    command = [str(HERMES_BIN), *(["-p", profile] if profile else []), "chat", "--query-file", query, "--oneshot",
+               *(["-s", skill] if skill else []), *(["-m", model] if model else []),
                "--format", "stream-json", "--source", "tool", "--max-turns", "40"]
     result = {"code": None, "text": ""}
     try:
@@ -110,9 +111,30 @@ def run_hermes(prompt, on_event, timeout=TIMEOUT, skill="kanbagent-proposta", pr
         os.unlink(query)
 
 
+def run_chain(slug, prompt, on_event, skill=None, runner=None):
+    """Roda o agente no motor principal e, se falhar e a reserva estiver ligada, no da reserva (ADR 0023).
+
+    Só motores Hermes (o perfil do agente, com o modelo dele ou outro): a etapa precisa das ferramentas e
+    skills do perfil. Devolve (código, texto, motor usado, avisos das tentativas que falharam)."""
+    runner = runner or run_hermes
+    failed, code, text = [], 1, ""
+    chain = team.engines(slug)
+    for engine in chain:
+        kind, model = team.parse_engine(engine)
+        if kind != "hermes":
+            continue
+        code, text = runner(prompt, on_event, skill=skill, profile=team.AGENTS[slug]["perfil"], model=model)
+        if code == 0:
+            return code, text, engine, failed
+        failed.append(f"{team.engine_label(engine, slug)}: {(text or f'código {code}').strip()[-200:]}")
+        LOG.warning("kanbagent: %s falhou em %s%s", slug, engine, "; tentando a reserva" if engine != chain[-1] else "")
+    return code, text, None, failed
+
+
 def run_requisitos(prompt, on_event):
     """A proposta é do agente Mapeador: perfil Hermes próprio, que se identifica na API."""
-    return run_hermes(prompt, on_event, profile=team.AGENTS["requisitos"]["perfil"])
+    code, text, _, _ = run_chain("requisitos", prompt, on_event, skill="kanbagent-proposta")
+    return code, text
 
 
 def handle(job, runner=run_requisitos):
