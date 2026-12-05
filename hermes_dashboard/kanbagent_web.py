@@ -255,6 +255,8 @@ def _board(filters):
     total_cost = sum(i["custo"] for i in items if show_discarded or i["etapa_atual"] != "descartado")
     projects = kb.projects()
     current = next((p for p in projects if p["id"] == filters["project"]), None)
+    if current:
+        current = dict(current, fluxo=kb.flow(current["id"]))
     return _render("kanbagent/board.html", columns=columns, projects=projects, filters=filters, project=current,
                    show_discarded=show_discarded, rules=rules, total_cost=total_cost)
 
@@ -272,7 +274,8 @@ def card_page(card_id):
 
 @bp.get("/projetos")
 def projects_page():
-    return _render("kanbagent/projects.html", projects=kb.projects())
+    projects = [dict(p, fluxo=kb.flow(p["id"])) for p in kb.projects()]
+    return _render("kanbagent/projects.html", projects=projects, flow_options=kb.FLOW_OPTIONS)
 
 
 @bp.get("/time")
@@ -455,6 +458,7 @@ def create_card_form():
                                  project_id=project_id, repo=repo, novo_repo=novo, publico=publico)
     except (ValueError, kb.NotFound) as error:
         return _back(error=error)
+    _kick_card(card_id)
     return _back(card_id)
 
 
@@ -501,6 +505,13 @@ def repropose_form(card_id):
     except (ValueError, kb.NotFound) as error:
         return _back(card_id, error)
     return _back(card_id)
+
+
+def _kick_card(card_id):
+    """Card que o fluxo do projeto já levou adiante (ADR 0021): acorda o worker do pedido aberto."""
+    job = kb.card(card_id).get("job")
+    if job and job["status"] == "queued":
+        _kick(job["id"])
 
 
 def _kick(job_id):
@@ -637,6 +648,16 @@ def create_project_form():
     return redirect(url_for("kanbagent.projects_page"), code=303)
 
 
+@bp.post("/projetos/<int:project_id>/fluxo")
+def flow_form(project_id):
+    try:
+        kb.set_flow(project_id, **{name: request.form.get(name) == "1" for name in kb.FLOW_OPTIONS})
+        flash("Fluxo do projeto salvo.", "info")
+    except (ValueError, kb.NotFound) as error:
+        flash(str(error), "error")
+    return redirect(url_for("kanbagent.projects_page") + f"#projeto-{project_id}", code=303)
+
+
 @bp.post("/projetos/<int:project_id>/repos")
 def add_repo_form(project_id):
     try:
@@ -717,6 +738,7 @@ def api_create_card():
                                  novo_repo=data.get("novo_repo") or None, publico=bool(data.get("publico")))
     except Exception as error:
         return _api_error(error)
+    _kick_card(card_id)
     return jsonify({"id": card_id, "url": url_for("kanbagent.card_page", card_id=card_id)}), 201
 
 

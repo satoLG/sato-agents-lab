@@ -421,3 +421,44 @@ def test_each_agent_acts_only_in_its_role(db):
     kanbagent.change_stage(card, "aprovado", "sato")
     stats = kanbagent.team_stats()
     assert stats["requisitos"]["eventos"] == 2 and stats["requisitos"]["cards"] == 1
+
+
+# --- fluxo do projeto (ADR 0021) ---------------------------------------------------------------------
+
+def _approve(card):
+    kanbagent.update_proposal(card, "p\n**Critérios de aceite**\n- C1: funciona — verificar: teste", "requisitos")
+    kanbagent.change_stage(card, "revisao", "requisitos")
+    return kanbagent.change_stage(card, "aprovado", "sato")
+
+
+def test_project_flow_moves_cards_between_sato_approvals(db):
+    project = kanbagent.create_project("lab", "Lab")
+    assert kanbagent.flow(project) == {"auto_propor": False, "auto_executar": False}
+    manual = kanbagent.create_card("Manual", "x", "sato", project_id=project)
+    assert kanbagent.card(manual)["etapa_atual"] == "ideia"
+    assert kanbagent.set_flow(project, auto_propor=True, auto_executar=True) == {"auto_propor": True, "auto_executar": True}
+    with pytest.raises(ValueError):
+        kanbagent.set_flow(project, auto_aprovar=True)                  # aprovar nunca é automático
+    with pytest.raises(kanbagent.NotFound):
+        kanbagent.set_flow(999, auto_propor=True)
+
+    card = kanbagent.create_card("Auto", "y", "sato", project_id=project, repo="satoLG/lab")
+    item = kanbagent.card(card)
+    assert item["etapa_atual"] == "proposta" and item["job"]["kind"] == "proposta"
+    assert [(e["author"], e["to_stage"]) for e in item["events"] if e["kind"] == "stage_change"] == [
+        ("sato", "ideia"), ("hermes", "proposta")]
+    job = _approve(card)                                                # o Sato aprova; a execução entra sozinha
+    item = kanbagent.card(card)
+    assert item["etapa_atual"] == "execucao" and kanbagent.job(job)["kind"] == "execucao"
+
+    # voltar para ideia é para o Sato complementar: o fluxo não repropõe
+    again = kanbagent.create_card("Volta", "z", "sato", project_id=project)
+    kanbagent.change_stage(again, "ideia", "hermes", text="faltou contexto")
+    assert kanbagent.card(again)["etapa_atual"] == "ideia"
+
+    # sem repositório o card aprovado espera na fila
+    loose = kanbagent.create_card("Sem repo", "w", "sato", project_id=project)
+    _approve(loose)
+    assert kanbagent.card(loose)["etapa_atual"] == "aprovado"
+    other = kanbagent.create_card("Outro projeto", "v", "sato")
+    assert kanbagent.card(other)["etapa_atual"] == "ideia"

@@ -15,6 +15,7 @@ dois agentes por vez e um teto por dia.
 """
 import json
 import logging
+import os
 import re
 import shlex
 import subprocess
@@ -154,8 +155,12 @@ def create_card_from_reply(text, history):
         LOG.warning("kanbagent-chat: Mapeador não criou o card: %s", error)
         return f"{clean}\n\n_Não consegui criar o card: {error}_".strip()
     item = kb.card(card_id)
+    if item.get("job") and item["job"]["status"] == "queued" and os.getenv("KANBAGENT_HERMES_WORKER", "1") != "0":
+        from .kanbagent_hermes import spawn as spawn_module    # fluxo do projeto: proposta automática
+        spawn_module()
     where = f" em **{item['projeto']}**" if item.get("projeto") else ""
-    return f"{clean}\n\nCard #{card_id} criado{where}: [{title}](/kanbagent/card/{card_id})".strip()
+    started = " Pelo fluxo do projeto, a proposta já começou." if item["etapa_atual"] == "proposta" else ""
+    return f"{clean}\n\nCard #{card_id} criado{where}: [{title}](/kanbagent/card/{card_id}).{started}".strip()
 
 
 LEADER = "hermes"

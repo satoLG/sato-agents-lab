@@ -26,6 +26,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0018](0018-mapa-vivo-dos-fluxos-publico.md) | Mapa vivo dos fluxos, público e gerado do código | Aceito |
 | [0019](0019-ideias-nascem-no-chat-e-quadro-por-projeto.md) | Ideias nascem no chat com o Mapeador; quadro por projeto | Aceito |
 | [0020](0020-lider-delega-ao-time-com-limites.md) | O Líder delega ao time no chat, com limites | Aceito |
+| [0021](0021-fluxo-configuravel-por-projeto.md) | Fluxo configurável por projeto: gatilho → agentes → aprovação | Aceito |
 
 ## Modelo
 

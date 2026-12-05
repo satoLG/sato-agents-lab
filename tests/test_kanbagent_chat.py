@@ -253,3 +253,12 @@ def test_only_the_leader_can_delegate(db):
     chat.drain({"hermes": lambda a, p: (0, 'Ok <delegar para="revisor">x</delegar>', 0.0)})
     assert [m["autor"] for m in chat.messages("requisitos")] == ["sato", "requisitos"]
     assert "## Delegar ao time" not in chat.build_prompt("requisitos", [])
+
+
+def test_mapper_card_follows_the_project_flow(db):
+    lab = kb.create_project("lab", "Sato Agents")
+    kb.set_flow(lab, auto_propor=True)
+    chat.send("requisitos", "quero CSV")
+    chat.drain({"hermes": lambda a, p: (0, 'Ok.<novo_card>{"titulo": "CSV", "projeto": "lab"}</novo_card>', 0.0)})
+    assert "a proposta já começou" in chat.messages("requisitos")[-1]["texto"]
+    assert kb.cards()[0]["etapa_atual"] == "proposta"
