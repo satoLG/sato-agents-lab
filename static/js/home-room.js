@@ -98,7 +98,7 @@ export function createHomeRoom(root,art){
    {minX:maxX-.34,maxX,minZ:0,maxZ:2.6},
   ]},
   groundHeight:()=>0,
-  interactions:[{id:'story',position:BOOK,radius:2.05}],game:'story',
+  interactions:[{id:'story',position:BOOK,radius:2.05,marker:{y:BOOK.y+.5,size:.75}}],game:'story',
   setPixelScale:kit.setPixelScale,
   // The book breathes; brighter while the robot is close enough to read it.
   highlight(id){near=id==='story';},

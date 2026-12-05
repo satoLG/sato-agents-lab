@@ -27,6 +27,15 @@ function createSkybox(kind){
  const materials=faces.map(canvas=>{const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;return new T.MeshBasicMaterial({map,side:T.BackSide,depthWrite:false,toneMapped:false,fog:false});});
  const sky=new T.Mesh(new T.BoxGeometry(140,140,140),materials);sky.name=`${kind}-skybox`;sky.renderOrder=-10;sky.visible=false;return sky;
 }
+// A big arrow hovers over whatever starts the scenario's game, bobbing and
+// turning, so the game is found inside the scene (no menu button).
+function createMarker({x,y,z},size){
+ const material=new T.MeshStandardMaterial({color:'#ffc928',emissive:'#7a5200',roughness:.45,flatShading:true}),group=new T.Group();
+ const head=new T.Mesh(new T.ConeGeometry(.34,.5,4),material);head.rotation.x=Math.PI;head.position.y=.25;
+ const shaft=new T.Mesh(new T.BoxGeometry(.2,.55,.2),material);shaft.position.y=.76;
+ for(const m of [head,shaft]){m.userData.dynamic=true;group.add(m);}
+ group.name='game-marker';group.scale.setScalar(size);group.userData.base=new T.Vector3(x,y,z);group.position.copy(group.userData.base);return group;
+}
 // Each scenario's own module loads only when it is first chosen; the default
 // room is built at start. Reuse the lab's finishes, garden assets and existing forest-floor photograph.
 export async function createMiniEnvironment(kind,art){
@@ -39,10 +48,11 @@ export async function createMiniEnvironment(kind,art){
  }else if(kind==='room'){
   const {createHomeRoom}=await import('./home-room.js');nature=createHomeRoom(root,art);
  }
+ const markers=(nature?.interactions||[]).filter(item=>item.marker).map(item=>{const m=createMarker({x:item.position.x,y:item.marker.y,z:item.position.z},item.marker.size||1);root.add(m);return m;});
  batchStatic(root);
  // Hard, chunky texels on every surface before the first upload.
  pixelateTextures(root,64);
  const fade=createExteriorFade(root);fade(1);
  const skybox=createSkybox(kind);
- return {root,skybox,navigation:nature?.navigation,groundHeight:nature?.groundHeight,interactions:nature?.interactions||[],game:nature?.game||null,setPixelScale(scale){nature?.setPixelScale?.(scale);},highlight(id){nature?.highlight?.(id);},tick(t){nature?.tick?.(t);},setLevel(level){fade(1-level);skybox.visible=level>.002;skybox.material.forEach(material=>material.color.setScalar(level));}};
+ return {root,skybox,navigation:nature?.navigation,groundHeight:nature?.groundHeight,interactions:nature?.interactions||[],game:nature?.game||null,setPixelScale(scale){nature?.setPixelScale?.(scale);},highlight(id){nature?.highlight?.(id);},tick(t){nature?.tick?.(t);for(const m of markers){m.position.y=m.userData.base.y+Math.sin(t*2.6)*.16*m.scale.y;m.rotation.y=t*1.4;}},showMarkers(show){for(const m of markers)m.visible=show;},setLevel(level){fade(1-level);skybox.visible=level>.002;skybox.material.forEach(material=>material.color.setScalar(level));}};
 }

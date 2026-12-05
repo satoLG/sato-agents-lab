@@ -10,21 +10,31 @@ export function allowedPosition(x,z,area,radius=.65){
  });
 }
 
+// The camera may pass over low obstacles (a stump, a console) that the robot
+// still walks around.
+const cameraAreas=new WeakMap();
+function cameraArea(area){
+ if(!area)return area;if(!cameraAreas.has(area))cameraAreas.set(area,{...area,obstacles:area.obstacles.filter(o=>!o.low)});
+ return cameraAreas.get(area);
+}
+// Exploring, the wheel and a two-finger pinch move the camera in and out.
+export const ZOOM={start:5.8,min:2.6,max:9.5};
+
 export function createHomeNavigation(container,rig,camera,{getEnvironment,onChange}){
  const home=container.closest('#home'),stick=document.getElementById('home-joystick'),knob=stick.firstElementChild;
  const keys=new Set(),axis={x:0,y:0},pointers=new Map(),target=new T.Vector3(),desired=new T.Vector3(),front=new T.Vector3(),orbit=new T.Vector3(),aim=new T.Vector3();
- let active=false,yaw=Math.PI,viewYaw=0,pitch=.28,viewPitch=.28,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,boom=4.6,overhead=false,settle=0;
+ let active=false,yaw=Math.PI,viewYaw=0,pitch=.28,viewPitch=.28,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,boom=ZOOM.start,overhead=false,settle=0,zoom=ZOOM.start,pinch=null;
  const listeners=[];
  const listen=(el,event,fn,options)=>{el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));};
  const controls=()=>!document.querySelector('dialog[open]')&&home.dataset.history!=='true'&&!document.hidden&&!document.activeElement?.matches('input,textarea,[contenteditable=true]');
  const background=event=>!event.target.closest('button,a,input,textarea,dialog,#home-chat,#home-history,#home-speech');
- function reset(){keys.clear();pointers.clear();axis.x=axis.y=0;stickPointer=null;stick.hidden=true;knob.style.transform='';speed=0;container.dataset.moving='false';}
+ function reset(){keys.clear();pointers.clear();pinch=null;axis.x=axis.y=0;stickPointer=null;stick.hidden=true;knob.style.transform='';speed=0;container.dataset.moving='false';}
  function setActive(value){
   value=!!value&&!!getEnvironment();if(active===value)return active;
   active=value;reset();returning=!active;overhead=false;settle=0;home.dataset.exploring=String(active);container.dataset.exploring=String(active);
-  if(active){yaw=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);viewYaw=yaw;pitch=viewPitch=.28;boom=Math.hypot(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);document.activeElement?.blur();}
+  if(active){yaw=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);viewYaw=yaw;pitch=viewPitch=.28;zoom=ZOOM.start;boom=Math.hypot(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);document.activeElement?.blur();}
   if(!active){
-   const area=getEnvironment()?.navigation;
+   const area=cameraArea(getEnvironment()?.navigation);
    frontYaw=0;
    if(area){
     // Find a clear view in front of the robot even when it stopped by a wall.
@@ -53,21 +63,39 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   if(!active||!controls()||!background(event)||event.button>0)return;
   event.preventDefault();const rect=home.getBoundingClientRect(),touch=event.pointerType!=='mouse';
   const p={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,stick:touch&&event.clientX-rect.left<rect.width*.4&&stickPointer===null};
-  pointers.set(event.pointerId,p);home.setPointerCapture(event.pointerId);
+  const other=[...pointers.values()].find(o=>o.touch);p.touch=touch;p.at=performance.now();
+  // A second finger landing right after a first one that has not moved yet,
+  // or beside another look finger, pinches to zoom; a stick the first one
+  // started turns back into a finger.
+  if(touch&&other&&((p.at-other.at<220&&Math.hypot(other.lastX-other.x,other.lastY-other.y)<12)||(!other.stick&&!p.stick))){
+   p.stick=false;if(other.stick){stickPointer=null;axis.x=axis.y=0;stick.hidden=true;knob.style.transform='';other.stick=false;}
+   pinch={distance:Math.hypot(p.x-other.lastX,p.y-other.lastY),zoom};
+  }
+  pointers.set(event.pointerId,p);try{home.setPointerCapture(event.pointerId);}catch{}
   if(p.stick){stickPointer=event.pointerId;stick.style.left=`${p.x-rect.left}px`;stick.style.top=`${p.y-rect.top}px`;stick.hidden=false;joystick(event,p);}
  });
  listen(home,'pointermove',event=>{
   const p=pointers.get(event.pointerId);if(!active||!p||!controls())return;event.preventDefault();
-  if(p.stick)joystick(event,p);else{yaw-=(event.clientX-p.lastX)*.006;pitch=T.MathUtils.clamp(pitch+(event.clientY-p.lastY)*.004,.08,.85);}
+  if(pinch&&!p.stick){
+   const other=[...pointers.entries()].find(([id,o])=>id!==event.pointerId&&!o.stick)?.[1];
+   if(other){const d=Math.hypot(event.clientX-other.lastX,event.clientY-other.lastY);zoom=T.MathUtils.clamp(pinch.zoom*pinch.distance/Math.max(20,d),ZOOM.min,ZOOM.max);}
+  }else if(p.stick)joystick(event,p);else{yaw-=(event.clientX-p.lastX)*.006;pitch=T.MathUtils.clamp(pitch+(event.clientY-p.lastY)*.004,.08,.85);}
   p.lastX=event.clientX;p.lastY=event.clientY;
  });
- const release=event=>{pointers.delete(event.pointerId);if(stickPointer===event.pointerId){stickPointer=null;axis.x=axis.y=0;stick.hidden=true;knob.style.transform='';}};
+ const release=event=>{pointers.delete(event.pointerId);if([...pointers.values()].filter(o=>!o.stick).length<2)pinch=null;if(stickPointer===event.pointerId){stickPointer=null;axis.x=axis.y=0;stick.hidden=true;knob.style.transform='';}};
  for(const event of ['pointerup','pointercancel','lostpointercapture'])listen(home,event,release);
+ listen(home,'wheel',event=>{
+  if(!active||!controls()||!background(event))return;event.preventDefault();
+  const step=event.deltaMode===1?event.deltaY*16:event.deltaMode===2?event.deltaY*400:event.deltaY;
+  zoom=T.MathUtils.clamp(zoom*Math.exp(step*.0012),ZOOM.min,ZOOM.max);
+ },{passive:false});
+ // Safari's own pinch would zoom the page instead.
+ for(const type of ['gesturestart','gesturechange'])listen(document,type,event=>{if(active||home.dataset.game)event.preventDefault();},{passive:false});
  listen(home,'contextmenu',event=>{if(active&&background(event))event.preventDefault();});
  function update(dt){
   const environment=getEnvironment();speed=0;
   if(active&&environment){
-   const area=environment.navigation,a=controls()?axis.x+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')):0;
+   const area=environment.navigation,view=cameraArea(area),a=controls()?axis.x+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')):0;
    const b=controls()?axis.y+Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')):0;
    const magnitude=Math.min(1,Math.hypot(a,b)),normal=Math.max(1,Math.hypot(a,b));
    const dx=(Math.cos(yaw)*a-Math.sin(yaw)*b)/normal*2.5*dt,dz=(-Math.sin(yaw)*a-Math.cos(yaw)*b)/normal*2.5*dt;
@@ -79,9 +107,9 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    rig.root.position.y=environment.groundHeight?.(rig.root.position.x,rig.root.position.z)||0;
    target.copy(rig.root.position);target.y+=1.15;
    viewYaw+=Math.atan2(Math.sin(yaw-viewYaw),Math.cos(yaw-viewYaw))*(1-Math.exp(-dt*9));viewPitch+=(pitch-viewPitch)*(1-Math.exp(-dt*9));
-   const distance=4.6;
+   const distance=zoom;
    function clearance(angle){
-    for(let d=.2;d<=distance;d+=.15)if(!allowedPosition(target.x+Math.sin(angle)*d*Math.cos(viewPitch),target.z+Math.cos(angle)*d*Math.cos(viewPitch),area,.22))return Math.max(0,d-.15);
+    for(let d=.2;d<=distance;d+=.15)if(!allowedPosition(target.x+Math.sin(angle)*d*Math.cos(viewPitch),target.z+Math.cos(angle)*d*Math.cos(viewPitch),view,.22))return Math.max(0,d-.15);
     return distance;
    }
    // Never shorten through the robot. Near a wall, orbit toward the closest
@@ -110,7 +138,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   const floor=getEnvironment()?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0;
   desired.set(rig.root.position.x,floor,rig.root.position.z);
   front.copy(basePosition).applyAxisAngle(T.Object3D.DEFAULT_UP,frontYaw).add(desired);target.copy(baseTarget).add(desired);
-  const area=getEnvironment()?.navigation;
+  const area=cameraArea(getEnvironment()?.navigation);
   if(area){
    orbit.copy(front).sub(target);let fraction=1;
    for(let f=.06;f<=1;f+=.02){if(!allowedPosition(target.x+orbit.x*f,target.z+orbit.z*f,area,.25+.5*Math.min(1,orbit.length()*f/1.5))){fraction=Math.max(.06,f-.02);break;}}
@@ -126,9 +154,9 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   }
   else camera.position.copy(front);
   // Preserve the companion's screen size when a corner requires a shorter boom.
-  const fov=Math.min(120,T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(baseFov)/2)*basePosition.distanceTo(baseTarget)/Math.max(.5,camera.position.distanceTo(target)))));
+  const fov=Math.min(70,T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(baseFov)/2)*basePosition.distanceTo(baseTarget)/Math.max(.5,camera.position.distanceTo(target)))));
   if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix();}
   camera.lookAt(target);camera.updateMatrixWorld(true);
  }
- return {setActive,get active(){return active;},get speed(){return speed;},get travelAngle(){return travelAngle;},get returning(){return returning;},get facingYaw(){return frontYaw+.12;},update,frameFront,reset,resetFront(){frontYaw=0;returning=false;},dispose(){reset();listeners.forEach(remove=>remove());}};
+ return {setActive,get active(){return active;},get speed(){return speed;},get travelAngle(){return travelAngle;},get returning(){return returning;},get facingYaw(){return frontYaw+.12;},get zoom(){return zoom;},update,frameFront,reset,resetFront(){frontYaw=0;returning=false;},dispose(){reset();listeners.forEach(remove=>remove());}};
 }
