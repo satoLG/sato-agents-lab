@@ -31,6 +31,10 @@ GAMES = {
     # waves are worth much more than early ones.
     "combat": {"min_seconds": 10, "max_seconds": 3600, "per_second": 3000, "max_score": 10_000_000,
                "detail": {"kills": 5000, "wave": 500, "hits": 20000, "best_combo": 5000}},
+    # The book's story ranks by distinct endings found, not by points: each
+    # run records one ending (its number is the score), at least a few
+    # seconds of reading after the run started.
+    "story": {"min_seconds": 3, "max_seconds": 7200, "endings": 8, "detail": {"ending": 7}},
 }
 NAME_MIN, NAME_MAX = 3, 16
 NAME_RE = re.compile(r"^[\w][\w .\-]*[\w.]$")
@@ -170,7 +174,11 @@ def submit(game, run_id, name, token, score, detail=None, client="", now=None):
     name = clean_name(name)
     if not isinstance(score, int) or isinstance(score, bool) or score < 0:
         raise GameError("Pontuação inválida.")
+    if "endings" in rules and (not isinstance(detail, dict) or "ending" not in detail):
+        raise GameError("Resultado inválido.")
     detail = _detail(rules, detail)
+    if "endings" in rules and score != detail["ending"]:
+        raise GameError("Resultado inválido.")
     with _transaction() as conn:
         player = _player(conn, name, token)
         run = conn.execute("SELECT * FROM runs WHERE id=?", (run_id if isinstance(run_id, str) else "",)).fetchone()
@@ -181,13 +189,20 @@ def submit(game, run_id, name, token, score, detail=None, client="", now=None):
         seconds = now - run["started_at"]
         if not rules["min_seconds"] <= seconds <= rules["max_seconds"]:
             raise GameError("Tempo de partida inválido.", 422)
-        if score > min(rules["max_score"], rules["per_second"] * seconds):
+        if "endings" not in rules and score > min(rules["max_score"], rules["per_second"] * seconds):
             raise GameError("Pontuação impossível para essa partida.", 422)
         _limit(conn, "scores", "created_at", "score", client, now)
         conn.execute("UPDATE runs SET finished_at=? WHERE id=?", (now, run_id))
         conn.execute("""INSERT INTO scores (game,name_key,run_id,score,seconds,detail,client,created_at)
                         VALUES (?,?,?,?,?,?,?,?)""",
                      (game, player["name_key"], run_id, score, round(seconds, 2), json.dumps(detail), client, now))
+        if "endings" in rules:
+            found = conn.execute("SELECT COUNT(DISTINCT score) FROM scores WHERE game=? AND name_key=?",
+                                 (game, player["name_key"])).fetchone()[0]
+            rank = 1 + conn.execute("""SELECT COUNT(*) FROM (SELECT name_key, COUNT(DISTINCT score) AS found
+                                       FROM scores WHERE game=? GROUP BY name_key) WHERE found>?""",
+                                    (game, found)).fetchone()[0]
+            return {"score": found, "best": found, "rank": rank, "endings": rules["endings"]}
         best = conn.execute("SELECT MAX(score) FROM scores WHERE game=? AND name_key=?",
                             (game, player["name_key"])).fetchone()[0]
         rank = 1 + conn.execute("""SELECT COUNT(*) FROM (SELECT name_key, MAX(score) AS best FROM scores
@@ -197,8 +212,10 @@ def submit(game, run_id, name, token, score, detail=None, client="", now=None):
 
 def leaderboard(game, limit=10):
     """Best score per player, highest first (ties: who got there first)."""
-    _game(game)
+    rules = _game(game)
     limit = max(1, min(LEADERBOARD_MAX, limit))
+    if "endings" in rules:
+        return _endings_board(game, limit)
     with _transaction(write=False) as conn:
         rows = conn.execute("""
             SELECT p.name, s.score, s.created_at FROM scores s JOIN players p ON p.name_key=s.name_key
@@ -206,4 +223,16 @@ def leaderboard(game, limit=10):
                                      ORDER BY s2.score DESC, s2.created_at LIMIT 1)
             ORDER BY s.score DESC, s.created_at LIMIT ?""", (game, limit)).fetchall()
     return {"game": game, "entries": [{"rank": i + 1, "name": row["name"], "score": row["score"]}
+                                      for i, row in enumerate(rows)]}
+
+
+def _endings_board(game, limit):
+    """Most distinct endings first; ties go to whoever completed that count first."""
+    with _transaction(write=False) as conn:
+        rows = conn.execute("""
+            SELECT p.name, COUNT(*) AS found, MAX(f.first) AS reached FROM (
+                SELECT name_key, score, MIN(created_at) AS first FROM scores WHERE game=? GROUP BY name_key, score
+            ) f JOIN players p ON p.name_key=f.name_key
+            GROUP BY f.name_key ORDER BY found DESC, reached LIMIT ?""", (game, limit)).fetchall()
+    return {"game": game, "entries": [{"rank": i + 1, "name": row["name"], "score": row["found"]}
                                       for i, row in enumerate(rows)]}

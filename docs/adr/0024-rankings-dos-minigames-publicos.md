@@ -26,6 +26,9 @@ outro, e uma pontuação impossível não entra.
   por hora.
 - **Banco próprio** `games.sqlite3` em `HERMES_HOME`, separado da fila do chat. O ranking mostra a
   melhor pontuação de cada nome; empate fica com quem chegou primeiro.
+- **História por finais**: na história do livro a "pontuação" é o número do final alcançado (0 a 7),
+  postado a cada final com uma partida nova. O ranking conta quantos finais *diferentes* cada nome
+  descobriu; empate fica com quem completou essa contagem primeiro.
 
 ## Consequências
 - Sem conta: quem limpa o navegador perde o token e o nome fica preso ao token antigo.

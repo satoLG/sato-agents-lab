@@ -23,11 +23,11 @@
 @media(prefers-reduced-motion:reduce){.game-pop{animation:none;opacity:1}}
 
 #home-play svg{width:20px;height:20px}
-#home-play:not([data-game=combat]) svg:last-child,#home-play[data-game=combat] svg:first-child{display:none}
+#home-play svg:nth-child(n+2),#home-play[data-game=combat] svg:first-child,#home-play[data-game=story] svg:first-child{display:none}#home-play[data-game=combat] svg:nth-child(2),#home-play[data-game=story] svg:nth-child(3){display:block}
 
 /* Only the running game's own HUD, controls and intro show. */
 #game-layer:not([data-kind=archery]) [data-for=archery],#game-layer:not([data-kind=combat]) [data-for=combat],
-#game-dialog:not([data-kind=archery]) [data-for=archery],#game-dialog:not([data-kind=combat]) [data-for=combat],
+#game-dialog:not([data-kind=archery]) [data-for=archery],#game-dialog:not([data-kind=combat]) [data-for=combat],#game-dialog:not([data-kind=story]) [data-for=story],
 #game-dialog[data-result=true] [data-for]{display:none!important}
 #game-layer[data-kind=combat]{cursor:default}
 
@@ -80,3 +80,19 @@
 #game-board li[data-me=true]{background:#5dd9a81f;color:#fff;font-weight:700}
 #game-board .rank{color:#8fa8b5;font-variant-numeric:tabular-nums}
 #game-board .points{font-variant-numeric:tabular-nums}
+
+/* Book story: an 8-bit computer drawn on a 256x192 canvas, scaled up with
+   crisp pixels inside a coloured border (game-story.js). */
+#game-layer[data-kind=story]{cursor:default}
+#game-layer[data-kind=story] #game-banner{top:calc(18px + env(safe-area-inset-top));font-size:min(4.6vw,22px)}
+.story-screen{position:absolute;left:clamp(12px,4vw,56px);top:50%;translate:0 -50%;width:min(60vw,calc((100dvh - 96px)*1.25))}
+.story-border{padding:clamp(10px,4.2%,30px);border-radius:6px;background:#0000d7;box-shadow:0 0 0 6px #17181c,0 0 0 7px #3a3d45,0 24px 60px #000a}
+.story-display{position:relative;aspect-ratio:4/3}
+.story-display canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.story-options{position:absolute;inset:0;pointer-events:none}
+.story-option{position:absolute;margin:0;padding:0;border:0;background:transparent;color:transparent;font-size:1px;cursor:pointer;pointer-events:auto;border-radius:0}
+.story-option:focus-visible{outline:2px dashed #00ffff;outline-offset:2px}
+.story-shake{animation:story-shake .5s steps(2) both}
+@keyframes story-shake{0%,100%{transform:none}20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-4px,-2px)}80%{transform:translate(3px,4px)}}
+@media(max-aspect-ratio:6/5){.story-screen{left:50%;top:calc(64px + env(safe-area-inset-top));translate:-50% 0;width:min(94vw,calc(58dvh*1.25))}}
+@media(prefers-reduced-motion:reduce){.story-shake{animation:none}}

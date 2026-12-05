@@ -8,6 +8,7 @@ const STORE='sato-games-player';
 export const GAMES={
  archery:{title:'Tiro ao alvo',play:'Jogar tiro ao alvo',hint:'Mire e segure para puxar a flecha · solte para atirar',touch:'Arraste para trás e solte para atirar'},
  combat:{title:'Teste de combate',play:'Entrar no teste de combate',hint:'WASD para andar · J ou clique para atacar · Shift ou K para esquivar',touch:'Arraste à esquerda para andar · botões à direita para atacar e esquivar'},
+ story:{title:'Código-Fonte',play:'Ler o livro',hint:'Setas e Enter para escolher · ou clique numa opção',touch:'Toque numa opção para escolher'},
 };
 const NAME=/^[\p{L}\p{N}_][\p{L}\p{N}_ .-]*[\p{L}\p{N}_.]$/u;
 
@@ -20,7 +21,7 @@ async function api(path,body){
  return data;
 }
 
-export function createHomeGames({home,scene,audio}){
+export function createHomeGames({home,scene,audio,defend=()=>{}}){
  const $=id=>document.getElementById(id);
  const layer=$('game-layer'),dialog=$('game-dialog'),form=$('game-form'),name=$('game-name'),status=$('game-status');
  let game=null,run=null,kind='archery',hintTimer=0;
@@ -36,7 +37,7 @@ export function createHomeGames({home,scene,audio}){
    list.replaceChildren(...entries.map(entry=>{
     const item=document.createElement('li');item.dataset.me=String(!!highlight&&entry.name.toLowerCase()===highlight.toLowerCase());
     const rank=document.createElement('span'),who=document.createElement('span'),points=document.createElement('span');
-    rank.className='rank';rank.textContent=`${entry.rank}.`;who.textContent=entry.name;points.className='points';points.textContent=entry.score.toLocaleString();
+    rank.className='rank';rank.textContent=`${entry.rank}.`;who.textContent=entry.name;points.className='points';points.textContent=kind==='story'?`${entry.score}/8`:entry.score.toLocaleString();
     item.append(rank,who,points);return item;
    }));
    $('game-board-empty').hidden=entries.length>0;
@@ -73,7 +74,7 @@ export function createHomeGames({home,scene,audio}){
  async function play(player){
    if(!game){
    home.dataset.game=kind;layer.hidden=false;
-   const controller=await scene.startGame(kind,{layer,sound:(name,options)=>audio.ui?.(name,options),onHud:hud,onHit:pop,onBanner:banner,onEnd:result=>finish(player,result)});
+   const controller=await scene.startGame(kind,{layer,sound:(name,options)=>audio.ui?.(name,options),onHud:hud,onHit:pop,onBanner:banner,onEnd:result=>finish(player,result),onEnding:result=>record(result),onDefend:()=>{end();defend();}});
    if(!controller){end();setStatus(t('Não deu para começar agora.'),true);return;}
    game={controller,running:false};
   }
@@ -109,6 +110,23 @@ export function createHomeGames({home,scene,audio}){
    catch(error){message=error.message;}
   }
   run=null;$('game-rank').textContent=message;setStatus('');open({result});
+ }
+ // The story posts each ending as it is reached (the ranking counts distinct
+ // endings) and asks for a fresh run for the next one. An ending reached a
+ // few seconds after the last one waits for the server's minimum round time.
+ const posted=new Set();
+ async function record({ending,found}){
+  const player=game?.player;if(!player)return;
+  const local=()=>banner(t('Finais descobertos: {found}/8').replace('{found}',found),2.4);
+  if(player.offline||posted.has(`${player.name.toLowerCase()}:${ending}`)){local();return;}
+  const submit=()=>api(`/api/games/story/scores`,{run,name:player.name,token:player.token,score:ending,detail:{ending}});
+  try{
+   if(!run)run=await api('/api/games/story/runs',{}).then(data=>data.run);
+   let saved;try{saved=await submit();}catch(error){if(error.status!==422)throw error;await new Promise(done=>setTimeout(done,3200));saved=await submit();}
+   posted.add(`${player.name.toLowerCase()}:${ending}`);
+   banner(t('Ranking: {found}/8 finais · {rank}º lugar').replace('{found}',saved.score).replace('{rank}',saved.rank),2.6);
+  }catch{local();}
+  run=null;if(game)run=await api('/api/games/story/runs',{}).then(data=>data.run).catch(()=>null);
  }
  // Leaving: the robot puts the bow down and the page comes back.
  function end(){
