@@ -1,0 +1,95 @@
+"""Rankings of the home mini games (ADR 0024): public, but names are owned and
+scores must fit the round that produced them."""
+import pytest
+
+from hermes_dashboard import games
+
+
+@pytest.fixture
+def board(vm, anonymous, tmp_path, monkeypatch):
+    monkeypatch.setattr(games, "DB_PATH", tmp_path / "games.sqlite3")
+    clock = {"now": 1_000_000.0}
+    monkeypatch.setattr(games.time, "time", lambda: clock["now"])
+    anonymous.clock = clock
+    return anonymous
+
+
+def claim(client, name, token=None):
+    return client.post("/api/games/player", json={"name": name, **({"token": token} if token else {})})
+
+
+def play(client, seconds=60, score=900, name="Robô", token=None, detail=None):
+    run = client.post("/api/games/archery/runs", json={}).get_json()["run"]
+    client.clock["now"] += seconds
+    return client.post("/api/games/archery/scores", json={
+        "run": run, "name": name, "token": token, "score": score,
+        "detail": detail or {"hits": 20, "shots": 30, "best_streak": 6, "bullseyes": 4}})
+
+
+def test_a_name_belongs_to_whoever_claimed_it_first(board):
+    first = claim(board, "  Robô   Azul ")
+    assert first.status_code == 200
+    token = first.get_json()["token"]
+    assert first.get_json()["name"] == "Robô Azul"
+    # The same token confirms it; anybody else, in any case, is refused.
+    assert claim(board, "robô azul", token).get_json() == {"name": "Robô Azul", "token": token}
+    assert claim(board, "ROBÔ AZUL").status_code == 409
+    assert claim(board, "Robô Azul", "wrong").status_code == 409
+
+
+@pytest.mark.parametrize("name", ["ab", "x" * 17, "<script>", "a\u0000b", "  ", 42, None, "-abc"])
+def test_names_are_short_and_plain(board, name):
+    assert claim(board, name).status_code == 400
+
+
+def test_a_round_is_scored_once_and_ranked_by_best_score(board):
+    a = claim(board, "Alpha").get_json()["token"]
+    b = claim(board, "Bravo").get_json()["token"]
+    assert play(board, score=900, name="Alpha", token=a).get_json() == {"score": 900, "best": 900, "rank": 1}
+    assert play(board, score=1200, name="Bravo", token=b).get_json()["rank"] == 1
+    # A worse round keeps the best one.
+    assert play(board, score=300, name="Alpha", token=a).get_json() == {"score": 300, "best": 900, "rank": 2}
+    board_json = board.get("/api/games/archery/leaderboard").get_json()
+    assert board_json["entries"] == [{"rank": 1, "name": "Bravo", "score": 1200}, {"rank": 2, "name": "Alpha", "score": 900}]
+
+
+def test_scores_need_the_owner_token_and_a_fresh_run(board):
+    token = claim(board, "Alpha").get_json()["token"]
+    assert play(board, name="Alpha", token="stolen").status_code == 403
+    assert play(board, name="Nobody", token=token).status_code == 403
+    run = board.post("/api/games/archery/runs", json={}).get_json()["run"]
+    board.clock["now"] += 60
+    body = {"run": run, "name": "Alpha", "token": token, "score": 10}
+    assert board.post("/api/games/archery/scores", json=body).status_code == 200
+    assert board.post("/api/games/archery/scores", json=body).status_code == 409
+    assert board.post("/api/games/archery/scores", json={**body, "run": "nope"}).status_code == 404
+
+
+def test_impossible_rounds_are_refused(board):
+    token = claim(board, "Alpha").get_json()["token"]
+    # Too short, too long, too many points for the time, bad numbers.
+    assert play(board, seconds=20, token=token, name="Alpha").status_code == 422
+    assert play(board, seconds=2000, token=token, name="Alpha").status_code == 422
+    assert play(board, seconds=60, score=60 * 500 + 1, token=token, name="Alpha").status_code == 422
+    for score in (-1, 1.5, "10", True):
+        assert play(board, score=score, token=token, name="Alpha").status_code == 400
+    assert play(board, detail={"hits": 10**6}, token=token, name="Alpha").status_code == 400
+    assert board.get("/api/games/archery/leaderboard").get_json()["entries"] == []
+
+
+def test_unknown_games_and_cross_site_writes_are_refused(board):
+    assert board.post("/api/games/chess/runs", json={}).status_code == 404
+    assert board.get("/api/games/chess/leaderboard").status_code == 404
+    assert board.post("/api/games/archery/runs", json={}, headers={"Origin": "https://evil.example"}).status_code == 400
+    assert board.post("/api/games/archery/runs", data="x").status_code == 400
+
+
+def test_visitors_are_rate_limited_per_ip(board, monkeypatch):
+    monkeypatch.setitem(games.LIMITS, "run", 3)
+    for _ in range(3):
+        assert board.post("/api/games/archery/runs", json={}).status_code == 200
+    assert board.post("/api/games/archery/runs", json={}).status_code == 429
+    # Another address is not affected.
+    assert board.post("/api/games/archery/runs", json={}, environ_base={"REMOTE_ADDR": "10.0.0.9"}).status_code == 200
+    board.clock["now"] += games.WINDOW_SECONDS + 1
+    assert board.post("/api/games/archery/runs", json={}).status_code == 200

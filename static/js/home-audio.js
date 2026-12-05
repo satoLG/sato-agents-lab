@@ -68,6 +68,15 @@ export function createCompanionAudio(onState){
   portalOpen(at,p){[220,880,330,1320,440,1760].forEach((f,i)=>blip(at+i*.045,f*p,f*p*(i%2?1.6:.55),.04,.5,'square',true));blip(at+.08,110*p,640*p,.5,.5,'sawtooth',true);grit(at,.3,'bandpass',2600,.8,1.4);},
   portalEnter(at,p){grit(at,.5,'bandpass',900,.6,2.4);grit(at+.1,.35,'highpass',3200,.7,1.2);blip(at,1400*p,90*p,.42,.55,'sawtooth',true);},
   portalArrive(at,p){blip(at,170*p,48*p,.24,.95);[1568,1175,1976].forEach((f,i)=>blip(at+.03+i*.04,f*p,f*p*.8,.035,.35,'square',true));blip(at+.1,660*p,1320*p,.2,.5);},
+  // Forest archery: creak of the draw, twang and whoosh, wooden thwack and a
+  // chime on the gold, a soft thud in the grass, a pop as a target rises.
+  draw(at,p){grit(at,.22,'bandpass',420*p,4,1.2);blip(at,140*p,180*p,.2,.25,'triangle');},
+  release(at,p){blip(at,330*p,120*p,.12,.7,'triangle');grit(at,.16,'highpass',2400,.6,1.4);},
+  hit(at,p){grit(at,.05,'bandpass',900*p,1.2,4);blip(at,260*p,140*p,.08,.8,'square',true);},
+  bullseye(at,p){grit(at,.05,'bandpass',900*p,1.2,4);blip(at,260*p,140*p,.08,.8,'square',true);[1047,1319,1568].forEach((f,i)=>blip(at+.05+i*.06,f*p,f*p,.12,.45));},
+  miss(at,p){grit(at,.08,'lowpass',500*p,.7,2.2);},
+  targetUp(at,p){blip(at,300*p,620*p,.07,.35);},
+  start(at,p){blip(at,520*p,1040*p,.16,.6,'square',true);},
   key(at,p){const pitch=p*(.9+Math.random()*.25);grit(at,.012+Math.random()*.01,'bandpass',(2500+Math.random()*1600)*pitch,1.5,3);blip(at,160*pitch,90*pitch,.022,.4,'sine',true);},
  };
  function playUi(kind,pitch,delay){

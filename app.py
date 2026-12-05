@@ -16,7 +16,7 @@ from werkzeug.exceptions import NotFound
 from hermes_dashboard import activity, auth, cron, lab, mcp, memory, rag, stats, tools, vm, web_chat, webhooks
 from hermes_dashboard import db
 from hermes_dashboard import config, flow_map, lab_feed, streaming, sato_agent, mimic
-from hermes_dashboard import kanbagent_web
+from hermes_dashboard import kanbagent_web, games
 
 app = Flask(__name__)
 
@@ -50,8 +50,9 @@ app.register_blueprint(kanbagent_web.bp)
 # ADR 0010: só a home e o chat dela são públicos. Qualquer outra rota, inclusive
 # as que ainda vão nascer, exige a sessão do login do site.
 # ADR 0018: o mapa vivo dos fluxos (/fluxos) também é público.
+# ADR 0024: os rankings dos minigames da home também são públicos.
 PUBLIC_PATHS = frozenset({"/", "/login", "/logout", "/api/lab/chat", "/fluxos", "/api/fluxos/stream"})
-PUBLIC_PREFIXES = ("/assets/", "/static/", "/api/lab/hermes-chat/", "/api/sato-agent/")
+PUBLIC_PREFIXES = ("/assets/", "/static/", "/api/lab/hermes-chat/", "/api/sato-agent/", "/api/games/")
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
@@ -214,6 +215,37 @@ def api_lab_chat():
         return jsonify({"error": "robô e pergunta obrigatórios; máximo de 500 caracteres"}), 400
     response = lab.answer(robot_id, question.strip())
     return (jsonify(response), 200) if response else (jsonify({"error": "Este robô não está mais no snapshot. Atualize o laboratório."}), 404)
+
+
+def _game_call(action):
+    """Rankings are written by visitors: same-site JSON only, errors as plain messages."""
+    if request.method == "POST" and (not auth.origin_ok() or not request.is_json):
+        return jsonify({"error": "Requisição inválida."}), 400
+    try:
+        return jsonify(action(request.get_json(silent=True) or {}))
+    except games.GameError as error:
+        return jsonify({"error": str(error)}), error.status
+
+
+@app.post("/api/games/player")
+def api_game_player():
+    return _game_call(lambda body: games.claim(body.get("name"), body.get("token"), client=auth.client_key()))
+
+
+@app.post("/api/games/<game>/runs")
+def api_game_run(game):
+    return _game_call(lambda body: games.start(game, client=auth.client_key()))
+
+
+@app.post("/api/games/<game>/scores")
+def api_game_score(game):
+    return _game_call(lambda body: games.submit(game, body.get("run"), body.get("name"), body.get("token"),
+                                                body.get("score"), body.get("detail"), client=auth.client_key()))
+
+
+@app.get("/api/games/<game>/leaderboard")
+def api_game_leaderboard(game):
+    return _game_call(lambda body: games.leaderboard(game, request.args.get("limit", 10, type=int)))
 
 
 @app.get("/api/sato-agent/suggestions")
