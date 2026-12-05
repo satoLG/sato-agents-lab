@@ -16,6 +16,8 @@ const EN={
  'Configurações':'Settings',
  'Fechar configurações':'Close settings',
  'Explorar cenário':'Explore the scene',
+ 'Ler o livro':'Read the book',
+ 'Em breve: uma história com escolhas':'Coming soon: a story of choices',
  'Parar exploração':'Stop exploring',
  'Mostrar últimas mensagens':'Show latest messages',
  'Cumprimentar o robô':'Greet the robot',

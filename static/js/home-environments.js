@@ -1,14 +1,13 @@
 import * as T from '../vendor/three.module.min.js';
 import {createExteriorFade} from './lab-chamber-materials.js';
-import {createHomeForest} from './home-forest.js';
-import {createHomeLaboratory} from './home-laboratory.js';
 import {batchStatic} from './lab-batch.js';
 import {pixelateTextures} from './retro-textures.js';
 
 // Small cube faces form a real skybox, with a continuous horizon on every side.
 function createSkybox(kind){
- const size=128,faces=[];
- const zenith=new T.Color(kind==='lab'?'#e1e6e9':'#428ecb'),horizon=new T.Color(kind==='lab'?'#f4f5f5':'#a8c8cf'),ground=new T.Color(kind==='lab'?'#cbd2d7':'#a8c8cf');
+ const size=kind==='room'?4:128,faces=[];
+ const tones={lab:['#e1e6e9','#f4f5f5','#cbd2d7'],forest:['#428ecb','#a8c8cf','#a8c8cf'],room:['#010302','#010302','#010302']}[kind];
+ const zenith=new T.Color(tones[0]),horizon=new T.Color(tones[1]),ground=new T.Color(tones[2]);
  const cloud=new T.Color('#ffffff'),color=new T.Color(),direction=new T.Vector3();
  for(let face=0;face<6;face++){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(size,size);
@@ -28,19 +27,22 @@ function createSkybox(kind){
  const materials=faces.map(canvas=>{const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;return new T.MeshBasicMaterial({map,side:T.BackSide,depthWrite:false,toneMapped:false,fog:false});});
  const sky=new T.Mesh(new T.BoxGeometry(140,140,140),materials);sky.name=`${kind}-skybox`;sky.renderOrder=-10;sky.visible=false;return sky;
 }
-// Reuse the lab's finishes, garden assets and existing forest-floor photograph.
+// Each scenario's own module loads only when it is first chosen; the default
+// room is built at start. Reuse the lab's finishes, garden assets and existing forest-floor photograph.
 export async function createMiniEnvironment(kind,art){
  const root=new T.Group();root.name=`companion-${kind}`;
  let nature=null;
  if(kind==='lab'){
-  nature=createHomeLaboratory(root,art);
+  const {createHomeLaboratory}=await import('./home-laboratory.js');nature=createHomeLaboratory(root,art);
  }else if(kind==='forest'){
-  nature=await createHomeForest(root,art);
+  const {createHomeForest}=await import('./home-forest.js');nature=await createHomeForest(root,art);
+ }else if(kind==='room'){
+  const {createHomeRoom}=await import('./home-room.js');nature=createHomeRoom(root,art);
  }
  batchStatic(root);
  // Hard, chunky texels on every surface before the first upload.
  pixelateTextures(root,64);
  const fade=createExteriorFade(root);fade(1);
  const skybox=createSkybox(kind);
- return {root,skybox,navigation:nature?.navigation,groundHeight:nature?.groundHeight,tick(t){nature?.tick?.(t);},setLevel(level){fade(1-level);skybox.visible=level>.002;skybox.material.forEach(material=>material.color.setScalar(level));}};
+ return {root,skybox,navigation:nature?.navigation,groundHeight:nature?.groundHeight,interactions:nature?.interactions||[],setPixelScale(scale){nature?.setPixelScale?.(scale);},highlight(id){nature?.highlight?.(id);},tick(t){nature?.tick?.(t);},setLevel(level){fade(1-level);skybox.visible=level>.002;skybox.material.forEach(material=>material.color.setScalar(level));}};
 }
