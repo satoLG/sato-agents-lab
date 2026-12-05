@@ -72,16 +72,38 @@
   </fieldset>
   {% endif %}
 
-  {% if 'modelo_chat' in fields %}
-  <fieldset>
-    <legend>Modelo no chat</legend>
-    <div class="kb-field">
-      <label for="f-modelo">Claude usado quando você conversa com ele</label>
-      <select id="f-modelo" name="modelo_chat" aria-describedby="h-modelo">
-        {% for m in models %}<option value="{{ m }}"{% if a.modelo_chat == m %} selected{% endif %}>{{ m|capitalize }}</option>{% endfor %}
-      </select>
-      <p class="kb-help" id="h-modelo">Só o chat. Na execução o modelo de cada tarefa sai do plano (regra de custo do Planejador).</p>
+  {% if 'motor' in fields %}
+  {% macro engine_field(field, current, label, help_id) %}
+  {% set kind = 'hermes:outro' if current.startswith('hermes:') else current %}
+  <div class="kb-field kb-engine">
+    <label for="f-{{ field }}">{{ label }}</label>
+    <select id="f-{{ field }}" name="{{ field }}" aria-describedby="{{ help_id }}">
+      {% for value, text in engines %}<option value="{{ value }}"{% if kind == value %} selected{% endif %}>{{ 'Hermes com outro modelo…' if value == custom else text }}</option>{% endfor %}
+    </select>
+    <div class="kb-field kb-engine-model">
+      <label for="f-{{ field }}-modelo">Modelo (dono/modelo, como no OpenRouter)</label>
+      <input id="f-{{ field }}-modelo" name="{{ field }}_modelo" maxlength="100" autocomplete="off" spellcheck="false"
+             placeholder="ex.: deepseek/deepseek-chat-v3.1:free" value="{{ current.split(':', 1)[1] if current.startswith('hermes:') else '' }}">
     </div>
+  </div>
+  {% endmacro %}
+  <fieldset class="kb-engines">
+    <legend>Motor</legend>
+    {{ engine_field('motor', a.motor, 'Quem gera as respostas de ' ~ a.nome, 'h-motor') }}
+    <p class="kb-help" id="h-motor">
+      {% if a.slug in ('requisitos', 'revisor') %}Só motores Hermes: {{ 'a proposta' if a.slug == 'requisitos' else 'a revisão do PR' }} precisa das ferramentas e skills do perfil {{ a.perfil }}. Vale para o chat e para a etapa.
+      {% elif a.slug in ('planejador', 'programador') %}Vale para o chat. Na execução ele continua no Claude Code, com o modelo de cada tarefa escolhido pelo plano.
+      {% else %}Vale para as conversas no kanbagent (não no Telegram).{% endif %}
+      Modelo pago no OpenRouter gasta crédito.</p>
+    <div class="kb-field kb-switch-row">
+      <input type="checkbox" switch role="switch" id="f-reserva" name="reserva" value="1"{% if a.reserva %} checked{% endif %} aria-describedby="h-reserva">
+      <label for="f-reserva">Trocar para a reserva se o motor falhar</label>
+    </div>
+    <div class="kb-backup">
+      {{ engine_field('motor_reserva', a.motor_reserva or ('hermes' if a.motor != 'hermes' else 'hermes:outro' if a.slug in ('requisitos', 'revisor') else 'claude:haiku'), 'Motor reserva', 'h-reserva') }}
+    </div>
+    <p class="kb-help" id="h-reserva">Falha = erro, limite do provedor, tempo esgotado ou resposta vazia. A mensagem mostra quando veio da reserva.
+      O Hermes ainda tem os provedores reserva do próprio perfil, antes de chegar aqui.</p>
   </fieldset>
   {% endif %}
 
@@ -91,11 +113,11 @@
 <section class="card kb-agent-fixed" aria-labelledby="kb-fixed-title">
   <h2 id="kb-fixed-title">{{ icon('lock') }} Fica no código</h2>
   <ul>
-    <li><strong>Motor</strong> ({{ a.motor_desc }}): trocar de provedor é outro ajuste, com fallback.</li>
+    <li><strong>Execução</strong>: o plano e as tarefas do card rodam no Claude Code, com o modelo de cada tarefa escolhido pelo Planejador.</li>
     <li><strong>Etapa e ordem do time</strong>: cada worker do quadro chama um agente certo.</li>
     <li><strong>Permissões</strong>: quem escreve proposta, move card, delega ou cria card. Só você aprova a proposta e o merge.</li>
     <li><strong>Limites</strong>: ferramentas, tempo, número de tarefas e de delegações.</li>
-    {% if a.motor == 'hermes' %}<li><strong>Modelo e skills do Hermes</strong>: vêm do perfil {{ a.perfil or 'principal' }} no servidor.</li>{% endif %}
+    {% if a.tipo_motor == 'hermes' %}<li><strong>Skills, memória e provedores reserva do Hermes</strong>: vêm do perfil {{ a.perfil or 'principal' }} no servidor.</li>{% endif %}
     {% if a.slug == 'vendedor' %}<li><strong>O que ele diz</strong>: é a persona pública da home (<code>personas/sato_agent.md</code>) e a base de conhecimento; aqui só a aparência.</li>{% endif %}
   </ul>
   {% if a.personalizado %}

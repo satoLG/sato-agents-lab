@@ -435,6 +435,13 @@ if (chatBox) {
       bubble.append(p);
     }
     body.append(meta, bubble);
+    if (m.status === 'done' && m.aviso) {      // respondeu pelo motor reserva (ADR 0023)
+      const note = document.createElement('p');
+      note.className = 'kb-msg-note';
+      note.title = m.aviso;
+      note.append(svgIcon('refresh-cw'), ` pela reserva${m.motor ? ` · ${m.motor}` : ''}`);
+      body.append(note);
+    }
     li.append(img, body);
     return li;
   };

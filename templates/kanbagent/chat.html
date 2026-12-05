@@ -43,6 +43,7 @@
             {% elif m.status == 'failed' %}<p class="kb-msg-error">{{ icon('triangle-exclamation-point') }} Não respondeu: {{ m.erro }}</p>
             {% else %}<p class="kb-typing" aria-label="{{ who }} está escrevendo"><span></span><span></span><span></span></p>{% endif %}
           </div>
+          {% if m.status == 'done' and m.aviso %}<p class="kb-msg-note" title="{{ m.aviso }}">{{ icon('refresh-cw') }} pela reserva{% if m.motor %} · {{ m.motor }}{% endif %}</p>{% endif %}
         </div>
       </li>
       {% else %}

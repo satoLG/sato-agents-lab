@@ -105,14 +105,34 @@ Em `/kanbagent/agentes/<slug>` (botão de engrenagem na página Time) o Sato mud
 | Cargo, frase curta, resumo, cor | páginas e prompts | 60 / 100 / 400 caracteres, `#rrggbb` |
 | Faz / Não faz | descrição do papel nos prompts | 6 linhas de 120 / 300 caracteres |
 | Instruções | fim de todo prompt dele: chat e a tarefa da etapa (proposta, plano, cada tarefa, revisão) | 2000 caracteres |
-| Modelo no chat | Planejador e Programador (Claude): haiku, sonnet ou opus | só o chat |
+| Motor e reserva | ver abaixo (ADR 0023) | id de modelo `dono/modelo` até 100 |
 
 O Vendedor só muda a aparência: o que ele diz é a persona pública (`personas/sato_agent.md`). Fica no
-código: motor e perfil do Hermes, etapa de cada agente, permissões (quem escreve proposta, move, aprova,
+código: o perfil do Hermes, etapa de cada agente, permissões (quem escreve proposta, move, aprova,
 delega, cria card), limites (ferramentas, tempo, tarefas, delegações) e o modelo da execução, que sai do
 plano. As instruções entram com um aviso de que não vencem as regras do pedido; isso orienta o modelo,
 mas quem garante as regras é o servidor, que recusa o que o papel não permite. Os ajustes ficam em
 `agent_settings` (JSON só com o que difere do padrão); campo apagado volta ao padrão.
+
+### Motor e reserva por agente (ADR 0023)
+
+Cada agente (menos o Vendedor) tem um motor principal e, se o Sato ligar, um motor reserva:
+
+| Motor | O que roda | Quem pode |
+|---|---|---|
+| Hermes (perfil) | o perfil do agente com o modelo do perfil | todos |
+| Hermes com outro modelo | o mesmo perfil (skills, memória, ferramentas) com `hermes -m dono/modelo` | todos |
+| Claude Haiku / Sonnet / Opus | Claude Code sem ferramentas, só conversa | Líder, Planejador, Programador |
+
+- Mapeador e Revisor ficam nos motores Hermes: a proposta e a revisão do PR usam as ferramentas do
+  perfil, e o motor vale para o chat **e** para a etapa (`kanbagent_hermes.run_chain`).
+- Planejador e Programador: o motor vale só para o chat. A execução continua no Claude Code, com o
+  modelo de cada tarefa escolhido pelo plano.
+- A reserva entra quando o principal falha: erro, limite do provedor, tempo esgotado ou resposta vazia.
+  A mensagem guarda `motor` e `aviso`; o chat mostra "pela reserva · <motor>" com o erro do principal.
+  Se os dois falham, o erro mostra os dois.
+- O Hermes continua com os provedores reserva do próprio perfil (`fallback_providers`), que agem antes.
+- Modelo pago no OpenRouter gasta crédito; o custo do Claude soma as tentativas.
 
 ### O Líder delega (ADR 0020)
 

@@ -14,7 +14,7 @@
     <h2>{{ a.nome }}</h2>
     <p class="kb-agent-role">{{ a.cargo }}</p>
     <p class="kb-agent-tags">
-      <span class="kb-chip" title="{{ a.motor_desc }}">{{ icon('bot') }} {{ a.motor_label }} · {{ a.modelo }}</span>
+      <span class="kb-chip" title="{{ a.motor_desc }}">{{ icon('bot') }} {{ a.motor_label }}{% if a.tipo_motor == 'claude' %} · {{ a.motor.split(':')[1]|capitalize }}{% elif a.motor.startswith('hermes:') %} · {{ a.motor.split('/')[-1] }}{% else %} · {{ a.modelo }}{% endif %}{% if a.reserva and a.motor_reserva %} · com reserva{% endif %}</span>
       {% for s in a.etapas %}<span class="kb-chip">{{ kb_labels[s] }}</span>{% else %}<span class="kb-chip">{{ 'Coordena' if a.slug == 'hermes' else 'Só conversa' }}</span>{% endfor %}
     </p>
     <p class="kb-agent-summary" title="{{ a.resumo }}">{{ a.curto }}</p>

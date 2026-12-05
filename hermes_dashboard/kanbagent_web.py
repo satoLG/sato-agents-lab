@@ -289,7 +289,8 @@ def team_page():
 
 def _chat_json(rows):
     return [{"id": m["id"], "autor": m["autor"], "nome": chat.name_of(m["autor"]), "avatar": avatar_url(m["autor"]),
-             "texto": m["texto"], "status": m["status"], "erro": m["erro"], "criado_em": m["criado_em"]}
+             "texto": m["texto"], "status": m["status"], "erro": m["erro"], "criado_em": m["criado_em"],
+             "motor": m.get("motor"), "aviso": m.get("aviso")}
             for m in rows]
 
 
@@ -371,7 +372,8 @@ def agent_page(slug):
     current = team.agent(slug)
     if current is None:
         abort(404)
-    return _render("kanbagent/agent.html", agent=current, fields=team.editable(slug), models=team.CHAT_MODELS,
+    return _render("kanbagent/agent.html", agent=current, fields=team.editable(slug),
+                   engines=[(e, team.engine_label(e, slug)) for e in team.engine_choices(slug)], custom=team.CUSTOM,
                    limits=team.LIMITS, max_faz=team.MAX_FAZ)
 
 

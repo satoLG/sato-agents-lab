@@ -13,6 +13,7 @@ O Líder delega (ADR 0020): termina a resposta com `<delegar para="slug">pedido<
 responde na mesma conversa; quando todos respondem, o Líder fecha para o Sato. Uma rodada só, no máximo
 dois agentes por vez e um teto por dia.
 """
+import inspect
 import json
 import logging
 import os
@@ -191,7 +192,7 @@ Responda ao Líder (o Sato lê esta conversa), curto e no seu papel."""
 def _ensure(conn):
     conn.execute(SCHEMA)
     columns = {r[1] for r in conn.execute("PRAGMA table_info(agent_messages)")}
-    for name, kind in (("origem", "INTEGER"), ("tipo", "TEXT"), ("pedido", "TEXT")):
+    for name, kind in (("origem", "INTEGER"), ("tipo", "TEXT"), ("pedido", "TEXT"), ("motor", "TEXT"), ("aviso", "TEXT")):
         if name not in columns:    # bancos de antes da delegação (ADR 0020)
             conn.execute(f"ALTER TABLE agent_messages ADD COLUMN {name} {kind}")
 
@@ -374,11 +375,12 @@ def _claim():
     return _row(row)
 
 
-def _finish(message_id, text=None, error=None, cost=0.0, then=None):
+def _finish(message_id, text=None, error=None, cost=0.0, then=None, motor=None, aviso=None):
     """Grava a resposta; `then(conn)` roda na mesma transação (os pedidos do Líder aparecem junto)."""
     with closing(kb._connection()) as conn, kb._transaction(conn):
-        conn.execute("UPDATE agent_messages SET status=?, texto=?, erro=?, custo=?, atualizado_em=? WHERE id=?",
-                     ("failed" if error else "done", text or "", error, cost, kb._now(), message_id))
+        conn.execute("UPDATE agent_messages SET status=?, texto=?, erro=?, custo=?, atualizado_em=?, motor=?, aviso=?"
+                     " WHERE id=?", ("failed" if error else "done", text or "", error, cost, kb._now(), motor, aviso,
+                                     message_id))
         if then:
             then(conn)
 
@@ -506,7 +508,7 @@ def build_prompt(agent, history, conv=None, message=None):
 
 def _build_prompt(agent, history, conv=None, message=None):
     data = team.agent(agent)
-    if data["motor"] == "persona":
+    if data["tipo_motor"] == "persona":
         return build_vendor_prompt(history)
     others = ", ".join(f"{a['nome']} ({a['cargo'].lower()})" for a in team.team())
     lines = []
@@ -518,22 +520,21 @@ def _build_prompt(agent, history, conv=None, message=None):
     if card_id is not None:
         return GROUP_PROMPT.format(nome=data["nome"], cargo=data["cargo"], resumo=data["resumo"],
                                    faz="; ".join(data["faz"]).lower(), nao_faz=data["nao_faz"], card=card_id,
-                                   time=others, acoes=ACTIONS[data["motor"]],
+                                   time=others, acoes=ACTIONS[data["tipo_motor"]],
                                    extra=(_leader_extra(message) if agent == LEADER else "") + team.instructions_block(agent),
                                    cards=_cards_context(f"#{card_id} {last_sato}"), historico="\n".join(lines))
     return PROMPT.format(nome=data["nome"], cargo=data["cargo"], resumo=data["resumo"],
                          faz="; ".join(data["faz"]).lower(), nao_faz=data["nao_faz"],
-                         motor=team.agent(agent)["motor_desc"] if data["motor"] == "hermes" else
-                         f"Claude ({data['modelo_chat'] or 'sonnet'})",
-                         time=others, acoes=ACTIONS[data["motor"]], cards=_cards_context(last_sato),
+                         motor=team.engine_label(data["motor"], agent),
+                         time=others, acoes=ACTIONS[data["tipo_motor"]], cards=_cards_context(last_sato),
                          extra=(mapper_context() if agent == MAPPER and conv in (None, MAPPER) else
                                 _leader_extra(message) if agent == LEADER else "") + team.instructions_block(agent),
                          historico="\n".join(lines))
 
 
-def run_claude(agent, prompt):
+def run_claude(agent, prompt, model=None):
     """Claude como `agent`, na pasta dele, sem ferramentas: (código, texto, custo)."""
-    model = team.agent(agent)["modelo_chat"] or "sonnet"
+    model = model or "sonnet"
     script = (f"cd /home/agent && timeout {CLAUDE_TIMEOUT} /home/agent/.local/bin/claude -p \"$0\""
               f" --model {shlex.quote(model)} --max-turns 1 --output-format json")
     result = subprocess.run(["sudo", "-n", "-u", "agent", "-H", "bash", "-c", script, prompt],
@@ -546,8 +547,8 @@ def run_claude(agent, prompt):
     return (1 if data.get("is_error") else 0), data.get("result") or "", cost
 
 
-def run_hermes_agent(agent, prompt):
-    code, text = run_hermes(prompt, lambda event: None, skill=None, profile=team.AGENTS[agent]["perfil"])
+def run_hermes_agent(agent, prompt, model=None):
+    code, text = run_hermes(prompt, lambda event: None, skill=None, profile=team.AGENTS[agent]["perfil"], model=model)
     return code, text, 0.0
 
 
@@ -557,16 +558,43 @@ def run_vendor(agent, prompt):
     return code, (sato_agent.public_answer(text) if code == 0 else text), 0.0
 
 
+def _call(runner, agent, prompt, model):
+    """Runners de teste podem não aceitar `model`; os de verdade aceitam."""
+    try:
+        params = inspect.signature(runner).parameters
+    except (TypeError, ValueError):
+        params = {}
+    if model and ("model" in params or any(p.kind == p.VAR_KEYWORD for p in params.values())):
+        return runner(agent, prompt, model=model)
+    return runner(agent, prompt)
+
+
+def answer(agent, prompt, runners):
+    """Tenta o motor principal e, se falhar e a reserva estiver ligada, a reserva (ADR 0023).
+    Devolve (código, texto, custo, motor usado, tentativas que falharam)."""
+    code, text, cost, failed = 1, "", 0.0, []
+    for engine in team.engines(agent):
+        kind, model = team.parse_engine(engine)
+        try:
+            code, text, spent = _call(runners[kind], agent, prompt, model)
+        except Exception as error:   # a mensagem nunca fica presa por erro nosso
+            LOG.exception("kanbagent-chat: %s falhou em %s", agent, engine)
+            code, text, spent = 1, str(error), 0.0
+        cost += spent or 0.0
+        if code == 0 and (text or "").strip():
+            return code, text, cost, engine, failed
+        failed.append(f"{team.engine_label(engine, agent)}: {(text or f'saiu com código {code}').strip()[-200:]}")
+    return code, text, cost, None, failed
+
+
 def handle(message, runners=None):
     runners = runners or {"hermes": run_hermes_agent, "claude": run_claude, "persona": run_vendor}
     agent, conv = message["autor"], message["agent"]      # quem responde e em qual conversa
     history = [m for m in conversation(conv) if m["status"] == "done" and m["criado_em"] <= message["criado_em"]
                and (not isinstance(m["id"], int) or m["id"] < message["id"])]
-    try:
-        code, text, cost = runners[team.AGENTS[agent]["motor"]](agent, build_prompt(agent, history, conv, message))
-    except Exception as error:   # a mensagem nunca fica presa por erro nosso
-        LOG.exception("kanbagent-chat: %s falhou", agent)
-        code, text, cost = 1, str(error), 0.0
+    code, text, cost, used, failed = answer(agent, build_prompt(agent, history, conv, message), runners)
+    motor = team.engine_label(used, agent) if used else None
+    aviso = ("Respondeu pela reserva. " + " | ".join(failed))[:400] if used and failed else None
     then = _maybe_wrap_up(message) if message.get("tipo") == "delegado" else None
     if code == 0 and (text or "").strip():
         if agent == MAPPER and conv == MAPPER:
@@ -578,9 +606,10 @@ def handle(message, runners=None):
             then = _delegate(message, asked)
         elif agent == LEADER:
             text = DELEGATE.sub("", text)     # no fechamento não há segunda rodada
-        _finish(message["id"], text=text.strip() or "(sem texto)", cost=cost, then=then)
+        _finish(message["id"], text=text.strip() or "(sem texto)", cost=cost, then=then, motor=motor, aviso=aviso)
     else:
-        _finish(message["id"], error=(text or f"saiu com código {code}").strip()[-400:], cost=cost, then=then)
+        error = " | ".join(failed) if len(failed) > 1 else (text or f"saiu com código {code}").strip()
+        _finish(message["id"], error=error[-400:], cost=cost, then=then)
 
 
 def drain(runners=None):

@@ -625,12 +625,17 @@ def test_project_flow_is_edited_on_the_projects_page(client, monkeypatch):
 
 def test_agent_settings_page_edits_and_resets(client):
     page = client.get("/kanbagent/agentes/revisor").get_data(as_text=True)
-    assert 'name="instrucoes"' in page and 'name="modelo_chat"' not in page and "Fica no código" in page
-    assert 'name="modelo_chat"' in client.get("/kanbagent/agentes/planejador").get_data(as_text=True)
+    assert 'name="instrucoes"' in page and 'name="motor"' in page and 'value="claude:sonnet"' not in page
+    assert "Fica no código" in page
+    assert 'value="claude:sonnet" selected' in client.get("/kanbagent/agentes/planejador").get_data(as_text=True)
     seller = client.get("/kanbagent/agentes/vendedor").get_data(as_text=True)
     assert 'name="instrucoes"' not in seller and "personas/sato_agent.md" in seller
     assert client.get("/kanbagent/agentes/fulano").status_code == 404
     assert 'href="/kanbagent/agentes/revisor"' in client.get("/kanbagent/time").get_data(as_text=True)
+    form(client, "/kanbagent/agentes/planejador", motor="claude:opus", reserva="1", motor_reserva="hermes")
+    team_page = client.get("/kanbagent/time").get_data(as_text=True)
+    assert "Claude · Opus" in team_page and "com reserva" in team_page
+    assert "reserva: Hermes (núcleo)" in client.get("/kanbagent/agentes/planejador").get_data(as_text=True)
 
     response = form(client, "/kanbagent/agentes/revisor", nome="Cético", instrucoes="Seja duro.")
     assert response.status_code == 303
