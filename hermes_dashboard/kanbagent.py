@@ -93,6 +93,10 @@ _SCHEMA = (
         BEGIN SELECT RAISE(ABORT, 'kanbagent: events só recebe INSERT'); END""",
     """CREATE TRIGGER IF NOT EXISTS events_append_only_delete BEFORE DELETE ON events
         BEGIN SELECT RAISE(ABORT, 'kanbagent: events só recebe INSERT'); END""",
+    # Agentes ajustados pelo Sato (ADR 0022): só o que mudou em relação ao padrão do código, em JSON.
+    """CREATE TABLE IF NOT EXISTS agent_settings (
+        slug TEXT PRIMARY KEY, dados TEXT NOT NULL, atualizado_em TEXT NOT NULL
+    )""",
     # Fluxo do projeto (ADR 0021): o que anda sozinho entre as aprovações do Sato.
     """CREATE TABLE IF NOT EXISTS project_flows (
         project_id INTEGER PRIMARY KEY REFERENCES projects(id), auto_propor INTEGER NOT NULL DEFAULT 0,
@@ -492,6 +496,32 @@ FLOW_AUTHOR = "hermes"      # o Líder é quem move o card nos passos automátic
 def _flow(conn, project_id):
     row = conn.execute("SELECT * FROM project_flows WHERE project_id=?", (project_id,)).fetchone()         if project_id is not None else None
     return {name: bool(row[name]) if row else False for name in FLOW_OPTIONS}
+
+
+def agent_overrides():
+    """{slug: {campo: valor}} do que o Sato mudou nos agentes (validado em `kanbagent_team.clean`)."""
+    import json
+    if not DB_PATH.exists():
+        return {}
+    # Só leitura, sem o `_connection` (que cria o esquema numa transação de escrita): quem chama pode estar
+    # dentro de outra transação de escrita (ex.: o chat resolvendo @menções) e esperaria o próprio lock.
+    with closing(sqlite3.connect(f"file:{DB_PATH.as_posix()}?mode=ro", uri=True, timeout=2)) as conn:
+        try:
+            rows = conn.execute("SELECT slug, dados FROM agent_settings").fetchall()
+        except sqlite3.OperationalError:     # banco de antes da tabela
+            return {}
+    return {slug: json.loads(dados) for slug, dados in rows}
+
+
+def save_agent_overrides(slug, data):
+    import json
+    with closing(_connection()) as conn, _transaction(conn):
+        if data:
+            conn.execute("INSERT INTO agent_settings (slug, dados, atualizado_em) VALUES (?,?,?) ON CONFLICT(slug)"
+                         " DO UPDATE SET dados=excluded.dados, atualizado_em=excluded.atualizado_em",
+                         (slug, json.dumps(data, ensure_ascii=False), _now()))
+        else:
+            conn.execute("DELETE FROM agent_settings WHERE slug=?", (slug,))
 
 
 def flow(project_id):

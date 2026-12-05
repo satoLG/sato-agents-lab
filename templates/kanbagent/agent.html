@@ -1,0 +1,107 @@
+{% extends "kanbagent/_layout.html" %}
+{% import "kanbagent/_macros.html" as ui %}
+{% import "kanbagent/_bot.html" as avatar with context %}
+{% set kb_page = 'team' %}
+{% set a = agent %}
+{% set d = agent.padrao %}
+{% block title %}{{ a.nome }} · ajustes · kanbagent{% endblock %}
+{% block kb_content %}
+<div class="kb-head kb-agent-head" style="--agent: {{ a.cor }}">
+  {{ avatar.bot(a, 72, 'free') }}
+  <div><h1>{{ a.nome }}</h1><p class="muted">{{ a.cargo }} · {{ a.motor_desc }}{% if a.personalizado %} · <strong>ajustado por você</strong>{% endif %}</p></div>
+</div>
+
+<form class="card kb-form kb-agent-form" method="post" action="{{ url_for('kanbagent.agent_save', slug=a.slug) }}" aria-labelledby="kb-agent-form-title">{{ ui.csrf() }}
+  <h2 id="kb-agent-form-title">O que você pode mudar</h2>
+  <p class="muted">Campo apagado volta ao padrão. Vale a partir da próxima mensagem ou pedido.</p>
+
+  <fieldset>
+    <legend>Identidade</legend>
+    <div class="kb-field">
+      <label for="f-nome">Nome</label>
+      <input id="f-nome" name="nome" value="{{ a.nome }}" maxlength="{{ limits.nome }}" autocomplete="off" spellcheck="false" aria-describedby="h-nome">
+      <p class="kb-help" id="h-nome">Uma palavra (vira <code>@{{ a.nome }}</code> no chat). Padrão: {{ d.nome }}. <code>@{{ d.nome }}</code> continua funcionando.</p>
+    </div>
+    <div class="kb-field">
+      <label for="f-cargo">Cargo</label>
+      <input id="f-cargo" name="cargo" value="{{ a.cargo }}" maxlength="{{ limits.cargo }}" aria-describedby="h-cargo">
+      <p class="kb-help" id="h-cargo">Padrão: {{ d.cargo }}.</p>
+    </div>
+    <div class="kb-field">
+      <label for="f-curto">Frase curta</label>
+      <input id="f-curto" name="curto" value="{{ a.curto }}" maxlength="{{ limits.curto }}" aria-describedby="h-curto">
+      <p class="kb-help" id="h-curto">Aparece no cartão da página Time e na lista de conversas.</p>
+    </div>
+    <div class="kb-field">
+      <label for="f-resumo">Resumo</label>
+      <textarea id="f-resumo" name="resumo" rows="2" maxlength="{{ limits.resumo }}" aria-describedby="h-resumo">{{ a.resumo }}</textarea>
+      <p class="kb-help" id="h-resumo">Vai no prompt dele e dos colegas: é como o time o conhece.</p>
+    </div>
+    <div class="kb-field kb-field-color">
+      <label for="f-cor">Cor</label>
+      <input id="f-cor" type="color" name="cor" value="{{ a.cor }}">
+    </div>
+  </fieldset>
+
+  {% if 'faz' in fields %}
+  <fieldset>
+    <legend>Papel</legend>
+    <div class="kb-field">
+      <label for="f-faz">Faz (uma por linha, até {{ max_faz }})</label>
+      <textarea id="f-faz" name="faz" rows="4" aria-describedby="h-faz">{{ a.faz|join('\n') }}</textarea>
+      <p class="kb-help" id="h-faz">Descreve o papel no prompt. Não dá permissão nova: o que ele pode fazer no quadro é regra do código.</p>
+    </div>
+    <div class="kb-field">
+      <label for="f-nao">Não faz</label>
+      <input id="f-nao" name="nao_faz" value="{{ a.nao_faz }}" maxlength="{{ limits.nao_faz }}">
+    </div>
+  </fieldset>
+  {% endif %}
+
+  {% if 'instrucoes' in fields %}
+  <fieldset>
+    <legend>Instruções suas</legend>
+    <div class="kb-field">
+      <label for="f-inst">Preferências de foco e estilo</label>
+      <textarea id="f-inst" name="instrucoes" rows="6" maxlength="{{ limits.instrucoes }}" aria-describedby="h-inst"
+        placeholder="Ex.: critérios de aceite sempre com um teste automatizado; respostas em tópicos.">{{ a.instrucoes }}</textarea>
+      <p class="kb-help" id="h-inst">Até {{ limits.instrucoes }} caracteres. Entram no fim de todo prompt dele:
+        no chat e {% if a.slug == 'requisitos' %}na proposta{% elif a.slug == 'planejador' %}no plano da execução{% elif a.slug == 'programador' %}em cada tarefa da execução{% elif a.slug == 'revisor' %}na revisão do PR{% else %}nas conversas do kanbagent (não no Telegram){% endif %}.
+        Não vencem as regras do pedido (permissões, etapas, formato da saída).</p>
+    </div>
+  </fieldset>
+  {% endif %}
+
+  {% if 'modelo_chat' in fields %}
+  <fieldset>
+    <legend>Modelo no chat</legend>
+    <div class="kb-field">
+      <label for="f-modelo">Claude usado quando você conversa com ele</label>
+      <select id="f-modelo" name="modelo_chat" aria-describedby="h-modelo">
+        {% for m in models %}<option value="{{ m }}"{% if a.modelo_chat == m %} selected{% endif %}>{{ m|capitalize }}</option>{% endfor %}
+      </select>
+      <p class="kb-help" id="h-modelo">Só o chat. Na execução o modelo de cada tarefa sai do plano (regra de custo do Planejador).</p>
+    </div>
+  </fieldset>
+  {% endif %}
+
+  <button class="btn" type="submit">Salvar {{ a.nome }}</button>
+</form>
+
+<section class="card kb-agent-fixed" aria-labelledby="kb-fixed-title">
+  <h2 id="kb-fixed-title">{{ icon('lock') }} Fica no código</h2>
+  <ul>
+    <li><strong>Motor</strong> ({{ a.motor_desc }}): trocar de provedor é outro ajuste, com fallback.</li>
+    <li><strong>Etapa e ordem do time</strong>: cada worker do quadro chama um agente certo.</li>
+    <li><strong>Permissões</strong>: quem escreve proposta, move card, delega ou cria card. Só você aprova a proposta e o merge.</li>
+    <li><strong>Limites</strong>: ferramentas, tempo, número de tarefas e de delegações.</li>
+    {% if a.motor == 'hermes' %}<li><strong>Modelo e skills do Hermes</strong>: vêm do perfil {{ a.perfil or 'principal' }} no servidor.</li>{% endif %}
+    {% if a.slug == 'vendedor' %}<li><strong>O que ele diz</strong>: é a persona pública da home (<code>personas/sato_agent.md</code>) e a base de conhecimento; aqui só a aparência.</li>{% endif %}
+  </ul>
+  {% if a.personalizado %}
+  <form method="post" action="{{ url_for('kanbagent.agent_reset', slug=a.slug) }}">{{ ui.csrf() }}
+    <button class="btn ghost small" type="submit">{{ icon('rotate-ccw') }} Voltar tudo ao padrão</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

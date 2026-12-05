@@ -27,7 +27,10 @@
       <div><dt>Ações</dt><dd>{{ st.eventos }}</dd></div>
       <div><dt>Custo</dt><dd>{{ 'US$ %.2f'|format(st.custo) if st.custo else '—' }}</dd></div>
     </dl>
-    <a class="btn kb-agent-talk" href="{{ url_for('kanbagent.chat_page', agent=a.slug) }}">{{ icon('message-circle') }} Conversar</a>
+    <p class="kb-agent-actions">
+      <a class="btn kb-agent-talk" href="{{ url_for('kanbagent.chat_page', agent=a.slug) }}">{{ icon('message-circle') }} Conversar</a>
+      <a class="btn ghost kb-agent-edit" href="{{ url_for('kanbagent.agent_page', slug=a.slug) }}" aria-label="Ajustar {{ a.nome }}" data-tip="Ajustar">{{ icon('settings-2') }}</a>
+    </p>
   </li>
   {% endfor %}
 </ol>

@@ -26,6 +26,7 @@ from pathlib import Path
 from . import config
 from . import kanbagent as kb
 from . import kanbagent_spec as spec
+from . import kanbagent_team as team
 from .kanbagent_hermes import single_worker
 
 LOG = logging.getLogger(__name__)
@@ -281,7 +282,7 @@ def execute(job, box):
     adr = ADR_RULE.format(decision=decision.strip()[:300]) if spec.needs_adr(item.get("proposta")) else ""
     prompt = PLANNER.format(id=item["id"], repo=info["repo"], rubric=RUBRIC, max_tasks=task_limit(item.get("proposta")),
                             criteria=spec.criteria_block(criteria) or "(nenhum: card anterior à regra)", adr=adr,
-                            feedback=feedback)
+                            feedback=feedback) + team.instructions_block("planejador")
     for attempt in (1, 2):
         with heartbeat(job["id"], f"planejando ({model})"):
             box.run_claude("plan", model, prompt)
@@ -309,7 +310,8 @@ def execute(job, box):
                 check_line = f"Antes do commit, rode `{task['check']}` e só termine quando passar.\n" if task["check"] else ""
                 box.run_claude(tier, tier, TASK.format(
                     id=item["id"], repo=info["repo"], branch=info["branch"], n=n, total=total, title=task["title"],
-                    instructions=task["instructions"], check_line=check_line, previous=previous))
+                    instructions=task["instructions"], check_line=check_line, previous=previous)
+                    + team.instructions_block("programador"))
                 failure = None
                 if box.head() == start and box.artifacts_stamp() == stamp:
                     failure = "não fez commit nem salvou artefato em ../entregas/"

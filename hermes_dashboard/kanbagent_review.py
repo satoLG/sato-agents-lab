@@ -123,6 +123,7 @@ def execute(job, tools):
                            constitution=constitution_block(texts), adr=ADR_LINE.format(decision=decision) if adr else "",
                            pr_title=pr["title"], pr_body=(pr["body"] or "")[:4000], diff=diff[:DIFF_LIMIT],
                            cut=f" (cortado: {len(diff)} caracteres, mostrando {DIFF_LIMIT})" if len(diff) > DIFF_LIMIT else "")
+    prompt += team.instructions_block("revisor")
     reviews = []
     last = {"text": None}
 

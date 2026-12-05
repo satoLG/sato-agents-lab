@@ -190,3 +190,12 @@ def test_constitution_goes_into_the_prompt_and_missing_adr_blocks(db):
 def test_adr_in_the_diff_satisfies_the_decision(db):
     assert worker.has_adr("+++ b/docs/adr/0013-postgres.md\n+# ADR")
     assert not worker.has_adr("+++ b/app.py\n+adr = 1")
+
+
+def test_review_prompt_carries_the_reviewer_instructions(db):
+    from hermes_dashboard import kanbagent_team as team
+    team.save("revisor", {"instrucoes": "Cobre teste de regressão."})
+    delivered()
+    tools = FakeTools()
+    worker.drain(lambda: tools)
+    assert "Cobre teste de regressão." in tools.prompts[0]

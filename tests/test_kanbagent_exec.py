@@ -338,3 +338,15 @@ def test_missing_constitution_is_flagged_in_the_plan_comment(db):
     box.constitution = []
     worker.drain(lambda job: box)
     assert any("não tem AGENTS.md nem CLAUDE.md" in (e["text"] or "") for e in kb.card(card)["events"])
+
+
+def test_planner_and_programmer_get_sato_instructions(db):
+    from hermes_dashboard import kanbagent_team as team
+    team.save("planejador", {"instrucoes": "No máximo 2 tarefas."})
+    team.save("programador", {"instrucoes": "Commits em inglês."})
+    card = queued()
+    box = FakeBox({"tasks": [task("texto", "sonnet")], "final_check": "pytest"})
+    worker.drain(lambda job: box)
+    (_, _, plan), (_, _, work) = box.calls
+    assert "## Preferências do Sato para você\nNo máximo 2 tarefas." in plan and "Commits em inglês" not in plan
+    assert "Commits em inglês." in work and "No máximo 2 tarefas" not in work

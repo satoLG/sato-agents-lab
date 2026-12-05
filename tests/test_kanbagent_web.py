@@ -621,3 +621,23 @@ def test_project_flow_is_edited_on_the_projects_page(client, monkeypatch):
     assert card["etapa_atual"] == "proposta" and kicked == [card["job"]["id"]]   # o worker acorda na hora
     form(client, f"/kanbagent/projetos/{lab}/fluxo")                              # tudo desligado
     assert kb.flow(lab) == {"auto_propor": False, "auto_executar": False}
+
+
+def test_agent_settings_page_edits_and_resets(client):
+    page = client.get("/kanbagent/agentes/revisor").get_data(as_text=True)
+    assert 'name="instrucoes"' in page and 'name="modelo_chat"' not in page and "Fica no código" in page
+    assert 'name="modelo_chat"' in client.get("/kanbagent/agentes/planejador").get_data(as_text=True)
+    seller = client.get("/kanbagent/agentes/vendedor").get_data(as_text=True)
+    assert 'name="instrucoes"' not in seller and "personas/sato_agent.md" in seller
+    assert client.get("/kanbagent/agentes/fulano").status_code == 404
+    assert 'href="/kanbagent/agentes/revisor"' in client.get("/kanbagent/time").get_data(as_text=True)
+
+    response = form(client, "/kanbagent/agentes/revisor", nome="Cético", instrucoes="Seja duro.")
+    assert response.status_code == 303
+    assert "Cético" in client.get("/kanbagent/time").get_data(as_text=True)
+    assert "ajustado por você" in client.get("/kanbagent/agentes/revisor").get_data(as_text=True)
+    form(client, "/kanbagent/agentes/revisor", nome="Mapeador")                      # recusado, nada muda
+    assert "já é de outro agente" in client.get("/kanbagent/agentes/revisor").get_data(as_text=True)
+    form(client, "/kanbagent/agentes/revisor/padrao")
+    assert "ajustado por você" not in client.get("/kanbagent/agentes/revisor").get_data(as_text=True)
+    assert client.post("/kanbagent/agentes/revisor", data={"nome": "X"}).status_code == 403   # sem CSRF
