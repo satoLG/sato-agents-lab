@@ -230,3 +230,38 @@ def test_missing_or_invalid_profile_does_not_break_context(vm):
     for content in ('not json', '[]'):
         path.write_text(content)
         assert chat_context.collect(None, 'Quem é Sato?') == {}
+
+
+PATTERN_HIT = {'title': 'Strategy para os motores', 'repo': 'satoLG/x', 'type': 'pull_request',
+               'preview': 'Aplica o padrão Strategy', 'url': 'https://github.com/satoLG/x/pull/1',
+               'updated': '2026-11-01T00:00:00Z', 'vector': [0.1]}
+
+
+def test_design_pattern_questions_search_rag_and_others_do_not(vm, monkeypatch):
+    monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'total': 1, 'docs': [
+        {'type': 'readme', 'repo': 'satoLG/x', 'title': 'README', 'url': 'https://github.com/satoLG/x'}]})
+    monkeypatch.setattr(chat_context.rag, 'search', lambda q, limit=8: [PATTERN_HIT])
+    for question in ('Quais design patterns o Léo usa?', 'Que padrões de projeto ele aplica?'):
+        data = chat_context.collect(None, question)['rag']
+        assert not data.get('error')
+        assert data['pattern_search']['hits'][0]['url'] == PATTERN_HIT['url']
+        assert 'vector' not in data['pattern_search']['hits'][0]
+
+    def forbidden(*_, **__):
+        raise AssertionError('busca só para perguntas de design patterns')
+    monkeypatch.setattr(chat_context.rag, 'search', forbidden)
+    assert 'rag' not in chat_context.collect(None, 'Oi, tudo bem?')
+    assert not chat_context.wants_patterns('Ele usa singleton ou factory?')
+
+
+def test_pattern_search_survives_catalog_failure_and_reports_missing_hits(vm, monkeypatch):
+    def offline(*_, **__):
+        raise RuntimeError('indice offline')
+    monkeypatch.setattr(chat_context.rag, 'catalog', offline)
+    monkeypatch.setattr(chat_context.rag, 'search', lambda q, limit=8: [])
+    search = chat_context.collect(None, 'Quais design patterns o Léo usa?')['rag']['pattern_search']
+    assert search['no_hits'] is True and search['hits'] == []
+
+    monkeypatch.setattr(chat_context.rag, 'search', offline)
+    search = chat_context.collect(None, 'Quais design patterns o Léo usa?')['rag']['pattern_search']
+    assert search['error'] and search['hits'] == []

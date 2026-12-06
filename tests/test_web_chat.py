@@ -418,3 +418,21 @@ def test_english_visitor_gets_english_prompt_and_mimic_reply(private_chat, monke
     private_chat.post('/api/lab/hermes-chat/jobs', json={'robot_id': 'guide:hermes', 'question': 'imitate a rabbit', 'lang': 'en'}, headers=headers)
     row = web_chat._claim()
     assert web_chat._answer(row) == "I'll act out a rabbit with my visor and my arms."
+
+
+def test_home_job_prompt_carries_design_pattern_sources(private_chat, monkeypatch):
+    from hermes_dashboard import chat_context
+    hit = {'title': 'Strategy nos motores', 'repo': 'satoLG/x', 'type': 'pull_request',
+           'preview': 'Aplica Strategy', 'url': 'https://github.com/satoLG/x/pull/1', 'updated': '2026-11-01'}
+    monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'total': 0, 'docs': []})
+    monkeypatch.setattr(chat_context.rag, 'search', lambda q, limit=8: [hit])
+    payloads = []
+    monkeypatch.setattr(web_chat.RUNNER, 'run', lambda payload, _: payloads.append(payload) or 'ok')
+    headers = authorize(private_chat)
+    private_chat.post('/api/lab/hermes-chat/jobs', headers=headers, json={
+        'robot_id': 'guide:hermes', 'question': 'Quais design patterns o Léo usa?', 'conversation_id': 'e' * 32})
+    row = web_chat._claim()
+    web_chat._answer(row)
+    prompt = payloads[-1]['prompt']
+    assert hit['url'] in prompt
+    assert 'cite como fonte ao menos um link público do GitHub' in prompt

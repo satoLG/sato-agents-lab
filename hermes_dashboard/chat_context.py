@@ -12,6 +12,14 @@ from .context_cache import SourceCache
 TOKEN = re.compile(r"\b(?:sk-[\w-]{16,}|gh[pousr]_[\w]{20,}|github_pat_[\w]{20,})\b")
 SECRET_KEY = re.compile(r"(?:api.?key|token|secret|password|passwd|credential|authorization)", re.I)
 CACHE = SourceCache()
+# Só frases explícitas disparam a busca; nomes soltos (singleton, factory) não.
+PATTERN_QUESTION = re.compile(r"design\s+patterns?|padr(?:ao|oes)\s+de\s+(?:projeto|design|desenho)"
+                              r"|padr(?:ao|oes)\s+de\s+arquitetura")
+
+
+def wants_patterns(question):
+    plain = unicodedata.normalize('NFKD', question).encode('ascii', 'ignore').decode().lower()
+    return bool(PATTERN_QUESTION.search(plain))
 
 
 def _stamp(path):
@@ -187,6 +195,20 @@ def _owner_profile(question):
     return scrub({key: data[key] for key in fields if key in data})
 
 
+def _pattern_search(question):
+    """Semantic RAG hits for design-pattern questions, only with public GitHub links."""
+    found = _read(lambda: {'hits': rag.search(question, limit=8)})
+    if 'error' in found:
+        return {'error': 'Fonte indisponível', 'hits': []}
+    hits = [{key: hit.get(key) for key in ('title', 'repo', 'type', 'preview', 'url', 'updated')}
+            for hit in found['hits'] or []
+            if isinstance(hit, dict) and isinstance(hit.get('url'), str) and hit['url'].startswith('https://github.com/')]
+    hits = hits[:6]
+    return {'query': question[:200], 'hits': hits, 'no_hits': not hits,
+            'instruction': 'Cite ao menos um link destes hits como fonte. Se hits estiver vazio, diga que não tem '
+                           'essa informação nas fontes indexadas; não invente padrões nem afirme que o Léo não os usa.'}
+
+
 def _project_overview(docs, commits, question):
     """Return bounded evidence per project, never infer a stack from its name."""
     repos = sorted({doc['repo'] for doc in docs if doc.get('repo')})
@@ -260,7 +282,9 @@ def collect(snapshot, question, previous=()):
     # read for every greeting; known names are loaded only for project requests.
     named_project = bool(re.search(r"\b(?:e o|e a|fala d[oa]|sobre [oa])\s+\S+", plain)
                          and not words & {'sato', 'leonardo', 'leo', 'dono'})
-    if snapshot is None and not (repository_question or follow_up or repo_details or project_question or named_project):
+    pattern_question = wants_patterns(question)
+    if snapshot is None and not (repository_question or follow_up or repo_details or project_question or named_project
+                                 or pattern_question):
         return context
 
     scope = (str(config.HERMES_HOME), str(config.RAG_PATH), str(Path.cwd()))
@@ -276,11 +300,12 @@ def collect(snapshot, question, previous=()):
             summary, commit_docs = _commit_context(all_docs, question, repository=repository)
     summary["counts_are_exact_for_indexed_data"] = not bool(vector.get("error"))
     unresolved = follow_up and not (summary["selected_repositories"] or "requested_rank" in summary
-                                   or summary.get("earliest_indexed_commit"))
+                                   or summary.get("earliest_indexed_commit")) and not pattern_question
     if unresolved:
         context["rag"] = {"reference_unresolved": True}
         return context
-    if snapshot is None and not (repository_question or summary["selected_repositories"] or project_question):
+    if snapshot is None and not (repository_question or summary["selected_repositories"] or project_question
+                                 or pattern_question):
         return context
     commit_question = bool(words & {"commit", "commits"})
     oldest = summary.get("earliest_indexed_commit")
@@ -329,6 +354,9 @@ def collect(snapshot, question, previous=()):
             context['rag']['documents'] = []
             summary['by_repo'] = [{key: group[key] for key in ('repo', 'commit_count')}
                                   for group in summary['by_repo']]
+    if pattern_question:
+        # A catalog failure only marks rag.error; the theme search still runs.
+        context['rag']['pattern_search'] = _pattern_search(question)
     context["limits"] = "O índice local contém amostras de documentos e commits. Ele não substitui uma leitura do código atual."
     cleaned = scrub(context)
     # Retain the VM readings and document excerpts when a busy host has many runs.
