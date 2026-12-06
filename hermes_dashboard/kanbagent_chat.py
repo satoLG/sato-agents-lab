@@ -199,8 +199,9 @@ bloco pela confirmação ou pelo erro. Sem critérios C1, C2… a proposta é re
 """
 PLAN_PROMPT = """
 ## Combinar o plano da próxima execução (só você)
-Num card com a spec aprovada (Fila de execução, Em execução parado ou Revisão de código), se o Sato pedir
-outro plano ou vocês combinarem um, grave: termine a resposta com UM bloco, sem nada depois, só com JSON:
+Num card com a spec aprovada (Fila de execução, Em execução parado ou Revisão de código: aí o plano vale
+quando o Sato devolver para execução, sem precisar reabrir nada), se o Sato pedir outro plano ou vocês
+combinarem um, grave: termine a resposta com UM bloco, sem nada depois, só com JSON:
 <novo_plano card="N">{{"tasks": [{{"title": "frase curta", "tier": "free|haiku|sonnet|opus", "why": "por que o nível",
   "criteria": ["C1"], "instructions": "o que fazer, arquivos e padrão a seguir", "check": ""}}],
  "final_check": ""}}</novo_plano>

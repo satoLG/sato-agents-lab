@@ -30,6 +30,11 @@ PROJECT_CARDS = 12
 LAST_WORK = 2500          # a última ação do agente vai inteira até aqui
 LINE = 160
 TERMINAL = ("entregue", "descartado")
+WRITES = {   # o que cada agente grava no card pelo chat e em quais etapas (ADR 0026 e 0027)
+    "revisor": ("o veredito (`<novo_veredito>`)", ("revisao_codigo",)),
+    "requisitos": ("a proposta (`<nova_proposta>`)", kb.PROPOSAL_CHAT_STAGES),
+    "planejador": ("o plano (`<novo_plano>`)", kb.PLAN_CHAT_STAGES),
+}
 TURN = {   # de quem é a vez em cada etapa (o Sato aprova proposta e entrega)
     "ideia": "Sato (ou o Mapeador, se ele pedir proposta)", "proposta": "requisitos", "revisao": "Sato",
     "aprovado": "planejador", "execucao": "programador", "revisao_codigo": "revisor",
@@ -155,6 +160,16 @@ def agent_block(slug, now=None, data=None):
         parts.append(f"### Na sua etapa agora ({label}), em todos os projetos\n" + (
             "\n".join(f"- {_card_line(c)}, desde {ago(c['na_etapa_desde'] or c['criado_em'], now)}" for c in queue)
             or "(nenhum card)"))
+    if slug in WRITES:
+        what, allowed = WRITES[slug]
+        open_ = [c for c in cards.values() if c["etapa_atual"] in allowed]
+        lines = [f"- {_card_line(c)}" + (" — agora não: um agente está trabalhando nele"
+                                         if (c.get("job") or {}).get("status") in ("queued", "running") else "")
+                 for c in open_[:QUEUE]]
+        parts.append(f"### Onde você pode gravar {what} pelo chat agora (etapas: "
+                     f"{', '.join(stage(s) for s in allowed)})\n"
+                     + ("\n".join(lines) if lines else "(nenhum card: diga ao Sato em que etapa o card precisa estar)")
+                     + "\nEm qualquer card desta lista, grave quando o Sato pedir; fora dela o sistema recusa.")
     return "\n\n".join(parts)
 
 
