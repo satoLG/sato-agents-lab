@@ -757,6 +757,37 @@ def add_comment(card_id, author, text, occurred_at=None):
         conn.execute("UPDATE cards SET atualizado_em=? WHERE id=?", (occurred, card_id))
 
 
+REVISED_NOTE = "_Veredito revisto pelo Revisor na conversa com o Sato; substitui o anterior (que segue no histórico)._"
+VERDICT_LINE = re.compile(r"^VEREDITO:\s*(APROVAR|AJUSTAR)\b", re.IGNORECASE)
+
+
+def revise_review(card_id, text, author="revisor", occurred_at=None):
+    """Novo veredito do card em Revisão de código, dado pelo Revisor no chat (ADR 0026).
+
+    Vira a revisão que vale (um pedido `revisao_codigo` concluído com o texto, que é o que o card mostra e o
+    botão Aprovar usa) e um comentário na linha do tempo: o veredito anterior fica no histórico."""
+    if author != "revisor":
+        raise InvalidTransition("Só o Revisor revisa o veredito.")
+    text = text.strip() if isinstance(text, str) else ""
+    match = VERDICT_LINE.match(text)
+    if not match:
+        raise ValueError("O veredito precisa começar com `VEREDITO: APROVAR` ou `VEREDITO: AJUSTAR`.")
+    text = f"VEREDITO: {match.group(1).upper()}" + text[match.end():]
+    with closing(_connection()) as conn, _transaction(conn):
+        row = _card(conn, card_id)
+        if row["etapa_atual"] != "revisao_codigo":
+            raise InvalidTransition("Só cards em Revisão de código têm veredito para revisar.")
+        if _open_job(conn, card_id):
+            raise InvalidTransition(LOCKED)
+        when = _iso(occurred_at)
+        conn.execute("INSERT INTO agent_jobs (card_id, kind, status, requested_at, started_at, finished_at, progress,"
+                     " result) VALUES (?,?,?,?,?,?,?,?)",
+                     (card_id, "revisao_codigo", "done", when, when, when, "veredito revisto no chat", text))
+        _insert_event(conn, card_id, "comment", author, text=f"{text}\n\n{REVISED_NOTE}", occurred_at=when)
+        conn.execute("UPDATE cards SET atualizado_em=? WHERE id=?", (when, card_id))
+    return text
+
+
 def stage_durations(card_id, now=None):
     """Segundos por etapa, somando cada passagem; a etapa atual conta até `now`."""
     end = _parse(_iso(now))

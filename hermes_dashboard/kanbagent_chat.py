@@ -165,6 +165,62 @@ def create_card_from_reply(text, history):
     return f"{clean}\n\nCard #{card_id} criado{where}: [{title}](/kanbagent/card/{card_id}).{started}".strip()
 
 
+REVIEWER = "revisor"         # revê o próprio veredito na conversa (ADR 0026)
+NEW_VERDICT = re.compile(r'<novo_veredito\s+card="#?(\d+)"\s*>(.*?)</novo_veredito>', re.S)
+REVIEWER_PROMPT = """
+## Rever o veredito de um card (só você)
+Se, conversando com o Sato, você mudar de conclusão sobre um card em Revisão de código, ou ele pedir o
+veredito reescrito, grave o novo veredito no card: termine a resposta com UM bloco assim, sem nada depois:
+<novo_veredito card="N">VEREDITO: APROVAR ou VEREDITO: AJUSTAR
+- C1: ok — motivo
+- (uma linha por critério de aceite, como na revisão; itens acionáveis com arquivo:linha)</novo_veredito>
+O sistema troca o veredito do card (o anterior fica no histórico), comenta no PR e troca o bloco pela
+confirmação ou pelo erro. APROVAR exige `ok` em todo critério não visual. Não grave sem ter mudado de
+conclusão ou sem o Sato pedir; aprovar a entrega e fazer o merge continuam sendo do Sato.
+"""
+
+
+def _post_on_pr(repo, number, body):
+    from . import kanbagent_review
+    kanbagent_review.GitHubTools().comment(repo, number, body)
+
+
+def revise_verdict_from_reply(text, conv=None, post_on_pr=None):
+    """Troca o `<novo_veredito card="N">…</novo_veredito>` do Revisor pelo veredito gravado (ou pelo erro)."""
+    match = NEW_VERDICT.search(text or "")
+    if not match:
+        return text
+    clean = (text[:match.start()] + text[match.end():]).strip()
+    card_id, body = int(match.group(1)), match.group(2).strip()
+    group = group_card(conv)
+    try:
+        if group is not None and group != card_id:
+            raise ValueError(f"este é o grupo do card #{group}, não do #{card_id}")
+        from . import kanbagent_review
+        item = kb.card(card_id)
+        verdict, notes = kanbagent_review.enforce(body, spec.criteria(item.get("proposta")), False)
+        if verdict is None:
+            raise ValueError("o bloco não começa com `VEREDITO: APROVAR` ou `VEREDITO: AJUSTAR`")
+        if notes and kanbagent_review.verdict(body) == "APROVAR":
+            raise ValueError("APROVAR sem `ok` em todo critério: " + "; ".join(notes))
+        saved = kb.revise_review(card_id, body, REVIEWER)
+    except Exception as error:   # card fora da etapa, travado, veredito torto: o Sato vê o motivo
+        LOG.warning("kanbagent-chat: Revisor não reviu o veredito: %s", error)
+        return f"{clean}\n\n_Não troquei o veredito: {error}._".strip()
+    note = ""
+    link = next((l for l in reversed(item["links"]) if l.get("tipo") == "pr"), None)
+    if link:
+        try:
+            (post_on_pr or _post_on_pr)(link["repo"], link["numero"],
+                                        f"Revisão do kanbagent (revista no chat)\n\n{saved}")
+        except Exception as error:   # o card já vale; o PR é cópia
+            LOG.warning("kanbagent-chat: comentário do veredito no PR falhou: %s", error)
+            note = " Não consegui comentar no PR."
+    label = "APROVAR" if saved.startswith("VEREDITO: APROVAR") else "AJUSTAR"
+    return (f"{clean}\n\nVeredito do card #{card_id} atualizado: **{label}** (o anterior ficou no histórico)."
+            f" [Abrir o card](/kanbagent/card/{card_id}) para aprovar ou reprovar.{note}").strip()
+
+
 LEADER = "hermes"
 DELEGATE = re.compile(r'<delegar\s+para="(\w+)"\s*>(.*?)</delegar>', re.S)
 DELEGATES = team.ORDER                 # para quem o Líder pode pedir (o Vendedor fica de fora)
@@ -544,7 +600,8 @@ def _build_prompt(agent, history, conv=None, message=None):
         return GROUP_PROMPT.format(nome=data["nome"], cargo=data["cargo"], resumo=data["resumo"],
                                    faz="; ".join(data["faz"]).lower(), nao_faz=data["nao_faz"], card=card_id,
                                    time=others, acoes=ACTIONS[data["tipo_motor"]],
-                                   extra=(_leader_extra(message) if agent == LEADER else "") + team.instructions_block(agent),
+                                   extra=(_leader_extra(message) if agent == LEADER else
+                                          REVIEWER_PROMPT if agent == REVIEWER else "") + team.instructions_block(agent),
                                    quadro=_board_context(agent, last_sato),
                                    cards=_cards_context(f"#{card_id} {last_sato}"), historico="\n".join(lines))
     return PROMPT.format(nome=data["nome"], cargo=data["cargo"], resumo=data["resumo"],
@@ -553,7 +610,8 @@ def _build_prompt(agent, history, conv=None, message=None):
                          time=others, acoes=ACTIONS[data["tipo_motor"]], cards=_cards_context(last_sato),
                          quadro=_board_context(agent, last_sato + " " + ((message or {}).get("pedido") or "")),
                          extra=(mapper_context() if agent == MAPPER and conv in (None, MAPPER) else
-                                _leader_extra(message) if agent == LEADER else "") + team.instructions_block(agent),
+                                _leader_extra(message) if agent == LEADER else
+                                REVIEWER_PROMPT if agent == REVIEWER else "") + team.instructions_block(agent),
                          historico="\n".join(lines))
 
 
@@ -624,6 +682,8 @@ def handle(message, runners=None):
     if code == 0 and (text or "").strip():
         if agent == MAPPER and conv == MAPPER:
             text = create_card_from_reply(text, history)
+        if agent == REVIEWER:
+            text = revise_verdict_from_reply(text, conv)
         if agent == LEADER and message.get("tipo") != WRAP_UP and DELEGATE.search(text):
             text, asked, notes = plan_delegations(text)
             if notes:

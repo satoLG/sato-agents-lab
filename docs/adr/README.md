@@ -31,6 +31,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0023](0023-motor-e-reserva-por-agente.md) | Motor e reserva configuráveis por agente | Aceito |
 | [0024](0024-rankings-dos-minigames-publicos.md) | Rankings dos minigames da home, públicos e sem conta | Aceito |
 | [0025](0025-agentes-enxergam-o-quadro-no-chat.md) | Os agentes enxergam o quadro no chat, cada um pelo seu papel | Aceito |
+| [0026](0026-revisor-reve-o-veredito-no-chat.md) | O Revisor revê o veredito do card na conversa | Aceito |
 
 ## Modelo
 
