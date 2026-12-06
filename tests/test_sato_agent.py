@@ -133,3 +133,24 @@ def test_english_suggestions_and_boundary(monkeypatch):
     assert "Léo's work" in data[1]['answer']
     assert sato_agent.public_answer('I am Hermes, nice.', lang='en') == "I'm Sato Agent, nice."
     assert sato_agent.public_answer('see /home/x', lang='en') == sato_agent.REDIRECT_EN
+
+
+def test_vendor_cites_public_github_hits_for_design_patterns(vm, monkeypatch):
+    from hermes_dashboard import chat_context, kanbagent_chat
+    hit = {'title': 'Strategy nos motores', 'repo': 'satoLG/x', 'type': 'pull_request',
+           'preview': 'Aplica Strategy', 'url': 'https://github.com/satoLG/x/pull/1', 'updated': '2026-11-01'}
+    private = {**hit, 'url': 'file:///home/leona/privado.md'}
+    monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'total': 0, 'docs': []})
+    monkeypatch.setattr(chat_context.rag, 'search', lambda q, limit=8: [hit, private])
+    question = 'Quais design patterns o Léo usa?'
+    hits = sato_agent.context(question)['rag']['pattern_search']['hits']
+    assert [item['url'] for item in hits] == [hit['url']]
+    prompt = kanbagent_chat.build_vendor_prompt([{'autor': 'sato', 'texto': question}])
+    assert hit['url'] in prompt and 'privado.md' not in prompt
+    assert 'cite como fonte ao menos um link público do GitHub' in prompt
+
+
+def test_rules_for_facts_cover_missing_design_pattern_sources():
+    rules = sato_agent.rules_for_facts()
+    assert 'rag.pattern_search' in rules and 'não tem essa informação nas fontes indexadas' in rules
+    assert 'não os usa' in rules

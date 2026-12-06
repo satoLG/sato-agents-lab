@@ -246,6 +246,10 @@ def rules_for_facts():
         'pergunta não deixar claro, diga de qual está falando. Se o visitante contestar, confira de novo as '
         'fontes: mantenha o que elas sustentam, ou corrija de forma explícita ("corrigindo: ...") se você errou; '
         'nunca mude de lado só para agradar. '
+        'Sobre design patterns (padrões de projeto) do Léo, use somente rag.pattern_search: cite como fonte ao '
+        'menos um link público do GitHub dos hits; se pattern_search.no_hits for verdadeiro ou não houver hits, '
+        'diga que não tem essa informação nas fontes indexadas, sem inventar padrões nem afirmar que o Léo não '
+        'os usa. '
     )
 
 
