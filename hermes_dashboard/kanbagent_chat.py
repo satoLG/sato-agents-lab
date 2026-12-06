@@ -166,7 +166,7 @@ def create_card_from_reply(text, history):
 
 
 REVIEWER = "revisor"         # revê o próprio veredito na conversa (ADR 0026)
-NEW_VERDICT = re.compile(r'<novo_veredito\s+card="#?(\d+)"\s*>(.*?)</novo_veredito>', re.S)
+PLANNER = "planejador"       # combina o plano da próxima execução na conversa (ADR 0027)
 REVIEWER_PROMPT = """
 ## Rever o veredito de um card (só você)
 Se, conversando com o Sato, você mudar de conclusão sobre um card em Revisão de código, ou ele pedir o
@@ -178,6 +178,37 @@ O sistema troca o veredito do card (o anterior fica no histórico), comenta no P
 confirmação ou pelo erro. APROVAR exige `ok` em todo critério não visual. Não grave sem ter mudado de
 conclusão ou sem o Sato pedir; aprovar a entrega e fazer o merge continuam sendo do Sato.
 """
+PROPOSAL_PROMPT = """
+## Reescrever a proposta de um card (só você)
+Se o Sato pedir mudança na proposta de um card que ainda não foi aprovado (Ideia, Proposta ou Em
+revisão), ou vocês combinarem uma nova, grave no card: termine a resposta com UM bloco, sem nada depois,
+com a proposta INTEIRA no formato de sempre:
+<nova_proposta card="N">**Problema** — …
+
+**Proposta**
+- …
+
+**Critérios de aceite**
+- C1: … — verificar: teste | visual | <comando>
+
+**Fora** — …
+
+**Dúvidas** — nenhuma</nova_proposta>
+O sistema troca a proposta (a anterior fica no histórico do card), manda o card para Em revisão e troca o
+bloco pela confirmação ou pelo erro. Sem critérios C1, C2… a proposta é recusada. Quem aprova é o Sato.
+"""
+PLAN_PROMPT = """
+## Combinar o plano da próxima execução (só você)
+Num card com a spec aprovada (Fila de execução, Em execução parado ou Revisão de código), se o Sato pedir
+outro plano ou vocês combinarem um, grave: termine a resposta com UM bloco, sem nada depois, só com JSON:
+<novo_plano card="N">{{"tasks": [{{"title": "frase curta", "tier": "free|haiku|sonnet|opus", "why": "por que o nível",
+  "criteria": ["C1"], "instructions": "o que fazer, arquivos e padrão a seguir", "check": ""}}],
+ "final_check": ""}}</novo_plano>
+Todo critério de aceite precisa estar em alguma tarefa; no máximo {max_tasks} tarefas. Você não vê o
+repositório aqui: deixe "check" e "final_check" vazios se não souber o comando exato (o Programador lê o
+repositório em cada tarefa). A próxima execução usa este plano em vez de planejar de novo (ele fica no
+histórico do card). Quem põe o card para executar é o Sato.
+"""
 
 
 def _post_on_pr(repo, number, body):
@@ -185,9 +216,10 @@ def _post_on_pr(repo, number, body):
     kanbagent_review.GitHubTools().comment(repo, number, body)
 
 
-def revise_verdict_from_reply(text, conv=None, post_on_pr=None):
-    """Troca o `<novo_veredito card="N">…</novo_veredito>` do Revisor pelo veredito gravado (ou pelo erro)."""
-    match = NEW_VERDICT.search(text or "")
+def _apply_card_block(text, conv, tag, refused, act):
+    """Troca o bloco `<tag card="N">…</tag>` da resposta pela confirmação de `act(card_id, corpo)` ou, se o
+    servidor recusar (card fora da etapa, travado, formato torto), pelo motivo. Sem bloco, nada muda."""
+    match = re.search(rf'<{tag}\s+card="#?(\d+)"\s*>(.*?)</{tag}>', text or "", re.S)
     if not match:
         return text
     clean = (text[:match.start()] + text[match.end():]).strip()
@@ -196,29 +228,86 @@ def revise_verdict_from_reply(text, conv=None, post_on_pr=None):
     try:
         if group is not None and group != card_id:
             raise ValueError(f"este é o grupo do card #{group}, não do #{card_id}")
-        from . import kanbagent_review
-        item = kb.card(card_id)
-        verdict, notes = kanbagent_review.enforce(body, spec.criteria(item.get("proposta")), False)
-        if verdict is None:
-            raise ValueError("o bloco não começa com `VEREDITO: APROVAR` ou `VEREDITO: AJUSTAR`")
-        if notes and kanbagent_review.verdict(body) == "APROVAR":
-            raise ValueError("APROVAR sem `ok` em todo critério: " + "; ".join(notes))
-        saved = kb.revise_review(card_id, body, REVIEWER)
-    except Exception as error:   # card fora da etapa, travado, veredito torto: o Sato vê o motivo
-        LOG.warning("kanbagent-chat: Revisor não reviu o veredito: %s", error)
-        return f"{clean}\n\n_Não troquei o veredito: {error}._".strip()
+        done = act(card_id, body)
+    except Exception as error:
+        LOG.warning("kanbagent-chat: %s recusado no card %s: %s", tag, card_id, error)
+        return f"{clean}\n\n_{refused}: {error}._".strip()
+    return f"{clean}\n\n{done}".strip()
+
+
+def _verdict(card_id, body, post_on_pr=None):
+    from . import kanbagent_review
+    item = kb.card(card_id)
+    verdict, notes = kanbagent_review.enforce(body, spec.criteria(item.get("proposta")), False)
+    if verdict is None:
+        raise ValueError("o bloco não começa com `VEREDITO: APROVAR` ou `VEREDITO: AJUSTAR`")
+    if notes and kanbagent_review.verdict(body) == "APROVAR":
+        raise ValueError("APROVAR sem `ok` em todo critério: " + "; ".join(notes))
+    saved = kb.revise_review(card_id, body, REVIEWER)
     note = ""
     link = next((l for l in reversed(item["links"]) if l.get("tipo") == "pr"), None)
     if link:
         try:
-            (post_on_pr or _post_on_pr)(link["repo"], link["numero"],
-                                        f"Revisão do kanbagent (revista no chat)\n\n{saved}")
+            (post_on_pr or _post_on_pr)(link["repo"], link["numero"], f"Revisão do kanbagent (revista no chat)\n\n{saved}")
         except Exception as error:   # o card já vale; o PR é cópia
             LOG.warning("kanbagent-chat: comentário do veredito no PR falhou: %s", error)
             note = " Não consegui comentar no PR."
     label = "APROVAR" if saved.startswith("VEREDITO: APROVAR") else "AJUSTAR"
-    return (f"{clean}\n\nVeredito do card #{card_id} atualizado: **{label}** (o anterior ficou no histórico)."
-            f" [Abrir o card](/kanbagent/card/{card_id}) para aprovar ou reprovar.{note}").strip()
+    return (f"Veredito do card #{card_id} atualizado: **{label}** (o anterior ficou no histórico)."
+            f" [Abrir o card](/kanbagent/card/{card_id}) para aprovar ou reprovar.{note}")
+
+
+def _proposal(card_id, body):
+    kb.chat_proposal(card_id, body)
+    total = len(spec.criteria(body))
+    return (f"Proposta do card #{card_id} reescrita com {total} critério(s) de aceite (a anterior ficou no"
+            f" histórico); o card está Em revisão. [Abrir o card](/kanbagent/card/{card_id}) para aprovar.")
+
+
+def _plan(card_id, body):
+    from . import kanbagent_exec as ex
+    item = kb.card(card_id)
+    if item["etapa_atual"] not in kb.PLAN_CHAT_STAGES:
+        raise kb.InvalidTransition("o plano só vale depois que o Sato aprova a proposta")
+    plan = ex.parse_plan(body)
+    gaps = ex.plan_gaps(plan, spec.criteria(item.get("proposta")), spec.needs_adr(item.get("proposta")))
+    if gaps:
+        raise ValueError("o plano não cobre a spec: " + "; ".join(gaps))
+    lines = ex.plan_comment(plan, ex.CHAT_PLANNER).split("\n", 1)[1]
+    kb.save_plan(card_id, plan, lines)
+    return (f"Plano do card #{card_id} combinado ({len(plan['tasks'])} tarefa(s)); a próxima execução usa este"
+            f" em vez de planejar de novo. [Abrir o card](/kanbagent/card/{card_id}).")
+
+
+def revise_verdict_from_reply(text, conv=None, post_on_pr=None):
+    """`<novo_veredito card="N">…</novo_veredito>` do Revisor → veredito do card (ADR 0026)."""
+    return _apply_card_block(text, conv, "novo_veredito", "Não troquei o veredito",
+                             lambda card_id, body: _verdict(card_id, body, post_on_pr))
+
+
+def rewrite_proposal_from_reply(text, conv=None):
+    """`<nova_proposta card="N">…</nova_proposta>` do Mapeador → proposta do card (ADR 0027)."""
+    return _apply_card_block(text, conv, "nova_proposta", "Não troquei a proposta", _proposal)
+
+
+def replan_from_reply(text, conv=None):
+    """`<novo_plano card="N">{json}</novo_plano>` do Planejador → plano da próxima execução (ADR 0027)."""
+    return _apply_card_block(text, conv, "novo_plano", "Não gravei o plano", _plan)
+
+
+CARD_ACTIONS = {REVIEWER: revise_verdict_from_reply, MAPPER: rewrite_proposal_from_reply, PLANNER: replan_from_reply}
+
+
+def _role_prompt(agent):
+    """O que o agente pode gravar no card pelo chat, no papel dele."""
+    if agent == REVIEWER:
+        return REVIEWER_PROMPT
+    if agent == MAPPER:
+        return PROPOSAL_PROMPT
+    if agent == PLANNER:
+        from . import kanbagent_exec as ex
+        return PLAN_PROMPT.format(max_tasks=ex.MAX_TASKS)
+    return ""
 
 
 LEADER = "hermes"
@@ -600,8 +689,8 @@ def _build_prompt(agent, history, conv=None, message=None):
         return GROUP_PROMPT.format(nome=data["nome"], cargo=data["cargo"], resumo=data["resumo"],
                                    faz="; ".join(data["faz"]).lower(), nao_faz=data["nao_faz"], card=card_id,
                                    time=others, acoes=ACTIONS[data["tipo_motor"]],
-                                   extra=(_leader_extra(message) if agent == LEADER else
-                                          REVIEWER_PROMPT if agent == REVIEWER else "") + team.instructions_block(agent),
+                                   extra=(_leader_extra(message) if agent == LEADER else _role_prompt(agent))
+                                   + team.instructions_block(agent),
                                    quadro=_board_context(agent, last_sato),
                                    cards=_cards_context(f"#{card_id} {last_sato}"), historico="\n".join(lines))
     return PROMPT.format(nome=data["nome"], cargo=data["cargo"], resumo=data["resumo"],
@@ -610,8 +699,8 @@ def _build_prompt(agent, history, conv=None, message=None):
                          time=others, acoes=ACTIONS[data["tipo_motor"]], cards=_cards_context(last_sato),
                          quadro=_board_context(agent, last_sato + " " + ((message or {}).get("pedido") or "")),
                          extra=(mapper_context() if agent == MAPPER and conv in (None, MAPPER) else
-                                _leader_extra(message) if agent == LEADER else
-                                REVIEWER_PROMPT if agent == REVIEWER else "") + team.instructions_block(agent),
+                                _leader_extra(message) if agent == LEADER else "") + _role_prompt(agent)
+                         + team.instructions_block(agent),
                          historico="\n".join(lines))
 
 
@@ -682,8 +771,8 @@ def handle(message, runners=None):
     if code == 0 and (text or "").strip():
         if agent == MAPPER and conv == MAPPER:
             text = create_card_from_reply(text, history)
-        if agent == REVIEWER:
-            text = revise_verdict_from_reply(text, conv)
+        if agent in CARD_ACTIONS:
+            text = CARD_ACTIONS[agent](text, conv)
         if agent == LEADER and message.get("tipo") != WRAP_UP and DELEGATE.search(text):
             text, asked, notes = plan_delegations(text)
             if notes:

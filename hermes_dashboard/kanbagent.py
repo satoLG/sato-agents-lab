@@ -4,6 +4,7 @@ Sem Flask: rotas, API e página chamam estas funções. `events` é a fonte da
 verdade do tempo e só recebe INSERT; `cards.etapa_atual` é cache do último
 `stage_change`, gravado na mesma transação. Desenho em docs/kanbagent.md.
 """
+import json
 import os
 import re
 import sqlite3
@@ -101,6 +102,11 @@ _SCHEMA = (
     """CREATE TABLE IF NOT EXISTS project_flows (
         project_id INTEGER PRIMARY KEY REFERENCES projects(id), auto_propor INTEGER NOT NULL DEFAULT 0,
         auto_executar INTEGER NOT NULL DEFAULT 0, atualizado_em TEXT NOT NULL
+    )""",
+    # Plano combinado no chat com o Planejador (ADR 0027): a próxima execução usa este em vez de planejar.
+    """CREATE TABLE IF NOT EXISTS card_plans (
+        id INTEGER PRIMARY KEY, card_id INTEGER NOT NULL REFERENCES cards(id), plano TEXT NOT NULL,
+        criado_em TEXT NOT NULL, usado_em TEXT
     )""",
 )
 
@@ -786,6 +792,75 @@ def revise_review(card_id, text, author="revisor", occurred_at=None):
         _insert_event(conn, card_id, "comment", author, text=f"{text}\n\n{REVISED_NOTE}", occurred_at=when)
         conn.execute("UPDATE cards SET atualizado_em=? WHERE id=?", (when, card_id))
     return text
+
+
+PROPOSAL_CHAT_STAGES = ("ideia", "proposta", "revisao")    # antes de o Sato aprovar a spec
+PROPOSAL_NOTE = "Proposta reescrita pelo Mapeador na conversa com o Sato (ADR 0027)."
+OLD_PROPOSAL_LIMIT = 6000
+
+
+def chat_proposal(card_id, proposta, occurred_at=None):
+    """Proposta reescrita pelo Mapeador no chat: grava, deixa a anterior no histórico (comentário) e manda o
+    card para Em revisão, onde o Sato aprova. Só antes da aprovação e com critérios de aceite."""
+    proposta = proposta.strip() if isinstance(proposta, str) else ""
+    if not spec.criteria(proposta):
+        raise ValueError("a proposta não tem critérios de aceite (C1, C2…) no formato da spec")
+    with closing(_connection()) as conn, _transaction(conn):
+        row = _card(conn, card_id)
+        stage = row["etapa_atual"]
+        if stage not in PROPOSAL_CHAT_STAGES:
+            raise InvalidTransition("a spec já foi aprovada; para mudar, o Sato volta o card antes da execução")
+        if _open_job(conn, card_id):
+            raise InvalidTransition(LOCKED)
+        when = _iso(occurred_at)
+        old = (row["proposta"] or "").strip()
+        note = PROPOSAL_NOTE + (f"\n\nA anterior era:\n\n{old[:OLD_PROPOSAL_LIMIT]}" +
+                                ("…" if len(old) > OLD_PROPOSAL_LIMIT else "") if old else "")
+        _insert_event(conn, card_id, "comment", "requisitos", text=note, occurred_at=when)
+        _insert_event(conn, card_id, "proposal_updated", "requisitos", occurred_at=when)
+        conn.execute("UPDATE cards SET proposta=?, atualizado_em=? WHERE id=?", (proposta, when, card_id))
+        for target in {"ideia": ("proposta", "revisao"), "proposta": ("revisao",)}.get(stage, ()):
+            _change_stage(conn, card_id, target, "requisitos", occurred_at=when)
+    return "revisao"
+
+
+PLAN_CHAT_STAGES = ("aprovado", "execucao", "revisao_codigo")   # spec aprovada; vale na próxima execução
+PLAN_PREFIX = "Plano combinado no chat (vale para a próxima execução):"
+
+
+def save_plan(card_id, plan, summary, occurred_at=None):
+    """Plano do Planejador no chat (já validado contra a spec por quem chama): fica guardado até a próxima
+    execução, que usa este em vez de planejar; o comentário deixa o plano no histórico do card."""
+    with closing(_connection()) as conn, _transaction(conn):
+        row = _card(conn, card_id)
+        if row["etapa_atual"] not in PLAN_CHAT_STAGES:
+            raise InvalidTransition("o plano só vale depois que o Sato aprova a proposta")
+        if _open_job(conn, card_id):
+            raise InvalidTransition(LOCKED)
+        when = _iso(occurred_at)
+        conn.execute("UPDATE card_plans SET usado_em=? WHERE card_id=? AND usado_em IS NULL", (when, card_id))
+        conn.execute("INSERT INTO card_plans (card_id, plano, criado_em) VALUES (?,?,?)",
+                     (card_id, json.dumps(plan, ensure_ascii=False), when))
+        _insert_event(conn, card_id, "comment", "planejador", text=f"{PLAN_PREFIX}\n{summary}", occurred_at=when)
+        conn.execute("UPDATE cards SET atualizado_em=? WHERE id=?", (when, card_id))
+
+
+def take_plan(card_id, occurred_at=None):
+    """O plano combinado no chat que a execução ainda não usou (e o marca como usado), ou None."""
+    with closing(_connection()) as conn, _transaction(conn):
+        row = conn.execute("SELECT * FROM card_plans WHERE card_id=? AND usado_em IS NULL ORDER BY id DESC LIMIT 1",
+                           (card_id,)).fetchone()
+        if row is None:
+            return None
+        conn.execute("UPDATE card_plans SET usado_em=? WHERE id=?", (_iso(occurred_at), row["id"]))
+    return json.loads(row["plano"])
+
+
+def pending_plan(card_id):
+    with closing(_connection()) as conn:
+        row = conn.execute("SELECT plano FROM card_plans WHERE card_id=? AND usado_em IS NULL ORDER BY id DESC LIMIT 1",
+                           (card_id,)).fetchone()
+    return json.loads(row["plano"]) if row else None
 
 
 def stage_durations(card_id, now=None):

@@ -350,3 +350,30 @@ def test_planner_and_programmer_get_sato_instructions(db):
     (_, _, plan), (_, _, work) = box.calls
     assert "## Preferências do Sato para você\nNo máximo 2 tarefas." in plan and "Commits em inglês" not in plan
     assert "Commits em inglês." in work and "No máximo 2 tarefas" not in work
+
+
+def test_plan_agreed_in_the_chat_replaces_planning_once(db):
+    """ADR 0027: o plano combinado no chat roda sem chamar o planejador e só vale para uma execução."""
+    card = queued()
+    kb.change_stage(card, "revisao_codigo", "programador", text="PR pronto")
+    with kb.closing(kb._connection()) as conn, kb._transaction(conn):
+        conn.execute("UPDATE agent_jobs SET status='done' WHERE card_id=?", (card,))
+    agreed = {"tasks": [task("só o botão", "haiku")], "final_check": ""}
+    kb.save_plan(card, agreed, "1. [haiku] só o botão (C1)")
+    kb.change_stage(card, "execucao", "sato", text="refaz com o plano combinado")
+    box = FakeBox({"tasks": [task("outro", "opus")], "final_check": ""})
+    assert worker.drain(lambda job: box) == 1
+    assert [(k, t) for k, t, _ in box.calls] == [("haiku", "haiku")]          # sem rodada de planejamento
+    events = [e["text"] for e in kb.card(card)["events"] if e["author"] == "planejador"]
+    assert events[0].startswith(kb.PLAN_PREFIX) and "planejado pelo Planejador no chat" in events[1]
+    assert kb.pending_plan(card) is None
+
+
+def test_a_failed_run_keeps_the_agreed_plan_for_the_next_one(db):
+    card = queued()
+    with kb.closing(kb._connection()) as conn, kb._transaction(conn):
+        conn.execute("INSERT INTO card_plans (card_id, plano, criado_em) VALUES (?,?,?)",
+                     (card, json.dumps({"tasks": [task("x", "opus", "pytest")], "final_check": ""}), kb._now()))
+    box = FakeBox({"tasks": [task("y", "haiku")], "final_check": ""}, checks={"pytest": [(1, "falhou")] * 4})
+    worker.drain(lambda job: box)
+    assert kb.card(card)["job"]["status"] == "failed" and kb.pending_plan(card) is not None
