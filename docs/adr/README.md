@@ -30,6 +30,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0022](0022-agentes-ajustaveis-sem-codigo.md) | Agentes ajustáveis sem código, dentro do papel | Aceito |
 | [0023](0023-motor-e-reserva-por-agente.md) | Motor e reserva configuráveis por agente | Aceito |
 | [0024](0024-rankings-dos-minigames-publicos.md) | Rankings dos minigames da home, públicos e sem conta | Aceito |
+| [0025](0025-agentes-enxergam-o-quadro-no-chat.md) | Os agentes enxergam o quadro no chat, cada um pelo seu papel | Aceito |
 
 ## Modelo
 
