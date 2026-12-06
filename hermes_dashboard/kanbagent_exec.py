@@ -36,6 +36,7 @@ TIERS = ("free", "haiku", "sonnet", "opus")
 ATTEMPTS = {"free": 2, "haiku": 2, "sonnet": 1, "opus": 1}
 BUDGET_USD = float(os.getenv("KANBAGENT_CARD_BUDGET_USD", "5"))   # teto por execução (equivalente em API)
 MAX_TASKS = 12
+CHAT_PLANNER = "Planejador no chat com o Sato"   # quem assina o plano combinado (ADR 0027)
 MAX_ARTIFACTS = 20          # arquivos de ../entregas/ que voltam para o card
 FREE_MODEL = os.getenv("KANBAGENT_FREE_MODEL", "nvidia/nemotron-3.5-super-vl:free")
 MAX_TURNS = {"free": 30, "haiku": 40, "sonnet": 60, "opus": 80, "plan": 40}
@@ -283,17 +284,21 @@ def execute(job, box):
     prompt = PLANNER.format(id=item["id"], repo=info["repo"], rubric=RUBRIC, max_tasks=task_limit(item.get("proposta")),
                             criteria=spec.criteria_block(criteria) or "(nenhum: card anterior à regra)", adr=adr,
                             feedback=feedback) + team.instructions_block("planejador")
-    for attempt in (1, 2):
-        with heartbeat(job["id"], f"planejando ({model})"):
-            box.run_claude("plan", model, prompt)
-        plan = parse_plan(box.read("PLAN.json"))
-        gaps = plan_gaps(plan, criteria, bool(adr))
-        if not gaps:
-            break
-        prompt += ("\n\nO plano anterior não cobre a spec: " + "; ".join(gaps) +
-                   ". Reescreva ../PLAN.json cobrindo tudo.")
+    agreed = kb.pending_plan(item["id"])
+    if agreed is not None:      # combinado no chat com o Sato (ADR 0027): não planeja de novo
+        plan, model = parse_plan(json.dumps(agreed)), CHAT_PLANNER
     else:
-        raise ExecFailed("O plano não cobre a spec mesmo depois de refeito: " + "; ".join(gaps))
+        for attempt in (1, 2):
+            with heartbeat(job["id"], f"planejando ({model})"):
+                box.run_claude("plan", model, prompt)
+            plan = parse_plan(box.read("PLAN.json"))
+            gaps = plan_gaps(plan, criteria, bool(adr))
+            if not gaps:
+                break
+            prompt += ("\n\nO plano anterior não cobre a spec: " + "; ".join(gaps) +
+                       ". Reescreva ../PLAN.json cobrindo tudo.")
+        else:
+            raise ExecFailed("O plano não cobre a spec mesmo depois de refeito: " + "; ".join(gaps))
     kb.add_comment(item["id"], "planejador", plan_comment(plan, model, info.get("constitution")))
 
     done, total = [], len(plan["tasks"])
@@ -327,6 +332,8 @@ def execute(job, box):
         else:
             raise ExecFailed(f"A tarefa {n} ({task['title']}) não passou nem no opus. Último erro: {previous.strip()[:600]}")
 
+    if agreed is not None:
+        kb.take_plan(item["id"])      # usado só quando as tarefas passaram; falha antes, vale de novo
     if plan["final_check"]:
         with heartbeat(job["id"], "rodando os testes finais"):
             code, output = box.run_check(plan["final_check"])
