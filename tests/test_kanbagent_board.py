@@ -97,3 +97,13 @@ def test_cited_card_shows_its_latest_events_and_a_broken_board_never_blocks_the_
     prompt = chat.build_prompt("revisor", [{"autor": "sato", "texto": "oi", "id": 1, "status": "done",
                                             "criado_em": NOW}], "revisor")
     assert "## O quadro agora" not in prompt and "Sato: oi" in prompt
+
+
+def test_each_writer_sees_where_it_can_write_from_the_chat(db):
+    card = _reviewed_card()
+    planner = board.context("planejador", now=NOW)
+    assert "Onde você pode gravar o plano (`<novo_plano>`)" in planner and f"#{card} Exportar CSV" in planner
+    assert f"#{card}" in board.context("revisor").split("Onde você pode gravar")[1]
+    mapper = board.context("requisitos").split("Onde você pode gravar")[1]
+    assert f"#{card}" not in mapper and "(nenhum card" in mapper          # spec aprovada: não reescreve
+    assert "Onde você pode gravar" not in board.context("programador")
