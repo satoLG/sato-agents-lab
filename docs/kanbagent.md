@@ -166,7 +166,12 @@ pelo Claude (Sonnet) como `agent`, sem repositório nem ferramentas. Cada agente
 últimas 12 mensagens, os cards citados com `#N` (com os últimos acontecimentos) e um retrato do quadro
 (ADR 0025, `kanbagent_board.py`): o Líder vê todos os projetos, o que está em andamento e o que acabou de
 acontecer; cada agente de etapa vê a própria última ação inteira, os cards em que agiu e o que está na
-etapa dele agora. Citar um projeto pelo nome traz o quadro dele. Uma pergunta por vez por agente; sem resposta em 20
+etapa dele agora. Citar um projeto pelo nome traz o quadro dele.
+
+**O Revisor revê o veredito pelo chat** (ADR 0026): se o Sato discutir a revisão e o Revisor mudar de
+conclusão (ou o Sato pedir), ele termina a resposta com `<novo_veredito card="N">VEREDITO: …</novo_veredito>`.
+O worker valida (card em Revisão de código e livre; APROVAR só com `ok` em todo critério não visual), troca o
+veredito do card, comenta no PR e deixa o anterior no histórico. Aprovar e fazer merge seguem no card. Uma pergunta por vez por agente; sem resposta em 20
 min, a mensagem aparece como falha. O custo do chat do Claude entra no custo do agente na página Time.
 
 ## A proposta é a spec (ADR 0013)
