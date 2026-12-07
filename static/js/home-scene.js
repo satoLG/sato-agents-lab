@@ -8,16 +8,28 @@ import {createPortal} from './home-portal.js';
 import {validMimicPlan} from './robot-mimic.js';
 import {createMimicPerformer} from './mimic-performer.js';
 
+// Whether WebGL runs on a software rasterizer (SwiftShader, llvmpipe…).
+function softwareRenderer(){
+ try{
+  const gl=document.createElement('canvas').getContext('webgl2');if(!gl)return true;
+  const info=gl.getExtension('WEBGL_debug_renderer_info'),name=String(gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER));
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return /swiftshader|llvmpipe|softpipe|software/i.test(name);
+ }catch{return true;}
+}
 const smooth=p=>{p=Math.max(0,Math.min(1,p));return p*p*(3-2*p);};
 // Portal crossing: the rift sits GAP behind the companion and the next world's
 // origin DEPTH behind it; times are seconds since the rift started to open.
 const GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=new T.Vector3(0,1,0);
 
 export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,ascii=false}={}){
- // Nintendo 64 era textures at close to native resolution: the buffer uses
- // up to 1.25 device pixels per CSS pixel and no MSAA. Sustained slow frames
- // shrink it by up to two more steps of 30%.
- const renderer=new T.WebGLRenderer({antialias:false,alpha:true,powerPreference:'low-power'});
+ // Nintendo 64 era textures with smooth edges: MSAA is nearly free on the
+ // tile-based GPUs of phones, so it stays on unless the browser draws in
+ // software (no GPU, or test runners), where it would cost every frame.
+ // The buffer uses up to 1.5 device pixels per CSS pixel, within a pixel
+ // budget (see applyResize); sustained slow frames shrink it by up to two
+ // more steps of 30%.
+ const renderer=new T.WebGLRenderer({antialias:!softwareRenderer(),alpha:true,powerPreference:'low-power'});
  let coarseness=0,qualityFrames=0,qualityElapsed=0;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
  container.append(renderer.domElement);onProgress?.(40,'Montando o robô…');
@@ -132,7 +144,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(game)game.frame(width,height);
   else if(navigation.active){camera.clearViewOffset();camera.fov=55;camera.aspect=width/height;}else navigation.frameFront(frontPosition,frontTarget,.033,frontFov);
   camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
-  const scale=Math.min(devicePixelRatio,1.25)*Math.pow(.7,coarseness),columns=Math.ceil(width*scale),lines=Math.ceil(height*scale);
+  // At most 1.5 device pixels per CSS pixel and about 1.6 million pixels in
+  // all, so a big desktop window costs no more than a sharp phone screen.
+  const scale=Math.min(devicePixelRatio,1.5,Math.sqrt(1.6e6/(width*height)))*Math.pow(.7,coarseness),columns=Math.ceil(width*scale),lines=Math.ceil(height*scale);
   if(bufferWidth!==columns||bufferHeight!==lines){renderer.setSize(columns,lines,false);bufferWidth=columns;bufferHeight=lines;}
   pixelScale=scale;for(const set of sets.values())set.setPixelScale(scale,bufferWidth,bufferHeight);
   const neutral=new T.Matrix4().makeRotationY(.12),corners=bodyCorners.map(v=>v.clone().applyMatrix4(neutral).project(camera)),xs=corners.map(p=>(p.x+1)*width/2),ys=corners.map(p=>(1-p.y)*height/2);
