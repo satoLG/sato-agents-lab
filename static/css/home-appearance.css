@@ -187,3 +187,6 @@ html,body,#home{background:#111b21}
 .lang-option input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
 .lang-option:has(input:checked){background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink)}
 .lang-option:has(input:focus-visible){outline:2px dashed var(--accent);outline-offset:2px}
+/* exploring: the chat folds into a small bar with only stop and settings */
+#home[data-exploring] :is(#home-chat-status,#last-question,#home-suggestions,#home-commands,.composer-heading,#home-history-toggle,#home-form,#home-login,#chat-peek,#home-speech,#home-history,#robot-touch){display:none!important}
+#home[data-exploring] #home-chat{width:max-content}

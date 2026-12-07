@@ -26,11 +26,12 @@ test('play, movement, orbit, wall collision and a front view at the stopped loca
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page);
  const order=await page.locator('.composer-row').evaluate(el=>[...el.querySelectorAll('button')].map(b=>b.id));expect(order.indexOf('home-explore')).toBe(order.indexOf('home-send')+1);expect(order.indexOf('home-settings-toggle')).toBe(order.indexOf('home-explore')+1);
  await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#home-form')).toBeHidden();await expect(page.locator('#home-history-toggle')).toBeHidden();await expect(page.locator('#home-settings-toggle')).toBeVisible();
  const before=await sample(page);await hold(page,'w',2400);const moved=await sample(page);expect(Math.hypot(moved.position[0]-before.position[0],moved.position[2]-before.position[2])).toBeGreaterThan(.6);
  await drag(page,1100,400,-350,70);await page.waitForTimeout(700);const orbited=await sample(page);expect(Math.hypot(orbited.camera[0]-moved.camera[0],orbited.camera[2]-moved.camera[2])).toBeGreaterThan(2);
 
  await hold(page,'s',6500);const boundary=await sample(page);expect(Math.abs(boundary.position[0])).toBeLessThan(8.2);expect(Math.abs(boundary.position[2])).toBeLessThan(9.2);
- await page.keyboard.press('Escape');await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','false');await page.waitForTimeout(1700);const stopped=await sample(page);
+ await page.keyboard.press('Escape');await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','false');await expect(page.locator('#home-form')).toBeVisible();await page.waitForTimeout(1700);const stopped=await sample(page);
  expect(stopped.position[0]).toBeCloseTo(boundary.position[0],2);expect(stopped.position[2]).toBeCloseTo(boundary.position[2],2);
  const dx=stopped.camera[0]-stopped.position[0],dz=stopped.camera[2]-stopped.position[2];expect((Math.sin(stopped.heading)*dx+Math.cos(stopped.heading)*dz)/Math.hypot(dx,dz)).toBeGreaterThan(.95);expect(await page.evaluate(()=>__homeQA.occluded())).toBe(false);
  expect(stopped.camera[0]).toBeGreaterThan(-8.8);expect(stopped.camera[0]).toBeLessThan(8.8);expect(Math.abs(stopped.camera[2])).toBeLessThan(9.8);

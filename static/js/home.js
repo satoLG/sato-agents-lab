@@ -368,7 +368,7 @@ const suggestions=createSuggestions($('home-suggestions'),{juice,onPick(id){
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')&&$('home-history').hidden)scene?.stopMimic();});
 $('robot-touch').addEventListener('click',()=>{if(scene?.exploring)return;const reaction=reactions[reactionIndex++%reactions.length];say(reaction.text,{reaction:reaction.kind});});
 $('home-sound').addEventListener('click',()=>audio.toggle());
-function explorationChanged(active){const button=$('home-explore');button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',active?t('Parar exploração'):t('Explorar cenário'));button.title=active?t('Parar exploração'):t('Explorar cenário');$('home-explore-hint').hidden=!active;}
+function explorationChanged(active){const button=$('home-explore');button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',active?t('Parar exploração'):t('Explorar cenário'));button.title=active?t('Parar exploração'):t('Explorar cenário');$('home-explore-hint').hidden=!active;$('home').toggleAttribute('data-exploring',active);if(active&&document.activeElement?.closest?.('#home-chat'))document.activeElement.blur();}
 $('home-explore').addEventListener('click',()=>scene?.setExploring(!scene.exploring));
 // Reaching the room's book while exploring offers it: E or a tap reads it.
 let interactTimer=0;
