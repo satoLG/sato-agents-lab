@@ -135,7 +135,8 @@ html,body,#home{background:#111b21}
 #home[data-exploring=true] #home-scene:active{cursor:grabbing}
 #home-joystick{position:absolute;z-index:5;width:100px;height:100px;margin:-50px;border-radius:50%;border:1px solid #def7ff66;background:#16354650;backdrop-filter:blur(3px);pointer-events:none}
 #home-joystick span{position:absolute;left:31px;top:31px;width:38px;height:38px;border-radius:50%;background:#d8f5ff90;box-shadow:0 2px 18px #0003}
-#home-explore-hint{position:absolute;z-index:3;bottom:100px;left:50%;transform:translateX(-50%);margin:0;padding:7px 13px;border-radius:18px;background:var(--surface);color:var(--muted);font-size:11px;text-align:center;pointer-events:none;white-space:nowrap}
+#home-explore-hint{position:absolute;z-index:3;bottom:100px;left:50%;transform:translateX(-50%);margin:0;padding:7px 13px;border-radius:18px;background:var(--surface);color:var(--muted);font-size:11px;text-align:center;pointer-events:none;white-space:nowrap;animation:explore-hint-out .5s 7s forwards}
+@keyframes explore-hint-out{to{opacity:0;visibility:hidden}}
 @media(pointer:coarse){#home-explore-hint{font-size:0;white-space:normal;width:max-content;max-width:90%}#home-explore-hint:after{content:'Arraste à esquerda para andar · à direita para olhar';font-size:10px}}
 
 .thinking-steps{display:grid;gap:4px}
