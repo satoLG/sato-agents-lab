@@ -1,0 +1,71 @@
+import * as T from '../vendor/three.module.min.js';
+
+// While exploring, whatever stands between the camera and the companion
+// opens a round window around it: fragments nearer to the camera than the
+// robot, inside a circle around it on screen, are dropped with an ordered
+// dither that softens the rim. The floor under the robot stays (only what
+// rises above its feet opens), and nothing changes outside exploration.
+// One set of uniforms is shared by every scenario; the scene fills it each
+// frame (see home-scene.js).
+export const seeThrough={
+ uHoleCenter:{value:new T.Vector2()},uHoleRadius:{value:0},uHoleDepth:{value:0},uHoleFloor:{value:0},
+};
+
+const vertexHead='varying vec3 vSeeWorld;\n';
+const vertexBody=`
+{vec4 seePoint=vec4(transformed,1.);
+#ifdef USE_INSTANCING
+seePoint=instanceMatrix*seePoint;
+#endif
+vSeeWorld=(modelMatrix*seePoint).xyz;}
+`;
+const fragmentHead=`
+varying vec3 vSeeWorld;uniform vec2 uHoleCenter;uniform float uHoleRadius,uHoleDepth,uHoleFloor;
+float seeBayer(vec2 p){
+ ivec2 q=ivec2(mod(p,4.));int i=q.x+q.y*4;
+ float m[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+ return (m[i]+.5)/16.;
+}
+`;
+const fragmentBody=`
+if(uHoleRadius>0.&&gl_FragCoord.z<uHoleDepth&&vSeeWorld.y>uHoleFloor){
+ float open=smoothstep(uHoleRadius,uHoleRadius*.62,distance(gl_FragCoord.xy,uHoleCenter));
+ if(open>seeBayer(gl_FragCoord.xy))discard;
+}
+`;
+
+// Adds the window to every material under `root`, in place: call it on a
+// scenario's own copies (after its exterior fade), never on shared finishes.
+export function addSeeThrough(root){
+ const done=new WeakSet();
+ root.traverse(o=>{
+  for(const m of o.material?[o.material].flat():[]){
+   if(done.has(m)||m.isShaderMaterial)continue;done.add(m);
+   const compile=m.onBeforeCompile,key=m.customProgramCacheKey();
+   m.onBeforeCompile=(shader,renderer)=>{
+    compile.call(m,shader,renderer);
+    if(!shader.vertexShader.includes('#include <project_vertex>')||!shader.fragmentShader.includes('void main() {'))return;
+    Object.assign(shader.uniforms,seeThrough);
+    shader.vertexShader=vertexHead+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>'+vertexBody);
+    shader.fragmentShader=fragmentHead+shader.fragmentShader.replace('void main() {','void main() {'+fragmentBody);
+   };
+   m.customProgramCacheKey=()=>key+'-see-v1';m.needsUpdate=true;
+  }
+ });
+}
+
+// Fills the uniforms for this frame: the robot's centre and size on screen
+// (in drawing-buffer pixels) and the depth of its front, as the camera sees it.
+const centre=new T.Vector3(),probe=new T.Vector3(),toCamera=new T.Vector3();
+export function aimSeeThrough(camera,robot,{width,height,active,floor}){
+ if(!active){seeThrough.uHoleRadius.value=0;return;}
+ centre.copy(robot.position);centre.y+=1.05;
+ toCamera.copy(camera.position).sub(centre).normalize();
+ probe.copy(centre).addScaledVector(toCamera,.75).project(camera);
+ seeThrough.uHoleDepth.value=probe.z*.5+.5;
+ probe.copy(centre).project(camera);
+ seeThrough.uHoleCenter.value.set((probe.x+1)/2*width,(probe.y+1)/2*height);
+ const top=probe.y;probe.copy(centre);probe.y+=1.05;probe.project(camera);
+ seeThrough.uHoleRadius.value=Math.max(40,Math.abs(probe.y-top)/2*height*1.7);
+ seeThrough.uHoleFloor.value=floor+.22;
+}

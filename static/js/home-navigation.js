@@ -18,12 +18,14 @@ function cameraArea(area){
  return cameraAreas.get(area);
 }
 // Exploring, the wheel and a two-finger pinch move the camera in and out.
-export const ZOOM={start:5.8,min:2.6,max:9.5};
+// Play starts pulled back, so the robot is seen whole with room around it.
+export const ZOOM={start:7.4,min:2.6,max:10};
+const PITCH=.34;
 
 export function createHomeNavigation(container,rig,camera,{getEnvironment,onChange}){
  const home=container.closest('#home'),stick=document.getElementById('home-joystick'),knob=stick.firstElementChild;
  const keys=new Set(),axis={x:0,y:0},pointers=new Map(),target=new T.Vector3(),desired=new T.Vector3(),front=new T.Vector3(),orbit=new T.Vector3(),aim=new T.Vector3();
- let active=false,yaw=Math.PI,viewYaw=0,pitch=.28,viewPitch=.28,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,boom=ZOOM.start,overhead=false,settle=0,zoom=ZOOM.start,pinch=null;
+ let active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,lift=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,boom=ZOOM.start,zoom=ZOOM.start,pinch=null;
  const listeners=[];
  const listen=(el,event,fn,options)=>{el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));};
  const controls=()=>!document.querySelector('dialog[open]')&&home.dataset.history!=='true'&&!document.hidden&&!document.activeElement?.matches('input,textarea,[contenteditable=true]');
@@ -31,8 +33,8 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  function reset(){keys.clear();pointers.clear();pinch=null;axis.x=axis.y=0;stickPointer=null;stick.hidden=true;knob.style.transform='';speed=0;container.dataset.moving='false';}
  function setActive(value){
   value=!!value&&!!getEnvironment();if(active===value)return active;
-  active=value;reset();returning=!active;overhead=false;settle=0;home.dataset.exploring=String(active);container.dataset.exploring=String(active);
-  if(active){yaw=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);viewYaw=yaw;pitch=viewPitch=.28;zoom=ZOOM.start;boom=Math.hypot(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);document.activeElement?.blur();}
+  active=value;reset();returning=!active;home.dataset.exploring=String(active);container.dataset.exploring=String(active);
+  if(active){yaw=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);viewYaw=yaw;pitch=viewPitch=lift=PITCH;zoom=ZOOM.start;boom=Math.hypot(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);document.activeElement?.blur();}
   if(!active){
    const area=cameraArea(getEnvironment()?.navigation);
    frontYaw=0;
@@ -107,25 +109,29 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    rig.root.position.y=environment.groundHeight?.(rig.root.position.x,rig.root.position.z)||0;
    target.copy(rig.root.position);target.y+=1.15;
    viewYaw+=Math.atan2(Math.sin(yaw-viewYaw),Math.cos(yaw-viewYaw))*(1-Math.exp(-dt*9));viewPitch+=(pitch-viewPitch)*(1-Math.exp(-dt*9));
-   const distance=zoom;
-   function clearance(angle){
-    for(let d=.2;d<=distance;d+=.15)if(!allowedPosition(target.x+Math.sin(angle)*d*Math.cos(viewPitch),target.z+Math.cos(angle)*d*Math.cos(viewPitch),view,.22))return Math.max(0,d-.15);
-    return distance;
-   }
-   // Never shorten through the robot. Near a wall, orbit toward the closest
-   // clear angle instead, preserving enough room for the complete silhouette.
-   let cameraYaw=viewYaw,safeDistance=clearance(cameraYaw);
-   if(safeDistance<1.8){
-    let found=false;
-    for(let i=1;i<=8&&!found;i++)for(const side of [-1,1]){const angle=viewYaw+side*i*Math.PI/8,room=clearance(angle);if(room>=1.8){cameraYaw=angle;safeDistance=room;found=true;break;}}
-   }
-   boom=safeDistance<boom?safeDistance:boom+(safeDistance-boom)*(1-Math.exp(-dt*7));if(safeDistance>=1.8)boom=Math.max(1.8,boom);
-   // Boxed in, the camera rises above the robot; switching between that and
-   // the orbit glides instead of cutting.
-   const above=safeDistance<1.8;if(above!==overhead){overhead=above;settle=.6;}
-   if(above)aim.set(target.x,target.y+3.1,target.z+.1);else aim.set(target.x+Math.sin(cameraYaw)*boom*Math.cos(viewPitch),target.y+Math.sin(viewPitch)*boom,target.z+Math.cos(cameraYaw)*boom*Math.cos(viewPitch));
-   if(settle>0){settle=Math.max(0,settle-dt);camera.position.lerp(aim,settle>0?1-Math.exp(-dt*9):1);}else camera.position.copy(aim);
-   camera.lookAt(target);camera.updateMatrixWorld(true);
+   // A spring arm: the camera keeps the yaw the visitor chose and only the
+   // arm's length gives way, against the walls and under the ceiling, worked
+   // out exactly rather than by trial angles, so turning by a wall never
+   // jumps or shakes. Furniture and trees in between do not stop it: they
+   // open around the robot instead (see see-through.js). Pressed close by a
+   // wall, the arm tilts up so the robot stays in view from above.
+   const reach=(angle,tilt)=>{
+    const sx=Math.sin(angle)*Math.cos(tilt),sz=Math.cos(angle)*Math.cos(tilt),sy=Math.sin(tilt),margin=.3;let limit=zoom;
+    if(sx>1e-4)limit=Math.min(limit,(view.maxX-margin-target.x)/sx);else if(sx<-1e-4)limit=Math.min(limit,(view.minX+margin-target.x)/sx);
+    if(sz>1e-4)limit=Math.min(limit,(view.maxZ-margin-target.z)/sz);else if(sz<-1e-4)limit=Math.min(limit,(view.minZ+margin-target.z)/sz);
+    if(view.ceiling&&sy>1e-4)limit=Math.min(limit,(view.ceiling-target.y)/sy);
+    return Math.max(.6,limit);
+   };
+   let tilt=viewPitch,room=reach(viewYaw,tilt);
+   if(room<2.6){tilt=Math.min(1.05,viewPitch+(2.6-room)*.28);room=reach(viewYaw,tilt);}
+   lift+=(tilt-lift)*(1-Math.exp(-dt*6));
+   room=reach(viewYaw,lift);
+   // Pulled in at once (never through a wall), let out gently.
+   boom=room<boom?room:boom+(room-boom)*(1-Math.exp(-dt*3.5));
+   aim.set(target.x+Math.sin(viewYaw)*boom*Math.cos(lift),target.y+Math.sin(lift)*boom,target.z+Math.cos(viewYaw)*boom*Math.cos(lift));
+   // Over uneven ground (the forest) the camera keeps clear of the slope.
+   const ground=(environment.groundHeight?.(aim.x,aim.z)||0)+.35;if(aim.y<ground)aim.y=ground;
+   camera.position.copy(aim);camera.lookAt(target);camera.updateMatrixWorld(true);
    container.dataset.moving=String(magnitude>.02&&speed>.01);
   }else if(returning){
    const delta=Math.atan2(Math.sin(frontYaw+.12-rig.root.rotation.y),Math.cos(frontYaw+.12-rig.root.rotation.y));rig.root.rotation.y+=delta*(1-Math.exp(-dt*7));
