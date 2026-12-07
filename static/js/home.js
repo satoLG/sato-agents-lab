@@ -361,7 +361,9 @@ function reportMimic(id,state){
 const suggestions=createSuggestions($('home-suggestions'),{juice,onPick(id){
  const item=suggestedAnswers.get(id);if(!item||requesting)return;
  if(item.command)performMimic(item.question);else instantReply(item.question,item.answer);
- $('home-input').focus({preventScroll:true});
+ // On touch screens focusing the field would pop the keyboard up over the
+ // answer the visitor just asked for; there the field waits for a tap.
+ if(!matchMedia('(pointer: coarse)').matches)$('home-input').focus({preventScroll:true});
 }});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')&&$('home-history').hidden)scene?.stopMimic();});
 $('robot-touch').addEventListener('click',()=>{if(scene?.exploring)return;const reaction=reactions[reactionIndex++%reactions.length];say(reaction.text,{reaction:reaction.kind});});
