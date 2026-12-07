@@ -32,6 +32,18 @@ test('suggestion chips work before login, pop in above the composer and leave af
  expect(posts).toEqual([]);
 });
 
+test.describe('on a touch screen',()=>{
+ test.use({hasTouch:true,isMobile:true,viewport:{width:393,height:852}});
+ test('a suggestion chip answers without focusing the field (no keyboard pops up)',async({page})=>{
+  await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:original.call(this,type,...args);};});
+  await routes(page);await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true');
+  expect(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches)).toBe(true);
+  await page.getByRole('button',{name:'Quem é Sato?',exact:true}).tap();
+  await expect(page.locator('#home-speech')).toContainText('Léo Sato é desenvolvedor');
+  await expect(page.locator('#home-input')).not.toBeFocused();
+ });
+});
+
 test('typing / lists the commands; arrows and Enter pick one, and a typed command is recognized',async({page})=>{
  await page.setViewportSize({width:393,height:852});
  await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:original.call(this,type,...args);};});
