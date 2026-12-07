@@ -78,7 +78,8 @@ vec3 asciiShade(vec3 light){
 }
 `;
 
-const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+// Optional, so modules that import this one load outside a browser (tests).
+const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 const ease=p=>p*p*(3-2*p);
 
 export function createAsciiKit({ascii=false}={}){
@@ -111,7 +112,7 @@ export function createAsciiKit({ascii=false}={}){
   // Turns the art on or off; animated unless `instant` or reduced motion.
   setAscii(on,{instant=false}={}){
    const to=on?1:0,from=uniforms.uAscii.value;
-   if(instant||reducedMotion.matches||from===to){uniforms.uAscii.value=to;shift=null;return;}
+   if(instant||reducedMotion?.matches||from===to){uniforms.uAscii.value=to;shift=null;return;}
    uniforms.uLeaving.value=on?0:1;
    shift={from,to,at:performance.now(),duration:DURATION*1000*Math.abs(to-from)};
   },
