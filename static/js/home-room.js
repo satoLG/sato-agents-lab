@@ -119,7 +119,7 @@ export function createHomeRoom(root,art,{ascii=false}={}){
 
  const bookGlow=()=>book.material;let near=false;
  return {
-  navigation:{minX:minX+.15,maxX:maxX-.15,minZ:minZ+.15,maxZ:maxZ-.15,obstacles:[
+  navigation:{minX:minX+.15,maxX:maxX-.15,minZ:minZ+.15,maxZ:maxZ-.15,ceiling:height-.35,obstacles:[
    {minX:bed.x0,maxX:bed.x1+.05,minZ:bed.z0,maxZ:bed.z1+.05},
    {minX:desk.x0,maxX:desk.x1,minZ:desk.z0,maxZ:desk.z1},
    {x:3.15,z:-1.75,radius:.42},

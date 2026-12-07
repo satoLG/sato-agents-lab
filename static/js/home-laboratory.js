@@ -28,6 +28,6 @@ export function createHomeLaboratory(root,art){
  const station=new T.Group();station.name='combat-console';station.position.set(COMBAT.console.x,0,COMBAT.console.z);root.add(station);
  art.cylinder(station,.3,.9,'#2b3034',0,.45,0,.24).name='combat-console-pedestal';
  art.cylinder(station,.13,.08,art.glow('#ff3b30'),0,.94,0).name='combat-console-button';
- return {navigation:{minX:-8.8,maxX:8.8,minZ:-9.8,maxZ:9.8,obstacles:[{x:COMBAT.console.x,z:COMBAT.console.z,radius:.35,low:true}]},groundHeight:()=>0,
+ return {navigation:{minX:-8.8,maxX:8.8,minZ:-9.8,maxZ:9.8,ceiling:5,obstacles:[{x:COMBAT.console.x,z:COMBAT.console.z,radius:.35,low:true}]},groundHeight:()=>0,
   interactions:[{id:'combat',position:new T.Vector3(COMBAT.console.x,0,COMBAT.console.z),radius:1.9,marker:{y:1.45,size:1.1}}],game:'combat'};
 }

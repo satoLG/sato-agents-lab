@@ -3,6 +3,7 @@ import {createExteriorFade} from './lab-chamber-materials.js';
 import {batchStatic} from './lab-batch.js';
 import {pixelateTextures} from './retro-textures.js';
 import {asciify,createAsciiKit} from './ascii-material.js';
+import {addSeeThrough} from './see-through.js';
 
 // How the lab and the forest print with the ASCII art setting on: how
 // strongly light turns into dense glyphs and how bright the text is (it keeps
@@ -64,6 +65,9 @@ export async function createMiniEnvironment(kind,art,{ascii=false}={}){
  const look=ASCII_LOOKS[kind],kit=look?createAsciiKit({ascii}):null;
  if(kit)asciify(root,kit,look);
  const fade=createExteriorFade(root);fade(1);
+ // The fade's copies belong to this scenario, so the see-through window
+ // around the companion can be added to them in place.
+ addSeeThrough(root);
  const skybox=createSkybox(kind);
  if(kit)asciify(skybox,kit,{rain:true,boost:1.3});
  const printer=kit||nature;

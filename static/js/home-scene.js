@@ -5,6 +5,7 @@ import {updateNature} from './nature-motion.js';
 import {createSceneArt} from './scene-art.js';
 import {createHomeNavigation} from './home-navigation.js';
 import {createPortal} from './home-portal.js';
+import {aimSeeThrough} from './see-through.js';
 import {validMimicPlan} from './robot-mimic.js';
 import {createMimicPerformer} from './mimic-performer.js';
 
@@ -352,7 +353,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // pixels one step coarser (twice at most) and keep checking.
   if(++qualityFrames>=30){if(qualityElapsed/qualityFrames>.042&&coarseness<2&&!transition){coarseness++;resizePending=true;}qualityFrames=0;qualityElapsed=0;}
   if(!game)blend.restore=blendCamera();
-  tintFog(currentScenario);drawPortal();
+  tintFog(currentScenario);
+  aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0});
+  drawPortal();
   renderer.render(world,camera);report();
  }
  // A scenario's mini game takes over the robot, the camera and the input
