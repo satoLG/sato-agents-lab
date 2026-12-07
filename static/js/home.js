@@ -398,11 +398,20 @@ function portalStage(stage){if(stage==='open'&&settings.open)settings.close();au
 function changeTheme(theme){if(!['cyan','mint','violet','amber'].includes(theme))return;$('home').dataset.theme=theme;document.querySelector(`[name="home-theme"][value="${theme}"]`).checked=true;try{localStorage.setItem('sato-home-theme',theme);}catch{}}
 document.querySelectorAll('[name="home-theme"]').forEach(input=>input.addEventListener('change',()=>changeTheme(input.value)));
 try{changeTheme(localStorage.getItem('sato-home-theme')||'cyan');}catch{}
+// The scene's ASCII art is off by default. The dialog steps aside so the
+// switch's wave is seen.
+let asciiArt=false;try{asciiArt=localStorage.getItem('sato-home-ascii')==='on';}catch{}
+$('home-ascii').checked=asciiArt;
+$('home-ascii').addEventListener('change',event=>{
+ asciiArt=event.target.checked;try{localStorage.setItem('sato-home-ascii',asciiArt?'on':'off');}catch{}
+ const wasOpen=settings.open;settings.close();
+ setTimeout(()=>scene?.setAscii(asciiArt),wasOpen?220:0);
+});
 new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()=>{measurePreviews();placeSpeech();}).observe($('home-speech'));window.visualViewport?.addEventListener('resize',layoutViewport);window.visualViewport?.addEventListener('scroll',layoutViewport);window.addEventListener('resize',()=>{layoutViewport();typing.finishAll();if(lastSpoken&&!speechPending)typing.set(bubble.body,fitChatPreview(bubble.body,answerPreview(lastSpoken)));renderHistory();measurePreviews();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&authenticated)refresh();});layoutViewport();
 function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);loadingBot.set(value);}
 async function start(){
  const chatReady=initializeChat();
- try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged});games=createHomeGames({home:$('home'),scene,audio,async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
+ try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged,ascii:asciiArt});games=createHomeGames({home:$('home'),scene,audio,async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
   let saved;try{saved=localStorage.getItem('sato-home-scenario');}catch{}if(['lab','forest'].includes(saved)){progress(85,t('Preparando cenário…'));document.querySelector(`[name="home-scenario"][value="${saved}"]`).checked=true;await changeScenario(saved,{immediate:true});}
  }
  catch(error){console.warn('Companion scene unavailable',error);$('home-fallback').hidden=false;}
