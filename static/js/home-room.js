@@ -1,10 +1,11 @@
 import * as T from '../vendor/three.module.min.js';
 import {createAsciiKit} from './ascii-material.js';
 
-// The default scenario: a small bedroom printed in ASCII (see
-// ascii-material.js). A bed under the window, a desk with a book on it, and
-// code rain outside. The robot stands on the rug at the origin; the camera's
-// front view looks at the back wall from inside the room.
+// The default scenario: a small bedroom at night. A bed under the window, a
+// desk with a book on it, and the night sky outside. With the ASCII art
+// setting on, every surface prints as text and the sky turns into code rain
+// (see ascii-material.js). The robot stands on the rug at the origin; the
+// camera's front view looks at the back wall from inside the room.
 function plankTexture(){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=32;const ctx=canvas.getContext('2d');let seed=7;
  const random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
@@ -15,14 +16,42 @@ function plankTexture(){
  const map=new T.CanvasTexture(canvas);map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(6,6);map.magFilter=T.NearestFilter;return map;
 }
 
+// Night sky behind the window: a few stars, a moon and a skyline with lit windows.
+function skyTexture(){
+ const canvas=document.createElement('canvas');canvas.width=64;canvas.height=48;const ctx=canvas.getContext('2d');let seed=11;
+ const random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+ // Only the middle of this plane shows through the window: the horizon sits
+ // a little below its centre, the moon a little above.
+ const horizon=30,sky=ctx.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,'#050a1d');sky.addColorStop(.75,'#16244a');sky.addColorStop(1,'#33406e');ctx.fillStyle=sky;ctx.fillRect(0,0,64,horizon);
+ ctx.fillStyle='#070a14';ctx.fillRect(0,horizon,64,48-horizon);
+ for(let i=0;i<40;i++){const v=120+Math.floor(random()*135);ctx.fillStyle=`rgba(${v},${v},${Math.min(255,v+30)},${.5+random()*.5})`;ctx.fillRect(Math.floor(random()*64),Math.floor(random()*(horizon-4)),1,1);}
+ ctx.fillStyle='#f4ecc8';ctx.beginPath();ctx.arc(37,17,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#0f1a3a';ctx.beginPath();ctx.arc(38.4,16.2,2.6,0,Math.PI*2);ctx.fill();
+ let x=0;while(x<64){const w=3+Math.floor(random()*5),h=2+Math.floor(random()*7);ctx.fillStyle='#0a0e1c';ctx.fillRect(x,horizon-h,w,h+2);
+  for(let wy=horizon-h+1;wy<horizon+1;wy+=2)for(let wx=x+1;wx<x+w-1;wx+=2)if(random()<.35){ctx.fillStyle=random()<.7?'#ffd27a':'#9fd8ff';ctx.fillRect(wx,wy,1,1);}
+  x+=w+Math.floor(random()*2);}
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;return map;
+}
+// The monitor shows an editor: coloured lines of code on a dark page.
+function codeTexture(){
+ const canvas=document.createElement('canvas');canvas.width=64;canvas.height=40;const ctx=canvas.getContext('2d');let seed=5;
+ const random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+ ctx.fillStyle='#0c1620';ctx.fillRect(0,0,64,40);ctx.fillStyle='#162634';ctx.fillRect(0,0,6,40);
+ const inks=['#7fd3ff','#c6a0ff','#8ef0b0','#ffd27a','#d7e1ea'];
+ for(let y=3;y<38;y+=3){let x=8+Math.floor(random()*3)*3;while(x<60&&random()<.85){const w=2+Math.floor(random()*9);ctx.fillStyle=inks[Math.floor(random()*inks.length)];ctx.fillRect(x,y,Math.min(w,61-x),1);x+=w+2;}}
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;return map;
+}
+
 export const ROOM={minX:-6,maxX:6,minZ:-3.6,maxZ:8.6,height:4.6};
 export const BOOK=new T.Vector3(2.55,.99,-2.75);
 
-export function createHomeRoom(root,art){
- const kit=createAsciiKit(),M=kit.material,{box,cylinder}=art;
- const wall=M({color:'#5d6661'}),trim=M({color:'#8d958f'}),floor=M({color:'#9c9c94',map:plankTexture()}),ceiling=M({color:'#323a35'});
- const wood=M({color:'#8a7058'}),dark=M({color:'#3a3230'}),cloth=M({color:'#5f7488'}),sheet=M({color:'#d6d8cf'}),rug=M({color:'#4f6b5c',ink:'#4ff0c0'});
- const metal=M({color:'#5c6266'}),screen=M({color:'#0d1512',emissive:'#1f6b4a',ink:'#7fe9ff'}),lampGlow=M({color:'#dcd2a8',emissive:'#7a6a3a',ink:'#c9ffd8'});
+export function createHomeRoom(root,art,{ascii=false}={}){
+ const kit=createAsciiKit({ascii}),M=kit.material,{box,cylinder}=art;
+ // Each finish has its plain colour, which its ASCII text keeps too; `print`
+ // keeps the darker tones the room was drawn with, so the text stays as sparse.
+ const wall=M({color:'#b9ab95',print:'#5d6661'}),trim=M({color:'#e9e3d6',print:'#8d958f'}),floor=M({color:'#b98a5c',print:'#9c9c94',map:plankTexture()});
+ const ceiling=M({color:'#d9d2c4',emissive:'#5e584c',tone:.05});
+ const wood=M({color:'#8d5b3b',print:'#8a7058'}),dark=M({color:'#3d2b21',print:'#3a3230'}),cloth=M({color:'#3f6ea6',print:'#5f7488'}),sheet=M({color:'#f1ede4',print:'#d6d8cf'}),rug=M({color:'#b4553f',print:'#4f6b5c'});
+ const metal=M({color:'#33383d',print:'#5c6266'}),screen=M({color:'#000',emissive:'#ffffff',emissiveMap:codeTexture(),tone:4}),lampGlow=M({color:'#fff1c4',emissive:'#b8913f',print:'#dcd2a8',tone:.75});
  const {minX,maxX,minZ,maxZ,height}=ROOM,w=maxX-minX,d=maxZ-minZ,cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;
 
  // Shell, with a window opening in the back wall above the bed.
@@ -42,7 +71,7 @@ export function createHomeRoom(root,art){
  const wx=(win.x0+win.x1)/2,wy=(win.y0+win.y1)/2;
  for(const [x,y,bw,bh] of [[wx,win.y0,win.x1-win.x0+.2,.1],[wx,win.y1,win.x1-win.x0+.2,.1],[win.x0,wy,.1,win.y1-win.y0],[win.x1,wy,.1,win.y1-win.y0],[wx,wy,.06,win.y1-win.y0],[wx,wy,win.x1-win.x0,.06]])box(root,bw,bh,.14,trim,x,y,minZ-.04);
  box(root,win.x1-win.x0+.5,.08,.34,trim,wx,win.y0-.06,minZ+.1);
- const rain=new T.Mesh(new T.PlaneGeometry(9,6),M({color:'#000',ink:'#5dff9a',rain:true,boost:1.3}));rain.position.set(wx,wy,minZ-1.4);rain.name='room-rain';root.add(rain);
+ const rain=new T.Mesh(new T.PlaneGeometry(9,6),M({color:'#000',emissive:'#ffffff',emissiveMap:skyTexture(),rain:true,boost:1.3}));rain.position.set(wx,wy,minZ-1.4);rain.name='room-rain';root.add(rain);
 
  // Bed along the left wall, head under the window.
  const bed={x0:minX,x1:minX+2.25,z0:minZ,z1:minZ+3};
@@ -70,7 +99,7 @@ export function createHomeRoom(root,art){
  cylinder(root,.12,.04,metal,4.45,desk.top+.06,minZ+.75);art.rod(root,[4.45,desk.top+.06,minZ+.75],[4.35,desk.top+.6,minZ+.6],.02,metal);
  const shade=cylinder(root,.1,.22,lampGlow,4.3,desk.top+.62,minZ+.58,.04);shade.rotation.x=.5;
  // The book: its own material so it can glow and stay out of batching.
- const bookMaterial=M({color:'#7a3a3a',emissive:'#4fb4c8',ink:'#9ff4ff',boost:1.25});
+ const bookMaterial=M({color:'#8a2f2f',emissive:'#4fb4c8',boost:1.25});
  const book=box(root,.5,.09,.36,bookMaterial,BOOK.x,desk.top+.08,BOOK.z);book.rotation.y=-.25;book.name='room-book';book.userData.dynamic=true;
  const pages=box(root,.46,.06,.33,sheet,BOOK.x+.015,desk.top+.08,BOOK.z);pages.rotation.y=-.25;
  // Chair pulled out from the desk.
@@ -80,7 +109,7 @@ export function createHomeRoom(root,art){
 
  // Shelf with books, a wardrobe and a door on the right wall; a rug.
  box(root,.32,.05,2.6,wood,maxX-.16,1.6,1.3);box(root,.32,.05,2.6,wood,maxX-.16,2.3,1.3);
- const spines=[M({color:'#6a5040'}),M({color:'#405a6a'}),M({color:'#7a7a5a'}),M({color:'#5a405a'})];
+ const spines=[M({color:'#a8473b',print:'#6a5040'}),M({color:'#3f6f8f',print:'#405a6a'}),M({color:'#c9a74a',print:'#7a7a5a'}),M({color:'#5e8a4f',print:'#5a405a'})];
  for(let i=0;i<14;i++){const h=.38+((i*37)%11)/40;box(root,.24,h,.1,spines[i%4],maxX-.18,1.62+h/2,.15+i*.17);}
  box(root,1.1,3.1,2.1,wood,maxX-.55,1.55,4.6);box(root,.02,2.9,.02,dark,maxX-1.11,1.55,4.6);
  box(root,.06,2.3,1.1,trim,maxX-.02,1.15,6.9);box(root,.04,.04,.14,metal,maxX-.08,1.1,6.5);
@@ -100,6 +129,9 @@ export function createHomeRoom(root,art){
   groundHeight:()=>0,
   interactions:[{id:'story',position:BOOK,radius:2.05,marker:{y:BOOK.y+.5,size:.75}}],game:'story',
   setPixelScale:kit.setPixelScale,
+  // The arrow over the book prints with the room, so it switches with it.
+  markerMaterial:M({color:'#ffc928',emissive:'#7a5200',boost:1.35,flat:true}),
+  setAscii:kit.setAscii,get ascii(){return kit.ascii;},get asciiLevel(){return kit.level;},
   // The book breathes; brighter while the robot is close enough to read it.
   highlight(id){near=id==='story';},
   tick(time){kit.tick(time);const m=bookGlow();m.emissiveIntensity=(near?2.2:1)+(time?Math.sin(time*2.4)*.45:0);},

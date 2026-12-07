@@ -75,6 +75,7 @@
       <label class="scene-option"><input type="radio" name="home-scenario" value="lab"><span class="scene-preview preview-lab">{{ icon('flask-conical') }}</span><span data-i18n>Laboratório</span></label>
       <label class="scene-option"><input type="radio" name="home-scenario" value="forest"><span class="scene-preview preview-forest">{{ icon('trees') }}</span><span data-i18n>Floresta</span></label>
     </div></fieldset>
+    <label class="settings-sound settings-ascii" for="home-ascii"><span><strong data-i18n>Arte ASCII</strong><span data-i18n>O cenário impresso em texto</span></span><input id="home-ascii" type="checkbox" switch role="switch"></label>
     <p id="settings-status" role="status"></p>
     <fieldset class="theme-field"><legend data-i18n>Cor do chat</legend><div class="theme-options">
       {% for value, label in [('cyan','Azul'),('mint','Verde'),('violet','Violeta'),('amber','Âmbar')] %}<label class="theme-option"><input type="radio" name="home-theme" value="{{ value }}" {% if value == 'cyan' %}checked{% endif %}><span class="theme-swatch swatch-{{ value }}"></span><span data-i18n>{{ label }}</span></label>{% endfor %}

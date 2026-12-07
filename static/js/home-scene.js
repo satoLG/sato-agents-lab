@@ -13,7 +13,7 @@ const smooth=p=>{p=Math.max(0,Math.min(1,p));return p*p*(3-2*p);};
 // origin DEPTH behind it; times are seconds since the rift started to open.
 const GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=new T.Vector3(0,1,0);
 
-export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear}={}){
+export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,ascii=false}={}){
  // Nintendo 64 era textures at close to native resolution: the buffer uses
  // up to 1.25 device pixels per CSS pixel and no MSAA. Sustained slow frames
  // shrink it by up to two more steps of 30%.
@@ -134,7 +134,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
   const scale=Math.min(devicePixelRatio,1.25)*Math.pow(.7,coarseness),columns=Math.ceil(width*scale),lines=Math.ceil(height*scale);
   if(bufferWidth!==columns||bufferHeight!==lines){renderer.setSize(columns,lines,false);bufferWidth=columns;bufferHeight=lines;}
-  pixelScale=scale;sets.get('black')?.setPixelScale(scale);
+  pixelScale=scale;for(const set of sets.values())set.setPixelScale(scale,bufferWidth,bufferHeight);
   const neutral=new T.Matrix4().makeRotationY(.12),corners=bodyCorners.map(v=>v.clone().applyMatrix4(neutral).project(camera)),xs=corners.map(p=>(p.x+1)*width/2),ys=corners.map(p=>(1-p.y)*height/2);
   body={left:Math.max(0,Math.min(...xs)),top:Math.max(0,Math.min(...ys)),right:Math.min(width,Math.max(...xs)),bottom:Math.min(height,Math.max(...ys))};report();
  }
@@ -204,7 +204,12 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   lab:{sky:1.4,ground:'#536775',sun:'#fff3e5',key:2.6,fill:.8,rim:1,exposure:1.1,fog:new T.FogExp2('#c0d2df',.017)},
   forest:{sky:1.15,ground:'#435a39',sun:'#ffe6ba',key:2.7,fill:.45,rim:.75,exposure:1.08,fog:new T.FogExp2('#a8c8cf',.068)},
  };
- function applyLook(kind){const look=looks[kind];hemisphere.intensity=look.sky;hemisphere.groundColor.set(look.ground);key.color.set(look.sun);key.intensity=look.key;fill.intensity=look.fill;rim.intensity=look.rim;renderer.toneMappingExposure=look.exposure;world.fog=look.fog;}
+ // With the ASCII art on, the fog thickens into the dark behind the text
+ // instead of veiling it in the scenario's haze.
+ const ASCII_FOG=new T.Color('#010302');
+ for(const look of Object.values(looks))look.haze=look.fog.color.clone();
+ function tintFog(kind){const look=looks[kind];look.fog.color.copy(look.haze).lerp(ASCII_FOG,sets.get(kind)?.asciiLevel||0);}
+ function applyLook(kind){const look=looks[kind];tintFog(kind);hemisphere.intensity=look.sky;hemisphere.groundColor.set(look.ground);key.color.set(look.sun);key.intensity=look.key;fill.intensity=look.fill;rim.intensity=look.rim;renderer.toneMappingExposure=look.exposure;world.fog=look.fog;}
  const home=container.closest('#home');
  function portalStage(name){if(transition.stage===name)return;transition.stage=name;container.dataset.portal=name;onPortal?.(name,transition.to);}
  function updateScenario(dt){
@@ -285,12 +290,20 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  async function loadRoom(){
   try{
    const {createMiniEnvironment}=await import('./home-environments.js');if(disposed)return;
-   const set=await createMiniEnvironment('room',art);if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale);world.add(set.root,set.skybox);
+   const set=await createMiniEnvironment('room',art,{ascii:asciiArt});if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale,bufferWidth,bufferHeight);world.add(set.root,set.skybox);
    const fog=world.fog;world.fog=looks.black.fog;const compiled=renderer.compileAsync(set.root,camera,world);world.fog=fog;await compiled;if(disposed){disposeSet(set);return;}
-   sets.set('black',set);home.dataset.room='ready';
+   set.setAscii(asciiArt,{instant:true});sets.set('black',set);home.dataset.room='ready';
    if(currentScenario==='black'&&!transition){set.setLevel(1);onScenario?.('black',true,set.game||null);}
   }catch(error){console.warn('Room unavailable',error);}
  }
+ // The ASCII art setting, shared by every scenario. Only the one on screen
+ // (ticking, no rift open) animates the switch; the others take the new look.
+ let asciiArt=!!ascii;
+ function setAscii(on){
+  asciiArt=!!on;container.dataset.ascii=String(asciiArt);
+  for(const [kind,set] of sets)set.setAscii(asciiArt,{instant:!(kind===currentScenario&&!transition&&rig.root.visible)});
+ }
+ container.dataset.ascii=String(asciiArt);
  async function setScenario(kind,{immediate=false}={}){
   if(!['black','lab','forest'].includes(kind))throw new Error('Cenário inválido.');
   stopMimic();stopGame();
@@ -299,10 +312,10 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(kind!=='black'&&!sets.has(kind)){
    if(!pendingSets.has(kind))pendingSets.set(kind,(async()=>{
     const {createMiniEnvironment}=await import('./home-environments.js');if(disposed)return;
-    const set=await createMiniEnvironment(kind,art);if(disposed){disposeSet(set);return;}prepareReveal(set);world.add(set.root,set.skybox);
+    const set=await createMiniEnvironment(kind,art,{ascii:asciiArt});if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale,bufferWidth,bufferHeight);world.add(set.root,set.skybox);
     // Compile against the destination's fog so the crossing does not stall.
     const fog=world.fog;world.fog=looks[kind].fog;const compiled=renderer.compileAsync(set.root,camera,world);world.fog=fog;
-    await compiled;if(disposed){disposeSet(set);return;}sets.set(kind,set);
+    await compiled;if(disposed){disposeSet(set);return;}set.setAscii(asciiArt,{instant:true});sets.set(kind,set);
    })().finally(()=>pendingSets.delete(kind)));
    // While the scenario loads the robot spins its arms like propellers.
    if(!reduced.matches&&!arrival&&!transition){rig.gesture('props',30);rig.face.mood('wide',30);}
@@ -325,7 +338,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // pixels one step coarser (twice at most) and keep checking.
   if(++qualityFrames>=30){if(qualityElapsed/qualityFrames>.042&&coarseness<2&&!transition){coarseness++;resizePending=true;}qualityFrames=0;qualityElapsed=0;}
   if(!game)blend.restore=blendCamera();
-  drawPortal();
+  tintFog(currentScenario);drawPortal();
   renderer.render(world,camera);report();
  }
  // A scenario's mini game takes over the robot, the camera and the input
@@ -356,7 +369,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function disposeSet(set){for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
  onProgress?.(75,'Acendendo as luzes…');await loadRoom();rig.root.visible=true;chute.visible=true;await renderer.compileAsync(world,camera);rig.root.visible=false;chute.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
- return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get near(){return near;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
+ return {arrive,react,setScenario,setAscii,get ascii(){return asciiArt;},mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get near(){return near;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
   stopMimic();stopGame();rig.face.dispose();disposed=true;arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
   geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer.dispose();renderer.domElement.remove();
