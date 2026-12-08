@@ -26,8 +26,8 @@ const camera=new T.PerspectiveCamera(36,1,.1,50);camera.position.set(0,1.25,5.4)
 
 // Plays the plan from t=0 at 60 fps (arms ease toward their targets, so jumping
 // straight to a time would show a pose the visitor never sees) and returns a PNG
-// at each requested elapsed time.
-window.capture=async(plan,times)=>{
+// at each requested elapsed time (a 256 px JPEG with small: true, for review pages).
+window.capture=async(plan,times,{small=false}={})=>{
  const rig=createCompanionBot(createSceneArt());world.add(rig.root);
  const performer=createMimicPerformer(rig);performer.start(plan,0);
  const shots=[],dt=1/60;let t=0;
@@ -36,7 +36,9 @@ window.capture=async(plan,times)=>{
    t+=dt;const body=performer.update(t);poseCompanion(rig,t,dt);
    rig.root.position.y=body?body.lift:0;rig.root.rotation.set(body?body.pitch:0,body?body.yaw:0,body?body.roll:0);
   }
-  renderer.render(world,camera);shots.push(renderer.domElement.toDataURL('image/png'));
+  renderer.render(world,camera);
+  if(small){const c=document.createElement('canvas');c.width=c.height=256;c.getContext('2d').drawImage(renderer.domElement,0,0,256,256);shots.push(c.toDataURL('image/jpeg',.78));}
+  else shots.push(renderer.domElement.toDataURL('image/png'));
  }
  performer.stop();world.remove(rig.root);rig.face.dispose();
  return shots;

@@ -155,5 +155,129 @@
     ],
     "label_en": "a flower",
     "recognition": "Rounded arms unfold sideways as petals; five-petal flower pictogram and stem on visor; slow opening with a small lift."
+  },
+  "snake": {
+    "category": "animals",
+    "aliases": [
+      "cobra",
+      "serpente",
+      "snake"
+    ],
+    "label_en": "a snake",
+    "recognition": "S-shaped body with a forked tongue on the visor, slithering wave motion."
+  },
+  "octopus": {
+    "category": "animals",
+    "aliases": [
+      "polvo",
+      "octopus"
+    ],
+    "label_en": "an octopus",
+    "recognition": "Round head with wavy tentacles below, arms curling and waving."
+  },
+  "butterfly": {
+    "category": "animals",
+    "aliases": [
+      "borboleta",
+      "butterfly"
+    ],
+    "label_en": "a butterfly",
+    "recognition": "Two pairs of large wings opening and closing on both sides, light fluttering lift."
+  },
+  "crab": {
+    "category": "animals",
+    "aliases": [
+      "caranguejo",
+      "siri",
+      "crab"
+    ],
+    "label_en": "a crab",
+    "recognition": "Two raised pincers snapping in front, eyes on stalks, sideways shuffle."
+  },
+  "turtle": {
+    "category": "animals",
+    "aliases": [
+      "tartaruga",
+      "turtle"
+    ],
+    "label_en": "a turtle",
+    "recognition": "A domed shell, the head slowly poking out and back, very slow motion."
+  },
+  "lighthouse": {
+    "category": "objects",
+    "aliases": [
+      "farol",
+      "lighthouse"
+    ],
+    "label_en": "a lighthouse",
+    "recognition": "A tall striped tower with a light beam sweeping side to side."
+  },
+  "ghost": {
+    "category": "objects",
+    "aliases": [
+      "fantasma",
+      "ghost"
+    ],
+    "label_en": "a ghost",
+    "recognition": "A wavy sheet body with hollow eyes, arms raised for a spooky boo, floating."
+  },
+  "star": {
+    "category": "nature",
+    "aliases": [
+      "estrela",
+      "star"
+    ],
+    "label_en": "a star",
+    "recognition": "A five-pointed star twinkling, arms spread like points."
+  },
+  "moon": {
+    "category": "nature",
+    "aliases": [
+      "lua",
+      "moon"
+    ],
+    "label_en": "the moon",
+    "recognition": "A crescent shape glowing calmly, slow drift."
+  },
+  "sun": {
+    "category": "nature",
+    "aliases": [
+      "sol",
+      "sun"
+    ],
+    "label_en": "the sun",
+    "recognition": "A circle with rays around it, arms spread wide like rays, shining pulse."
+  },
+  "surprised": {
+    "category": "feelings",
+    "aliases": [
+      "surpreso",
+      "espantado",
+      "surprised"
+    ],
+    "label_en": "someone surprised",
+    "recognition": "Wide round eyes and an O mouth, hands thrown up."
+  },
+  "sleepy": {
+    "category": "feelings",
+    "aliases": [
+      "sono",
+      "com sono",
+      "sonolento",
+      "sleepy",
+      "tired"
+    ],
+    "label_en": "someone sleepy",
+    "recognition": "Half-closed eyes, a yawn and floating Z letters, head drooping."
+  },
+  "in-love": {
+    "category": "feelings",
+    "aliases": [
+      "apaixonado",
+      "apaixonada",
+      "in love"
+    ],
+    "label_en": "someone in love",
+    "recognition": "Heart-shaped eyes, hands clasped, dreamy sway."
   }
 }

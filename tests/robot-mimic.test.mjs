@@ -19,7 +19,7 @@ test('known requests are instant; novel requests are delegated to the tool plann
 });
 
 test('all curated application presets are valid, exact aliases are local and modifiers go to the model',()=>{
- assert.equal(Object.keys(MIMIC_PRESETS).length,16);
+ assert.equal(Object.keys(MIMIC_PRESETS).length,29);
  for(const [key,entry]of Object.entries(MIMIC_LIBRARY)){
   const preset=MIMIC_PRESETS[key];assert.ok(validMimicPlan(preset),key);
   for(const alias of entry.aliases)assert.deepEqual(planMimic(`/mimic ${alias}`).plan,preset);
