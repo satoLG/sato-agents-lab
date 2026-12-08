@@ -277,6 +277,8 @@ def test_mimic_queue_passes_only_robot_tools_and_persists_a_valid_plan(private_c
     plan['frames'][1]['calls'][-1]['arguments']['pitch'] = -.12
     calls = []
     def run(model, prompt, **_):
+        if prompt.startswith('Sato Agent is a robot with ONLY'):
+            return '{"base":"bird"}'
         calls.append({'model': model, 'prompt': prompt})
         return json.dumps({'possible': True, 'base': 'bird', 'label': 'um pássaro bravo',
                            'changes': [{'frame': 1, 'calls': [{'name': 'body_pose', 'arguments': {'pitch': -.12}}]}]})

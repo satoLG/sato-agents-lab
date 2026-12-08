@@ -6,6 +6,11 @@ from app import app
 from hermes_dashboard import mimic
 
 
+
+def planner(fn):
+    """Answer the base-picking call with nothing (full library) and pass planner calls to fn."""
+    return lambda prompt: '{}' if prompt.startswith('Sato Agent is a robot with ONLY') else fn(prompt)
+
 def test_tool_catalog_matches_the_browser_contract_and_contains_only_robot_tools():
     response = app.test_client().get('/api/sato-agent/mimic/tools')
     assert response.status_code == 200
@@ -47,7 +52,7 @@ def test_novel_plan_uses_the_catalog_without_private_context_and_repairs_once():
     def generate(prompt):
         calls.append(prompt)
         return 'invalid' if len(calls) == 1 else json.dumps(response)
-    result = mimic.plan('coruja', generate)
+    result = mimic.plan('coruja', planner(generate))
     assert result['plan'] == plan and len(calls) == 2
     assert 'arm_pose' in calls[0] and 'visor_draw' in calls[0]
     assert 'REQUEST JSON' in calls[0]
@@ -56,10 +61,10 @@ def test_novel_plan_uses_the_catalog_without_private_context_and_repairs_once():
 
 
 def test_refusal_and_malformed_response_do_not_create_an_action():
-    result = mimic.plan('um cheiro real', lambda _: json.dumps({'possible': False, 'reason': 'Não consigo reproduzir cheiros.'}))
+    result = mimic.plan('um cheiro real', planner(lambda _: json.dumps({'possible': False, 'reason': 'Não consigo reproduzir cheiros.'})))
     assert result['plan'] is None and 'cheiros' in result['answer']
     calls = []
-    result = mimic.plan('algo', lambda prompt: calls.append(prompt) or '{}')
+    result = mimic.plan('algo', planner(lambda prompt: calls.append(prompt) or '{}'))
     assert result['plan'] is None and len(calls) == 2
 
 
@@ -74,14 +79,14 @@ def test_partial_calls_are_valid_and_repair_gets_the_precise_field_error():
     def generate(prompt):
         calls.append(prompt)
         return json.dumps(invalid if len(calls) == 1 else response)
-    assert mimic.plan('passarinho bravo', generate)['plan'] == performance
+    assert mimic.plan('passarinho bravo', planner(generate))['plan'] == performance
     assert 'changes[0].calls[0].arguments.width' in calls[1]
     assert 'PREVIOUS JSON' in calls[1]
 
 
 def test_curated_library_covers_each_category_and_every_alias_is_an_exact_shortcut():
-    assert len(mimic.PRESETS) == 16 and mimic.LIBRARY.keys() == mimic.PRESETS.keys()
-    assert {entry['category'] for entry in mimic.LIBRARY.values()} == {'animals', 'vehicles', 'objects', 'nature'}
+    assert len(mimic.PRESETS) == 29 and mimic.LIBRARY.keys() == mimic.PRESETS.keys()
+    assert {entry['category'] for entry in mimic.LIBRARY.values()} == {'animals', 'vehicles', 'objects', 'nature', 'feelings'}
     aliases = []
     for key, entry in mimic.LIBRARY.items():
         assert mimic.valid_plan(mimic.PRESETS[key]), key
@@ -101,7 +106,7 @@ def test_every_planning_request_contains_the_application_library_without_mutatin
     snapshot = copy.deepcopy(mimic.PRESETS)
     response = {'possible': True, 'base': 'car', 'label': 'um carro de corrida', 'cycles': 3,
                 'changes': [{'frame': 1, 'calls': [{'name': 'arm_pose', 'arguments': {'side': 'left', 'width': 1.45}}]}]}
-    result = mimic.plan('carro de corrida', lambda _: json.dumps(response))['plan']
+    result = mimic.plan('carro de corrida', planner(lambda _: json.dumps(response)))['plan']
     assert result['id'] == 'car-variation' and result['label'] == 'um carro de corrida'
     assert result['frames'][1]['calls'][0]['arguments']['width'] == 1.45
     assert result['frames'][1]['calls'][0]['arguments']['position'] == snapshot['car']['frames'][1]['calls'][0]['arguments']['position']
@@ -120,7 +125,7 @@ def test_every_planning_request_contains_the_application_library_without_mutatin
 def test_invalid_derivations_fail_closed_and_get_one_correction_attempt(bad):
     calls = []
     response = {'possible': True, 'base': 'car', 'label': 'um carro de corrida', **bad}
-    result = mimic.plan('carro de corrida', lambda prompt: calls.append(prompt) or json.dumps(response))
+    result = mimic.plan('carro de corrida', planner(lambda prompt: calls.append(prompt) or json.dumps(response)))
     assert result['plan'] is None and len(calls) == 2
     assert 'violated the schema' in calls[1]
 
@@ -141,7 +146,7 @@ def test_missing_library_entry_is_not_a_reason_to_refuse():
 
 def test_long_refusal_is_clipped_not_failed():
     reason = 'Não consigo produzir cheiros de verdade. ' + 'Posso sugerir algo simbólico com o visor e os braços. ' * 8
-    answer = mimic.plan('o cheiro de pão', lambda _: json.dumps({'possible': False, 'reason': reason}))['answer']
+    answer = mimic.plan('o cheiro de pão', planner(lambda _: json.dumps({'possible': False, 'reason': reason})))['answer']
     assert answer.startswith(mimic.REPLIES['pt']['impossible']) and len(answer) < 340
 
 
@@ -168,3 +173,19 @@ def test_english_prompt_asks_for_an_english_label():
     prompt = mimic.planner_prompt('dog', lang='en')
     assert 'an angry bird' in prompt and 'um pássaro bravo' not in prompt
     assert 'English even if' in prompt
+
+
+def test_planner_sends_only_the_chosen_base_timeline():
+    prompts = []
+    def generate(prompt):
+        prompts.append(prompt)
+        return json.dumps({'base': 'cat'}) if len(prompts) == 1 else json.dumps({'possible': True, 'base': 'cat', 'label': 'um cachorro'})
+    result = mimic.plan('cachorro bravo', generate)
+    assert result['plan'] and len(prompts) == 2
+    assert '"performance"' not in prompts[0] and 'recognition' in prompts[0]
+    assert prompts[1].count('"performance"') == 1 and len(prompts[1]) < len(mimic.planner_prompt('x'))
+
+
+def test_unknown_base_falls_back_to_the_full_library():
+    assert mimic.chosen_base('{"base":"unicorn"}') is None and mimic.chosen_base('lixo') is None
+    assert mimic.chosen_base('{"base": "cat"}') == 'cat'

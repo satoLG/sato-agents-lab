@@ -61,8 +61,24 @@ refazia a cadeia inteira. O trabalho útil eram 12 s.
 O único erro da última rodada: "o cheiro de pão quente" virou "cheirando pão quente" (mímica
 de cheirar), o que é aceitável.
 
+## Imitações prontas por curadoria (2026-12-08)
+
+Trocar prompt ou modelo não mexeu na nota do juiz (62–73% reconhecível, dentro do ruído; prontas
+feitas à mão 75%). Em vez disso, as imitações boas viram prontas: `tools/mimic_curate.py generate`
+gera 4 candidatas por pedido comum (mimo ×2, deepseek, gpt-6-luna-pro), o juiz ordena, as duas
+melhores aparecem animadas numa página e o Sato escolhe; `apply` grava as escolhidas em
+`static/data/mimic-presets.json` e `mimic-library.json` sem reformatar o que já existe.
+
+Curadoria 1: 33 pedidos, 127 candidatas, 13 aprovadas (cobra, polvo, borboleta, caranguejo,
+tartaruga, farol, fantasma, estrela, lua, sol, surpreso, com sono, apaixonado). Biblioteca: 16 → 29.
+Pedido que bate num apelido responde na hora, sem modelo, inclusive no navegador.
+
+Como a biblioteca inteira ia no prompt, o planner cresceu de 35k para 58k caracteres (p50 7 s).
+Agora são duas chamadas: a primeira vê só o resumo de cada pronta (5k) e escolhe a base; a segunda
+leva a linha do tempo só dessa base (17k). Rodada `duas-chamadas` (13 pedidos sem pronta × 3):
+35/36 certos, p50 3,8 s, p90 5,5 s, máx 9,6 s (com uma correção de schema), ~US$ 0,0006 por
+imitação, juiz 62% / 1,17 (igual a antes).
+
 ## Próximo passo
 
-A decisão está resolvida; o desenho ainda é fraco. Exemplos: o foguete reaproveitou o visor do
-helicóptero, e o cachorro é quase o gato. A métrica "visor" só vê se mudou, não se ficou parecido. Falta um juiz de reconhecimento
-(render do visor + braços → modelo com visão diz o que vê).
+Próximas curadorias para os 20 pedidos sem candidata aprovada (cachorro, tubarão, elefante...), com novas candidatas; guardar automaticamente planos que o juiz reconhece para pedidos repetidos.
