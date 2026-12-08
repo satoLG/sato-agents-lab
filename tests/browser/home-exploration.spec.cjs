@@ -77,16 +77,16 @@ test('forest front view keeps its framing; exploring starts farther and the whee
  expect(errors).toEqual([]);
 });
 
-test('default ASCII room is explorable and offers the book within reach',async({page})=>{
+test('default ASCII room is explorable and offers the computer within reach',async({page})=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'black');
  await expect(page.locator('#home')).toHaveAttribute('data-room','ready');await expect(page.locator('#home-art')).toHaveCSS('opacity','0');
  const interact=page.locator('#home-interact');await expect(interact).toBeHidden();
  await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
- await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toBeVisible();await expect(interact).toContainText('Ler o livro');
+ await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toBeVisible();await expect(interact).toContainText('Ligar o computador');
  await page.evaluate(()=>__homeQA.place(-2,4));await expect(interact).toBeHidden();
  // Walls and furniture stop the robot inside the room.
  await hold(page,'a',4000);const left=await sample(page);expect(left.position[0]).toBeGreaterThan(-6);
- // E at the book opens the story's dialog and ends the exploration.
+ // E at the computer opens the story's dialog and ends the exploration.
  await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toBeVisible();
  await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();await expect(page.locator('#game-title')).toHaveText('Código-Fonte');
  await page.keyboard.press('Escape');await expect(page.locator('#game-dialog')).toBeHidden();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','false');expect(errors).toEqual([]);

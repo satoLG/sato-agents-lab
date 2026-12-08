@@ -370,7 +370,7 @@ $('robot-touch').addEventListener('click',()=>{if(scene?.exploring)return;const 
 $('home-sound').addEventListener('click',()=>audio.toggle());
 function explorationChanged(active){const button=$('home-explore');button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',active?t('Parar exploração'):t('Explorar cenário'));button.title=active?t('Parar exploração'):t('Explorar cenário');$('home-explore-hint').hidden=!active;$('home').toggleAttribute('data-exploring',active);if(active&&document.activeElement?.closest?.('#home-chat'))document.activeElement.blur();}
 $('home-explore').addEventListener('click',()=>scene?.setExploring(!scene.exploring));
-// Reaching the room's book while exploring offers it: E or a tap reads it.
+// Reaching the room's computer while exploring offers it: E or a tap turns it on.
 let interactTimer=0;
 let games=null;
 const interactLabel=id=>GAMES[id]?t(GAMES[id].play):'';

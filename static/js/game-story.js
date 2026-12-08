@@ -1,21 +1,22 @@
 import * as T from '../vendor/three.module.min.js';
-import {BOOK} from './home-room.js';
+import {CRT,PADS} from './home-room.js';
 import {getLang} from './i18n.js';
 import {STORY,ENDINGS,START,wrap} from './story-script.js';
 
-// The glowing book opens an 8-bit computer on screen: 256x192 pixels scaled
-// up with a coloured border and a 15-colour palette, all drawn in code (no
-// image assets). Each story node draws a small pixel scene with a 16x16
-// robot, types its text letter by letter and offers two choices with a
-// shrinking timer. Keyboard (arrows, 1/2, Enter), mouse and touch work: the
-// two choices are big buttons under the screen, red on the left and blue on
-// the right; the other menus are real buttons laid over the canvas rows. The 3D robot stands in the
-// room in front of the book and reacts with its face (ADR 0024).
+// The old computer on the room's desk runs an 8-bit story: 256x192 pixels
+// with a coloured border and a 15-colour palette, all drawn in code (no image
+// assets) onto the CRT's own screen in 3D, while the camera zooms in on it.
+// Each story node draws a small pixel scene with a 16x16 robot, types its
+// text letter by letter and writes two choices on the screen, one in red and
+// one in blue: the giant red and blue buttons on the desk pick them. The
+// buttons and the menu rows are real (transparent) buttons laid over their
+// place on screen, so keyboard (arrows, 1/2, Enter), mouse and touch all
+// work. The 3D robot stands beside the desk and reacts with its face (ADR 0024).
 export const SCREEN={width:256,height:192,scene:112};
 export const PALETTE=['#000000','#0000d7','#d70000','#d700d7','#00d700','#00d7d7','#d7d700','#d7d7d7','#000000','#0000ff','#ff0000','#ff00ff','#00ff00','#00ffff','#ffff00','#ffffff'];
 const K=0,B=1,R=2,M=3,G=4,C=5,Y=6,Wn=7,BB=9,BR=10,BM=11,BG=12,BC=13,BY=14,BW=15;
 const W=SCREEN.width,H=SCREEN.height,SH=SCREEN.scene,CHOICE_SECONDS=10,TYPE_RATE=45,STORE='sato-story-endings',TIMER_STORE='sato-story-timer';
-const STAND=new T.Vector3(2.3,0,-.75),BOOK_YAW=Math.atan2(BOOK.x-STAND.x,BOOK.z-STAND.z);
+const STAND=new T.Vector3(2.05,0,-1.55),DESK_YAW=Math.atan2(CRT.x-STAND.x,CRT.z-STAND.z),FRAME={w:288,h:216,x:16,y:12};
 
 // 5x7 capitals; accents are drawn as separate marks above (or below) them.
 const GLYPHS={
@@ -58,6 +59,7 @@ export function textOf(node,lang=getLang()){return (lang==='en'?node.en:node.pt)
 export function loadFound(){try{const list=JSON.parse(localStorage.getItem(STORE)||'[]');return Array.isArray(list)?[...new Set(list.filter(id=>Number.isInteger(id)&&id>=0&&id<ENDINGS.length))]:[];}catch{return [];}}
 
 export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=()=>{},onEnding=()=>{},onDefend=()=>{}}){
+ const crt=world.getObjectByName('room-crt-screen'),pads=['red','blue'].map(side=>world.getObjectByName(`room-button-${side}`));
  const L=(pt,en)=>getLang()==='en'?en:pt;
  // DOM: monitor border, the canvas, buttons over the menu rows, a live region.
  const screen=document.createElement('div');screen.className='story-screen';
@@ -67,7 +69,18 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
  const buttons=document.createElement('div');buttons.className='story-options';buttons.setAttribute('role','group');
  const choices=document.createElement('div');choices.className='story-choices';choices.setAttribute('role','group');
  const live=document.createElement('p');live.className='sr-only';live.setAttribute('aria-live','polite');
- display.append(canvas,buttons);border.append(display);screen.append(border,choices,live);layer.append(screen);
+ // Outside the choices the red button moves through a menu and the blue one confirms.
+ const keys=document.createElement('div');keys.className='story-pads';
+ const padButtons=[['left',L('Botão vermelho: mudar opção','Red button: change option')],['right',L('Botão azul: confirmar','Blue button: confirm')]].map(([side,label],i)=>{
+  const button=document.createElement('button');button.type='button';button.className='story-pad';button.dataset.side=side;button.setAttribute('aria-label',label);
+  button.addEventListener('click',event=>{event.stopPropagation();pad(i);});return button;});
+ keys.append(...padButtons);
+ display.append(canvas,buttons);border.append(display);screen.append(border,choices,keys,live);layer.append(screen);
+ // The picture reaches the CRT through a texture: the 256x192 canvas inside its border.
+ const tv=document.createElement('canvas');tv.width=FRAME.w;tv.height=FRAME.h;const tvx=tv.getContext('2d');tvx.imageSmoothingEnabled=false;
+ const texture=new T.CanvasTexture(tv);texture.colorSpace=T.SRGBColorSpace;texture.magFilter=T.NearestFilter;texture.minFilter=T.LinearFilter;
+ const idle=crt?.material.map;if(crt)crt.material.map=texture;
+ let borderFill=PALETTE[B],pressed=[0,0];
  const box=()=>menu?.kind==='choice'?choices:buttons,inMenu=el=>buttons.contains(el)||choices.contains(el);
  function mark(){[...box().children].forEach((button,i)=>{button.dataset.selected=String(i===menu.index);});}
  const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
@@ -92,7 +105,7 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
  // State.
  let phase='idle',time=0,phaseAt=0,nodeId=START,node=STORY[START],lines=[],shown=0,beeped=0,menu=null,choiceLeft=CHOICE_SECONDS,lastChoice=START;
  let done=false,found=loadFound(),timerOn=(()=>{try{const v=localStorage.getItem(TIMER_STORE);return v===null?!reduced():v==='on';}catch{return !reduced();}})();
- let bot={x:128,dir:0},blinkAt=2,yaw=BOOK_YAW,shakeTimer=0,endingAt=-1,loadingAt=0;
+ let bot={x:128,dir:0},blinkAt=2,yaw=DESK_YAW,shakeUntil=0,endingAt=-1,loadingAt=0,zoom=0;
  const typedLength=()=>lines.reduce((n,line)=>n+[...line].length,0);
  const typing=()=>phase==='node'&&shown<typedLength();
 
@@ -117,7 +130,9 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
  }
  function clearMenu(){const focused=inMenu(document.activeElement);menu=null;buttons.replaceChildren();choices.replaceChildren();if(focused)layer.focus({preventScroll:true});}
  function select(i,beep=true){if(!menu||i===menu.index||i<0||i>=menu.items.length)return;menu.index=i;mark();if(beep)sound('cursor');if(inMenu(document.activeElement))box().children[i]?.focus({preventScroll:true});}
- function confirm(){if(!menu)return;const item=menu.items[menu.index];sound('choose');item.action();}
+ function confirm(){if(!menu)return;const item=menu.items[menu.index];if(menu.kind==='choice')pressed[menu.index]=.22;else pressed[1]=.22;sound('choose');item.action();}
+ // The desk's buttons: red moves through a menu, blue confirms; both skip the typing.
+ function pad(i){if(phase==='idle'||phase==='boot')return;if(typing()){pressed[i]=.22;finishTyping();return;}if(endingAt>=0){pressed[i]=.22;ending();return;}if(!menu)return;if(menu.kind==='choice'){select(i,false);confirm();return;}if(i===0){pressed[0]=.22;select((menu.index+1)%menu.items.length);}else confirm();}
 
  // Screens.
  function titleMenu(){
@@ -152,13 +167,13 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
  function ending(){
   const info=ENDINGS[node.ending];endingAt=-1;setPhase('ending');setBorder(KIND_COLOR[info.kind]===BR?R:info.kind==='true'?Y:G);
   sound(info.kind==='bad'?'bad':'good');rig.face.mood(info.kind==='bad'?'ouch':'happy',info.kind==='bad'?1.6:3);
-  if(info.kind==='bad'&&!reduced()){screen.classList.remove('story-shake');void screen.offsetWidth;screen.classList.add('story-shake');clearTimeout(shakeTimer);shakeTimer=setTimeout(()=>screen.classList.remove('story-shake'),600);}
+  if(info.kind==='bad'&&!reduced())shakeUntil=time+.5;
   const items=[{label:L('VOLTAR À ÚLTIMA ESCOLHA','BACK TO THE LAST CHOICE'),action:()=>go(lastChoice)},{label:L('RECOMEÇAR','START OVER'),action:()=>go(START)}];
   if(node.defend)items.push({label:L('DEFENDER O LAB','DEFEND THE LAB'),action:()=>onDefend()});
   items.forEach((item,i)=>{item.rect=[28,128+i*14,200,12];});setMenu(items,{kind:'ending'});
   say(`${info.kind==='bad'?L('Fim','The end'):L('Final','Ending')}: ${sentence(L(info.pt,info.en))}. ${L(`Finais descobertos: ${found.length} de 8.`,`Endings found: ${found.length} of 8.`)}`);
  }
- function setBorder(c,stripes){border.style.background=stripes||PALETTE[c];}
+ function setBorder(c,stripes){borderFill=stripes||PALETTE[c];}
 
  // Drawing.
  function drawScene(scene,t){
@@ -246,11 +261,17 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
  function drawMenu(){
   if(!menu)return;
   // The choices are the red and blue buttons under the screen.
-  if(menu.kind==='choice'){const on=reduced()||Math.floor(time*2)%2;print('<',8,166,on?BR:R,2);print('>',W-18,166,on?BC:C,2);centre(L('ESCOLHA','CHOOSE'),168,BW);return;}
+  if(menu.kind==='choice'){menu.items.forEach((item,i)=>{const y=160+i*12,c=i?BC:BR,on=i===menu.index;rect(4,y,5,7,c);if(on)rect(12,y-2,width(item.label)+4,11,i?B:R);print(item.label,14,y,on?BW:c);});return;}
   menu.items.forEach((item,i)=>{const [x,y,w,h]=item.rect,on=i===menu.index;if(on)rect(x,y,w,h,BW);
    const label=item.label;print(label,menu.kind==='choice'||menu.kind==='next'?x+4:x+(w-width(label))/2,y+3,on?K:menu.kind==='choice'?BC:BW);});
  }
- function draw(){
+ function draw(){paint();compose();}
+ function compose(){
+  if(typeof borderFill==='string'){tvx.fillStyle=borderFill;tvx.fillRect(0,0,FRAME.w,FRAME.h);}
+  else for(let y=-borderFill.o,i=0;y<FRAME.h;y+=borderFill.size,i++){tvx.fillStyle=i%2?borderFill.b:borderFill.a;tvx.fillRect(0,y,FRAME.w,borderFill.size);}
+  tvx.drawImage(canvas,FRAME.x,FRAME.y);texture.needsUpdate=true;
+ }
+ function paint(){
   ctx.clearRect(0,0,W,H);
   if(phase==='boot'){
    rect(0,0,W,H,Wn);if(time-loadingAt>.5){print('PROGRAM: CODIGO-FONTE',8,8,K);}
@@ -262,7 +283,7 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
    const glow=reduced()||Math.floor(time*3)%2;print('CÓDIGO-FONTE',(W-width('CÓDIGO-FONTE',2))/2,22,glow?BY:Y,2);
    centre(L('UMA HISTÓRIA COM 8 FINAIS','A STORY WITH 8 ENDINGS'),46,BC);
    robot(120,70,{eyes:blink(time)});rect(118,88,20,2,B);
-   drawMenu();centre(L('SETAS + ENTER  /  TOQUE','ARROWS + ENTER  /  TAP'),178,Wn);return;
+   drawMenu();const hint=[L(' MUDAR','CHANGE'),L('  OK','  OK')],x0=(W-width(hint[0])-width(hint[1])-30)/2;rect(x0,178,5,7,BR);print(hint[0],x0+8,178,Wn);rect(x0+width(hint[0])+22,178,5,7,BC);print(hint[1],x0+width(hint[0])+30,178,Wn);return;
   }
   if(phase==='gallery'){
    rect(0,0,W,H,K);centre(L(`FINAIS DESCOBERTOS ${found.length}/8`,`ENDINGS FOUND ${found.length}/8`),8,BW);
@@ -301,23 +322,43 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
  function finishTyping(){shown=typedLength();}
  document.addEventListener('keydown',key);display.addEventListener('pointerdown',tap);
 
- // 3D robot: stands in front of the book; turns to the camera when it
- // talks to whoever is on the other side of the screen.
- const cameraAt=new T.Vector3(),lookAt=new T.Vector3();
+ // The camera leaves the exploration view and zooms in on the computer: the
+ // screen and the button box fill the frame, the robot stands beside the desk
+ // and turns to the camera when it talks to whoever is on the other side.
+ const cameraAt=new T.Vector3(),lookAt=new T.Vector3(CRT.x,1.27,CRT.z),fromAt=camera.position.clone(),fromLook=new T.Vector3(),view=new T.Vector3(),point=new T.Vector3();
+ camera.getWorldDirection(fromLook);fromLook.multiplyScalar(4).add(fromAt);
+ let size={w:1,h:1};
  function frame(w,h){
-  const wide=w/h>1.2;camera.fov=wide?38:58;camera.aspect=w/h;
-  if(wide)camera.setViewOffset(w*1.7,h,0,0,w,h);else camera.setViewOffset(w,h*1.6,0,0,w,h);
-  camera.updateProjectionMatrix();
-  cameraAt.set(STAND.x-5.4,2.6,STAND.z-2.3);lookAt.set(STAND.x,1.05,STAND.z);camera.position.copy(cameraAt);camera.lookAt(lookAt);camera.updateMatrixWorld(true);
+  size={w,h};const aspect=w/h,wide=aspect>1.2;camera.clearViewOffset();camera.fov=wide?40:56;camera.aspect=aspect;camera.updateProjectionMatrix();
+  // Wide screens fit the whole computer; tall ones fit the screen across.
+  const half=Math.tan(T.MathUtils.degToRad(camera.fov/2)),distance=Math.max(.6/half,(aspect>=1?.63:.44)/(half*aspect));
+  cameraAt.set(0,.2,1).normalize().multiplyScalar(distance).add(lookAt);place();
+ }
+ function place(){
+  const t=reduced()?1:T.MathUtils.smoothstep(zoom,0,1);
+  camera.position.lerpVectors(fromAt,cameraAt,t);view.lerpVectors(fromLook,lookAt,t);
+  if(time<shakeUntil){camera.position.x+=(Math.random()-.5)*.03;camera.position.y+=(Math.random()-.5)*.03;}
+  camera.lookAt(view);camera.updateMatrixWorld(true);
+ }
+ // The transparent buttons follow their 3D places on screen.
+ function project(x,y,z){point.set(x,y,z).project(camera);return [(point.x+1)/2*size.w,(1-point.y)/2*size.h];}
+ function overlay(){
+  const [x0,y0]=project(CRT.x-CRT.width/2,CRT.y+CRT.height/2,CRT.z),[x1,y1]=project(CRT.x+CRT.width/2,CRT.y-CRT.height/2,CRT.z);
+  // The canvas sits inside the border, as on the texture.
+  const sx=(x1-x0)/FRAME.w,sy=(y1-y0)/FRAME.h;
+  Object.assign(display.style,{left:`${x0+FRAME.x*sx}px`,top:`${y0+FRAME.y*sy}px`,width:`${W*sx}px`,height:`${H*sy}px`});
+  const spots=[PADS.red,PADS.blue].map(x=>{const [cx,cy]=project(x,PADS.y,PADS.z),[ex]=project(x+PADS.radius,PADS.y,PADS.z),r=Math.max(22,(ex-cx)*1.25);return {left:`${cx-r}px`,top:`${cy-r}px`,width:`${r*2}px`,height:`${r*2}px`};});
+  [...choices.children].forEach((button,i)=>Object.assign(button.style,spots[i]||{}));padButtons.forEach((button,i)=>Object.assign(button.style,spots[i]));
+  keys.hidden=menu?.kind==='choice';
  }
  function update(dt){
   dt=Math.min(dt,.1);time+=dt;
   rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;
-  const faceCamera=phase==='node'&&node.look,target=faceCamera?Math.atan2(cameraAt.x-STAND.x,cameraAt.z-STAND.z):BOOK_YAW;
+  const faceCamera=phase==='node'&&node.look,target=faceCamera?Math.atan2(cameraAt.x-STAND.x,cameraAt.z-STAND.z):DESK_YAW;
   yaw+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*Math.min(1,dt*4);rig.root.rotation.y=yaw;
   if(phase==='boot'){
    const age=time-loadingAt;
-   if(age<1.6&&!reduced()){const a=PALETTE[Math.floor(age*8)%2?BC:BR],b=PALETTE[Math.floor(age*8)%2?BY:B],o=Math.floor(Math.random()*12);setBorder(0,`repeating-linear-gradient(0deg,${a} ${o}px,${a} ${o+5}px,${b} ${o+5}px,${b} ${o+11}px)`);}
+   if(age<1.6&&!reduced()){const a=PALETTE[Math.floor(age*8)%2?BC:BR],b=PALETTE[Math.floor(age*8)%2?BY:B],o=Math.floor(Math.random()*12);setBorder(0,{a,b,o,size:6});}
    if(age>(reduced()?.4:2.4))title();
   }else if(phase==='node'){
    const total=typedLength();
@@ -328,11 +369,14 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
    const goal=node.walk??128,step=40*dt;bot.dir=Math.abs(goal-bot.x)<1?0:Math.sign(goal-bot.x);bot.x+=T.MathUtils.clamp(goal-bot.x,-step,step);
    if(node.scene==='glitch'&&!reduced())setBorder(Math.floor(time*10)%7+1);
   }
+  zoom=Math.min(1,zoom+dt/1.3);place();overlay();
+  pressed=pressed.map((left,i)=>{const pad=pads[i];if(pad){pad.position.y=pad.userData.rest-(left>0?.035:0);pad.material.emissiveIntensity=(menu?.kind==='choice'&&menu.index===i)||left>0?2.4:1.2;}return Math.max(0,left-dt);});
   draw();
  }
  function start(){if(phase!=='idle')return;loadingAt=time;setPhase('boot');sound('loading');setBorder(K);rig.face.mood('wide',2);draw();}
  function dispose(){
-  document.removeEventListener('keydown',key);clearTimeout(shakeTimer);screen.remove();patterns.clear();rig.face.reset?.();
+  document.removeEventListener('keydown',key);screen.remove();patterns.clear();rig.face.reset?.();
+  if(crt)crt.material.map=idle;texture.dispose();pads.forEach(pad=>{if(pad)pad.position.y=pad.userData.rest;});
   camera.clearViewOffset();camera.updateProjectionMatrix();phase='idle';
  }
  return {start,update,frame,dispose,finish(){},get phase(){return phase;},get stats(){return {found:[...found],node:nodeId};},
