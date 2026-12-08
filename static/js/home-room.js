@@ -1,8 +1,8 @@
 import * as T from '../vendor/three.module.min.js';
 import {createAsciiKit} from './ascii-material.js';
 
-// The default scenario: a small bedroom at night. A bed under the window, a
-// desk with a book on it, and the night sky outside. With the ASCII art
+// The default scenario: a small bedroom. A window right behind the robot, a
+// desk with a book on it, and the visitor's own sky outside. With the ASCII art
 // setting on, every surface prints as text and the sky turns into code rain
 // (see ascii-material.js). The robot stands on the rug at the origin; the
 // camera's front view looks at the back wall from inside the room.
@@ -16,22 +16,39 @@ function plankTexture(){
  const map=new T.CanvasTexture(canvas);map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(6,6);map.magFilter=T.NearestFilter;return map;
 }
 
-// Night sky behind the window: a few stars, a moon and a skyline with lit windows.
-function skyTexture(){
- const canvas=document.createElement('canvas');canvas.width=64;canvas.height=48;const ctx=canvas.getContext('2d');let seed=11;
+// The sky behind the window follows the visitor's own clock: stars, moon and
+// lit windows at night, a warm horizon at dawn and dusk, sun and clouds by day.
+const mix=(a,b,t)=>{const p=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));const x=p(a),y=p(b);return `#${x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')}`;};
+const clamp=v=>Math.min(1,Math.max(0,v));
+export function skyLight(date=new Date()){
+ const hour=date.getHours()+date.getMinutes()/60,sun=Math.sin(Math.PI*(hour-6)/12);
+ return {hour,sun,day:clamp((sun+.08)/.33),glow:clamp(1-Math.abs(sun+.02)/.28)};
+}
+function paintSky(ctx,date){
+ const {hour,sun,day,glow}=skyLight(date);let seed=11;
  const random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
  // Only the middle of this plane shows through the window: the horizon sits
- // a little below its centre, the moon a little above.
- const horizon=30,sky=ctx.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,'#050a1d');sky.addColorStop(.75,'#16244a');sky.addColorStop(1,'#33406e');ctx.fillStyle=sky;ctx.fillRect(0,0,64,horizon);
- ctx.fillStyle='#070a14';ctx.fillRect(0,horizon,64,48-horizon);
- for(let i=0;i<40;i++){const v=120+Math.floor(random()*135);ctx.fillStyle=`rgba(${v},${v},${Math.min(255,v+30)},${.5+random()*.5})`;ctx.fillRect(Math.floor(random()*64),Math.floor(random()*(horizon-4)),1,1);}
- ctx.fillStyle='#f4ecc8';ctx.beginPath();ctx.arc(37,17,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#0f1a3a';ctx.beginPath();ctx.arc(38.4,16.2,2.6,0,Math.PI*2);ctx.fill();
- let x=0;while(x<64){const w=3+Math.floor(random()*5),h=2+Math.floor(random()*7);ctx.fillStyle='#0a0e1c';ctx.fillRect(x,horizon-h,w,h+2);
-  for(let wy=horizon-h+1;wy<horizon+1;wy+=2)for(let wx=x+1;wx<x+w-1;wx+=2)if(random()<.35){ctx.fillStyle=random()<.7?'#ffd27a':'#9fd8ff';ctx.fillRect(wx,wy,1,1);}
+ // a little below its centre.
+ const horizon=30,sky=ctx.createLinearGradient(0,0,0,horizon);
+ sky.addColorStop(0,mix('#050a1d','#2f7fd0',day));sky.addColorStop(.75,mix('#16244a','#73b3ea',day));sky.addColorStop(1,mix(mix('#33406e','#bfe0f5',day),'#f2995a',glow*.85));
+ ctx.fillStyle=sky;ctx.fillRect(0,0,64,horizon);
+ ctx.fillStyle=mix('#070a14','#3b4656',day);ctx.fillRect(0,horizon,64,48-horizon);
+ for(let i=0;i<40;i++){const v=120+Math.floor(random()*135),x=Math.floor(random()*64),y=Math.floor(random()*(horizon-4)),a=(.5+random()*.5)*(1-day);if(a>.05){ctx.fillStyle=`rgba(${v},${v},${Math.min(255,v+30)},${a})`;ctx.fillRect(x,y,1,1);}}
+ // Sun or moon crossing the window from left to right.
+ const arc=((hour+18)%12)/12,body={x:6+arc*52,y:horizon-6-Math.abs(sun)*15};
+ if(sun>-.1){ctx.fillStyle=`rgba(255,${Math.round(190+60*day)},${Math.round(120+100*day)},.35)`;ctx.beginPath();ctx.arc(body.x,body.y,5,0,Math.PI*2);ctx.fill();ctx.fillStyle=mix('#ffb15c','#fff6d0',day);ctx.beginPath();ctx.arc(body.x,body.y,3,0,Math.PI*2);ctx.fill();}
+ else{ctx.fillStyle='#f4ecc8';ctx.beginPath();ctx.arc(body.x,body.y,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#0f1a3a';ctx.beginPath();ctx.arc(body.x+1.4,body.y-.8,2.6,0,Math.PI*2);ctx.fill();}
+ if(day>.3){ctx.fillStyle=`rgba(255,255,255,${(day-.3)*.9})`;for(const [x,y,w] of [[8,8,9],[12,6,6],[40,12,11],[45,10,6],[24,18,7]])ctx.fillRect(x,y,w,2);}
+ let x=0;while(x<64){const w=3+Math.floor(random()*5),h=2+Math.floor(random()*7);ctx.fillStyle=mix('#0a0e1c','#56657a',day);ctx.fillRect(x,horizon-h,w,h+2);
+  for(let wy=horizon-h+1;wy<horizon+1;wy+=2)for(let wx=x+1;wx<x+w-1;wx+=2){const lit=random()<.35,warm=random()<.7;if(lit&&day<.6){ctx.fillStyle=warm?'#ffd27a':'#9fd8ff';ctx.fillRect(wx,wy,1,1);}else if(day>.5){ctx.fillStyle='#9fb6cc';ctx.fillRect(wx,wy,1,1);}}
   x+=w+Math.floor(random()*2);}
- const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;return map;
 }
-// The monitor shows an editor: coloured lines of code on a dark page.
+function skyTexture(){
+ const canvas=document.createElement('canvas');canvas.width=64;canvas.height=48;const ctx=canvas.getContext('2d');paintSky(ctx,new Date());
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;
+ let minute=-1;map.userData.refresh=()=>{const now=new Date(),key=now.getHours()*60+now.getMinutes();if(key===minute)return;minute=key;paintSky(ctx,now);map.needsUpdate=true;};
+ return map;
+}// The monitor shows an editor: coloured lines of code on a dark page.
 function codeTexture(){
  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=40;const ctx=canvas.getContext('2d');let seed=5;
  const random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
@@ -54,10 +71,11 @@ export function createHomeRoom(root,art,{ascii=false}={}){
  const metal=M({color:'#33383d',print:'#5c6266'}),screen=M({color:'#000',emissive:'#ffffff',emissiveMap:codeTexture(),tone:4}),lampGlow=M({color:'#fff1c4',emissive:'#b8913f',print:'#dcd2a8',tone:.75});
  const {minX,maxX,minZ,maxZ,height}=ROOM,w=maxX-minX,d=maxZ-minZ,cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;
 
- // Shell, with a window opening in the back wall above the bed.
+ // Shell, with a window opening in the back wall behind the robot, so the
+// opening view frames it.
  box(root,w,.1,d,floor,cx,-.05,cz).name='room-floor';
  box(root,w,.1,d,ceiling,cx,height+.05,cz).name='room-ceiling';
- const win={x0:-4.7,x1:-2.3,y0:1.35,y1:3.35};
+ const win={x0:-1.3,x1:1.3,y0:1.35,y1:3.45};
  box(root,win.x0-minX,height,.2,wall,(minX+win.x0)/2,height/2,minZ-.1);
  box(root,maxX-win.x1,height,.2,wall,(win.x1+maxX)/2,height/2,minZ-.1);
  box(root,win.x1-win.x0,win.y0,.2,wall,(win.x0+win.x1)/2,win.y0/2,minZ-.1);
@@ -71,9 +89,9 @@ export function createHomeRoom(root,art,{ascii=false}={}){
  const wx=(win.x0+win.x1)/2,wy=(win.y0+win.y1)/2;
  for(const [x,y,bw,bh] of [[wx,win.y0,win.x1-win.x0+.2,.1],[wx,win.y1,win.x1-win.x0+.2,.1],[win.x0,wy,.1,win.y1-win.y0],[win.x1,wy,.1,win.y1-win.y0],[wx,wy,.06,win.y1-win.y0],[wx,wy,win.x1-win.x0,.06]])box(root,bw,bh,.14,trim,x,y,minZ-.04);
  box(root,win.x1-win.x0+.5,.08,.34,trim,wx,win.y0-.06,minZ+.1);
- const rain=new T.Mesh(new T.PlaneGeometry(9,6),M({color:'#000',emissive:'#ffffff',emissiveMap:skyTexture(),rain:true,boost:1.3}));rain.position.set(wx,wy,minZ-1.4);rain.name='room-rain';root.add(rain);
+ const sky=skyTexture(),rain=new T.Mesh(new T.PlaneGeometry(9,6),M({color:'#000',emissive:'#ffffff',emissiveMap:sky,rain:true,boost:1.3}));rain.position.set(wx,wy,minZ-1.4);rain.name='room-rain';root.add(rain);
 
- // Bed along the left wall, head under the window.
+ // Bed in the back left corner, head against the wall.
  const bed={x0:minX,x1:minX+2.25,z0:minZ,z1:minZ+3};
  const bx=(bed.x0+bed.x1)/2,bz=(bed.z0+bed.z1)/2;
  box(root,bed.x1-bed.x0,.36,bed.z1-bed.z0,wood,bx,.26,bz);
@@ -134,6 +152,6 @@ export function createHomeRoom(root,art,{ascii=false}={}){
   setAscii:kit.setAscii,get ascii(){return kit.ascii;},get asciiLevel(){return kit.level;},
   // The book breathes; brighter while the robot is close enough to read it.
   highlight(id){near=id==='story';},
-  tick(time){kit.tick(time);const m=bookGlow();m.emissiveIntensity=(near?2.2:1)+(time?Math.sin(time*2.4)*.45:0);},
+  tick(time){kit.tick(time);sky.userData.refresh();const m=bookGlow();m.emissiveIntensity=(near?2.2:1)+(time?Math.sin(time*2.4)*.45:0);},
  };
 }
