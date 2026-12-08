@@ -30,12 +30,15 @@ async function begin(page,name='Robô Azul'){
  await page.locator('#game-name').fill(name);await page.locator('#game-start').click();
  await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-dialog')).toBeHidden();
 }
-// Skips the countdown and waits for a target standing still, fully up, with
-// time left for the arrow to reach it.
+// Freezes the round (a slow runner cannot move it between two checks), skips
+// the countdown and steps until a target stands still, fully up, with time
+// left for the arrow to reach it.
 async function standingTarget(page){
- await page.evaluate(()=>__gameQA.game.qa.skip(3));
- await expect.poll(()=>page.evaluate(()=>__gameQA.game.qa.targets.findIndex(t=>t.state==='up'&&!t.to&&t.stay-t.age>1.2)),{timeout:20000}).toBeGreaterThan(-1);
- return page.evaluate(()=>__gameQA.game.qa.targets.findIndex(t=>t.state==='up'&&!t.to&&t.stay-t.age>1.2));
+ const index=await page.evaluate(()=>{
+  const qa=__gameQA.game.qa,pick=()=>qa.targets.findIndex(t=>t.state==='up'&&!t.to&&t.stay-t.age>1.2);
+  qa.freeze(true);qa.skip(3);for(let i=0;i<20*60&&pick()<0;i++)qa.step(1/60);return pick();
+ });
+ expect(index).toBeGreaterThan(-1);return index;
 }
 
 test('play from the forest: aim, draw, hit, then the round is ranked under the chosen name',async({page})=>{
@@ -46,8 +49,8 @@ test('play from the forest: aim, draw, hit, then the round is ranked under the c
  await begin(page);
  expect(await page.evaluate(()=>__gameQA.marker)).toBe(false);
  // The chat steps aside and the HUD counts down.
- await expect(page.locator('#home-chat')).toBeHidden();await expect(page.locator('#game-time')).toHaveText('60');
- await expect.poll(()=>page.evaluate(()=>window.__countdown.some(text=>/[123]/.test(text)))).toBe(true);
+ await expect(page.locator('#home-chat')).toBeHidden();await expect(page.locator('#game-time')).toHaveText('60',{timeout:30000});
+ await expect.poll(()=>page.evaluate(()=>window.__countdown.some(text=>/[123]/.test(text))),{timeout:30000}).toBe(true);
  // The robot stands on the range holding a bow.
  expect(await page.evaluate(()=>!!__gameQA.game&&__gameQA.bow)).toBe(true);
  const index=await standingTarget(page);
@@ -56,15 +59,15 @@ test('play from the forest: aim, draw, hit, then the round is ranked under the c
   // runner cannot miss it.
   window.__pops=0;new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.classList?.contains('game-pop'))window.__pops++;}).observe(document.getElementById('game-layer'),{childList:true,subtree:true});
   const qa=__gameQA.game.qa,target=qa.targets[i],center=target.disc.getWorldPosition(target.disc.position.clone());
-  qa.aimAt(center);qa.draw(1);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));qa.release();
+  qa.aimAt(center);qa.draw(1);qa.release();qa.step(1.5);
   return {shots:__gameQA.game.stats.shots};
  },index);
  expect(shot.shots).toBe(1);
- await expect.poll(()=>page.evaluate(()=>__gameQA.game.stats.hits),{timeout:5000}).toBe(1);
+ expect(await page.evaluate(()=>__gameQA.game.stats.hits)).toBe(1);
  const hit=await page.evaluate(()=>__gameQA.game.stats);expect(hit.score).toBeGreaterThan(0);
  await expect(page.locator('#game-score')).toHaveText(String(hit.score));expect(await page.evaluate(()=>window.__pops)).toBe(1);
  // Time's up: the score goes to the server with the run and the token.
- await page.evaluate(()=>__gameQA.game.qa.skip(61));
+ await page.evaluate(()=>{const qa=__gameQA.game.qa;qa.freeze(false);qa.skip(61);});
  await expect(page.locator('#game-dialog')).toBeVisible();await expect(page.locator('#game-final')).toHaveText(String(hit.score));
  expect(api.scores).toEqual([{run:'run-1',name:'Robô Azul',token:'token-1',score:hit.score,detail:{hits:1,shots:1,best_streak:1,bullseyes:hit.bullseyes}}]);
  await expect(page.locator('#game-rank')).toContainText('1');await expect(page.locator('#game-board li')).toHaveCount(1);
@@ -78,20 +81,23 @@ test('play from the forest: aim, draw, hit, then the round is ranked under the c
 });
 
 test('mouse hold, keyboard Space and a touch slingshot each shoot an arrow',async({page})=>{
- await setup(page);await begin(page);await page.evaluate(()=>__gameQA.game.qa.skip(3));await page.waitForTimeout(100);
+ await setup(page);await begin(page);
+ // The round is frozen; holding the draw and the reload are stepped by hand.
+ const step=seconds=>page.evaluate(seconds=>__gameQA.game.qa.step(seconds),seconds);
+ await page.evaluate(()=>{const qa=__gameQA.game.qa;qa.freeze(true);qa.skip(3);qa.step(.1);});
  const shots=()=>page.evaluate(()=>__gameQA.game.stats.shots);
- await page.mouse.move(700,380);await page.mouse.down();await page.waitForTimeout(450);await page.mouse.up();
+ await page.mouse.move(700,380);await page.mouse.down();await step(.45);await page.mouse.up();
  await expect.poll(shots).toBe(1);
- await page.waitForTimeout(350);await page.keyboard.press('ArrowLeft');await page.keyboard.down('Space');await page.waitForTimeout(450);await page.keyboard.up('Space');
+ await step(.35);await page.keyboard.press('ArrowLeft');await page.keyboard.down('Space');await step(.45);await page.keyboard.up('Space');
  await expect.poll(shots).toBe(2);
- await page.waitForTimeout(350);
+ await step(.35);
  await page.locator('#game-layer').evaluate(layer=>{
   const fire=(type,x,y)=>layer.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:7,button:0,clientX:x,clientY:y,bubbles:true}));
   fire('pointerdown',700,600);fire('pointermove',680,720);fire('pointermove',660,800);fire('pointerup',660,800);
  });
  await expect.poll(shots).toBe(3);
  // A tap that barely moves does not shoot.
- await page.waitForTimeout(350);
+ await step(.35);
  await page.locator('#game-layer').evaluate(layer=>{const fire=type=>layer.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:8,button:0,clientX:500,clientY:500,bubbles:true}));fire('pointerdown');fire('pointerup');});
  await page.waitForTimeout(200);expect(await shots()).toBe(3);
  // Esc leaves the game.

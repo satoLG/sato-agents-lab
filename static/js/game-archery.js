@@ -223,10 +223,16 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,reduced=(
  document.addEventListener('keydown',keydown);document.addEventListener('keyup',keyup);
 
  // The round runs on the wall clock, even when frames are slow.
- let wall=performance.now();
+ // Tests can freeze it and step the round by hand, so a slow machine cannot
+ // change what happens between two checks.
+ let wall=performance.now(),frozen=false;
  function update(){
   if(disposed)return;
-  const now=performance.now(),dt=Math.min(.25,(now-wall)/1000);wall=now;
+  const now=performance.now(),dt=frozen?0:Math.min(.25,(now-wall)/1000);wall=now;
+  advance(dt);
+  reticle.style.translate=`${aim.x}px ${aim.y}px`;reticle.style.setProperty('--power',input.power.toFixed(3));reticle.dataset.drawing=String(input.draw);
+ }
+ function advance(dt){
   if(running){
    clock+=dt;
    for(const key of input.keys){const [x,y]=AIM_KEYS[key];aim.x=T.MathUtils.clamp(aim.x+x*dt*Math.min(width,height)*.55,0,width);aim.y=T.MathUtils.clamp(aim.y+y*dt*Math.min(width,height)*.55,0,height);aim.set=true;}
@@ -239,7 +245,6 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,reduced=(
    hud();
   }
   worldAim();poseRobot();moveTargets(dt);flyArrows(dt);
-  reticle.style.translate=`${aim.x}px ${aim.y}px`;reticle.style.setProperty('--power',input.power.toFixed(3));reticle.dataset.drawing=String(input.draw);
  }
  function finish(){
   if(phase==='over')return;phase='over';running=false;input.draw=false;input.power=0;hud();
@@ -262,5 +267,5 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,reduced=(
  }
  return {start,update,frame,dispose,finish,get phase(){return phase;},get stats(){return {...stats};},
   // For tests: aim at a world point, and hold the draw for a given power.
-  qa:{targets,arrows,aimAt(point){const p=point.clone().project(camera);aim.x=(p.x+1)*width/2;aim.y=(1-p.y)*height/2;aim.set=true;},draw(power){input.mode='hold';input.draw=true;input.power=power;},release:shoot,skip(seconds){clock+=seconds;}}};
+  qa:{targets,arrows,aimAt(point){const p=point.clone().project(camera);aim.x=(p.x+1)*width/2;aim.y=(1-p.y)*height/2;aim.set=true;},draw(power){input.mode='hold';input.draw=true;input.power=power;},release:shoot,skip(seconds){clock+=seconds;},freeze(value){frozen=value;wall=performance.now();},step(seconds,dt=1/60){for(let left=seconds;left>1e-9&&!disposed;left-=dt)advance(Math.min(dt,left));}}};
 }

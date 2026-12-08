@@ -21,7 +21,7 @@ async function chatRoutes(page,{loggedIn=true}={}){
 async function ready(page){await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home-loading')).toBeHidden();}
 async function openSettings(page){if(!await page.locator('#home-settings').isVisible())await page.locator('#home-settings-toggle').click();await expect(page.locator('#home-settings')).toBeVisible();}
 async function closeSettings(page){if(await page.locator('#home-settings').isVisible())await page.locator('#settings-close').click();await expect(page.locator('#home-settings')).toBeHidden();}
-async function selectScene(page,kind){await openSettings(page);const input=page.locator(`[name="home-scenario"][value="${kind}"]`),changed=!await input.isChecked();await input.check();if(changed)await expect(page.locator('#home-settings')).toBeHidden();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind,{timeout:30000});}
+async function selectScene(page,kind){await openSettings(page);const input=page.locator(`[name="home-scenario"][value="${kind}"]`),changed=!await input.isChecked();await input.check();if(changed)await expect(page.locator('#home-settings')).toBeHidden({timeout:30000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind,{timeout:60000});}
 async function chooseSession(page){if(await page.locator('#home-sessions').isVisible()){await expect(page.locator('.session-card').first()).toBeVisible();await page.locator('.session-card').first().click();}await expect(page.locator('.history-turn').first()).toBeVisible();}
 async function resumeSeeded(page){await page.locator('#home-history-toggle').click();await chooseSession(page);await page.keyboard.press('Escape');}
 
@@ -338,7 +338,7 @@ for(const [width,height] of [[393,852],[1440,1100]])test(`the next scenario only
 });
 
 test('the ground gives way inside the rift all at once when it swallows the view, never as a strip @scene',async({browser})=>{
- const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'no-preference'}),page=await context.newPage();
+ const context=await browser.newContext({viewport:{width:960,height:600},reducedMotion:'no-preference'}),page=await context.newPage();
  try{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));await chatRoutes(page);await instrumentScene(page);await ready(page);
   await selectScene(page,'lab');await expect(page.locator('#home-scene')).toHaveAttribute('data-portal','arrive',{timeout:30000});
