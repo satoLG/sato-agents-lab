@@ -102,6 +102,7 @@ def run_case(model, case):
             'seconds': round(seconds, 2), 'attempts': len(calls), 'cost': sum(c.get('cost', 0) for c in calls),
             'out_tokens': sum(c.get('out') or 0 for c in calls), 'answer': result['answer'],
             'plan': result['plan'], 'calls': calls,
+            'label': (result['plan'] or {}).get('label'),
             'correct': status == expected, 'fast': seconds <= LIMIT_SECONDS}
 
 
