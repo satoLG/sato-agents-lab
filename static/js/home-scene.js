@@ -23,7 +23,7 @@ const smooth=p=>{p=Math.max(0,Math.min(1,p));return p*p*(3-2*p);};
 // origin DEPTH behind it; times are seconds since the rift started to open.
 const GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=new T.Vector3(0,1,0);
 
-export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,ascii=false}={}){
+export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear}={}){
  // Nintendo 64 era textures with smooth edges: MSAA is nearly free on the
  // tile-based GPUs of phones, so it stays on unless the browser draws in
  // software (no GPU, or test runners), where it would cost every frame.
@@ -215,16 +215,12 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  }
  // Lights, exposure and fog of each scenario; the crossing renders both.
  const looks={
-  black:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:new T.FogExp2('#010302',.03)},
+  black:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:null},
+  room:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:new T.FogExp2('#010302',.03)},
   lab:{sky:1.4,ground:'#536775',sun:'#fff3e5',key:2.6,fill:.8,rim:1,exposure:1.1,fog:new T.FogExp2('#c0d2df',.017)},
   forest:{sky:1.15,ground:'#435a39',sun:'#ffe6ba',key:2.7,fill:.45,rim:.75,exposure:1.08,fog:new T.FogExp2('#a8c8cf',.068)},
  };
- // With the ASCII art on, the fog thickens into the dark behind the text
- // instead of veiling it in the scenario's haze.
- const ASCII_FOG=new T.Color('#010302');
- for(const look of Object.values(looks))look.haze=look.fog.color.clone();
- function tintFog(kind){const look=looks[kind];look.fog.color.copy(look.haze).lerp(ASCII_FOG,sets.get(kind)?.asciiLevel||0);}
- function applyLook(kind){const look=looks[kind];tintFog(kind);hemisphere.intensity=look.sky;hemisphere.groundColor.set(look.ground);key.color.set(look.sun);key.intensity=look.key;fill.intensity=look.fill;rim.intensity=look.rim;renderer.toneMappingExposure=look.exposure;world.fog=look.fog;}
+ function applyLook(kind){const look=looks[kind];hemisphere.intensity=look.sky;hemisphere.groundColor.set(look.ground);key.color.set(look.sun);key.intensity=look.key;fill.intensity=look.fill;rim.intensity=look.rim;renderer.toneMappingExposure=look.exposure;world.fog=look.fog;}
  const home=container.closest('#home');
  function portalStage(name){if(transition.stage===name)return;transition.stage=name;container.dataset.portal=name;onPortal?.(name,transition.to);}
  function updateScenario(dt){
@@ -282,7 +278,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   const tr=transition,from=sets.get(currentScenario),next=sets.get(tr.to);
   applyLook(tr.to);from?.setLevel(0);next?.setLevel(1);portal.group.visible=portal.eraser.visible=false;portal.glitch.visible=revealFloor.visible=false;rig.root.visible=tr.inNext;
   renderer.render(world,camera);
-  applyLook(currentScenario);next?.setLevel(0);from?.setLevel(1);portal.group.visible=true;portal.eraser.visible=currentScenario==='black'&&!sets.has('black');portal.glitch.visible=portal.flash>.001;rig.root.visible=tr.inFrom;
+  applyLook(currentScenario);next?.setLevel(0);from?.setLevel(1);portal.group.visible=true;portal.eraser.visible=currentScenario==='black';portal.glitch.visible=portal.flash>.001;rig.root.visible=tr.inFrom;
   if(tr.reveal>0){
    reveal.forEach((plane,i)=>{plane.copy(revealShape[i]);revealKeep[i].copy(plane).negate();});
    revealFloor.position.set(portal.group.position.x,tr.floorFrom,portal.group.position.z);revealFloor.scale.set(80,1,80);
@@ -300,37 +296,18 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   for(const item of set.interactions){const d=Math.hypot(item.position.x-p.x,item.position.z-p.z);if(d<item.radius&&d<distance){best=item.id;distance=d;}}
   nearby(best);
  }
- // The default room is built once at start: it is small, and the page
- // keeps the drawn wallpaper only when it cannot load.
- async function loadRoom(){
-  try{
-   const {createMiniEnvironment}=await import('./home-environments.js');if(disposed)return;
-   const set=await createMiniEnvironment('room',art,{ascii:asciiArt});if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale,bufferWidth,bufferHeight);world.add(set.root,set.skybox);
-   const fog=world.fog;world.fog=looks.black.fog;const compiled=renderer.compileAsync(set.root,camera,world);world.fog=fog;await compiled;if(disposed){disposeSet(set);return;}
-   set.setAscii(asciiArt,{instant:true});sets.set('black',set);home.dataset.room='ready';
-   if(currentScenario==='black'&&!transition){set.setLevel(1);onScenario?.('black',true,set.game||null);}
-  }catch(error){console.warn('Room unavailable',error);}
- }
- // The ASCII art setting, shared by every scenario. Only the one on screen
- // (ticking, no rift open) animates the switch; the others take the new look.
- let asciiArt=!!ascii;
- function setAscii(on){
-  asciiArt=!!on;container.dataset.ascii=String(asciiArt);
-  for(const [kind,set] of sets)set.setAscii(asciiArt,{instant:!(kind===currentScenario&&!transition&&rig.root.visible)});
- }
- container.dataset.ascii=String(asciiArt);
  async function setScenario(kind,{immediate=false}={}){
-  if(!['black','lab','forest'].includes(kind))throw new Error('Cenário inválido.');
+  if(!['black','room','lab','forest'].includes(kind))throw new Error('Cenário inválido.');
   stopMimic();stopGame();
   navigation.setActive(false);
   const revision=++scenarioRevision;
   if(kind!=='black'&&!sets.has(kind)){
    if(!pendingSets.has(kind))pendingSets.set(kind,(async()=>{
     const {createMiniEnvironment}=await import('./home-environments.js');if(disposed)return;
-    const set=await createMiniEnvironment(kind,art,{ascii:asciiArt});if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale,bufferWidth,bufferHeight);world.add(set.root,set.skybox);
+    const set=await createMiniEnvironment(kind,art);if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale,bufferWidth,bufferHeight);world.add(set.root,set.skybox);
     // Compile against the destination's fog so the crossing does not stall.
     const fog=world.fog;world.fog=looks[kind].fog;const compiled=renderer.compileAsync(set.root,camera,world);world.fog=fog;
-    await compiled;if(disposed){disposeSet(set);return;}set.setAscii(asciiArt,{instant:true});sets.set(kind,set);
+    await compiled;if(disposed){disposeSet(set);return;}sets.set(kind,set);
    })().finally(()=>pendingSets.delete(kind)));
    // While the scenario loads the robot spins its arms like propellers.
    if(!reduced.matches&&!arrival&&!transition){rig.gesture('props',30);rig.face.mood('wide',30);}
@@ -353,7 +330,6 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // pixels one step coarser (twice at most) and keep checking.
   if(++qualityFrames>=30){if(qualityElapsed/qualityFrames>.042&&coarseness<2&&!transition){coarseness++;resizePending=true;}qualityFrames=0;qualityElapsed=0;}
   if(!game)blend.restore=blendCamera();
-  tintFog(currentScenario);
   aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0});
   drawPortal();
   renderer.render(world,camera);report();
@@ -385,8 +361,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function look(event){if(navigation.active||event.target.closest('dialog'))return;const bounds=container.getBoundingClientRect(),head=project(0,1.2,.4);lookYaw=T.MathUtils.clamp((event.clientX-bounds.left-head.x)/Math.max(100,bounds.width*.4),-.3,.3);lookPitch=T.MathUtils.clamp((head.y-event.clientY+bounds.top)/Math.max(100,bounds.height*.4),-.3,.3);rig.face.look(lookYaw/.3,lookPitch/.3);}
  function disposeSet(set){for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
- onProgress?.(75,'Acendendo as luzes…');await loadRoom();rig.root.visible=true;chute.visible=true;await renderer.compileAsync(world,camera);rig.root.visible=false;chute.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
- return {arrive,react,setScenario,setAscii,get ascii(){return asciiArt;},mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get near(){return near;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
+ onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;await renderer.compileAsync(world,camera);rig.root.visible=false;chute.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
+ return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get near(){return near;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
   stopMimic();stopGame();rig.face.dispose();disposed=true;arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
   geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer.dispose();renderer.domElement.remove();

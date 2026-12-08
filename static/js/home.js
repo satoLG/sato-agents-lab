@@ -392,7 +392,7 @@ addEventListener('sato-langchange',()=>{
  if(!$('home-loading').hidden)$('home-loading-stage').textContent=t($('home-loading-stage').dataset.source||'');
 });
 $('home-settings-toggle').addEventListener('click',()=>settings.showModal());$('settings-close').addEventListener('click',()=>settings.close());settings.addEventListener('click',event=>{if(event.target!==settings)return;const r=settings.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)settings.close();});settings.addEventListener('close',()=>{$('home-settings-toggle').focus({preventScroll:true});});
-async function changeScenario(kind,options){const revision=++settingsRevision;$('settings-status').textContent=t('Carregando cenário…');try{if(!scene)throw new Error(t('O cenário precisa de WebGL 2.'));const applied=await scene.setScenario(kind,options);if(applied&&revision===settingsRevision){try{localStorage.setItem('sato-home-scenario',kind);}catch{}$('settings-status').textContent='';}}catch(error){if(revision===settingsRevision){$('settings-status').textContent=error.message;const current=$('home-scene').dataset.scenario||'black';document.querySelector(`[name="home-scenario"][value="${current}"]`).checked=true;}}}
+async function changeScenario(kind,options){const revision=++settingsRevision;$('settings-status').textContent=t('Carregando cenário…');try{if(!scene)throw new Error(t('O cenário precisa de WebGL 2.'));const applied=await scene.setScenario(kind,options);if(applied&&revision===settingsRevision)$('settings-status').textContent='';}catch(error){if(revision===settingsRevision){$('settings-status').textContent=error.message;const current=$('home-scene').dataset.scenario||'black';document.querySelector(`[name="home-scenario"][value="${current}"]`).checked=true;}}}
 // Choosing another scenario closes the dialog at once, so the rift is visible.
 document.querySelectorAll('[name="home-scenario"]').forEach(input=>input.addEventListener('change',()=>{if(input.value!==($('home-scene').dataset.scenario||'black'))settings.close();changeScenario(input.value);}));
 // The rift plays behind the settings dialog, so it steps aside to show it.
@@ -400,21 +400,13 @@ function portalStage(stage){if(stage==='open'&&settings.open)settings.close();au
 function changeTheme(theme){if(!['cyan','mint','violet','amber'].includes(theme))return;$('home').dataset.theme=theme;document.querySelector(`[name="home-theme"][value="${theme}"]`).checked=true;try{localStorage.setItem('sato-home-theme',theme);}catch{}}
 document.querySelectorAll('[name="home-theme"]').forEach(input=>input.addEventListener('change',()=>changeTheme(input.value)));
 try{changeTheme(localStorage.getItem('sato-home-theme')||'cyan');}catch{}
-// The scene's ASCII art is off by default. The dialog steps aside so the
-// switch's wave is seen.
-let asciiArt=false;try{asciiArt=localStorage.getItem('sato-home-ascii')==='on';}catch{}
-$('home-ascii').checked=asciiArt;
-$('home-ascii').addEventListener('change',event=>{
- asciiArt=event.target.checked;try{localStorage.setItem('sato-home-ascii',asciiArt?'on':'off');}catch{}
- const wasOpen=settings.open;settings.close();
- setTimeout(()=>scene?.setAscii(asciiArt),wasOpen?220:0);
-});
 new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()=>{measurePreviews();placeSpeech();}).observe($('home-speech'));window.visualViewport?.addEventListener('resize',layoutViewport);window.visualViewport?.addEventListener('scroll',layoutViewport);window.addEventListener('resize',()=>{layoutViewport();typing.finishAll();if(lastSpoken&&!speechPending)typing.set(bubble.body,fitChatPreview(bubble.body,answerPreview(lastSpoken)));renderHistory();measurePreviews();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&authenticated)refresh();});layoutViewport();
 function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);loadingBot.set(value);}
 async function start(){
  const chatReady=initializeChat();
- try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged,ascii:asciiArt});games=createHomeGames({home:$('home'),scene,audio,async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
-  let saved;try{saved=localStorage.getItem('sato-home-scenario');}catch{}if(['lab','forest'].includes(saved)){progress(85,t('Preparando cenário…'));document.querySelector(`[name="home-scenario"][value="${saved}"]`).checked=true;await changeScenario(saved,{immediate:true});}
+ try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged});games=createHomeGames({home:$('home'),scene,audio,async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
+  // The site always opens on the light drawn wallpaper; heavier scenarios load when chosen.
+  try{localStorage.removeItem('sato-home-scenario');localStorage.removeItem('sato-home-ascii');}catch{}
  }
  catch(error){console.warn('Companion scene unavailable',error);$('home-fallback').hidden=false;}
  if(disposed)return;progress(100,t('Pronto!'));
