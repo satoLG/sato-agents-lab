@@ -75,7 +75,7 @@ def ask(model, content, spent, budget):
 def render(plans, out):
     listing = out / 'plans.json'
     listing.write_text(json.dumps(plans, ensure_ascii=False))
-    subprocess.run(['node', str(ROOT / 'tools/mimic-snapshots.mjs'), str(listing), str(out)], check=True)
+    subprocess.run(['node', str(ROOT / 'tools/mimic-snapshots.mjs'), str(listing), str(out)], check=True, timeout=900)
 
 
 def image(path):
