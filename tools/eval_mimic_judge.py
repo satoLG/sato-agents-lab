@@ -1,26 +1,31 @@
 """Juiz de reconhecimento da imitação: o robô ficou parecido com o pedido?
 
 Lê uma rodada de tools/eval_mimic.py, desenha cada plano com o robô de verdade
-(tools/mimic-snapshots.mjs + tools/mimic-stage.html, dois momentos da imitação) e
-pergunta a um modelo com visão, SEM dizer o pedido, o que o robô está imitando.
-Depois o mesmo modelo, só com texto, compara os palpites com o pedido:
+(tools/mimic-snapshots.mjs + tools/mimic-stage.html, dois momentos da imitação) e faz
+uma pergunta de múltipla escolha a um modelo com visão: o pedido (traduzido para inglês)
+no meio de 4 alternativas sorteadas. O juiz ordena as opções:
 
-    2 = o primeiro palpite é o pedido (ou sinônimo/subtipo)
-    1 = algum palpite bate, ou a categoria é próxima (peixe para tubarão)
-    0 = nada a ver
+    2 = o pedido em 1º lugar;  1 = em 2º;  0 = mais abaixo
+
+Calibração 1 (2026-12-08, 25 imitações rotuladas pelo Sato): esta forma com claude-haiku-5.5
+concordou em 17/25 (reconhece ou não). Perguntar às cegas ("o que é?") deu 14/25 (duro demais);
+dizer o pedido e pedir nota deu 16/25; nemotron-3.5-super-vl e qwen3.8-omni-flash, 13-15/25.
+Item a item o juiz ainda erra; no agregado bate com o Sato (planos do modelo: 11/17 vs 9/17;
+presets: 7/8 vs 7/8). Use para comparar rodadas, com 3 repetições, não para julgar um plano.
 
     python tools/eval_mimic_judge.py ~/.hermes/mimic-evals/<rodada>.json
-    python tools/eval_mimic_judge.py <rodada>.json --judge openai/gpt-6-luna
+    python tools/eval_mimic_judge.py <rodada>.json --judge qwen/qwen3.8-omni-flash
     python tools/eval_mimic_judge.py <rodada>.json --sheet    # página para rotular à mão
 
-Custo: ~US$ 0,0005 por plano (duas imagens 512 px + duas respostas curtas). A rodada
-para sozinha se passar de --budget (padrão US$ 0,50). Só roda quando chamado; o site
-nunca chama o juiz. Resultado: <rodada>.judge-<modelo>.json ao lado da rodada.
+Custo: ~US$ 0,0001 por plano. A rodada para sozinha se passar de --budget (padrão
+US$ 0,50). Só roda quando chamado; o site nunca chama o juiz. Resultado:
+<rodada>.judge-<modelo>.json ao lado da rodada.
 """
 import argparse
 import base64
 import html
 import json
+import random
 import re
 import subprocess
 import sys
@@ -36,15 +41,16 @@ from hermes_dashboard import mimic  # noqa: E402
 # reconhecer o próprio estilo.
 JUDGE = 'anthropic/claude-haiku-5.5'
 
-BLIND = ('These pictures show a small robot doing a charades-style imitation, two moments of the same act. '
-         'The robot is always a white floating sphere with a blue LED visor and two floating arms; '
-         'ignore that and say what it is pretending to be, using the visor drawing and the arm poses. '
-         'Reply ONLY JSON: {"guesses":["most likely","second","third"]} with short English noun phrases.')
-MATCH = ('An imitation was requested as: {target}\nA viewer who did not know the request guessed, in order: {guesses}\n'
-         'Score 2 if the FIRST guess names the request or a synonym/subtype of it; '
-         '1 if any guess does, or the first guess is a close category or a clearly related reading '
-         '(fish for shark, animal with a trunk for elephant, flames for fire); 0 otherwise. '
-         'Reply ONLY JSON: {{"score":0|1|2}}')
+ROBOT = ('These pictures show a small robot doing a charades-style imitation, two moments of the same act. The robot is always '
+         'a white floating sphere with a blue LED visor and two floating arms; it can only suggest things with the visor drawing, '
+         'the arm poses and small body tilts, like a mime. ')
+# Distractors: other eval targets and the preset library, in English.
+POOL = ('dog', 'shark', 'elephant', 'snake', 'octopus', 'butterfly', 'crab', 'rocket', 'windmill', 'lighthouse',
+        'angry robot', 'sleepy person', 'conductor', 'fire', 'dinosaur', 'cat', 'rabbit', 'bird', 'fish', 'car',
+        'train', 'helicopter', 'sailboat', 'clock', 'umbrella', 'camera', 'heart', 'tree', 'rain', 'wave', 'flower')
+TRANSLATE = 'Translate to a short English noun phrase, reply ONLY JSON {{"en":"..."}}: {target}'
+CHOICE = ('Which of these is it imitating? Options: {options}. Rank ALL options from most to least likely. '
+          'Reply ONLY JSON {{"ranking":[...]}} using the option texts exactly.')
 
 
 class Budget(RuntimeError):
@@ -54,8 +60,14 @@ class Budget(RuntimeError):
 def ask(model, content, spent, budget):
     if spent['usd'] >= budget:
         raise Budget(f'budget US$ {budget} reached')
-    raw = mimic.openrouter(model, content, timeout=40,
-                           on_usage=lambda u: spent.__setitem__('usd', spent['usd'] + (u.get('cost') or 0)))
+    for attempt in (1, 2):
+        try:
+            raw = mimic.openrouter(model, content, timeout=40,
+                                   on_usage=lambda u: spent.__setitem__('usd', spent['usd'] + (u.get('cost') or 0)))
+            break
+        except (OSError, ValueError):  # timeout, HTTP error, bad JSON: retry once, then count as no answer
+            if attempt == 2:
+                return {}
     match = re.search(r'\{.*\}', raw, re.S)
     return json.loads(match.group(0)) if match else {}
 
@@ -86,14 +98,20 @@ def main():
     spent, results = {'usd': 0.0}, []
     try:
         for i, row in planned:
+            target = json.dumps(row['target'], ensure_ascii=False)
+            english = str(ask(args.judge, TRANSLATE.format(target=target), spent, args.budget).get('en') or row['target'])
+            rng = random.Random(f'{row["target"]}:{i}')
+            options = rng.sample([p for p in POOL if p not in english.lower() and english.lower() not in p], 4) + [english]
+            rng.shuffle(options)
             pictures = [image(shots / f'r{i:03d}-{n}.png') for n in (0, 1)]
-            guesses = ask(args.judge, [{'type': 'text', 'text': BLIND}, *pictures], spent, args.budget).get('guesses') or []
-            guesses = [str(g) for g in guesses][:3]
-            score = ask(args.judge, MATCH.format(target=json.dumps(row['target'], ensure_ascii=False),
-                                                 guesses=json.dumps(guesses, ensure_ascii=False)), spent, args.budget).get('score')
-            results.append({'row': i, 'model': row['model'], 'target': row['target'], 'guesses': guesses,
-                            'score': score if score in (0, 1, 2) else 0, 'shots': [str(shots / f'r{i:03d}-{n}.png') for n in (0, 1)]})
-            print(f"{row['model'][:28]:28} {row['target'][:22]:22} {results[-1]['score']}  {', '.join(guesses)[:70]}", flush=True)
+            ranking = ask(args.judge, [{'type': 'text', 'text': ROBOT + CHOICE.format(options=json.dumps(options))}, *pictures],
+                          spent, args.budget).get('ranking') or []
+            ranking = [str(option).lower() for option in ranking]
+            place = ranking.index(english.lower()) if english.lower() in ranking else len(options)
+            results.append({'row': i, 'model': row['model'], 'target': row['target'], 'options': options, 'ranking': ranking,
+                            'score': 2 if place == 0 else 1 if place == 1 else 0,
+                            'shots': [str(shots / f'r{i:03d}-{n}.png') for n in (0, 1)]})
+            print(f"{row['model'][:28]:28} {row['target'][:22]:22} {results[-1]['score']}  {', '.join(ranking[:2])[:70]}", flush=True)
     except Budget as exc:
         print('STOP:', exc)
 
@@ -111,7 +129,7 @@ def main():
         sheet = out.with_suffix('.html')
         cards = ''.join(
             f'<figure><img src="data:image/png;base64,{base64.b64encode(Path(r["shots"][1]).read_bytes()).decode()}">'
-            f'<figcaption><b>{html.escape(r["target"])}</b> · juiz: {r["score"]} ({html.escape(", ".join(r["guesses"]))})'
+            f'<figcaption><b>{html.escape(r["target"])}</b> · juiz: {r["score"]} ({html.escape(", ".join(r["ranking"][:2]))})'
             f'<br>#{r["row"]} parece? ____</figcaption></figure>' for r in results)
         sheet.write_text('<!DOCTYPE html><meta charset="utf-8"><title>Rotular imitações</title>'
                          '<style>body{font:14px system-ui;display:flex;flex-wrap:wrap;gap:12px}figure{width:256px;margin:0}'
