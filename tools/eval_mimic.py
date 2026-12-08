@@ -136,8 +136,13 @@ def main():
     parser.add_argument('--reps', type=int, default=1)
     parser.add_argument('--workers', type=int, default=8)
     parser.add_argument('--label', default='')
+    parser.add_argument('--prompt-extra', default='', help='file with text appended to the planner prompt (prompt experiments)')
     args = parser.parse_args()
     models = [m for m in args.models.split(',') if m]
+    if args.prompt_extra:
+        extra, original = Path(args.prompt_extra).read_text(encoding='utf-8').strip(), mimic.planner_prompt
+        mimic.planner_prompt = lambda *a, **k: original(*a, **k).replace(
+            chr(10) + 'CATALOG JSON:', chr(10) + extra + chr(10) + 'CATALOG JSON:', 1)
     wanted = {mimic.normalize(c) for c in args.cases.split(',') if c}
     cases = [c for c in CASES if not wanted or mimic.normalize(c[0]) in wanted]
     jobs = [(m, c) for m in models for c in cases for _ in range(args.reps)]
@@ -146,7 +151,7 @@ def main():
     out = Path.home() / '.hermes/mimic-evals'
     out.mkdir(parents=True, exist_ok=True)
     path = out / (datetime.now().strftime('%Y-%m-%d-%H%M%S') + (('-' + args.label) if args.label else '') + '.json')
-    path.write_text(json.dumps({'label': args.label, 'limit_seconds': LIMIT_SECONDS, 'rows': rows}, ensure_ascii=False, indent=1))
+    path.write_text(json.dumps({'label': args.label, 'prompt_extra': args.prompt_extra, 'limit_seconds': LIMIT_SECONDS, 'rows': rows}, ensure_ascii=False, indent=1))
     print(summary(rows))
     print('\n' + str(path))
 
