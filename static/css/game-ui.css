@@ -1,0 +1,86 @@
+/* Exploration and mini games in a chunky casual-game look (the style of
+   Kenney's CC0 UI packs, drawn in CSS: no image assets). Solid panels with a
+   dark outline and a "step" underneath that sinks when pressed, bright flat
+   colours and a heavy rounded type. Only applies while exploring, in a game
+   or in the game dialog; the chat keeps its own glass look. */
+:root{
+ --kn-ink:#2b3540;--kn-line:#1f2832;--kn-paper:#f4f1ea;--kn-paper-2:#d9d3c5;
+ --kn-blue:#3f8ee9;--kn-blue-2:#2560a8;--kn-green:#4fc25b;--kn-green-2:#2e873a;
+ --kn-yellow:#f8c843;--kn-yellow-2:#c08d14;--kn-red:#e64c4c;--kn-red-2:#a42b2b;
+ --kn-font:ui-rounded,"Arial Rounded MT Bold","Nunito","Trebuchet MS",system-ui,sans-serif;
+}
+/* Shared pieces: a panel and a pressable button with a step under it. */
+#home-explore-hint,#home-interact,#home[data-exploring] .home-composer,#game-layer :is(.game-hud,#game-hint,#game-quit),.combat-pad button,#game-dialog{
+ font-family:var(--kn-font);border:3px solid var(--kn-line)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#home-explore-hint,#game-layer :is(.game-hud,#game-hint){background:var(--kn-paper)!important;color:var(--kn-ink)!important;box-shadow:0 4px 0 var(--kn-line)!important}
+
+/* Controls hint and the prompt to use something nearby. */
+#home-explore-hint{padding:8px 14px;border-radius:12px;font-weight:800;font-size:12px;letter-spacing:.2px}
+@media(pointer:coarse){#home-explore-hint{font-size:0}#home-explore-hint:after{font-size:11px}}
+#home-interact{gap:10px;padding:8px 18px 8px 8px;border-radius:14px;background:var(--kn-yellow)!important;color:var(--kn-ink)!important;font-weight:900;font-size:15px;white-space:nowrap;text-transform:uppercase;letter-spacing:.4px;box-shadow:0 5px 0 var(--kn-yellow-2),0 5px 0 3px var(--kn-line)!important;transition:translate .08s,box-shadow .08s}
+#home-interact kbd{min-width:28px;height:28px;border-radius:8px;border:2px solid var(--kn-line);background:#fff;color:var(--kn-ink);font:900 14px var(--kn-font);box-shadow:0 3px 0 var(--kn-paper-2)}
+#home-interact:hover{background:#ffd666!important}
+#home-interact:active{translate:-50% 4px;box-shadow:0 1px 0 var(--kn-yellow-2),0 1px 0 3px var(--kn-line)!important}
+#home-interact:focus-visible{outline:3px solid #fff;outline-offset:4px}
+
+/* While exploring the chat bar is just stop and settings: two game buttons. */
+#home[data-exploring] .home-composer{padding:6px;border-radius:16px;background:var(--kn-paper)!important;box-shadow:0 4px 0 var(--kn-line)!important}
+#home[data-exploring] .composer-row{gap:8px}
+#home[data-exploring] .composer-row .icon-button{width:46px;height:46px;border-radius:12px;border:3px solid var(--kn-line);color:#fff;box-shadow:0 4px 0 var(--kn-line);transition:translate .08s,box-shadow .08s}
+#home[data-exploring] #home-explore{background:var(--kn-red);box-shadow:inset 0 -4px 0 var(--kn-red-2),0 4px 0 var(--kn-line)}
+#home[data-exploring] #home-settings-toggle{background:var(--kn-blue);box-shadow:inset 0 -4px 0 var(--kn-blue-2),0 4px 0 var(--kn-line)}
+#home[data-exploring] .composer-row .icon-button:active{translate:0 3px;box-shadow:inset 0 -2px 0 #0003,0 1px 0 var(--kn-line)}
+#home[data-exploring] .composer-row .icon-button svg{stroke-width:2.6}
+#home[data-exploring] #home-explore rect{fill:currentColor}
+
+/* Touch sticks: a dark ring with a white knob. */
+#home-joystick,.combat-stick{border:4px solid #ffffffd9!important;background:#1f283266!important;box-shadow:0 4px 0 #1f283299}
+#home-joystick span,.combat-stick span{background:#fff!important;border:3px solid var(--kn-line);box-shadow:0 4px 0 var(--kn-paper-2)!important}
+
+/* Game HUD, quit, hint, countdown and banner. */
+#game-layer .game-hud{border-radius:14px;padding:8px 18px;font-weight:800}
+#game-layer .game-hud span>span{color:#6b7682;text-transform:uppercase;font-size:11px;letter-spacing:.6px}
+#game-layer .game-hud strong{color:var(--kn-blue-2);font-weight:900}
+#game-layer .game-streak[data-hot=true] strong{color:var(--kn-red)}
+#game-layer #game-hint{border-radius:12px;font-weight:800}
+#game-layer #game-quit{border-radius:12px;background:var(--kn-red)!important;color:#fff!important;box-shadow:inset 0 -4px 0 var(--kn-red-2),0 4px 0 var(--kn-line)!important}
+#game-layer #game-quit:active{translate:0 3px;box-shadow:inset 0 -2px 0 var(--kn-red-2),0 1px 0 var(--kn-line)!important}
+#game-layer #game-quit svg{stroke-width:3}
+#game-countdown,#game-banner,.game-pop{font-family:var(--kn-font);font-weight:900;-webkit-text-stroke:3px var(--kn-line);paint-order:stroke fill;text-shadow:0 5px 0 var(--kn-line)}
+#game-countdown{color:var(--kn-yellow)}
+#game-banner{color:#fff}
+.game-pop{color:#fff;-webkit-text-stroke-width:2px}
+.game-pop[data-bull=true]{color:var(--kn-yellow)}
+.game-hp-bar{border:2px solid var(--kn-line);background:#3a4450;box-shadow:none;height:14px;border-radius:7px}
+.game-hp-bar>span{background:var(--kn-green)}
+.game-hp-bar[data-low=true]>span{background:var(--kn-red)}
+.combat-pad button{border-radius:50%;background:var(--kn-blue)!important;color:#fff!important;box-shadow:inset 0 -5px 0 var(--kn-blue-2),0 4px 0 var(--kn-line)!important}
+.combat-pad button[data-pressed=true]:not(#combat-attack){scale:1;translate:0 3px;background:var(--kn-blue)!important;box-shadow:inset 0 -2px 0 var(--kn-blue-2),0 1px 0 var(--kn-line)!important}
+#combat-attack{background:var(--kn-red)!important;box-shadow:inset 0 -6px 0 var(--kn-red-2),0 4px 0 var(--kn-line)!important}
+#combat-attack[data-full=true]{box-shadow:inset 0 -6px 0 var(--kn-red-2),0 4px 0 var(--kn-line),0 0 0 6px var(--kn-yellow)!important}
+.combat-aim-knob{background:#ffffff3d;box-shadow:inset 0 0 0 3px #fff8}
+
+/* The game dialog: a paper card with a blue title ribbon. */
+#game-dialog{padding:0;border-radius:18px;background:var(--kn-paper)!important;color:var(--kn-ink);box-shadow:0 6px 0 var(--kn-line),0 30px 60px #0006!important}
+#game-dialog>*{margin-inline:20px}
+#game-dialog header{margin:0 0 14px;padding:14px 14px 14px 20px;background:var(--kn-blue);box-shadow:inset 0 -5px 0 var(--kn-blue-2);border-bottom:3px solid var(--kn-line)}
+#game-dialog header>*{margin:0}
+#game-dialog h1{color:#fff;font-weight:900;letter-spacing:.3px;-webkit-text-stroke:1px var(--kn-line);paint-order:stroke fill;text-shadow:0 3px 0 var(--kn-line)}
+#game-dialog header .icon-button{width:38px;height:38px;border-radius:10px;border:3px solid var(--kn-line);background:var(--kn-red);color:#fff;box-shadow:inset 0 -3px 0 var(--kn-red-2)}
+#game-dialog p,#game-dialog li,#game-dialog [data-for]>p{color:#46525e}
+#game-dialog .game-final strong{color:var(--kn-ink)}
+#game-dialog #game-rank{color:var(--kn-yellow-2)!important;font-weight:800}
+#game-dialog #game-form label{color:var(--kn-ink);font-weight:900}
+#game-dialog #game-name{border:3px solid var(--kn-line);border-radius:12px;background:#fff;color:var(--kn-ink);box-shadow:inset 0 3px 0 #0000001a}
+#game-dialog #game-name:focus-visible{outline:3px solid var(--kn-blue);outline-offset:2px}
+#game-dialog .game-start{border:3px solid var(--kn-line);border-radius:12px;background:var(--kn-green);color:#fff;font-family:var(--kn-font);font-weight:900;text-transform:uppercase;letter-spacing:.4px;-webkit-text-stroke:1px var(--kn-line);paint-order:stroke fill;box-shadow:inset 0 -4px 0 var(--kn-green-2),0 4px 0 var(--kn-line);transition:translate .08s,box-shadow .08s}
+#game-dialog .game-start:hover{background:#62d36d}
+#game-dialog .game-start:active{translate:0 3px;box-shadow:inset 0 -2px 0 var(--kn-green-2),0 1px 0 var(--kn-line)}
+#game-dialog #game-status[data-error=true]{color:var(--kn-red-2)}
+#game-dialog .game-board{margin-bottom:20px;border:3px solid var(--kn-line);border-radius:14px;background:#fff}
+#game-dialog .game-board h2{color:var(--kn-ink);font-weight:900}
+#game-dialog .game-board h2 svg{color:var(--kn-yellow-2)}
+#game-dialog #game-board li{color:var(--kn-ink)}
+#game-dialog #game-board li[data-me=true]{background:#fff3c4;color:var(--kn-ink)}
+#game-dialog #game-board .rank{color:#7a8692}
+@media(prefers-reduced-motion:reduce){#home-interact,#home[data-exploring] .composer-row .icon-button,#game-dialog .game-start{transition:none}}
