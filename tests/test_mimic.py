@@ -131,4 +131,34 @@ def test_english_requests_and_replies():
     assert module.intent('act like the rain') == 'rain'
     assert module.plan('coelho', None, 'en')['answer'] == "I'll act out a rabbit with my visor and my arms."
     assert module.plan('', None, 'en')['answer'].startswith('Tell me what you want me to imitate')
-    assert 'English explanation' in module.planner_prompt('dragon', lang='en')
+    assert 'natural English sentence' in module.planner_prompt('dragon', lang='en')
+
+
+def test_missing_library_entry_is_not_a_reason_to_refuse():
+    prompt = mimic.planner_prompt('tubarão')
+    assert 'NEVER a reason to refuse' in prompt and 'shark fin' in prompt
+
+
+def test_long_refusal_is_clipped_not_failed():
+    reason = 'Não consigo produzir cheiros de verdade. ' + 'Posso sugerir algo simbólico com o visor e os braços. ' * 8
+    answer = mimic.plan('o cheiro de pão', lambda _: json.dumps({'possible': False, 'reason': reason}))['answer']
+    assert answer.startswith(mimic.REPLIES['pt']['impossible']) and len(answer) < 340
+
+
+def test_generator_falls_back_only_when_a_model_errors(monkeypatch):
+    import urllib.error
+    seen = []
+    def openrouter(model, prompt, **_):
+        seen.append(model)
+        if model == 'a':
+            raise urllib.error.URLError('down')
+        return 'ok'
+    monkeypatch.setattr(mimic, 'openrouter', openrouter)
+    assert mimic.generator(('a', 'b'))('p') == 'ok' and seen == ['a', 'b']
+    monkeypatch.setattr(mimic, 'openrouter', lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))
+    try:
+        mimic.generator(('a',))('p')
+    except mimic.Unavailable:
+        pass
+    else:
+        raise AssertionError('expected Unavailable')

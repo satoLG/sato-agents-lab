@@ -433,20 +433,23 @@ def _answer(row):
     target = mimic.intent(question)
     if target is not None:
         _progress(row['id'], 'model', 'Pensando em uma forma de imitar isso…')
+        planner = mimic.generator(on_usage=lambda usage: LOG.info('Mimic planner job=%s %s', row['id'], usage))
         def generate(prompt):
             # A schema correction is another bounded model call; keep the
             # existing queue lease valid for that call as well.
             conn = _connection()
             try:
                 conn.execute('UPDATE jobs SET lease_until=? WHERE id=? AND status=?',
-                             (time.time() + max(300, RUNNER.timeout + 30), row['id'], 'running'))
+                             (time.time() + 300, row['id'], 'running'))
                 conn.commit()
             finally:
                 conn.close()
-            payload = {'id': row['id'], 'conversation_id': row['conversation_id'],
-                       'prompt': prompt, 'history': [], 'root': str(HERMES_ROOT)}
-            return ask_model(payload, lambda kind, text: _progress(row['id'], kind, 'Combinando expressão e movimentos…'))
-        result = mimic.plan(target, generate, lang)
+            _progress(row['id'], 'thinking', 'Combinando expressão e movimentos…')
+            return planner(prompt)
+        try:
+            result = mimic.plan(target, generate, lang)
+        except mimic.Unavailable:
+            raise ModelUnavailable('No mimic planner model answered')
         if result['plan']:
             conn = _connection()
             try:

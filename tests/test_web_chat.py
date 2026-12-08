@@ -276,18 +276,19 @@ def test_mimic_queue_passes_only_robot_tools_and_persists_a_valid_plan(private_c
     plan.update(id='bird-variation', label='um pássaro bravo')
     plan['frames'][1]['calls'][-1]['arguments']['pitch'] = -.12
     calls = []
-    def run(payload, _):
-        calls.append(payload)
+    def run(model, prompt, **_):
+        calls.append({'model': model, 'prompt': prompt})
         return json.dumps({'possible': True, 'base': 'bird', 'label': 'um pássaro bravo',
                            'changes': [{'frame': 1, 'calls': [{'name': 'body_pose', 'arguments': {'pitch': -.12}}]}]})
-    monkeypatch.setattr(web_chat.RUNNER, 'run', run)
+    monkeypatch.setattr(web_chat.RUNNER, 'run', lambda *a: (_ for _ in ()).throw(AssertionError('Hermes gateway used')))
+    monkeypatch.setattr(web_chat.mimic, 'openrouter', run)
     monkeypatch.setattr(web_chat, '_context', lambda *a, **k: (_ for _ in ()).throw(AssertionError('Private context read')))
     headers = authorize(private_chat)
     created = private_chat.post('/api/lab/hermes-chat/jobs', json={'robot_id': 'guide:hermes', 'question': '/mimic um pássaro bravo'}, headers=headers).json
     row = web_chat._claim()
     answer = web_chat._answer(row)
     assert 'Vou tentar' in answer and len(calls) == 1
-    assert calls[0]['history'] == [] and 'arm_pose' in calls[0]['prompt']
+    assert calls[0]['model'] == web_chat.mimic.MODELS[0] and 'arm_pose' in calls[0]['prompt']
     assert 'owner-profile' not in calls[0]['prompt'] and 'USER.md' not in calls[0]['prompt']
     web_chat._finish(row, answer=answer)
     job = private_chat.get('/api/lab/hermes-chat/jobs/' + created['id']).json
@@ -306,7 +307,7 @@ def test_mimic_queue_passes_only_robot_tools_and_persists_a_valid_plan(private_c
 
 
 def test_invalid_mimic_plan_is_not_delivered_as_an_executable_action(private_chat, monkeypatch):
-    monkeypatch.setattr(web_chat.RUNNER, 'run', lambda *args: '{"possible":true,"performance":{"code":"run anything"}}')
+    monkeypatch.setattr(web_chat.mimic, 'openrouter', lambda *args, **_: '{"possible":true,"performance":{"code":"run anything"}}')
     headers = authorize(private_chat)
     created = private_chat.post('/api/lab/hermes-chat/jobs', json={'robot_id': 'guide:hermes', 'question': '/mimic um moinho'}, headers=headers).json
     row = web_chat._claim()
