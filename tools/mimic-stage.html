@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mimic stage (eval only)</title>
+<style>html,body{margin:0;background:#111b21}canvas{display:block}</style>
+</head>
+<body>
+<!-- Eval-only stage for tools/eval_mimic_judge.mjs: the real robot rig and performer,
+     a fixed camera and no room, so the judge sees only what the visitor would read
+     from the robot itself. Not linked from the site. -->
+<script type="module">
+import * as T from '/static/vendor/three.module.min.js';
+import {createSceneArt} from '/static/js/scene-art.js';
+import {createCompanionBot,poseCompanion} from '/static/js/companion-bot.js';
+import {createMimicPerformer} from '/static/js/mimic-performer.js';
+
+const size=512,renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(size,size);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
+document.body.append(renderer.domElement);
+const world=new T.Scene();world.background=new T.Color('#111b21');
+world.add(new T.HemisphereLight('#e3f4ff','#536775',1.9));
+const key=new T.DirectionalLight('#fff3e5',3.4);key.position.set(-3,5,4);world.add(key);
+const fill=new T.DirectionalLight('#95ceff',2.2);fill.position.set(4,2,1);world.add(fill);
+const camera=new T.PerspectiveCamera(36,1,.1,50);camera.position.set(0,1.25,5.4);camera.lookAt(0,1.15,0);
+
+// Plays the plan from t=0 at 60 fps (arms ease toward their targets, so jumping
+// straight to a time would show a pose the visitor never sees) and returns a PNG
+// at each requested elapsed time.
+window.capture=async(plan,times)=>{
+ const rig=createCompanionBot(createSceneArt());world.add(rig.root);
+ const performer=createMimicPerformer(rig);performer.start(plan,0);
+ const shots=[],dt=1/60;let t=0;
+ for(const target of [...times].sort((a,b)=>a-b)){
+  while(t<target){
+   t+=dt;const body=performer.update(t);poseCompanion(rig,t,dt);
+   rig.root.position.y=body?body.lift:0;rig.root.rotation.set(body?body.pitch:0,body?body.yaw:0,body?body.roll:0);
+  }
+  renderer.render(world,camera);shots.push(renderer.domElement.toDataURL('image/png'));
+ }
+ performer.stop();world.remove(rig.root);rig.face.dispose();
+ return shots;
+};
+window.stageReady=true;
+</script>
+</body>
+</html>
