@@ -90,26 +90,18 @@ html:has(#home:is([data-exploring=true],[data-game])),#home:is([data-exploring=t
 #game-board .rank{color:#8fa8b5;font-variant-numeric:tabular-nums}
 #game-board .points{font-variant-numeric:tabular-nums}
 
-/* Book story: an 8-bit computer drawn on a 256x192 canvas, scaled up with
-   crisp pixels inside a coloured border (game-story.js). */
+/* Story: drawn on the room computer's own 3D screen (game-story.js). The DOM
+   only lays transparent buttons over that screen and over the red and blue
+   buttons on the desk, at their projected places, for mouse, touch and focus. */
 #game-layer[data-kind=story]{cursor:default}
 #game-layer[data-kind=story] #game-banner{top:calc(18px + env(safe-area-inset-top));font-size:min(4.6vw,22px)}
-.story-screen{position:absolute;left:clamp(12px,4vw,56px);top:50%;translate:0 -50%;width:min(60vw,calc((100dvh - 200px)*1.25))}
-.story-border{padding:clamp(10px,4.2%,30px);border-radius:6px;background:#0000d7;box-shadow:0 0 0 6px #17181c,0 0 0 7px #3a3d45,0 24px 60px #000a}
-.story-display{position:relative;aspect-ratio:4/3}
-.story-display canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.story-screen{position:absolute;inset:0;pointer-events:none}
+.story-border{display:contents}
+.story-display{position:absolute;pointer-events:auto}
+.story-display canvas{display:block;width:100%;height:100%;opacity:0}
 .story-options{position:absolute;inset:0;pointer-events:none}
 .story-option{position:absolute;margin:0;padding:0;border:0;background:transparent;color:transparent;font-size:1px;cursor:pointer;pointer-events:auto;border-radius:0}
-.story-option:focus-visible{outline:2px dashed #00ffff;outline-offset:2px}
-/* The two choices: big buttons under the screen, red left and blue right. */
-.story-choices{display:flex;gap:clamp(10px,2vw,18px);min-height:68px;margin-top:clamp(10px,2dvh,16px)}
-.story-option.story-choice{position:static;flex:1 1 0;min-height:68px;padding:10px 14px;border:0;border-radius:12px;color:#fff;font:800 clamp(14px,1.5vw,18px)/1.25 ui-monospace,Consolas,monospace;text-align:center;text-shadow:0 2px 0 #0006;cursor:pointer;
- background:var(--tone);box-shadow:0 6px 0 var(--edge),0 12px 24px #0008;transition:translate .08s,box-shadow .08s}
-.story-choice[data-side=left]{--tone:#d11b2a;--edge:#7a0c15}
-.story-choice[data-side=right]{--tone:#1d4fd8;--edge:#0d2a80}
-.story-choice[data-selected=true],.story-choice:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.story-choice:active{translate:0 4px;box-shadow:0 2px 0 var(--edge),0 6px 14px #0008}
-.story-shake{animation:story-shake .5s steps(2) both}
-@keyframes story-shake{0%,100%{transform:none}20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-4px,-2px)}80%{transform:translate(3px,4px)}}
-@media(max-aspect-ratio:6/5){.story-screen{left:50%;top:calc(64px + env(safe-area-inset-top));translate:-50% 0;width:min(94vw,calc(48dvh*1.25))}}
-@media(prefers-reduced-motion:reduce){.story-shake{animation:none}}
+.story-option:focus-visible,.story-pad:focus-visible{outline:2px dashed #00ffff;outline-offset:2px}
+.story-option.story-choice,.story-pad{position:absolute;border-radius:50%;overflow:hidden}
+.story-pad{margin:0;padding:0;border:0;background:transparent;cursor:pointer;pointer-events:auto}
+.story-pads[hidden]{display:none}

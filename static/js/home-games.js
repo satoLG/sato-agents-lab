@@ -8,7 +8,7 @@ const STORE='sato-games-player';
 export const GAMES={
  archery:{title:'Tiro ao alvo',play:'Jogar tiro ao alvo',hint:'Mire e segure para puxar a flecha · solte para atirar',touch:'Arraste para trás e solte para atirar'},
  combat:{title:'Teste de combate',play:'Entrar no teste de combate',hint:'WASD para andar · J ou clique para atacar, segure para girar · Shift ou K para esquivar',touch:'Arraste à esquerda para andar · arraste a espada para mirar, segure para girar'},
- story:{title:'Código-Fonte',play:'Ler o livro',hint:'Setas e Enter para escolher · ou clique numa opção',touch:'Toque numa opção para escolher'},
+ story:{title:'Código-Fonte',play:'Ligar o computador',hint:'Botão vermelho ou azul para escolher · ou setas e Enter',touch:'Toque no botão vermelho ou azul para escolher'},
 };
 const NAME=/^[\p{L}\p{N}_][\p{L}\p{N}_ .-]*[\p{L}\p{N}_.]$/u;
 

@@ -1,5 +1,5 @@
 const {test,expect,frameLimitedSource}=require('./fixtures.cjs');
-test.describe('book story @scene',()=>{
+test.describe('computer story @scene',()=>{
 
 // The ranking API is mocked: these tests cover the story screen and its page;
 // the server rules (distinct endings) have their own tests in test_games.py.
@@ -52,12 +52,12 @@ test('the 8-bit screen boots, types the story and branches to a ranked ending',a
  await expect.poll(async()=>(await story(page)).typing).toBe(true);
  await page.keyboard.press('Enter');await choices(page,false);
  await expect(options).toHaveCount(2);await expect(options.nth(1)).toHaveText('Ler o livro');
- // The two choices are the big buttons under the screen: red left, blue right.
+ // The two choices are the giant buttons on the desk: red left, blue right.
  await expect(page.locator('.story-choice')).toHaveCount(2);await expect(page.locator('.story-choice').first()).toHaveAttribute('data-side','left');await expect(page.locator('.story-choice').nth(1)).toHaveAttribute('data-side','right');
  await expect(page.locator('.story-screen [aria-live]')).toContainText('2: Ler o livro');
  await page.keyboard.press('ArrowDown');expect((await story(page)).index).toBe(1);await page.keyboard.press('Enter');
  await expect.poll(async()=>(await story(page)).node).toBe('read');await choices(page);
- // Mouse: a click on the first row closes the book.
+ // Mouse: a click on the red button closes the book.
  await options.first().click();await expect.poll(async()=>(await story(page)).node).toBe('closed');
  await choices(page);await page.keyboard.press('1');await expect.poll(async()=>(await story(page)).node).toBe('me');
  await choices(page);await page.keyboard.press('2');await expect.poll(async()=>(await story(page)).node).toBe('puppet');
@@ -74,8 +74,8 @@ test('the 8-bit screen boots, types the story and branches to a ranked ending',a
  await qa(page,()=>__gameQA.game.qa.skip());await qa(page,()=>__gameQA.game.qa.skip());
  await expect.poll(()=>api.scores.length).toBe(2);expect(api.scores[1]).toMatchObject({run:'run-2',score:2,detail:{ending:2}});
  expect((await story(page)).found).toEqual([1,2]);
- // The 3D robot stands in front of the book while reading.
- const robot=await qa(page,()=>__gameQA.rig.root.position.toArray());expect(robot[0]).toBeCloseTo(2.3,1);expect(robot[2]).toBeCloseTo(-.75,1);
+ // The 3D robot stands beside the desk; the story is drawn on the computer's own screen.
+ const robot=await qa(page,()=>__gameQA.rig.root.position.toArray());expect(robot[0]).toBeCloseTo(2.05,1);expect(robot[2]).toBeCloseTo(-1.55,1);
  await page.locator('#game-quit').click();await expect(page.locator('.story-screen')).toHaveCount(0);await expect(page.locator('#game-layer')).toBeHidden();
  expect(errors).toEqual([]);
 });
@@ -109,12 +109,18 @@ test('production on fire sends the robot to defend the lab',async({page})=>{
  expect(errors).toEqual([]);
 });
 
-test('on a phone the screen sits above the robot and choices answer to taps',async({page})=>{
+test('on a phone the computer fills the view and the desk buttons answer to taps',async({page})=>{
  await page.setViewportSize({width:393,height:852});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await setup(page);await begin(page);
- const box=await page.locator('.story-screen').boundingBox();
+ // The screen overlay follows the zoomed-in CRT; the blue button confirms START.
+ await expect.poll(async()=>(await page.locator('.story-display').boundingBox())?.width??0).toBeGreaterThan(160);
+ const box=await page.locator('.story-display').boundingBox();
  expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(393);expect(box.y+box.height).toBeLessThan(852*.7);
- await page.locator('.story-option').first().click();
+ const red=await page.locator('.story-pad[data-side=left]').boundingBox(),blue=await page.locator('.story-pad[data-side=right]').boundingBox();
+ expect(red.y).toBeGreaterThan(box.y+box.height);expect(blue.x).toBeGreaterThan(red.x);
+ await page.locator('.story-pad[data-side=left]').click();await expect.poll(async()=>(await story(page)).index).toBe(1);
+ await page.locator('.story-pad[data-side=left]').click();await page.locator('.story-pad[data-side=left]').click();await expect.poll(async()=>(await story(page)).index).toBe(0);
+ await page.locator('.story-pad[data-side=right]').click();
  await expect.poll(async()=>(await story(page)).node).toBe('start');
  await page.locator('.story-display').click({position:{x:20,y:20}});await choices(page,false);
  expect(errors).toEqual([]);

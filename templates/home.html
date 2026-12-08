@@ -27,7 +27,7 @@
   <div id="home-art" aria-hidden="true"></div>
   <div id="home-joystick" aria-hidden="true" hidden><span></span></div>
   <p id="home-explore-hint" role="status" data-i18n hidden>WASD ou setas · arraste para girar · Esc para sair</p>
-  <button id="home-interact" class="glass" type="button" aria-keyshortcuts="E" hidden><kbd aria-hidden="true">E</kbd><span class="interact-label" aria-live="polite">Ler o livro</span></button>
+  <button id="home-interact" class="glass" type="button" aria-keyshortcuts="E" hidden><kbd aria-hidden="true">E</kbd><span class="interact-label" aria-live="polite">Ligar o computador</span></button>
   <section id="game-layer" tabindex="-1" aria-labelledby="game-layer-title" hidden>
     <h2 id="game-layer-title" class="sr-only"></h2>
     <div class="game-hud glass" data-for="archery"><span><span data-i18n>Pontos</span> <strong id="game-score">0</strong></span><span><span data-i18n>Tempo</span> <strong id="game-time">60</strong></span><span class="game-streak"><span data-i18n>Sequência</span> <strong id="game-streak">0</strong></span></div>
@@ -90,7 +90,7 @@
     <div id="game-result" hidden><p class="game-final"><strong id="game-final">0</strong> <span data-i18n>pontos</span></p><p id="game-rank" role="status"></p></div>
     <div id="game-intro" data-for="archery"><p data-i18n>Alvos se escondem entre as árvores. Sessenta segundos, uma flecha de cada vez.</p></div>
     <div id="combat-intro" data-for="combat"><p data-i18n>Algo acordou no laboratório. Seu braço vira espada. Quanto tempo você aguenta?</p></div>
-    <div id="story-intro" data-for="story"><p data-i18n>Às 3h da manhã, o livro começa a brilhar. Nem toda escolha é sua.</p></div>
+    <div id="story-intro" data-for="story"><p data-i18n>Às 3h da manhã, o computador velho liga sozinho. Nem toda escolha é sua.</p></div>
     <form id="game-form" novalidate><label for="game-name" data-i18n>Seu nome no ranking</label><div class="game-name-row"><input id="game-name" name="name" minlength="3" maxlength="16" autocomplete="nickname" spellcheck="false" required aria-describedby="game-status"><button id="game-start" class="game-start" type="submit"><span data-i18n>Jogar</span></button></div><p id="game-status" role="status"></p></form>
     <section class="game-board" aria-labelledby="game-board-title"><h2 id="game-board-title">{{ icon('trophy') }}<span data-i18n>Ranking</span></h2><ol id="game-board"></ol><p id="game-board-empty" data-i18n hidden>Ninguém jogou ainda. Seja o primeiro!</p></section>
   </dialog>
