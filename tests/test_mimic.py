@@ -162,3 +162,9 @@ def test_generator_falls_back_only_when_a_model_errors(monkeypatch):
         pass
     else:
         raise AssertionError('expected Unavailable')
+
+
+def test_english_prompt_asks_for_an_english_label():
+    prompt = mimic.planner_prompt('dog', lang='en')
+    assert 'an angry bird' in prompt and 'um pássaro bravo' not in prompt
+    assert 'English even if' in prompt

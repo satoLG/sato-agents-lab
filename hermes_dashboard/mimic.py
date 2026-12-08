@@ -173,7 +173,7 @@ def derive(response):
 
 def planner_prompt(target, correction=None, previous=None, lang='pt'):
     library = {key: {**LIBRARY[key], 'performance': performance} for key, performance in PRESETS.items()}
-    example = {'possible': True, 'base': 'bird', 'label': 'um pássaro bravo',
+    example = {'possible': True, 'base': 'bird', 'label': 'an angry bird' if lang == 'en' else 'um pássaro bravo',
                'drawings': [PRESETS['bird']['drawings'][0] + [
                    {'type': 'line', 'points': [9, 15, 15, 13], 'width': 1.2},
                    {'type': 'line', 'points': [25, 15, 19, 13], 'width': 1.2}]],
@@ -192,7 +192,7 @@ def planner_prompt(target, correction=None, previous=None, lang='pt'):
         'If the request exactly matches a base, no changes are needed. '
         'The browser, not you, executes after validation. Never produce code, HTML, SVG, URLs, new geometry, extra limbs or environmental effects. '
         'Use only the MCP-style tool catalog and bounds. Positions/aims are NONZERO direction vectors. LED coordinates: x=0..34, y=0..19, origin bottom-left. '
-        'Reply ONLY JSON: {"possible":true,"base":"existing library id","label":"short ' + ('English' if lang == 'en' else 'Portuguese') + ' noun phrase","changes":[{"frame":0,"calls":[{"name":"arm_pose","arguments":{"side":"left","width":1.3}}]}]}. '
+        'Reply ONLY JSON: {"possible":true,"base":"existing library id","label":"short ' + ('English' if lang == 'en' else 'Portuguese') + ' noun phrase, written in ' + ('English even if the request or LIBRARY labels are in Portuguese' if lang == 'en' else 'Portuguese') + '","changes":[{"frame":0,"calls":[{"name":"arm_pose","arguments":{"side":"left","width":1.3}}]}]}. '
         'Each changes entry selects an EXISTING frame index, not a timestamp. Tool arguments merge into the existing call for that tool/arm; omitted values and frames KEEP the base. '
         'Optional root duration and cycles replace those base values within catalog bounds. Optional root drawings REPLACES the whole drawings array, so retain needed shapes and drawing indices. '
         'Allowed root fields: possible, base, label, changes, duration, cycles, drawings. Do not return performance, full frames, ids or JSON patch paths. '
