@@ -8,6 +8,7 @@ import {createCompanionBot,poseCompanion} from '/static/js/companion-bot.js';
 import {createMimicPerformer} from '/static/js/mimic-performer.js';
 import {MIMIC_PRESETS,MIMIC_LIBRARY} from '/static/js/mimic-contract.js';
 const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(1280,1280);renderer.setClearColor('#14222c');renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;document.querySelector('.gallery').prepend(renderer.domElement);
+const count=Object.keys(MIMIC_PRESETS).length,cols=Math.ceil(Math.sqrt(count)),cell=Math.floor(1280/cols),rows=Math.ceil(count/cols);renderer.setSize(cols*cell,rows*cell);Object.assign(document.querySelector('.labels').style,{gridTemplateColumns:'repeat('+cols+','+cell+'px)',gridTemplateRows:'repeat('+rows+','+cell+'px)'});document.querySelector('.gallery').style.height=rows*cell+'px';document.querySelector('p').textContent=count+' coreografias da aplicação · animais / veículos / objetos / natureza';
 const entries=Object.entries(MIMIC_PRESETS).map(([key,preset],index)=>{
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.1,20);camera.position.set(0,1.35,4.2);camera.lookAt(0,1.35,0);
  scene.add(new T.HemisphereLight('#f1faff','#496070',2.2));const light=new T.DirectionalLight('#ffffff',2.5);light.position.set(-3,5,4);scene.add(light);
@@ -22,7 +23,7 @@ window.renderMimicPhase=phase=>{
   const body=performer.update(phase?6:4);
   for(let i=0;i<120;i++)poseCompanion(rig,0,1/60,{reduced:true});
   rig.root.position.y=body.lift;rig.root.rotation.set(body.pitch,body.yaw,body.roll);
-  const x=index%4*320,y=(3-Math.floor(index/4))*320;renderer.setViewport(x,y,320,320);renderer.setScissor(x,y,320,320);renderer.render(scene,camera);
+  const x=index%cols*cell,y=(rows-1-Math.floor(index/cols))*cell;renderer.setViewport(x,y,cell,cell);renderer.setScissor(x,y,cell,cell);renderer.render(scene,camera);
  }
 };
 renderMimicPhase(0);window.mimicGallery=entries.map(({key,rig})=>({key,arms:rig.arms.length,led:rig.visor.material.uniforms.uDrawing.value}));

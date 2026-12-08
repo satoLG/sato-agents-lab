@@ -4,7 +4,6 @@ test.describe('lab combat @scene',()=>{
 // The ranking API is mocked: these tests cover the game and its page; the
 // server rules have their own tests (tests/test_games.py).
 async function setup(page){
- await page.addInitScript(()=>localStorage.setItem('sato-home-scenario','lab'));
  await page.route('**/api/lab/hermes-chat/session',route=>route.fulfill({json:{available:false,authenticated:false}}));
  const api={scores:[]};
  await page.route('**/api/games/player',route=>route.fulfill({json:{name:route.request().postDataJSON().name,token:'token-1'}}));
@@ -16,7 +15,7 @@ async function setup(page){
   const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x,0,z);},get marker(){return sets.get(currentScenario).root.getObjectByName('game-marker')?.visible;},};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
- await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
+ await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="lab"]').check();
  await expect(page.locator('#home')).toHaveAttribute('data-scenario','lab',{timeout:30000});
  return api;
 }

@@ -73,10 +73,10 @@
     <header><h2 id="settings-title" data-i18n>Configurações</h2><button id="settings-close" class="icon-button" type="button" aria-label="Fechar configurações" data-i18n-attr="aria-label">{{ icon('x') }}</button></header>
     <fieldset><legend data-i18n>Cenário</legend><div class="scene-options">
       <label class="scene-option"><input type="radio" name="home-scenario" value="black" checked><span class="scene-preview preview-black">{{ icon('circle') }}</span><span data-i18n>Padrão</span></label>
+      <label class="scene-option"><input type="radio" name="home-scenario" value="room"><span class="scene-preview preview-room">{{ icon('bed') }}</span><span data-i18n>Quarto</span></label>
       <label class="scene-option"><input type="radio" name="home-scenario" value="lab"><span class="scene-preview preview-lab">{{ icon('flask-conical') }}</span><span data-i18n>Laboratório</span></label>
       <label class="scene-option"><input type="radio" name="home-scenario" value="forest"><span class="scene-preview preview-forest">{{ icon('trees') }}</span><span data-i18n>Floresta</span></label>
     </div></fieldset>
-    <label class="settings-sound settings-ascii" for="home-ascii"><span><strong data-i18n>Arte ASCII</strong><span data-i18n>O cenário impresso em texto</span></span><input id="home-ascii" type="checkbox" switch role="switch"></label>
     <p id="settings-status" role="status"></p>
     <fieldset class="theme-field"><legend data-i18n>Cor do chat</legend><div class="theme-options">
       {% for value, label in [('cyan','Azul'),('mint','Verde'),('violet','Violeta'),('amber','Âmbar')] %}<label class="theme-option"><input type="radio" name="home-theme" value="{{ value }}" {% if value == 'cyan' %}checked{% endif %}><span class="theme-swatch swatch-{{ value }}"></span><span data-i18n>{{ label }}</span></label>{% endfor %}

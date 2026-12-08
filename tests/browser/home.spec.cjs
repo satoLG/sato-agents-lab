@@ -180,8 +180,9 @@ test('settings lazily reuse miniature lab and forest with smooth scenario change
  for(const kind of ['lab','forest']){await selectScene(page,kind);await page.waitForTimeout(700);await closeSettings(page);await page.locator('#home-settings-toggle').click();}
  expect(environmentRequests).toBe(1);const memory=await page.evaluate(()=>({...__companionQA.renderer.info.memory}));
  for(const kind of ['lab','black','forest']){await selectScene(page,kind);}await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','forest');await page.waitForTimeout(800);
- const actual=await page.evaluate(()=>({memory:{...__companionQA.renderer.info.memory},calls:__companionQA.renderer.info.render.calls,sets:__companionQA.world.children.filter(o=>o.name.startsWith('companion-')).length,saved:localStorage.getItem('sato-home-scenario')}));expect(actual.memory).toEqual(memory);expect(actual.calls).toBeLessThan(220);expect(actual.sets).toBe(3);expect(actual.saved).toBe('forest');expect(errors).toEqual([]);
- await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toBeHidden();await page.reload();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','forest',{timeout:15000});
+ const actual=await page.evaluate(()=>({memory:{...__companionQA.renderer.info.memory},calls:__companionQA.renderer.info.render.calls,sets:__companionQA.world.children.filter(o=>o.name.startsWith('companion-')).length,saved:localStorage.getItem('sato-home-scenario')}));expect(actual.memory).toEqual(memory);expect(actual.calls).toBeLessThan(220);expect(actual.sets).toBe(2);expect(actual.saved).toBeNull();expect(errors).toEqual([]);
+ await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toBeHidden();// The site always opens again on the light default wallpaper.
+ await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');
 });
 
 test('tube arrival lands, says ouch, rises and dance makes complete turns @scene',async({browser},testInfo)=>{
@@ -283,7 +284,8 @@ test('full viewport backgrounds keep one canvas and resize only inside a rendere
   const background=await page.evaluate(()=>{const {renderer,world,camera}=__companionQA;renderer.render(world,camera);const gl=renderer.getContext(),pixel=new Uint8Array(4);gl.readPixels(2,2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);return {same:__canvas===renderer.domElement,height:renderer.domElement.getBoundingClientRect().height,pixel:[...pixel]};});expect(background.same).toBe(true);expect(background.height).toBe(640);expect(background.pixel.slice(0,3).reduce((sum,n)=>sum+n,0)).toBeGreaterThan(100);
 
  }
- await page.route('**/js/home-environments.js',async route=>{await new Promise(resolve=>setTimeout(resolve,600));await route.continue();});await page.reload();await expect(page.locator('#home-loading')).toBeVisible();await expect(page.locator('#home-scene')).toHaveCSS('opacity','0');await expect(page.locator('body')).toHaveAttribute('data-ready','true');await expect(page.locator('#home')).toHaveAttribute('data-scenario','forest');
+ // A reload opens on the default wallpaper again, without loading any 3D set.
+ let environments=0;page.on('request',request=>{if(request.url().includes('/js/home-environments.js'))environments++;});await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await expect(page.locator('#home')).toHaveAttribute('data-scenario','black');expect(environments).toBe(0);
 });
 
 test('robot touch never stretches the sphere or arms @scene',async({browser},testInfo)=>{
@@ -533,12 +535,15 @@ for(const viewport of [{width:393,height:852},{width:1440,height:1000}])test(`ca
 });
 
 test('default wallpaper sits behind the transparent canvas and is absent in lab and forest @scene',async({page},testInfo)=>{
- // Without the ASCII room (its fallback), the canvas stays transparent over the drawings.
- await page.route('**/js/home-room.js',route=>route.abort());await chatRoutes(page);await instrumentScene(page);await ready(page);
+ // The default scenario has no 3D set: the canvas stays transparent over the drawings.
+ await chatRoutes(page);await instrumentScene(page);await ready(page);
  const layer=await page.evaluate(()=>{const {renderer,world,camera}=__companionQA;renderer.render(world,camera);const gl=renderer.getContext(),pixel=new Uint8Array(4);gl.readPixels(2,2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);return {art:Number(getComputedStyle(document.getElementById('home-art')).zIndex),scene:Number(getComputedStyle(document.getElementById('home-scene')).zIndex),alpha:pixel[3]};});expect(layer.scene).toBeGreaterThan(layer.art);expect(layer.alpha).toBe(0);
  for(const button of await page.locator('#home button,#home a').all()){if(await button.isVisible()){await button.evaluate(el=>el.focus());await expect(button).toHaveCSS('outline-style','none');}}
  await page.keyboard.press('Tab');expect(await page.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle)).toBe('none');
- await page.locator('#home-settings-toggle').click();await expect(page.locator('.scene-option').first()).toContainText('Padrão');
+ await page.locator('#home-settings-toggle').click();await expect(page.locator('.scene-option')).toHaveText(['Padrão','Quarto','Laboratório','Floresta']);
+ // Two options per row, and the chosen one has no ring around it.
+ const boxes=await page.locator('.scene-option').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));expect(boxes[0]).toBe(boxes[1]);expect(boxes[2]).toBe(boxes[3]);expect(boxes[2]).toBeGreaterThan(boxes[0]);
+ await expect(page.locator('.scene-option:has(input:checked) .scene-preview')).toHaveCSS('outline-style','none');await expect(page.locator('.theme-option:has(input:checked) .theme-swatch')).toHaveCSS('outline-style','none');
  for(const kind of ['lab','forest']){await selectScene(page,kind);await expect(page.locator('#home-art')).toHaveCSS('opacity','0');}
 });
 

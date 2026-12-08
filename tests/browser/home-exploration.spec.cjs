@@ -1,8 +1,9 @@
 const {test,expect,frameLimitedSource}=require('./fixtures.cjs');
 test.describe('home exploration @scene',()=>{
 
+// The site always opens on the drawn wallpaper; other scenarios are chosen in the settings.
+async function pickScenario(page,kind){if(kind==='black')return;await page.locator('#home-settings-toggle').click();await page.locator(`[name="home-scenario"][value="${kind}"]`).check();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind,{timeout:30000});}
 async function setup(page,scenario='lab'){
- await page.addInitScript(kind=>localStorage.setItem('sato-home-scenario',kind),scenario);
  await page.route('**/api/lab/hermes-chat/session',route=>route.fulfill({json:{available:false,authenticated:false}}));
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
@@ -14,13 +15,14 @@ async function setup(page,scenario='lab'){
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'+sample))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
+ await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await pickScenario(page,scenario);
 }
 const sample=page=>page.evaluate(()=>window.__homeSample);
 async function hold(page,key,ms){await page.keyboard.down(key);await page.waitForTimeout(ms);await page.keyboard.up(key);}
 async function drag(page,x,y,dx,dy){await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:4});await page.mouse.up();}
 async function scenario(page,name,kind){await page.getByRole('button',{name:'Configurações',exact:true}).click();await page.getByRole('radio',{name,exact:true}).check();await expect(page.locator('#home')).toHaveAttribute('data-scenario',kind);
  // Changing a scenario closes the panel immediately in either motion mode.
- await expect(page.getByRole('dialog')).toBeHidden();if(kind==='black')await expect(page.locator('#home-art')).toHaveCSS('opacity',await page.locator('#home').getAttribute('data-room')==='ready'?'0':'0.16');}
+ await expect(page.getByRole('dialog')).toBeHidden();if(kind==='black')await expect(page.locator('#home-art')).toHaveCSS('opacity','0.16');}
 
 test('play, movement, orbit, wall collision and a front view at the stopped location',async({page},info)=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page);
@@ -53,7 +55,7 @@ test('forest works all around, stops at shore/hedges and returns to the robot',a
  await hold(page,'d',5000);let pos=(await sample(page)).position;expect(pos[0]).toBeLessThan(6.4);expect(pos[0]).toBeGreaterThan(-10.4);
  for(let i=0;i<4;i++){await drag(page,1100,400,-262,0);await page.waitForTimeout(500);const view=await sample(page);expect(Math.hypot(view.camera[0]-view.position[0],view.camera[1]-view.position[1]-1.15,view.camera[2]-view.position[2])).toBeGreaterThan(1.5);expect(Math.abs(view.center[0])).toBeLessThan(.5);expect(Math.abs(view.center[1])).toBeLessThan(.85);}
  await page.getByRole('button',{name:'Parar exploração',exact:true}).click();await page.waitForTimeout(1700);const stopped=await sample(page);expect(stopped.position[0]).toBeCloseTo(pos[0],2);
- await scenario(page,'Padrão','black');await expect(page.locator('#home-explore')).toBeVisible();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);
+ await scenario(page,'Padrão','black');await expect(page.locator('#home-explore')).toBeHidden();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);
 });
 
 test('forest front view keeps its framing; exploring starts farther and the wheel or a pinch zooms',async({page})=>{
@@ -77,9 +79,9 @@ test('forest front view keeps its framing; exploring starts farther and the whee
  expect(errors).toEqual([]);
 });
 
-test('default ASCII room is explorable and offers the computer within reach',async({page})=>{
- const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'black');
- await expect(page.locator('#home')).toHaveAttribute('data-room','ready');await expect(page.locator('#home-art')).toHaveCSS('opacity','0');
+test('the bedroom is explorable and offers the computer within reach',async({page})=>{
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'room');
+ await expect(page.locator('#home-art')).toHaveCSS('opacity','0');
  const interact=page.locator('#home-interact');await expect(interact).toBeHidden();
  await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
  await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toBeVisible();await expect(interact).toContainText('Ligar o computador');
@@ -103,8 +105,11 @@ test('LED eyes follow all pointer quadrants and stay on the visor',async({page},
 });
 
 test('wallpaper bounces, displaces neighbors, restores and ignores composer input',async({page},info)=>{
- // The drawn wallpaper is the fallback when the ASCII room cannot load.
- await page.route('**/js/home-room.js',route=>route.abort());await setup(page,'black');await expect(page.locator('#home-art>svg')).toBeVisible();
+ // The drawn wallpaper is the default scenario, with nothing 3D behind the robot; a few drawings take a 2x2 block.
+ let roomRequests=0;page.on('request',request=>{if(request.url().includes('/js/home-room.js'))roomRequests++;});
+ await setup(page,'black');await expect(page.locator('#home-art>svg')).toBeVisible();await expect(page.locator('#home-art')).toHaveCSS('opacity','0.16');await expect(page.locator('#home-explore')).toBeHidden();expect(roomRequests).toBe(0);
+ const sizes=await page.locator('#home-art>svg>g>g').evaluateAll(nodes=>nodes.map(el=>Number(el.getAttribute('transform').match(/scale\(([^)]+)/)[1])));
+ const big=sizes.filter(s=>s>1.2).length;expect(big).toBeGreaterThan(0);expect(big).toBeLessThan(sizes.length*.15);
  const glyphs=page.locator('#home-art>svg>g'),origins=await glyphs.evaluateAll(nodes=>nodes.map(el=>({transform:el.getAttribute('transform'),box:el.getBoundingClientRect().toJSON()})));
  const index=origins.findIndex(o=>o.box.x>170&&o.box.x<250&&o.box.y>250&&o.box.y<350),o=origins[index];expect(index).toBeGreaterThan(-1);
  await page.mouse.move(o.box.x+o.box.width/2,o.box.y+o.box.height/2);await page.waitForTimeout(280);
@@ -116,7 +121,7 @@ test('wallpaper bounces, displaces neighbors, restores and ignores composer inpu
 test('mobile reveals one floating stick only during movement and supports simultaneous look',async({browser},info)=>{
  const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await context.newPage();
  try{
-  const errors=[];page.on('pageerror',error=>errors.push(error.message));await page.route('**/js/home-room.js',route=>route.abort());await setup(page,'forest');await page.getByRole('button',{name:'Explorar cenário',exact:true}).tap();await expect(page.locator('#home-joystick')).toBeHidden();
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'forest');await page.getByRole('button',{name:'Explorar cenário',exact:true}).tap();await expect(page.locator('#home-joystick')).toBeHidden();
   const cdp=await context.newCDPSession(page),point=(id,x,y)=>({id,x,y,radiusX:4,radiusY:4,force:1});const before=await sample(page);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(0,80,530)]});await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(0,80,465)]});await expect(page.locator('#home-joystick')).toBeVisible();
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(0,80,465),point(1,300,420)]});await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(0,80,465),point(1,230,455)]});

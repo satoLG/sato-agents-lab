@@ -1,10 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
-import {createAsciiKit} from './ascii-material.js';
 
 // The default scenario: a small bedroom. A window right behind the robot, a
-// desk with an old computer, and the visitor's own sky outside. With the ASCII art
-// setting on, every surface prints as text and the sky turns into code rain
-// (see ascii-material.js). The robot stands on the rug at the origin; the
+// desk with an old computer, and the visitor's own sky outside. The robot stands on the rug at the origin; the
 // camera's front view looks at the back wall from inside the room.
 function plankTexture(){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=32;const ctx=canvas.getContext('2d');let seed=7;
@@ -70,14 +67,22 @@ export const CRT={x:3.2,y:1.44,z:-2.728,width:.66,height:.495};
 export const PADS={y:1.08,z:-2.42,red:3.01,blue:3.39,radius:.12};
 export const COMPUTER=new T.Vector3(CRT.x,1.4,-2.75);
 
-export function createHomeRoom(root,art,{ascii=false}={}){
- const kit=createAsciiKit({ascii}),M=kit.material,{box,cylinder}=art;
- // Each finish has its plain colour, which its ASCII text keeps too; `print`
- // keeps the darker tones the room was drawn with, so the text stays as sparse.
- const wall=M({color:'#b9ab95',print:'#5d6661'}),trim=M({color:'#e9e3d6',print:'#8d958f'}),floor=M({color:'#b98a5c',print:'#9c9c94',map:plankTexture()});
- const ceiling=M({color:'#d9d2c4',emissive:'#5e584c',tone:.05});
- const wood=M({color:'#8d5b3b',print:'#8a7058'}),dark=M({color:'#3d2b21',print:'#3a3230'}),cloth=M({color:'#3f6ea6',print:'#5f7488'}),sheet=M({color:'#f1ede4',print:'#d6d8cf'}),rug=M({color:'#b4553f',print:'#4f6b5c'});
- const metal=M({color:'#33383d',print:'#5c6266'}),lampGlow=M({color:'#fff1c4',emissive:'#b8913f',print:'#dcd2a8',tone:.75});
+// One Lambert material per finish, shared by every surface that uses it.
+function finishes(){
+ const cache=new Map();
+ return ({color='#777',emissive='#000',map=null,emissiveMap=null,flat=false}={})=>{
+  const key=`${color}:${emissive}:${map?.uuid||''}:${emissiveMap?.uuid||''}:${flat}`;
+  if(!cache.has(key))cache.set(key,new T.MeshLambertMaterial({color,emissive,map,emissiveMap,flatShading:flat}));
+  return cache.get(key);
+ };
+}
+
+export function createHomeRoom(root,art){
+ const M=finishes(),{box,cylinder}=art;
+ const wall=M({color:'#b9ab95'}),trim=M({color:'#e9e3d6'}),floor=M({color:'#b98a5c',map:plankTexture()});
+ const ceiling=M({color:'#d9d2c4',emissive:'#5e584c'});
+ const wood=M({color:'#8d5b3b'}),dark=M({color:'#3d2b21'}),cloth=M({color:'#3f6ea6'}),sheet=M({color:'#f1ede4'}),rug=M({color:'#b4553f'});
+ const metal=M({color:'#33383d'}),lampGlow=M({color:'#fff1c4',emissive:'#b8913f'});
  const {minX,maxX,minZ,maxZ,height}=ROOM,w=maxX-minX,d=maxZ-minZ,cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;
 
  // Shell, with a window opening in the back wall behind the robot, so the
@@ -94,11 +99,11 @@ export function createHomeRoom(root,art,{ascii=false}={}){
  box(root,.2,height,d,wall,maxX+.1,height/2,cz);
  // Skirting boards trace where walls meet the floor.
  box(root,w,.16,.06,trim,cx,.08,minZ+.03);box(root,.06,.16,d,trim,minX+.03,.08,cz);box(root,.06,.16,d,trim,maxX-.03,.08,cz);
- // Window frame, cross bars and sill; the rain falls on a plane outside.
+ // Window frame, cross bars and sill; the sky is a plane outside.
  const wx=(win.x0+win.x1)/2,wy=(win.y0+win.y1)/2;
  for(const [x,y,bw,bh] of [[wx,win.y0,win.x1-win.x0+.2,.1],[wx,win.y1,win.x1-win.x0+.2,.1],[win.x0,wy,.1,win.y1-win.y0],[win.x1,wy,.1,win.y1-win.y0],[wx,wy,.06,win.y1-win.y0],[wx,wy,win.x1-win.x0,.06]])box(root,bw,bh,.14,trim,x,y,minZ-.04);
  box(root,win.x1-win.x0+.5,.08,.34,trim,wx,win.y0-.06,minZ+.1);
- const sky=skyTexture(),rain=new T.Mesh(new T.PlaneGeometry(9,6),M({color:'#000',emissive:'#ffffff',emissiveMap:sky,rain:true,boost:1.3}));rain.position.set(wx,wy,minZ-1.4);rain.name='room-rain';root.add(rain);
+ const sky=skyTexture(),rain=new T.Mesh(new T.PlaneGeometry(9,6),M({color:'#000',emissive:'#ffffff',emissiveMap:sky}));rain.position.set(wx,wy,minZ-1.4);rain.name='room-rain';root.add(rain);
 
  // Bed in the back left corner, head against the wall.
  const bed={x0:minX,x1:minX+2.25,z0:minZ,z1:minZ+3};
@@ -120,20 +125,20 @@ export function createHomeRoom(root,art,{ascii=false}={}){
  box(root,desk.x1-desk.x0,.07,desk.z1-desk.z0,wood,dx,desk.top,dz);
  for(const x of [desk.x0+.06,desk.x1-.06])for(const z of [desk.z0+.06,desk.z1-.06])box(root,.07,desk.top,.07,dark,x,desk.top/2,z);
  box(root,.7,.45,desk.z1-desk.z0-.1,wood,desk.x1-.4,desk.top-.27,dz);box(root,.24,.03,.03,trim,desk.x1-.4,desk.top-.22,desk.z1-.02);
- const beige=M({color:'#d9cfb4',print:'#9a9484'}),plastic=M({color:'#2b2d31',print:'#55585c'});
+ const beige=M({color:'#d9cfb4'}),plastic=M({color:'#2b2d31'});
  box(root,.5,.05,.45,beige,CRT.x,top+.025,-3.05);
  box(root,.92,.8,.62,beige,CRT.x,top+.45,-3.05);box(root,.6,.56,.42,beige,CRT.x,top+.42,-3.55);
  box(root,.76,.59,.012,plastic,CRT.x,CRT.y,CRT.z-.008);
  box(root,.05,.03,.01,M({color:'#3dff7a',emissive:'#1fbf4f',flat:true}),CRT.x+.36,top+.14,CRT.z);
  // The screen keeps its own plain material: it glows the same with or
- // without the ASCII art, and the story game draws on it.
+ // and the story game draws on it.
  const crt=new T.Mesh(new T.PlaneGeometry(CRT.width,CRT.height),new T.MeshBasicMaterial({map:idleScreen(),toneMapped:false,fog:false}));
  crt.position.set(CRT.x,CRT.y,CRT.z);crt.name='room-crt-screen';crt.userData.dynamic=true;root.add(crt);
  box(root,.76,.09,.3,plastic,CRT.x,top+.045,PADS.z);art.rod(root,[CRT.x,top+.03,PADS.z-.15],[CRT.x,top+.02,-2.76],.012,plastic);
  const pads={};
  for(const [side,color,glow] of [['red','#e0283a','#6a0812'],['blue','#2a62e8','#0c2470']]){
   cylinder(root,PADS.radius+.025,.02,plastic,PADS[side],top+.1,PADS.z);
-  const pad=cylinder(root,PADS.radius,.07,M({color,emissive:glow,print:color}),PADS[side],PADS.y,PADS.z);
+  const pad=cylinder(root,PADS.radius,.07,M({color,emissive:glow}),PADS[side],PADS.y,PADS.z);
   pad.name=`room-button-${side}`;pad.userData.dynamic=true;pad.userData.rest=PADS.y;pads[side]=pad;
  }
  // Chair pushed aside, out of the way of the screen.
@@ -143,7 +148,7 @@ export function createHomeRoom(root,art,{ascii=false}={}){
 
  // Shelf with books, a wardrobe and a door on the right wall; a rug.
  box(root,.32,.05,2.6,wood,maxX-.16,1.6,1.3);box(root,.32,.05,2.6,wood,maxX-.16,2.3,1.3);
- const spines=[M({color:'#a8473b',print:'#6a5040'}),M({color:'#3f6f8f',print:'#405a6a'}),M({color:'#c9a74a',print:'#7a7a5a'}),M({color:'#5e8a4f',print:'#5a405a'})];
+ const spines=[M({color:'#a8473b'}),M({color:'#3f6f8f'}),M({color:'#c9a74a'}),M({color:'#5e8a4f'})];
  for(let i=0;i<14;i++){const h=.38+((i*37)%11)/40;box(root,.24,h,.1,spines[i%4],maxX-.18,1.62+h/2,.15+i*.17);}
  box(root,1.1,3.1,2.1,wood,maxX-.55,1.55,4.6);box(root,.02,2.9,.02,dark,maxX-1.11,1.55,4.6);
  box(root,.06,2.3,1.1,trim,maxX-.02,1.15,6.9);box(root,.04,.04,.14,metal,maxX-.08,1.1,6.5);
@@ -162,12 +167,10 @@ export function createHomeRoom(root,art,{ascii=false}={}){
   ]},
   groundHeight:()=>0,
   interactions:[{id:'story',position:COMPUTER,radius:2.05,marker:{y:2.25,size:.75}}],game:'story',
-  setPixelScale:kit.setPixelScale,
   // The arrow over the computer prints with the room, so it switches with it.
-  markerMaterial:M({color:'#ffc928',emissive:'#7a5200',boost:1.35,flat:true}),
-  setAscii:kit.setAscii,get ascii(){return kit.ascii;},get asciiLevel(){return kit.level;},
+  markerMaterial:M({color:'#ffc928',emissive:'#7a5200',flat:true}),
   // While the robot is close the buttons breathe and the cursor blinks faster.
   highlight(id){near=id==='story';},
-  tick(time){kit.tick(time);sky.userData.refresh();crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;},
+  tick(time){sky.userData.refresh();crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;},
  };
 }

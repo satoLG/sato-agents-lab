@@ -16,9 +16,11 @@ async function setup(page){
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
- await expect(page.locator('#home')).toHaveAttribute('data-room','ready',{timeout:30000});
+ await toRoom(page);
  return api;
 }
+// The story's computer is in the bedroom, chosen in the settings (the site opens on the wallpaper).
+async function toRoom(page){await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="room"]').check();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','room',{timeout:30000});}
 const qa=(page,fn,arg)=>page.evaluate(fn,arg);
 const story=page=>qa(page,()=>{const q=__gameQA.game.qa;return {phase:q.phase,node:q.node,menu:q.menu,index:q.index,found:q.found,typing:q.typing};});
 // Games start inside the scene: explore, walk up to the object under the big
@@ -83,7 +85,7 @@ test('the 8-bit screen boots, types the story and branches to a ranked ending',a
 test('the timer picks the highlighted choice and can be turned off on the title screen',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await setup(page);
  await page.addInitScript(()=>localStorage.setItem('sato-story-timer','on'));await page.reload();
- await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home')).toHaveAttribute('data-room','ready',{timeout:30000});
+ await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await toRoom(page);
  await begin(page);
  await page.locator('.story-option').first().click();await choices(page);
  await expect.poll(()=>qa(page,()=>__gameQA.game.qa.timeLeft),{timeout:15000}).toBeLessThan(9);

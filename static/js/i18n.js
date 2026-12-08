@@ -92,10 +92,10 @@ const EN={
  'Entre para acessar suas conversas.':'Sign in to see your conversations.',
  '{n} mensagem':'{n} message','{n} mensagens':'{n} messages','Respondendo…':'Answering…',
  // settings
- 'Cenário':'Scene','Padrão':'Default','Laboratório':'Lab','Floresta':'Forest',
+ 'Cenário':'Scene','Padrão':'Default','Quarto':'Bedroom','Laboratório':'Lab','Floresta':'Forest',
  'Cor do chat':'Chat color','Azul':'Blue','Verde':'Green','Violeta':'Violet','Âmbar':'Amber',
  'Som do robô':'Robot sound','Ativar som do robô':'Turn on robot sound','Silenciar robô':'Mute robot',
- 'Idioma':'Language','Arte ASCII':'ASCII art','O cenário impresso em texto':'The scene printed as text',
+ 'Idioma':'Language',
  'Carregando cenário…':'Loading scene…','O cenário precisa de WebGL 2.':'The scene needs WebGL 2.',
  // loading
  'Carregando robô…':'Loading robot…','Montando o robô…':'Assembling the robot…','Acendendo as luzes…':'Turning on the lights…',
