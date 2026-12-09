@@ -1,7 +1,7 @@
 /* Chat palettes use opaque-enough bubbles so skyboxes never compromise text. */
 #home{--accent:#b1e9fb;--accent-dark:#13506b;--surface:#142331f0;--answer:#152b3bec;--question:#214858f2;--ink:#f4f9fc;--muted:#bbd0db;--overlay:#07131b30;color:var(--ink);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #home[data-theme=mint]{--accent:#b7f3d4;--accent-dark:#16563e;--surface:#142b23f0;--answer:#18382bec;--question:#24543ff2;--muted:#bdd7cb}
-#home[data-theme=violet]{--accent:#ddc9ff;--accent-dark:#513171;--surface:#271f37f0;--answer:#30263fec;--question:#49365ff2;--muted:#d0c5e1}
+#home[data-theme=red]{--accent:#ffc7c7;--accent-dark:#7c2630;--surface:#33191cf0;--answer:#3e1f23ec;--question:#5f2a31f2;--muted:#e3c4c4}
 #home[data-theme=amber]{--accent:#ffe0a8;--accent-dark:#775018;--surface:#30271cf0;--answer:#3c3020ec;--question:#594324f2;--muted:#decdb2}
 #home[data-scenario=lab]{--overlay:#eef2f30c}
 #home[data-scenario=forest]{--overlay:#1937260c}
@@ -82,7 +82,7 @@
 .theme-option{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;cursor:pointer;font-size:11px;color:var(--muted)}
 .theme-option input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
 .theme-swatch{display:block;width:38px;height:38px;border-radius:50%;border:0;transition:scale .2s}
-.swatch-cyan{background:#6ccee9}.swatch-mint{background:#78dcb0}.swatch-violet{background:#b294ec}.swatch-amber{background:#efbd6a}
+.swatch-cyan{background:#6ccee9}.swatch-mint{background:#78dcb0}.swatch-red{background:#ec6f6f}.swatch-amber{background:#efbd6a}
 .theme-option:has(input:checked) .theme-swatch{scale:1.18}
 .theme-option:has(input:checked){font-weight:800}
 .theme-option:has(input:focus-visible) .theme-swatch{outline:2px dashed var(--accent);outline-offset:4px}

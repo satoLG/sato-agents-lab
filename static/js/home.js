@@ -397,9 +397,29 @@ async function changeScenario(kind,options){const revision=++settingsRevision;$(
 document.querySelectorAll('[name="home-scenario"]').forEach(input=>input.addEventListener('change',()=>{if(input.value!==($('home-scene').dataset.scenario||'black'))settings.close();changeScenario(input.value);}));
 // The rift plays behind the settings dialog, so it steps aside to show it.
 function portalStage(stage){if(stage==='open'&&settings.open)settings.close();audio.ui({open:'portalOpen',enter:'portalEnter',arrive:'portalArrive'}[stage]);}
-function changeTheme(theme){if(!['cyan','mint','violet','amber'].includes(theme))return;$('home').dataset.theme=theme;document.querySelector(`[name="home-theme"][value="${theme}"]`).checked=true;try{localStorage.setItem('sato-home-theme',theme);}catch{}}
+function changeTheme(theme){if(theme==='violet')theme='red';if(!['cyan','mint','red','amber'].includes(theme))return;$('home').dataset.theme=theme;document.querySelector(`[name="home-theme"][value="${theme}"]`).checked=true;try{localStorage.setItem('sato-home-theme',theme);}catch{}}
 document.querySelectorAll('[name="home-theme"]').forEach(input=>input.addEventListener('change',()=>changeTheme(input.value)));
 try{changeTheme(localStorage.getItem('sato-home-theme')||'cyan');}catch{}
+// Appearance: system, light or dark. The <meta name=color-scheme> drives CSS (an inline
+// script in <head> restores it before paint); a circle grows from the chosen option.
+const schemeMeta=document.querySelector('meta[name="color-scheme"]'),darkQuery=matchMedia('(prefers-color-scheme: dark)');
+const renderedScheme=()=>schemeMeta.content==='light dark'?(darkQuery.matches?'dark':'light'):schemeMeta.content;
+function setAppearance(value,origin){
+ const pick=value==='light'||value==='dark'?value:'system',before=renderedScheme();
+ try{if(pick==='system')localStorage.removeItem('sato-color-scheme');else localStorage.setItem('sato-color-scheme',pick);}catch{}
+ const radio=document.querySelector(`[name="home-appearance"][value="${pick}"]`);if(radio)radio.checked=true;
+ const apply=()=>{schemeMeta.content=pick==='system'?'light dark':pick;};
+ const after=pick==='system'?(darkQuery.matches?'dark':'light'):pick;
+ if(!origin||before===after||!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return;}
+ const {x,y}=origin,radius=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
+ document.startViewTransition(apply).ready.then(()=>document.documentElement.animate({clipPath:[`circle(0px at ${x}px ${y}px)`,`circle(${radius}px at ${x}px ${y}px)`]},{duration:700,easing:'cubic-bezier(.22,.8,.25,1)',pseudoElement:'::view-transition-new(root)'})).catch(()=>{});
+}
+document.querySelectorAll('[name="home-appearance"]').forEach(input=>input.addEventListener('change',()=>{const box=input.parentElement.getBoundingClientRect();setAppearance(input.value,{x:box.left+box.width/2,y:box.top+box.height/2});}));
+window.addEventListener('storage',event=>{if(event.key==='sato-color-scheme')setAppearance(event.newValue);});
+setAppearance(schemeMeta.content==='light dark'?'system':schemeMeta.content);
+// Scrollbars stay invisible until the element they belong to is actually scrolling.
+const scrolling=new Map();
+document.addEventListener('scroll',event=>{const el=event.target===document?document.documentElement:event.target;if(!(el instanceof Element))return;el.dataset.scrolling='true';clearTimeout(scrolling.get(el));scrolling.set(el,setTimeout(()=>{delete el.dataset.scrolling;scrolling.delete(el);},900));},{capture:true,passive:true});
 new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()=>{measurePreviews();placeSpeech();}).observe($('home-speech'));window.visualViewport?.addEventListener('resize',layoutViewport);window.visualViewport?.addEventListener('scroll',layoutViewport);window.addEventListener('resize',()=>{layoutViewport();typing.finishAll();if(lastSpoken&&!speechPending)typing.set(bubble.body,fitChatPreview(bubble.body,answerPreview(lastSpoken)));renderHistory();measurePreviews();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&authenticated)refresh();});layoutViewport();
 function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);loadingBot.set(value);}
 async function start(){
