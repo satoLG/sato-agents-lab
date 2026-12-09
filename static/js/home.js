@@ -23,7 +23,7 @@ let wallpaper,scene,pose,csrf=null,authenticated=false,available=false,jobs=[],p
 let currentQuestion='',speechPending=false,previewTimer;
 let conversations=[],conversationId=null,conversationTitle='',conversationRevision=0,historyView='sessions',hasEarlier=false,loadedEarlier=false,retryMessage=null;
 const awaitingAnswers=new Set(),animatedAnswers=new Set(),playedMimics=new Set(),mimicReports=new Map();
-const loadingBot=createLoadingBot($('home-loading').querySelector('.loading-core'),{src:new URL('../images/loading-bot.png',import.meta.url).href});
+const loadingBot=createLoadingBot($('home-loading').querySelector('.loading-core'));
 const PLACEHOLDER='Pergunte algo…';
 applyI18n();
 const suggestedAnswers=new Map([
@@ -400,23 +400,28 @@ function portalStage(stage){if(stage==='open'&&settings.open)settings.close();au
 function changeTheme(theme){if(theme==='violet')theme='red';if(!['cyan','mint','red','amber'].includes(theme))return;$('home').dataset.theme=theme;document.querySelector(`[name="home-theme"][value="${theme}"]`).checked=true;try{localStorage.setItem('sato-home-theme',theme);}catch{}}
 document.querySelectorAll('[name="home-theme"]').forEach(input=>input.addEventListener('change',()=>changeTheme(input.value)));
 try{changeTheme(localStorage.getItem('sato-home-theme')||'cyan');}catch{}
-// Appearance: system, light or dark. The <meta name=color-scheme> drives CSS (an inline
-// script in <head> restores it before paint); a circle grows from the chosen option.
-const schemeMeta=document.querySelector('meta[name="color-scheme"]'),darkQuery=matchMedia('(prefers-color-scheme: dark)');
-const renderedScheme=()=>schemeMeta.content==='light dark'?(darkQuery.matches?'dark':'light'):schemeMeta.content;
-function setAppearance(value,origin){
- const pick=value==='light'||value==='dark'?value:'system',before=renderedScheme();
- try{if(pick==='system')localStorage.removeItem('sato-color-scheme');else localStorage.setItem('sato-color-scheme',pick);}catch{}
- const radio=document.querySelector(`[name="home-appearance"][value="${pick}"]`);if(radio)radio.checked=true;
- const apply=()=>{schemeMeta.content=pick==='system'?'light dark':pick;};
- const after=pick==='system'?(darkQuery.matches?'dark':'light'):pick;
+// Appearance: the top-right button flips to the opposite of what is shown. When
+// that matches the system preference the override is dropped, so the page
+// follows the system again. The <meta name=color-scheme> drives CSS (an inline
+// script in <head> restores it before paint); the new scheme grows as a circle.
+const schemeMeta=document.querySelector('meta[name="color-scheme"]'),darkQuery=matchMedia('(prefers-color-scheme: dark)'),schemeButton=$('home-scheme');
+const systemScheme=()=>darkQuery.matches?'dark':'light',renderedScheme=()=>schemeMeta.content==='light dark'?systemScheme():schemeMeta.content;
+const showScheme=()=>{schemeButton.dataset.scheme=renderedScheme();};
+function setAppearance(pick,origin){
+ const before=renderedScheme(),value=pick==='light'||pick==='dark'?pick:'light dark';
+ const apply=()=>{schemeMeta.content=value;showScheme();};
+ const after=value==='light dark'?systemScheme():value;
  if(!origin||before===after||!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return;}
  const {x,y}=origin,radius=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
  document.startViewTransition(apply).ready.then(()=>document.documentElement.animate({clipPath:[`circle(0px at ${x}px ${y}px)`,`circle(${radius}px at ${x}px ${y}px)`]},{duration:700,easing:'cubic-bezier(.22,.8,.25,1)',pseudoElement:'::view-transition-new(root)'})).catch(()=>{});
 }
-document.querySelectorAll('[name="home-appearance"]').forEach(input=>input.addEventListener('change',()=>{const box=input.parentElement.getBoundingClientRect();setAppearance(input.value,{x:box.left+box.width/2,y:box.top+box.height/2});}));
+schemeButton.addEventListener('click',()=>{
+ const target=renderedScheme()==='dark'?'light':'dark',box=schemeButton.getBoundingClientRect();
+ try{if(target===systemScheme())localStorage.removeItem('sato-color-scheme');else localStorage.setItem('sato-color-scheme',target);}catch{}
+ setAppearance(target===systemScheme()?'system':target,{x:box.left+box.width/2,y:box.top+box.height/2});
+});
 window.addEventListener('storage',event=>{if(event.key==='sato-color-scheme')setAppearance(event.newValue);});
-setAppearance(schemeMeta.content==='light dark'?'system':schemeMeta.content);
+darkQuery.addEventListener('change',showScheme);showScheme();
 // Scrollbars stay invisible until the element they belong to is actually scrolling.
 const scrolling=new Map();
 document.addEventListener('scroll',event=>{const el=event.target===document?document.documentElement:event.target;if(!(el instanceof Element))return;el.dataset.scrolling='true';clearTimeout(scrolling.get(el));scrolling.set(el,setTimeout(()=>{delete el.dataset.scrolling;scrolling.delete(el);},900));},{capture:true,passive:true});

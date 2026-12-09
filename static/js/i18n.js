@@ -95,7 +95,7 @@ const EN={
  'Cenário':'Scene','Padrão':'Default','Quarto':'Bedroom','Laboratório':'Lab','Floresta':'Forest',
  'Cor do chat':'Chat color','Azul':'Blue','Verde':'Green','Vermelho':'Red','Âmbar':'Amber',
  'Som do robô':'Robot sound','Ativar som do robô':'Turn on robot sound','Silenciar robô':'Mute robot',
- 'Idioma':'Language','Aparência':'Appearance','Automático':'Automatic','Claro':'Light','Escuro':'Dark',
+ 'Idioma':'Language','Alternar tema':'Toggle theme',
  'Carregando cenário…':'Loading scene…','O cenário precisa de WebGL 2.':'The scene needs WebGL 2.',
  // loading
  'Carregando robô…':'Loading robot…','Montando o robô…':'Assembling the robot…','Acendendo as luzes…':'Turning on the lights…',

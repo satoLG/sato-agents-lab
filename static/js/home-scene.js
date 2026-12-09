@@ -4,7 +4,7 @@ import {createDeliveryChute} from './lab-chute.js';
 import {updateNature} from './nature-motion.js';
 import {createSceneArt} from './scene-art.js';
 import {createHomeNavigation} from './home-navigation.js';
-import {createPortal} from './home-portal.js';
+import {createPortal,riftRadii} from './home-portal.js';
 import {aimSeeThrough} from './see-through.js';
 import {validMimicPlan} from './robot-mimic.js';
 import {createMimicPerformer} from './mimic-performer.js';
@@ -21,7 +21,9 @@ function softwareRenderer(){
 const smooth=p=>{p=Math.max(0,Math.min(1,p));return p*p*(3-2*p);};
 // Portal crossing: the rift sits GAP behind the companion and the next world's
 // origin DEPTH behind it; times are seconds since the rift started to open.
-const GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=new T.Vector3(0,1,0);
+// The oval floats above the ground (its centre PORTAL_Y up) and the companion
+// hops HOP high on its way in.
+const PORTAL_Y=1.95,HOP=1.05,GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=new T.Vector3(0,1,0);
 
 export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear}={}){
  // Nintendo 64 era textures with smooth edges: MSAA is nearly free on the
@@ -63,20 +65,20 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // scenario material carries these planes from the start (intersected, so
  // only the cone is cut); idle, the first plane keeps everything.
  renderer.localClippingEnabled=true;
- const SIDES=12,reveal=Array.from({length:SIDES+1},()=>new T.Plane()),revealShape=reveal.map(()=>new T.Plane()),revealIdle=()=>reveal[0].set(T.Object3D.DEFAULT_UP,1e6);
+ const SIDES=24,reveal=Array.from({length:SIDES+1},()=>new T.Plane()),revealShape=reveal.map(()=>new T.Plane()),revealIdle=()=>reveal[0].set(T.Object3D.DEFAULT_UP,1e6);
  revealIdle();
  const portal=createPortal(world);
  // Whether the rift already spans every screen corner, using the shader's own
  // ellipse (see home-portal.js) with room for its jitter and torn rows.
  const corner=new T.Vector3(),riftNormal=new T.Vector3(),ray=new T.Ray(),riftPlane=new T.Plane();
  function riftCoversScreen(open){
-  const rx=1.22*Math.min(open*2.4,Math.max(1,open)),ry=1.66*(open<1?open*open:open);
+  const [rx,ry]=riftRadii(open);
   riftPlane.setFromNormalAndCoplanarPoint(riftNormal.set(0,0,1).applyQuaternion(portal.group.quaternion),portal.group.position);
   for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
    ray.origin.copy(camera.position);ray.direction.set(x,y,.5).unproject(camera).sub(camera.position).normalize();
    if(!ray.intersectPlane(riftPlane,corner))return false;
    portal.group.worldToLocal(corner);
-   if(Math.hypot((Math.abs(corner.x)+.4)/rx,(Math.abs(corner.y)+.15)/ry)>.85)return false;
+   if(Math.hypot((Math.abs(corner.x)+.2)/rx,(Math.abs(corner.y)+.2)/ry)>.95)return false;
   }
   return true;
  }
@@ -85,8 +87,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const revealSide=new T.Vector3(),revealCorners=Array.from({length:SIDES},()=>new T.Vector3()),revealA=new T.Vector3(),revealB=new T.Vector3(),revealCenter=new T.Vector3();
  function shapeReveal(tr,open){
   const rift=portal.group.position,back=tr.back,eye=camera.position,grow=1/Math.cos(Math.PI/SIDES);
-  // Wide enough to take in the rift's glowing edge too.
-  const rx=1.22*Math.min(open*2.4,Math.max(1,open))*grow*1.3,ry=1.66*(open<1?open*open:open)*grow*1.3;
+  // Just wide enough to take in the portal's glowing edge.
+  const [rx,ry]=riftRadii(open).map(r=>r*grow*1.08);
   revealSide.set(back.z,0,-back.x);
   revealShape[0].setFromNormalAndCoplanarPoint(back,revealA.copy(rift).addScaledVector(back,.02));
   revealCorners.forEach((corner,i)=>{const angle=i/SIDES*Math.PI*2;corner.copy(rift).addScaledVector(revealSide,Math.cos(angle)*rx).addScaledVector(UP,Math.sin(angle)*ry);});
@@ -238,20 +240,21 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   const next=sets.get(to),yaw=navigation.facingYaw-.12,start=rig.root.position.clone().setY(0),back=new T.Vector3(0,0,-1).applyAxisAngle(UP,yaw);
   const floorFrom=sets.get(currentScenario)?.groundHeight?.(start.x,start.z)||0,floorTo=next?.groundHeight?.(0,0)||0;
   transition={to,at:time,yaw,start,back,floorFrom,floorTo,camera:camera.position.clone(),stage:'',inNext:false,inFrom:true,coverAt:null};
-  portal.place(start.x+back.x*GAP,floorFrom+1.25,start.z+back.z*GAP,yaw,floorFrom);
+  portal.place(start.x+back.x*GAP,floorFrom+PORTAL_Y,start.z+back.z*GAP,yaw,floorFrom);
   if(next){next.root.position.copy(start).addScaledVector(back,DEPTH);next.root.rotation.y=next.skybox.rotation.y=yaw;}
-  reaction=null;container.dataset.reaction='idle';home.dataset.portal=to;portal.flash=.45;rig.face.mood('wide',ENTER+.2);rig.gesture('up',ENTER);portalStage('open');
+  reaction=null;container.dataset.reaction='idle';home.dataset.portal=to;rig.face.mood('wide',ENTER+.2);rig.gesture('up',ENTER);portalStage('open');
  }
  function crossPortal(){
   const tr=transition,age=time-tr.at,opening=smooth(age/.55),enter=smooth((age-ENTER)/.85),dive=smooth((age-DIVE)/(ARRIVE-DIVE));
   if(age>=ARRIVE){arrivePortal();return;}
   if(age>=DIVE){if(tr.stage!=='dive'){rig.face.mood('happy',1.6);rig.gesture('up',ARRIVE-DIVE+.5);}portalStage('dive');}
   else if(age>=ENTER){if(tr.stage!=='enter')rig.gesture('tuck',DIVE-ENTER);portalStage('enter');}
-  // A slit that overshoots as it tears open, then swallows the whole view.
-  const open=dive>0?1+dive*dive*11:opening*(1+.12*Math.sin(opening*Math.PI));
-  portal.set({open,time,tear:Math.max(1-opening*.8,dive)});
+  // The oval grows from a point with a small overshoot, then widens evenly
+  // until it swallows the whole view; its glow softens as it passes the camera.
+  const open=dive>0?1+dive*dive*11:opening*(1+.1*Math.sin(opening*Math.PI));
+  portal.set({open,time,tear:0,glow:1-dive*.55});
   const depth=DEPTH*enter,turn=Math.PI*(smooth((age-.12)/.45)+smooth((age-DIVE-.05)/.6));
-  rig.root.position.set(tr.start.x+tr.back.x*depth,tr.floorFrom+(tr.floorTo-tr.floorFrom)*enter+Math.sin(time*1.65)*.045,tr.start.z+tr.back.z*depth);
+  rig.root.position.set(tr.start.x+tr.back.x*depth,tr.floorFrom+(tr.floorTo-tr.floorFrom)*enter+Math.sin(Math.PI*enter)*HOP+Math.sin(time*1.65)*.045,tr.start.z+tr.back.z*depth);
   rig.root.rotation.y=navigation.facingYaw+turn;
   // Each world draws the companion while any part of it is on its side.
   tr.inNext=depth>GAP-.95;tr.inFrom=depth<GAP+.95;
@@ -268,7 +271,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function arrivePortal(){
   const tr=transition,next=sets.get(tr.to);sets.get(currentScenario)?.setLevel(0);
   if(next){next.root.position.set(0,0,0);next.root.rotation.y=next.skybox.rotation.y=0;}
-  portalStage('arrive');transition=null;portal.group.visible=portal.eraser.visible=revealFloor.visible=false;portal.below=false;revealIdle();rig.root.visible=true;portal.flash=1;delete home.dataset.portal;
+  portalStage('arrive');transition=null;portal.group.visible=portal.eraser.visible=revealFloor.visible=false;portal.below=false;revealIdle();rig.root.visible=true;delete home.dataset.portal;
   activateScenario(tr.to);next?.setLevel(1);
  }
  // Two passes while a rift is open: the next world, then the current one

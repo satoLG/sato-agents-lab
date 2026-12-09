@@ -254,18 +254,27 @@ test('themes are legible across skyboxes, scene is not selectable and sound SVG 
  await page.reload();await expect(page.locator('#home')).toHaveAttribute('data-theme','red');
 });
 
-test('appearance switches between light, dark and system and keeps chat bubbles dark',async({page})=>{
+test('the top-right toggle flips light and dark, keeps chat bubbles dark and returns to the system',async({page})=>{
  await page.emulateMedia({colorScheme:'dark'});await page.setViewportSize({width:393,height:852});await chatRoutes(page);await ready(page);
- const look=()=>page.evaluate(()=>({meta:document.querySelector('meta[name="color-scheme"]').content,page:getComputedStyle(document.querySelector('#home')).backgroundColor,composer:getComputedStyle(document.querySelector('.home-composer')).color,bubble:getComputedStyle(document.querySelector('#last-question')).color}));
- expect(await look()).toMatchObject({meta:'light dark',page:'rgb(17, 27, 33)'});
- await openSettings(page);await page.locator('[name="home-appearance"][value="light"]').check();
- await expect.poll(look).toMatchObject({meta:'light',page:'rgb(233, 227, 216)',composer:'rgb(28, 26, 23)',bubble:'rgb(244, 249, 252)'});
+ const look=()=>page.evaluate(()=>({meta:document.querySelector('meta[name="color-scheme"]').content,icon:document.querySelector('#home-scheme').dataset.scheme,page:getComputedStyle(document.querySelector('#home')).backgroundColor,composer:getComputedStyle(document.querySelector('.home-composer')).color,bubble:getComputedStyle(document.querySelector('#last-question')).color}));
+ expect(await look()).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(17, 27, 33)'});
+ const toggle=page.locator('#home-scheme');const box=await toggle.boundingBox();expect(box.x+box.width).toBeGreaterThan(393-40);expect(box.y).toBeLessThan(80);
+ await toggle.click();
+ await expect.poll(look).toMatchObject({meta:'light',icon:'light',page:'rgb(233, 227, 216)',composer:'rgb(28, 26, 23)',bubble:'rgb(244, 249, 252)'});
  await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
- expect((await look()).meta).toBe('light');await expect(page.locator('[name="home-appearance"][value="light"]')).toBeChecked();
- await openSettings(page);await page.locator('[name="home-appearance"][value="system"]').check();
- await expect.poll(look).toMatchObject({meta:'light dark',page:'rgb(17, 27, 33)'});
+ expect(await look()).toMatchObject({meta:'light',icon:'light'});
+ await toggle.click();
+ await expect.poll(look).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(17, 27, 33)'});
  expect(await page.evaluate(()=>localStorage.getItem('sato-color-scheme'))).toBeNull();
+ await expect(page.locator('[name="home-appearance"]')).toHaveCount(0);
  const thumb=await page.evaluate(()=>getComputedStyle(document.querySelector('#home-settings'),'::-webkit-scrollbar-thumb').backgroundColor);expect(thumb).toBe('rgba(0, 0, 0, 0)');
+});
+
+test('loading keeps its text still while the robot ball assembles',async({page})=>{
+ await page.setViewportSize({width:393,height:852});await chatRoutes(page);await ready(page);
+ // The ball's place is reserved: taking the canvas out does not move the text.
+ const shift=await page.evaluate(()=>{const loading=document.getElementById('home-loading');loading.hidden=false;const label=loading.querySelector('.loading-label'),bot=loading.querySelector('canvas.loading-bot'),before=label.getBoundingClientRect().top,box=bot.getBoundingClientRect();bot.remove();const after=label.getBoundingClientRect().top;return {shift:after-before,width:box.width,gap:before-box.bottom};});
+ expect(shift.shift).toBe(0);expect(shift.width).toBe(156);expect(shift.gap).toBeGreaterThanOrEqual(0);
 });
 
 test('history collapses long messages by default and keeps completed footers during thinking',async({page},testInfo)=>{
@@ -555,8 +564,8 @@ test('default wallpaper sits behind the transparent canvas and is absent in lab 
  for(const button of await page.locator('#home button,#home a').all()){if(await button.isVisible()){await button.evaluate(el=>el.focus());await expect(button).toHaveCSS('outline-style','none');}}
  await page.keyboard.press('Tab');expect(await page.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle)).toBe('none');
  await page.locator('#home-settings-toggle').click();await expect(page.locator('.scene-option')).toHaveText(['Padrão','Quarto','Laboratório','Floresta']);
- // Two options per row, and the chosen one has no ring around it.
- const boxes=await page.locator('.scene-option').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));expect(boxes[0]).toBe(boxes[1]);expect(boxes[2]).toBe(boxes[3]);expect(boxes[2]).toBeGreaterThan(boxes[0]);
+ // Four round icons in one row, like the colours, and the chosen one has no ring around it.
+ const boxes=await page.locator('.scene-option').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));expect(new Set(boxes).size).toBe(1);
  await expect(page.locator('.scene-option:has(input:checked) .scene-preview')).toHaveCSS('outline-style','none');await expect(page.locator('.theme-option:has(input:checked) .theme-swatch')).toHaveCSS('outline-style','none');
  for(const kind of ['lab','forest']){await selectScene(page,kind);await expect(page.locator('#home-art')).toHaveCSS('opacity','0');}
 });

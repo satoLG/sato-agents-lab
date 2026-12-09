@@ -5,27 +5,24 @@ import * as T from '../vendor/three.module.min.js';
 // current scenario covers everything except that hole. No render target and
 // no stencil: the view through the rift is the real next world, lit as it
 // will be after the crossing.
-const CELL='.13';
+// The portal is a smooth upright oval. Its size comes from riftRadii(), shared
+// with the scene so its screen-cover test and ground cut follow the same shape.
+export const riftRadii=open=>[1.02*open,1.62*open];
 const shape=`
-uniform float uOpen,uTime,uTear;
+uniform float uOpen,uTime,uTear;uniform vec2 uRadius;
 varying vec2 vPlane;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-// Edge of the rift in plane metres, in blocks: negative inside. It starts as
-// a wide slit, tears open vertically, then grows past the screen.
+// Edge of the portal: negative inside, with a slow living wobble.
 float rift(vec2 p){
- float row=floor(p.y/.21),tick=floor(uTime*14.);
- p.x+=(hash(vec2(row,tick))-.5)*.7*uTear*step(.72,hash(vec2(row*3.1+7.,tick)));
- vec2 cell=(floor(p/${CELL})+.5)*${CELL};
- vec2 radius=vec2(1.22*min(uOpen*2.4,max(1.,uOpen)),1.66*(uOpen<1.?uOpen*uOpen:uOpen))+1e-4;
- float jitter=(hash(cell*7.31+floor(uTime*9.))-.5)*.2;
- return length(cell/radius)+jitter-1.;
+ float a=atan(p.y,p.x),wobble=.012*sin(a*5.+uTime*2.1)+.007*sin(a*9.-uTime*3.3);
+ return length(p/max(uRadius,vec2(1e-4)))+wobble-1.;
 }`;
 const planeVertex='varying vec2 vPlane;void main(){vPlane=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const screenVertex='void main(){gl_Position=vec4(position.xy,.99999,1.);}';
-const GREEN='vec3(.2,1.,.55)',CYAN='vec3(.45,.9,1.)';
+const DEEP='vec3(.13,.42,1.)',CYAN='vec3(.58,.86,.91)';
 
 export function createPortal(world){
- const uniforms={uOpen:{value:0},uTime:{value:0},uTear:{value:0},uGlow:{value:1},uFloor:{value:-1e3},uCeil:{value:1e3},uOn:{value:1}};
+ const uniforms={uOpen:{value:0},uRadius:{value:new T.Vector2()},uTime:{value:0},uTear:{value:0},uGlow:{value:1},uFloor:{value:-1e3},uCeil:{value:1e3},uOn:{value:1}};
  const group=new T.Group();group.name='scenario-portal';group.visible=false;world.add(group);
  const plane=new T.PlaneGeometry(70,70);
  const mask=new T.Mesh(plane,new T.ShaderMaterial({uniforms,vertexShader:planeVertex,fragmentShader:shape+'void main(){if(rift(vPlane)>0.)discard;gl_FragColor=vec4(0.);}',colorWrite:false}));
@@ -36,15 +33,14 @@ uniform float uGlow,uFloor,uCeil,uOn;
 void main(){
  // Above the ground only; the part below is drawn by rimBelow.
  if(uOn<.5||vPlane.y<uFloor||vPlane.y>uCeil)discard;
- float h=rift(vPlane);vec2 cell=floor(vPlane/${CELL});
- float flick=hash(cell+floor(uTime*18.));
- float edge=smoothstep(.34,0.,h)*step(0.,h),inner=smoothstep(-.16,0.,h)*step(h,0.)*.35;
- float column=cell.x,speed=1.+hash(vec2(column,3.))*2.2;
- float head=fract((cell.y+.5)*${CELL}*.28+uTime*speed*.55+hash(vec2(column,9.)));
- float rain=pow(head,7.)*smoothstep(1.3,.1,h)*step(0.,h)*step(.35,hash(vec2(column,floor(uTime*2.))));
- float a=(edge*(.35+.65*flick)+inner*flick+rain*.9)*uGlow;
- vec3 color=mix(mix(${GREEN},${CYAN},flick),vec3(1.),edge*edge*.7);
- gl_FragColor=vec4(color*a,a);
+ float h=rift(vPlane),a=atan(vPlane.y,vPlane.x);
+ // A bright core on the edge, a soft halo outside, a faint glow inside,
+ // brightened by bands that swirl around the oval.
+ float swirl=.62+.38*sin(a*6.-uTime*3.2+length(vPlane)*2.4);
+ float core=smoothstep(.05,0.,abs(h)),halo=exp(-max(h,0.)*10.)*step(0.,h),inner=smoothstep(-.18,0.,h)*step(h,0.);
+ float alpha=(core*.95+halo*.55*swirl+inner*.32*swirl)*uGlow;
+ vec3 color=mix(mix(${DEEP},${CYAN},swirl*.8),vec3(1.),core*.65);
+ gl_FragColor=vec4(color*alpha,alpha);
 }`}));
  rim.name='portal-rim';rim.position.z=.02;rim.renderOrder=20;group.add(rim);
  // Below the ground the edge is only seen once the ground in front gives way
@@ -68,7 +64,7 @@ void main(){
  f.x+=(hash(vec2(row,tick))-.5)*48.;vec2 cell=floor(f/vec2(6.,3.));
  float on=step(1.-uFlash*.2,hash(cell+tick*1.3)),bar=step(.97-uFlash*.12,hash(vec2(row,tick+5.)));
  float a=uFlash*(on*.55+bar*.22);
- gl_FragColor=vec4(mix(${GREEN},${CYAN},hash(cell*1.7))*a,a);
+ gl_FragColor=vec4(mix(${DEEP},${CYAN},hash(cell*1.7))*a,a);
 }`}));
  glitch.name='portal-glitch';glitch.frustumCulled=false;glitch.renderOrder=999;glitch.visible=false;world.add(glitch);
  return {group,eraser,glitch,
@@ -77,7 +73,7 @@ void main(){
   // its program compiles with the rest of the rift), and whether it shows.
   keepBelow(planes){rimBelow.material.clippingPlanes=planes;},
   set below(on){below.value=on?1:0;},
-  set({open,time,tear,glow=1}){uniforms.uOpen.value=open;uniforms.uTime.value=time;uniforms.uTear.value=tear;uniforms.uGlow.value=glow;},
+  set({open,time,tear,glow=1}){uniforms.uOpen.value=open;uniforms.uRadius.value.set(...riftRadii(open));uniforms.uTime.value=time;uniforms.uTear.value=tear;uniforms.uGlow.value=glow;},
   set flash(value){flash.uFlash.value=value;glitch.visible=value>.001;},get flash(){return flash.uFlash.value;},
  };
 }

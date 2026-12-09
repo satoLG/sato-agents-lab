@@ -17,10 +17,10 @@
  --scroll-thumb:light-dark(rgb(40 34 26/.34),rgb(230 244 250/.3));
  --overlay:light-dark(rgb(243 238 229/.22),#07131b30);
 }
-#home[data-theme=cyan]{--accent:light-dark(#0f5576,#b1e9fb);--surface:light-dark(rgb(242 237 229/.4),rgb(20 35 49/.42));--surface-strong:light-dark(rgb(242 237 229/.62),rgb(20 35 49/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#bbd0db)}
-#home[data-theme=mint]{--accent:light-dark(#16664a,#b7f3d4);--surface:light-dark(rgb(242 237 229/.4),rgb(20 43 35/.42));--surface-strong:light-dark(rgb(242 237 229/.62),rgb(20 43 35/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#bdd7cb)}
-#home[data-theme=red]{--accent:light-dark(#a1232d,#ffc7c7);--surface:light-dark(rgb(242 237 229/.4),rgb(51 25 28/.42));--surface-strong:light-dark(rgb(242 237 229/.62),rgb(51 25 28/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#e3c4c4)}
-#home[data-theme=amber]{--accent:light-dark(#83560a,#ffe0a8);--surface:light-dark(rgb(242 237 229/.4),rgb(48 39 28/.42));--surface-strong:light-dark(rgb(242 237 229/.62),rgb(48 39 28/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#decdb2)}
+#home[data-theme=cyan]{--accent:light-dark(#0f5576,#b1e9fb);--surface:light-dark(rgb(232 232 234/.5),rgb(20 35 49/.42));--surface-strong:light-dark(rgb(232 232 234/.7),rgb(20 35 49/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#bbd0db)}
+#home[data-theme=mint]{--accent:light-dark(#16664a,#b7f3d4);--surface:light-dark(rgb(232 232 234/.5),rgb(20 43 35/.42));--surface-strong:light-dark(rgb(232 232 234/.7),rgb(20 43 35/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#bdd7cb)}
+#home[data-theme=red]{--accent:light-dark(#a1232d,#ffc7c7);--surface:light-dark(rgb(232 232 234/.5),rgb(51 25 28/.42));--surface-strong:light-dark(rgb(232 232 234/.7),rgb(51 25 28/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#e3c4c4)}
+#home[data-theme=amber]{--accent:light-dark(#83560a,#ffe0a8);--surface:light-dark(rgb(232 232 234/.5),rgb(48 39 28/.42));--surface-strong:light-dark(rgb(232 232 234/.7),rgb(48 39 28/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#decdb2)}
 
 html,body,#home{background:var(--page)}
 body{color:var(--ink)}
@@ -70,7 +70,27 @@ body{color:var(--ink)}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 }
 
-#home .appearance-options{grid-template-columns:repeat(3,1fr)}
+/* Theme toggle in the top-right corner: a sun that turns into a moon. */
+.home-header .scheme-toggle{display:grid;place-items:center;width:48px;height:48px;padding:0;border-radius:16px;color:var(--accent)}
+#home .home-header .scheme-toggle{background:var(--surface);box-shadow:0 10px 34px var(--glass-drop,#0003);backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%)}
+.scheme-icon{width:24px;height:24px}
+.scheme-icon *{transform-origin:center;transition:opacity .5s,transform .5s,d .5s;transition-timing-function:cubic-bezier(0,0,.05,1.15)}
+.scheme-icon g path{transition-duration:.4s;transition-delay:.1s}
+.scheme-toggle[data-scheme=dark] .scheme-icon g path{transform:scale(.5) rotate(45deg);opacity:0;transition-delay:0s}
+.scheme-toggle[data-scheme=dark] .scheme-icon circle{transform:scale(1.7)}
+.scheme-toggle[data-scheme=dark] .scheme-icon clipPath path{d:path("M0 2h13a1 1 0 0010 10v14H0Z");transform:translate3d(-13px,2px,0);transition-delay:.1s}
+
+/* Scenarios: four round icons side by side, like the chat colours. */
+#home-settings .scene-options{grid-template-columns:repeat(4,1fr);gap:12px}
+#home-settings .scene-option{gap:9px}
+#home-settings .scene-preview{width:46px;height:46px;aspect-ratio:auto;border-radius:50%}
+#home-settings .scene-preview svg{width:21px;height:21px}
+#home-settings .scene-option:has(input:checked) .scene-preview{scale:1.14}
+#home-settings .scene-option:has(input:focus-visible) .scene-preview{outline:2px dashed var(--accent);outline-offset:4px}
+
+/* Loading: the robot's place is reserved, so the text never moves when it appears. */
+#home-loading .loading-core{position:relative;padding-top:178px}
+#home-loading .loading-bot{position:absolute;top:0;left:50%;translate:-50% 0;margin:0}
 
 /* Scrollbars: no track, no arrow buttons, a thin thumb that shows only while scrolling.
    Chromium and Safari draw arrows unless ::-webkit-scrollbar is styled, so they get the
