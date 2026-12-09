@@ -36,7 +36,7 @@ def test_profile_pages_carry_public_career_and_never_private_data(anonymous):
     assert "Certificado, Curso" in full and "atualizada em 2026-01-02" in full
     assert "[Perfil completo](https://satoagents.dev.br/llms-full.txt)" in pages["/llms.txt"]
     home = pages["/"]
-    profile = re.search(r"<noscript><div class=\"sr-only\">(.*?)</noscript>", home, re.S).group(1)
+    profile = re.search(r"<div class=\"sr-only\">(.*?)</noscript>", home, re.S).group(1)
     assert "<h1>Pessoa Teste</h1>" in profile and 'rel="me"' in profile and "Portal: Back-end" in profile
     assert home.count("Pessoa Teste: Dev II") >= 1 and 'href="/sobre"' not in home
     person = _json_ld(home)["mainEntity"]
