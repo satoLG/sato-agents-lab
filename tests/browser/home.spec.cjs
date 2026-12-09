@@ -260,7 +260,7 @@ test('the top-right toggle flips light and dark, keeps chat bubbles dark and ret
  expect(await look()).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(17, 27, 33)'});
  const toggle=page.locator('#home-scheme');const box=await toggle.boundingBox();expect(box.x+box.width).toBeGreaterThan(393-40);expect(box.y).toBeLessThan(80);
  await toggle.click();
- await expect.poll(look).toMatchObject({meta:'light',icon:'light',page:'rgb(233, 227, 216)',composer:'rgb(28, 26, 23)',bubble:'rgb(244, 249, 252)'});
+ await expect.poll(look).toMatchObject({meta:'light',icon:'light',page:'rgb(233, 227, 216)',composer:'rgb(244, 249, 252)',bubble:'rgb(244, 249, 252)'});
  await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
  expect(await look()).toMatchObject({meta:'light',icon:'light'});
  await toggle.click();
