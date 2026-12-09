@@ -451,24 +451,35 @@ function setAppearance(pick,origin){
  const after=value==='light dark'?systemScheme():value;
  if(!origin||before===after||!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return;}
  const {x,y}=origin,radius=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
+ document.documentElement.dataset.schemeSwitching='';
  const transition=document.startViewTransition(apply),current={from:before,x,y,radius,animation:null,reversed:false};schemeSwitch=current;
  transition.ready.then(()=>{current.animation=document.documentElement.animate({clipPath:[`circle(0px at ${x}px ${y}px)`,`circle(${radius}px at ${x}px ${y}px)`]},{duration:1100,easing:'cubic-bezier(.3,.7,.3,1)',pseudoElement:'::view-transition-new(root)'});}).catch(()=>{});
- transition.finished.finally(()=>{if(schemeSwitch===current)schemeSwitch=null;});
+ transition.finished.finally(()=>{if(schemeSwitch===current){schemeSwitch=null;delete document.documentElement.dataset.schemeSwitching;}});
 }
 function reverseAppearance(active){
  const progress=active.animation.effect.getComputedTiming().progress||0,start=active.radius*progress,{x,y}=active,root=document.documentElement;
  const back={reversed:true};schemeSwitch=back;storeScheme(active.from);root.dataset.schemeReverse='';
  const transition=document.startViewTransition(()=>{schemeMeta.content=schemeValue(active.from);showScheme();});
  transition.ready.then(()=>root.animate({clipPath:[`circle(${start}px at ${x}px ${y}px)`,`circle(0px at ${x}px ${y}px)`]},{duration:Math.max(380,800*progress),easing:'cubic-bezier(.5,0,.75,.4)',pseudoElement:'::view-transition-old(root)'})).catch(()=>{});
- transition.finished.finally(()=>{delete root.dataset.schemeReverse;if(schemeSwitch===back)schemeSwitch=null;});
+ transition.finished.finally(()=>{delete root.dataset.schemeReverse;if(schemeSwitch===back){schemeSwitch=null;delete root.dataset.schemeSwitching;}});
 }
-schemeButton.addEventListener('click',()=>{
+// While the circle grows the page is a picture laid over everything, so a
+// real tap lands on the document rather than the button: it is matched to the
+// button by where it lands.
+document.addEventListener('pointerdown',event=>{
+ if(!schemeSwitch||event.target.closest?.('#home-scheme'))return;
+ const box=schemeButton.getBoundingClientRect(),pad=10;
+ if(event.clientX<box.left-pad||event.clientX>box.right+pad||event.clientY<box.top-pad||event.clientY>box.bottom+pad)return;
+ event.preventDefault();toggleScheme();
+},true);
+schemeButton.addEventListener('click',()=>toggleScheme());
+function toggleScheme(){
  const active=schemeSwitch;
  if(active){if(!active.reversed&&active.animation?.playState==='running')reverseAppearance(active);return;}
  const target=renderedScheme()==='dark'?'light':'dark',box=schemeButton.getBoundingClientRect();
  storeScheme(target);
  setAppearance(schemeValue(target)==='light dark'?'system':target,{x:box.left+box.width/2,y:box.top+box.height/2});
-});
+}
 window.addEventListener('storage',event=>{if(event.key==='sato-color-scheme')setAppearance(event.newValue);});
 darkQuery.addEventListener('change',showScheme);showScheme();
 // Scrollbars stay invisible until the element they belong to is actually scrolling.

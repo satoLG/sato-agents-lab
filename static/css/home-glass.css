@@ -136,3 +136,11 @@ html,#home{--scroll-thumb-fallback:rgb(150 160 165/.4)}
 #home[data-history-entering=true] :is(#home-speech,#last-question,#chat-peek,#home-suggestions){opacity:0!important;transition:opacity .15s ease-in!important}
 /* Going back, the half-grown circle (the old picture) sits over the page. */
 html[data-scheme-reverse]::view-transition-old(root){z-index:2}
+/* Safari paints the circle's pictures without backdrop blur, which left the
+   glass see-through mid-switch. While the theme switches, each glass surface
+   is laid over the page colour instead: what the blur averages out to. */
+@property --page-under{syntax:"<color>";inherits:true;initial-value:#111b21}
+#home{--page-under:var(--page)}
+html[data-scheme-switching] #home :is(.glass,.site-nav,.session-card,.history-day),html[data-scheme-switching] #home .home-header .brand{background:linear-gradient(var(--surface),var(--surface)),var(--page-under)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html[data-scheme-switching] #home :is(.speech-card,.history-answer){background:linear-gradient(var(--answer),var(--answer)),var(--page-under)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html[data-scheme-switching] #home :is(#last-question,.history-question){background:linear-gradient(var(--question),var(--question)),var(--page-under)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
