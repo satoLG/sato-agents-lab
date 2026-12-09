@@ -35,6 +35,7 @@
   <svg class="logo-filters" aria-hidden="true"><defs><filter id="home-logo-ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.3333 -.3333 -.3333 1 0"/></filter></defs></svg>
   <header class="home-header">
     <a class="brand" href="/" aria-label="Sato Agents · início"><img src="{{ url_for('versioned_asset', version=asset_version, filename='sato-logo.png') }}" alt="Sato Agents" width="30" height="30"></a>
+    <button id="home-scheme" class="scheme-toggle" type="button" aria-label="Alternar tema" title="Alternar tema" data-i18n-attr="aria-label,title"><svg class="scheme-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><mask id="scheme-cutout"><rect x="-4" y="-4" width="32" height="32" fill="#fff" stroke="none"/><circle class="scheme-bite" cx="17.5" cy="6.5" r="7" fill="#000" stroke="none"/></mask><g mask="url(#scheme-cutout)" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><g stroke-width="2"><path d="M12 1.4v2.4"/><path d="M12 20.2v2.4"/><path d="M1.4 12h2.4"/><path d="M20.2 12h2.4"/><path d="M3.7 3.7l2.5 2.5"/><path d="M17.8 17.8l2.5 2.5"/><path d="M17.8 6.2l2.5-2.5"/><path d="M3.7 20.3l2.5-2.5"/></g></g></svg></button>
   </header>
   <div id="home-scene" aria-hidden="true"></div>
   <div id="home-art" aria-hidden="true"></div>
@@ -84,17 +85,14 @@
   <dialog id="home-settings" class="glass" aria-labelledby="settings-title">
     <header><h2 id="settings-title" data-i18n>Configurações</h2><button id="settings-close" class="icon-button" type="button" aria-label="Fechar configurações" data-i18n-attr="aria-label">{{ icon('x') }}</button></header>
     <fieldset><legend data-i18n>Cenário</legend><div class="scene-options">
-      <label class="scene-option"><input type="radio" name="home-scenario" value="black" checked><span class="scene-preview preview-black">{{ icon('circle') }}</span><span data-i18n>Padrão</span></label>
-      <label class="scene-option"><input type="radio" name="home-scenario" value="room"><span class="scene-preview preview-room">{{ icon('bed') }}</span><span data-i18n>Quarto</span></label>
-      <label class="scene-option"><input type="radio" name="home-scenario" value="lab"><span class="scene-preview preview-lab">{{ icon('flask-conical') }}</span><span data-i18n>Laboratório</span></label>
-      <label class="scene-option"><input type="radio" name="home-scenario" value="forest"><span class="scene-preview preview-forest">{{ icon('trees') }}</span><span data-i18n>Floresta</span></label>
+      <label class="scene-option" title="Padrão" data-i18n-attr="title"><input type="radio" name="home-scenario" value="black" checked><span class="scene-preview preview-black">{{ icon('circle') }}</span><span class="sr-only" data-i18n>Padrão</span></label>
+      <label class="scene-option" title="Quarto" data-i18n-attr="title"><input type="radio" name="home-scenario" value="room"><span class="scene-preview preview-room">{{ icon('bed') }}</span><span class="sr-only" data-i18n>Quarto</span></label>
+      <label class="scene-option" title="Laboratório" data-i18n-attr="title"><input type="radio" name="home-scenario" value="lab"><span class="scene-preview preview-lab">{{ icon('flask-conical') }}</span><span class="sr-only" data-i18n>Laboratório</span></label>
+      <label class="scene-option" title="Floresta" data-i18n-attr="title"><input type="radio" name="home-scenario" value="forest"><span class="scene-preview preview-forest">{{ icon('trees') }}</span><span class="sr-only" data-i18n>Floresta</span></label>
     </div></fieldset>
     <p id="settings-status" role="status"></p>
-    <fieldset class="lang-field appearance-field"><legend data-i18n>Aparência</legend><div class="lang-options appearance-options">
-      {% for value, label in [('system','Automático'),('light','Claro'),('dark','Escuro')] %}<label class="lang-option"><input type="radio" name="home-appearance" value="{{ value }}" {% if value == 'system' %}checked{% endif %}><span data-i18n>{{ label }}</span></label>{% endfor %}
-    </div></fieldset>
     <fieldset class="theme-field"><legend data-i18n>Cor do chat</legend><div class="theme-options">
-      {% for value, label in [('cyan','Azul'),('mint','Verde'),('red','Vermelho'),('amber','Âmbar')] %}<label class="theme-option"><input type="radio" name="home-theme" value="{{ value }}" {% if value == 'cyan' %}checked{% endif %}><span class="theme-swatch swatch-{{ value }}"></span><span data-i18n>{{ label }}</span></label>{% endfor %}
+      {% for value, label in [('cyan','Azul'),('mint','Verde'),('red','Vermelho'),('amber','Âmbar')] %}<label class="theme-option" title="{{ label }}" data-i18n-attr="title"><input type="radio" name="home-theme" value="{{ value }}" {% if value == 'cyan' %}checked{% endif %}><span class="theme-swatch swatch-{{ value }}"></span><span class="sr-only" data-i18n>{{ label }}</span></label>{% endfor %}
     </div></fieldset>
     <fieldset class="lang-field"><legend data-i18n>Idioma</legend><div class="lang-options">
       {% for value, label in [('pt','Português'),('en','English')] %}<label class="lang-option"><input type="radio" name="home-lang" value="{{ value }}" {% if value == 'pt' %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}

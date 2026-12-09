@@ -17,12 +17,15 @@
  --scroll-thumb:light-dark(rgb(40 34 26/.34),rgb(230 244 250/.3));
  --overlay:light-dark(rgb(243 238 229/.22),#07131b30);
 }
-#home[data-theme=cyan]{--accent:light-dark(#0f5576,#b1e9fb);--surface:light-dark(rgb(242 237 229/.4),rgb(20 35 49/.42));--surface-strong:light-dark(rgb(242 237 229/.62),rgb(20 35 49/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#bbd0db)}
-#home[data-theme=mint]{--accent:light-dark(#16664a,#b7f3d4);--surface:light-dark(rgb(242 237 229/.4),rgb(20 43 35/.42));--surface-strong:light-dark(rgb(242 237 229/.62),rgb(20 43 35/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#bdd7cb)}
-#home[data-theme=red]{--accent:light-dark(#a1232d,#ffc7c7);--surface:light-dark(rgb(242 237 229/.4),rgb(51 25 28/.42));--surface-strong:light-dark(rgb(242 237 229/.62),rgb(51 25 28/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#e3c4c4)}
-#home[data-theme=amber]{--accent:light-dark(#83560a,#ffe0a8);--surface:light-dark(rgb(242 237 229/.4),rgb(48 39 28/.42));--surface-strong:light-dark(rgb(242 237 229/.62),rgb(48 39 28/.64));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#decdb2)}
+#home[data-theme=cyan]{--accent:#b1e9fb;--surface:light-dark(rgb(88 94 100/.46),rgb(20 35 49/.42));--surface-strong:light-dark(rgb(88 94 100/.66),rgb(20 35 49/.64));--ink:#f4f9fc;--muted:light-dark(#e1e5e8,#bbd0db);--question:rgb(30 88 112/.82);--answer:rgb(24 28 32/.82)}
+#home[data-theme=mint]{--accent:#b7f3d4;--surface:light-dark(rgb(88 94 100/.46),rgb(20 43 35/.42));--surface-strong:light-dark(rgb(88 94 100/.66),rgb(20 43 35/.64));--ink:#f4f9fc;--muted:light-dark(#e1e5e8,#bdd7cb);--question:rgb(28 92 66/.82);--answer:rgb(24 28 32/.82)}
+#home[data-theme=red]{--accent:#ffc7c7;--surface:light-dark(rgb(88 94 100/.46),rgb(51 25 28/.42));--surface-strong:light-dark(rgb(88 94 100/.66),rgb(51 25 28/.64));--ink:#f4f9fc;--muted:light-dark(#e1e5e8,#e3c4c4);--question:rgb(120 38 48/.82);--answer:rgb(24 28 32/.82)}
+#home[data-theme=amber]{--accent:#ffe0a8;--surface:light-dark(rgb(88 94 100/.46),rgb(48 39 28/.42));--surface-strong:light-dark(rgb(88 94 100/.66),rgb(48 39 28/.64));--ink:#f4f9fc;--muted:light-dark(#e1e5e8,#decdb2);--question:rgb(108 74 20/.82);--answer:rgb(24 28 32/.82)}
 
 html,body,#home{background:var(--page)}
+#home{--page-ink:light-dark(#2a2723,#f4f9fc);--page-muted:light-dark(#6a645b,#bbd0db)}
+#home-loading .loading-label{color:var(--page-ink)}
+#home-loading small,#home .history-empty{color:var(--page-muted)}
 body{color:var(--ink)}
 .site-loading{background:var(--page)}
 .site-loading progress,.site-loading progress::-webkit-progress-bar{background:color-mix(in srgb,var(--ink) 12%,transparent)}
@@ -40,8 +43,8 @@ body{color:var(--ink)}
 }
 #home .suggestion-chip,#home .suggestion-chip:hover{border:0!important}
 #home :is(.speech-card,#last-question,.history-question,.history-answer){
- border:0;box-shadow:0 8px 26px rgb(0 0 0/.18);
- backdrop-filter:blur(20px) saturate(170%);-webkit-backdrop-filter:blur(20px) saturate(170%);
+ border:0;box-shadow:0 10px 34px var(--glass-drop);
+ backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);
 }
 #home-settings{background:var(--surface-strong)!important;backdrop-filter:blur(32px) saturate(180%);-webkit-backdrop-filter:blur(32px) saturate(180%)}
 #home-settings::backdrop{background:rgb(0 0 0/.22);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -51,26 +54,54 @@ body{color:var(--ink)}
 #home .icon-button:hover,#home .site-nav a:hover,#home .site-nav a[aria-current=page]{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
 #home .text-button:hover{color:var(--ink)}
 #home-login label,#home-chat-status{color:var(--muted)}
-#home-chat-status[data-error=true]{color:light-dark(#9c3412,#ffdab9)}
+#home-chat-status[data-error=true]{color:#ffdab9}
 #home-password{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
 #home .lang-options{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 #home .settings-sound{background:color-mix(in srgb,var(--ink) 4%,transparent)}
 #home-fallback{color:var(--ink)}
 #home .home-nav a{color:var(--muted)}
 
-/* Light only: stronger doodles and a dark logo. */
+/* Light only: stronger doodles. */
 @media (prefers-color-scheme:light){
  :root:has(> head > meta[name="color-scheme"][content="light dark"]) #home:is([data-scenario=black],[data-portal=black]) #home-art{opacity:.32}
- :root:has(> head > meta[name="color-scheme"][content="light dark"]) #home .brand img{filter:url('#home-logo-ink')}
 }
 :root:has(> head > meta[name="color-scheme"][content="light"]) #home:is([data-scenario=black],[data-portal=black]) #home-art{opacity:.32}
-:root:has(> head > meta[name="color-scheme"][content="light"]) #home .brand img{filter:url('#home-logo-ink')}
 
 /* Switching appearance: the new scheme grows as a circle (clip-path set in home.js). */
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 }
 
-#home .appearance-options{grid-template-columns:repeat(3,1fr)}
+/* Theme toggle in the top-right corner: a sun that turns into a moon. */
+.home-header .scheme-toggle{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;box-shadow:none;color:var(--page-ink);filter:drop-shadow(0 1px 6px light-dark(rgb(255 255 255/.5),rgb(0 0 0/.45)))}
+.home-header .scheme-toggle:hover{color:var(--accent)}
+#home .home-header .scheme-toggle:focus-visible{background:none;color:var(--accent)}
+.scheme-icon{width:24px;height:24px;fill:currentColor;stroke-width:1}
+.scheme-icon *{transform-origin:center;transition:opacity .5s,transform .5s,d .5s;transition-timing-function:cubic-bezier(0,0,.05,1.15)}
+.scheme-icon g path{transition-duration:.4s;transition-delay:.1s}
+.scheme-toggle[data-scheme=dark] .scheme-icon g path{transform:scale(.5) rotate(45deg);opacity:0;transition-delay:0s}
+.scheme-toggle[data-scheme=dark] .scheme-icon circle{transform:scale(1.7)}
+/* The bite that turns the sun into a moon waits outside the icon. */
+.scheme-icon .scheme-bite{transform:translate(14px,-14px)}
+.scheme-toggle[data-scheme=dark] .scheme-icon .scheme-bite{transform:none;transition-delay:.1s}
+
+/* Scenarios: four round icons side by side, like the chat colours. */
+#home-settings .scene-options{grid-template-columns:repeat(4,1fr);gap:12px}
+#home-settings .scene-option{gap:9px}
+#home-settings .scene-preview{width:46px;height:46px;aspect-ratio:auto;border-radius:50%}
+#home-settings .scene-preview svg{width:21px;height:21px}
+/* Without names, the chosen scenario and colour stand out: the others are
+   dimmed and the chosen one sits a little larger with a dot below it. */
+#home-settings :is(.scene-option,.theme-option){gap:0;padding-bottom:12px}
+#home-settings :is(.scene-preview,.theme-swatch){opacity:.42;filter:saturate(.7);transition:opacity .2s,filter .2s,scale .2s}
+#home-settings :is(.scene-option,.theme-option):hover :is(.scene-preview,.theme-swatch){opacity:.75}
+#home-settings :is(.scene-option,.theme-option):has(input:checked) :is(.scene-preview,.theme-swatch){opacity:1;filter:none;scale:1.14}
+#home-settings :is(.scene-option,.theme-option)::after{content:'';position:absolute;bottom:0;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--accent);opacity:0;scale:.3;transition:opacity .2s,scale .2s}
+#home-settings :is(.scene-option,.theme-option):has(input:checked)::after{opacity:1;scale:1}
+#home-settings .scene-option:has(input:focus-visible) .scene-preview{outline:2px dashed var(--accent);outline-offset:4px}
+
+/* Loading: the robot's place is reserved, so the text never moves when it appears. */
+#home-loading .loading-core{position:relative;padding-top:178px}
+#home-loading .loading-bot{position:absolute;top:0;left:50%;translate:-50% 0;margin:0}
 
 /* Scrollbars: no track, no arrow buttons, a thin thumb that shows only while scrolling.
    Chromium and Safari draw arrows unless ::-webkit-scrollbar is styled, so they get the
@@ -89,3 +120,4 @@ html,#home{--scroll-thumb-fallback:rgb(150 160 165/.4)}
  #home :not(#home-suggestions,#home-commands){scrollbar-width:thin;scrollbar-color:transparent transparent}
  #home [data-scrolling]:not(#home-suggestions,#home-commands){scrollbar-color:var(--scroll-thumb,var(--scroll-thumb-fallback)) transparent}
 }
+#home-settings :is(.scene-option,.theme-option) input{inset:0;z-index:1;margin:0}
