@@ -44,7 +44,7 @@ def links(p):
 def role_line(p):
     roles = p.get('experience') or []
     current = next((job for job in roles if not job.get('end')), roles[0] if roles else None)
-    title = f"{current['role']} na {current['organization']}" if current else 'Desenvolvedor de software'
+    title = f"{current['role']}, {current['organization']}" if current else 'Desenvolvedor de software'
     return title + (f", {p['location']}" if p.get('location') else '')
 
 
