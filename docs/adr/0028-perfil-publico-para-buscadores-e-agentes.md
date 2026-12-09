@@ -16,24 +16,27 @@ com o Sato Agent, e robô não conversa com chat.
 Publicar a mesma carreira que o chat público já mostra em formatos que robôs leem, gerados a
 cada pedido da base de carreira (`knowledge.owner_profile`), em `hermes_dashboard/public_profile.py`:
 
-- `/sobre`: página HTML renderizada no servidor, com JSON-LD `ProfilePage` + `Person`
-  (`sameAs` LinkedIn/GitHub/portfólio, `knowsAbout`, cargo atual) e links `rel="me"`.
-- `/llms.txt` (resumo no formato llmstxt.org) e `/llms-full.txt` (perfil completo em Markdown,
-  com o que o Léo fez em cada frente).
+Nada disso aparece no site: a ideia da página é falar pelo chat (decisão do Léo).
+
+- Home: meta description, Open Graph, JSON-LD `ProfilePage` + `Person` (`sameAs` LinkedIn, GitHub e
+  portfólio, `knowsAbout`, cargo atual), `<link rel="alternate" type="text/markdown">` e o perfil em
+  texto dentro de `<noscript>`, para quem lê o HTML sem rodar JavaScript.
+- `/llms.txt` (resumo no formato llmstxt.org) e `/llms-full.txt` (perfil completo em Markdown).
 - `/robots.txt` liberando tudo menos áreas privadas e APIs, apontando o `/sitemap.xml`.
-- Home: meta description, Open Graph, o mesmo JSON-LD, `<link rel="alternate" type="text/markdown">`
-  `<link rel="author">` e, só para quem não roda JavaScript, um link para `/sobre` no `<noscript>`.
-  A home continua sem links visíveis para outras páginas.
+
+Não há página de perfil para pessoas.
 
 Campos públicos = os do chat público (`sato_agent.context`) menos `ressalvas` (instruções ao
-modelo) e fontes. Nunca contato privado nem data de nascimento. Por frente, só o que o próprio
-Léo fez: o trabalho de outras pessoas não vira mérito dele.
+modelo) e fontes. Nunca contato privado nem data de nascimento. De cada frente saem só o nome e o
+que o próprio Léo fez: problema e solução descrevem sistemas do empregador por dentro e ficariam
+indexados e copiados por terceiros.
 
 ## Consequências
 
-- Atualizar a base de carreira atualiza as quatro saídas sem deploy.
+- Atualizar a base de carreira atualiza todas as saídas sem deploy.
 - `llms.txt` é convenção nova: não há garantia de que os crawlers leiam. O que pesa de verdade é
-  a página `/sobre` em HTML e o JSON-LD.
+  o texto no HTML da home e o JSON-LD. Buscador que roda JavaScript (Google)
+  ignora o `<noscript>` e fica com o JSON-LD e a descrição.
 - A Cloudflare pode acrescentar comentários ao `robots.txt` (sinais de conteúdo); as regras são
   as nossas.
 

@@ -52,7 +52,7 @@ app.register_blueprint(kanbagent_web.bp)
 # ADR 0018: o mapa vivo dos fluxos (/fluxos) também é público.
 # ADR 0024: os rankings dos minigames da home também são públicos.
 PUBLIC_PATHS = frozenset({"/", "/login", "/logout", "/api/lab/chat", "/fluxos", "/api/fluxos/stream",
-                          "/sobre", "/llms.txt", "/llms-full.txt", "/robots.txt", "/sitemap.xml"})
+                          "/llms.txt", "/llms-full.txt", "/robots.txt", "/sitemap.xml"})
 PUBLIC_PREFIXES = ("/assets/", "/static/", "/api/lab/hermes-chat/", "/api/sato-agent/", "/api/games/")
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -147,7 +147,9 @@ def api_fluxos_stream():
 def home():
     p = public_profile.profile()
     return render_template("home.html", asset_version=ASSET_VERSION, site=public_profile.SITE,
-                           description=public_profile.description(p), json_ld=public_profile.json_ld(p))
+                           description=public_profile.description(p), json_ld=public_profile.json_ld(p),
+                           p=p, role_line=public_profile.role_line(p), links=public_profile.links(p),
+                           when=public_profile.when)
 
 
 # --- perfil público para buscadores e agentes de IA (ADR 0028) ---
@@ -156,14 +158,6 @@ def _text(body, mimetype):
     response = Response(body, mimetype=mimetype)
     response.headers["Cache-Control"] = "public, max-age=3600"
     return response
-
-
-@app.route("/sobre")
-def about():
-    p = public_profile.profile()
-    return render_template("sobre.html", p=p, site=public_profile.SITE, period=public_profile.period,
-                           role_line=public_profile.role_line(p), when=public_profile.when, links=public_profile.links(p),
-                           description=public_profile.description(p), json_ld=public_profile.json_ld(p))
 
 
 @app.route("/llms.txt")

@@ -1,0 +1,19 @@
+{# Perfil para agentes que leem o HTML sem rodar JavaScript (ADR 0028). Vai dentro de <noscript>: não aparece no site. #}
+<article lang="pt-br">
+  <h1>{{ p.name or 'Léo Sato' }}</h1>
+  <p>{{ role_line }}</p>
+  <ul>{% for label, url in links %}<li><a href="{{ url }}" rel="me">{{ label }}</a></li>{% endfor %}<li><a href="/llms-full.txt">Perfil completo em Markdown</a></li></ul>
+  {% if p.bio %}<h2>Sobre</h2><p>{{ p.bio }}</p>{% endif %}
+  {% if p.objective %}<p>{{ p.objective }}</p>{% endif %}
+  {% if p.languages %}<h2>Idiomas</h2><p>{{ p.languages | join(', ') }}</p>{% endif %}
+  {% if p.skills %}<h2>Habilidades</h2><dl>{% for area, items in p.skills.items() %}<dt>{{ area }}</dt><dd>{{ items | join(', ') }}</dd>{% endfor %}</dl>{% endif %}
+  {% if p.experience %}<h2>Experiência</h2>
+  {% for job in p.experience %}
+  <h3>{{ job.role }}, {{ job.organization }}{{ when(job) }}</h3>
+  {% if job.description %}<p>{{ job.description }}</p>{% endif %}
+  {% if job.frentes %}<ul>{% for front in job.frentes %}<li>{{ front.name }}{% if front.autoria and front.autoria.feito_pelo_leo %}: {{ front.autoria.feito_pelo_leo }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if job.technologies %}<p>{{ job.technologies | join(', ') }}</p>{% endif %}
+  {% endfor %}{% endif %}
+  {% if p.education %}<h2>Formação</h2><ul>{% for e in p.education %}<li>{{ e.degree }}{% if e.field %} em {{ e.field }}{% endif %}, {{ e.institution }}{{ when(e) }}</li>{% endfor %}</ul>{% endif %}
+  {% if p.certificates %}<h2>Certificados</h2><ul>{% for c in p.certificates %}<li>{{ c.title }}, {{ c.issuer }}{% if c.issued %} ({{ c.issued }}){% endif %}</li>{% endfor %}</ul>{% endif %}
+</article>

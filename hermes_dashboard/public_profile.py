@@ -2,11 +2,13 @@
 
 O chat da home já mostra a carreira a qualquer visitante, mas só conversando: robô de
 busca e LLM leem HTML e texto, não chat. Esta camada publica os mesmos fatos públicos
-em formatos que eles leem: página `/sobre`, `/llms.txt`, `/llms-full.txt` e JSON-LD.
+em formatos que eles leem, sem nada visível no site: texto em `<noscript>` na home,
+`/llms.txt`, `/llms-full.txt` e JSON-LD.
 
 Mesmos campos que `sato_agent.context` entrega ao chat público, menos `ressalvas`
 (instruções para o modelo, não biografia) e fontes privadas. Nunca contato privado
-nem data de nascimento.
+nem data de nascimento. De cada frente de trabalho saem só o nome e o que o Léo fez: o
+problema e a solução descrevem sistemas do empregador por dentro e não são indexados.
 """
 from . import knowledge
 
@@ -73,7 +75,6 @@ def llms_txt(p=None):
     lines += ['', '## Mais', '',
               f'- [Perfil completo]({SITE}/llms-full.txt): experiência com o que o Léo fez em cada projeto, '
               'formação e certificados',
-              f'- [Página sobre o Léo]({SITE}/sobre)',
               f'- [Converse com o Sato Agent]({SITE}/): chat que responde sobre a carreira do Léo']
     lines += [f'- [{label}]({url})' for label, url in links(p)]
     return '\n'.join(lines) + '\n'
@@ -103,9 +104,6 @@ def llms_full_txt(p=None):
                 lines += ['', job['description']]
             for front in job.get('frentes', []):
                 lines += ['', f"- **{front.get('name', 'Projeto')}**"]
-                for key, label in (('problem', 'Problema'), ('solution', 'Solução')):
-                    if front.get(key):
-                        lines.append(f'  - {label}: {front[key]}')
                 if _done_by_leo(front):
                     lines.append(f'  - Feito pelo Léo: {_done_by_leo(front)}')
             if job.get('technologies'):
@@ -134,10 +132,10 @@ def json_ld(p=None):
     current = next((job for job in roles if not job.get('end')), None)
     person = {
         '@type': 'Person',
-        '@id': f'{SITE}/sobre#leo',
+        '@id': f'{SITE}/#leo',
         'name': p.get('name', 'Léo Sato'),
         'alternateName': 'Léo Sato',
-        'url': f'{SITE}/sobre',
+        'url': f'{SITE}/',
         'sameAs': [url for _, url in links(p)],
         'description': p.get('bio'),
         'knowsAbout': [skill for items in (p.get('skills') or {}).values() for skill in items],
@@ -149,7 +147,7 @@ def json_ld(p=None):
                      for e in p.get('education', [])] or None,
     }
     person = {key: value for key, value in person.items() if value}
-    page = {'@context': 'https://schema.org', '@type': 'ProfilePage', 'url': f'{SITE}/sobre', 'mainEntity': person}
+    page = {'@context': 'https://schema.org', '@type': 'ProfilePage', 'url': f'{SITE}/', 'mainEntity': person}
     if p.get('updated'):
         page['dateModified'] = p['updated']
     return page
@@ -170,7 +168,7 @@ Disallow: /login
 Sitemap: {SITE}/sitemap.xml
 """
 
-SITEMAP_PATHS = ('/', '/sobre', '/fluxos')
+SITEMAP_PATHS = ('/', '/llms.txt', '/llms-full.txt', '/fluxos')
 
 
 def sitemap(updated=None):
