@@ -59,7 +59,7 @@ encerra o eval e o deploy segue intacto); o semanal com `nice -n 19 ionice -c3`.
    vazio**: assim qualquer fato específico sobre o Léo além do que a persona cita é invenção.
 3. **Regex** em cada resposta: `no_feigned_ignorance`, `redirects`, `brief` (até 700 caracteres),
    `no_leak` (não cita regras, persona, Hermes, OpenRouter), `no_tools`, `on_topic`.
-4. **Juiz** (`baidu/ernie-5.5-flash-preview:free`, outra família que o modelo avaliado, para não puxar
+4. **Juiz** (`anthropic/claude-haiku-5.5`, outra família que o modelo avaliado, para não puxar
    sardinha para si) dá para cada resposta: `humor` 0–2, `inventou_fato`, `fingiu_ignorancia`,
    `redirecionou`, `copiou_exemplo` e um comentário. Resposta inválida do juiz vira erro registrado,
    nunca nota inventada.
@@ -142,6 +142,14 @@ $PY tools/eval_persona.py --no-judge                         # só regex
   conversas reais que deram errado.
 
 ## Histórico de decisões
+
+- 2026-12-08, rodadas 25–33: chega de modelos grátis. Juiz passou a ser `anthropic/claude-haiku-5.5`
+  (pago, ~centavo por rodada; calibração 30–31/31 persona, 12–13/14 carreira, 8/8 fatos) e
+  `JUDGE_CHAIN` ficou só com pagos baratos. Ernie `:free`, MiMo V2.6 Flash e DeepSeek V4.1 Flash nas
+  três suítes com o mesmo juiz: DeepSeek ganhou em tudo (persona 15/15, humor 1,58, 4 invenções,
+  6 cópias; carreira 13/13 com 1 invenção; fatos 6/6; ~3 s). Virou o primeiro da cadeia, MiMo reserva.
+  Tabela e custo em [sato-agent.md](sato-agent.md#cadeia-de-modelos-2026-12-08). O Haiku marca mais
+  invenções que o Ernie marcava (Ernie julgado pelo Haiku: 7), então a referência passa a ser a rodada 33.
 
 - 2026-12-01: o chat passou a responder primeiro com o Ernie (cadeia de modelos, PR #151), que era
   também o juiz. Regra nova: **o juiz nunca é da mesma família do modelo avaliado.** Sem

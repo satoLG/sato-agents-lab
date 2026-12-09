@@ -362,6 +362,20 @@ def test_visitor_chats_without_password_but_only_sees_own_conversations(private_
     assert [c["id"] for c in listed] == ["a" * 32]
 
 
+def test_visitors_share_a_daily_cap_and_owner_is_not_counted(private_chat, monkeypatch):
+    monkeypatch.setattr(web_chat, "VISITOR_DAILY_LIMIT", 2)
+    url = "/api/lab/hermes-chat/jobs"
+    owner = authorize(private_chat)
+    assert private_chat.post(url, json=visitor_message("f" * 32), headers=owner).status_code == 202
+    with app.test_client() as visitor:
+        headers = visit(visitor)
+        for _ in range(2):
+            assert visitor.post(url, json=visitor_message("a1" * 16), headers=headers).status_code == 202
+        blocked = visitor.post(url, json=visitor_message("a1" * 16), headers=headers)
+        assert blocked.status_code == 429 and "hoje" in blocked.get_json()["error"]
+    assert private_chat.post(url, json=visitor_message("f" * 32), headers=owner).status_code == 202
+
+
 def test_visitor_is_limited_per_ip_and_owner_is_not(private_chat, monkeypatch):
     monkeypatch.setattr(web_chat, "VISITOR_LIMIT", 2)
     url = "/api/lab/hermes-chat/jobs"

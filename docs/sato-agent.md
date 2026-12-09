@@ -192,16 +192,53 @@ descartam o processo; a fila durável mantém sua recuperação existente. Alter
 `config.yaml`, `.env`, `cli.py`, `run_agent.py` ou no runner também recriam o processo.
 Aquecer não faz inferência: o provedor é chamado somente ao processar uma mensagem.
 
-### Cadeia de modelos (2026-12-01)
+### Cadeia de modelos (2026-12-08)
 
-Modelo grátis não tem garantia: em 2026-12-01 o Nemotron Ultra `:free` ficou horas
-sem responder e o chat ficava "pensando" até 12 minutos (240 s × 3 tentativas, com
-todos os visitantes na fila atrás). Agora cada pergunta tenta, em ordem
-(`DEFAULT_MODELS` em `tools/web_chat_runner.py`, decisão do Léo):
+Desde 2026-12-08 o chat só usa modelos pagos baratos (decisão do Léo: chega de grátis).
+O Ernie `:free`, que era o primeiro, gastava ~60 s extras por mensagem e inventava mais;
+em 2026-12-01 o Nemotron Ultra `:free` já tinha ficado horas sem responder. Cada pergunta
+tenta, em ordem (`DEFAULT_MODELS` em `tools/web_chat_runner.py`):
 
-1. `baidu/ernie-5.5-flash-preview:free`
-2. `nvidia/nemotron-3-ultra-550b-a55b:free`
-3. `nvidia/nemotron-3-ultra-550b-a55b` (pago, US$ 0,50/M de entrada, US$ 2,15/M de saída)
+1. `deepseek/deepseek-v4.1-flash-1017` (US$ 0,02/M de entrada, US$ 0,20/M de saída)
+2. `xiaomi/mimo-v2.6-flash` (US$ 0,14/M de entrada, US$ 0,28/M de saída)
+
+Escolha pelo eval de 2026-12-08, as três suítes com o mesmo juiz (`anthropic/claude-haiku-5.5`):
+
+| Modelo | Persona | Humor | Invenções | Cópias | Carreira | Fatos | Mediana |
+|---|---|---|---|---|---|---|---|
+| Ernie `:free` (antes) | 14/15 | 1,25 | 7 | 7 | 11/13, 4 inv. | 6/6, 2 inv. | 18–28 s |
+| MiMo V2.6 Flash | 15/15 | 1,33 | 5 | 8 | 12/13, 4 inv. | 6/6, 1 inv. | 3,5–7,5 s |
+| **DeepSeek V4.1 Flash** | **15/15** | **1,58** | **4** | **6** | **13/13, 1 inv.** | **6/6, 1 inv.** | **2,7–3,1 s** |
+
+Rodadas 25–33 em `/kanbagent/evals`. O juiz Haiku é mais rigoroso que o Ernie: por isso o próprio
+Ernie caiu de 0 invenções (rodada 7, julgada pelo Ernie) para 7. Só compare rodadas do mesmo juiz.
+
+### Custo e teto
+
+Medido nas rodadas de 2026-12-08 (`session_model_usage` do Hermes): o DeepSeek gasta por mensagem
+em média ~3,4 mil tokens de entrada + ~1,2 mil em cache e ~230 de saída, **~US$ 0,00012**. Com
+conversa longa (4 trocas de histórico, contexto de projetos) a entrada chega a ~12,5 mil tokens:
+para estimar, conte **US$ 0,0003 por mensagem**. Se tudo cair no MiMo, ~US$ 0,0004 em média e
+~US$ 0,002 no pior caso. O /mimic soma duas chamadas curtas do planner só quando o pedido é de imitação.
+
+| Cenário | Mensagens/mês | Custo/mês |
+|---|---|---|
+| Hoje (nov–dez/2026: ~75 a 100 mensagens/mês) | 100 | US$ 0,03 |
+| 100 mensagens/dia | 3.000 | US$ 0,90 |
+| Teto diário cheio todo dia (1.000/dia) | 30.000 | US$ 9 |
+| Um IP abusando no limite (30/h, 24 h) | 21.600 | US$ 6,50 (barrado antes pelo teto diário) |
+| Sem teto: worker serial a ~3 s/mensagem | ~860.000 | ~US$ 260 |
+
+Limites no código (`hermes_dashboard/web_chat.py`), só para visitantes (o dono não conta):
+
+- 30 mensagens por hora por IP (`VISITOR_LIMIT`).
+- **1.000 mensagens em 24 h somando todos os visitantes** (`VISITOR_DAILY_LIMIT`, muda com
+  `HERMES_WEB_CHAT_DAILY_LIMIT`). Passou disso, o chat responde 429 "limite de mensagens de hoje" e
+  o log do serviço registra o aviso. É o teto de ~US$ 9/mês (pior caso ~US$ 60/mês se tudo cair no MiMo).
+- Fila de no máximo 30 mensagens esperando, e um worker só processa uma por vez.
+
+Segunda trava, fora do código: limite de gasto na própria chave do OpenRouter (painel do OpenRouter,
+"Keys" → limite em dólares). Ela é compartilhada com o /mimic e os evals, então deve ficar acima do teto.
 
 Sem streaming de tokens, o modelo dá um sinal de progresso ao começar e depois só
 a resposta; 30 s sem nenhum evento (`MODEL_IDLE_TIMEOUT`) descartam o processo
