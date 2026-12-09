@@ -11,6 +11,7 @@
   <meta name="description" content="{{ description }}">
   <link rel="canonical" href="{{ site }}/">
   <link rel="alternate" type="text/markdown" href="/llms.txt" title="Resumo para agentes de IA">
+  <link rel="author" href="/sobre">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Sato Agent · Léo Sato">
   <meta property="og:description" content="{{ description }}">
@@ -32,7 +33,6 @@
   <svg class="logo-filters" aria-hidden="true"><defs><filter id="home-logo-ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.3333 -.3333 -.3333 1 0"/></filter></defs></svg>
   <header class="home-header">
     <a class="brand" href="/" aria-label="Sato Agents · início"><img src="{{ url_for('versioned_asset', version=asset_version, filename='sato-logo.png') }}" alt="Sato Agents" width="30" height="30"></a>
-    <nav class="home-nav glass" aria-label="Páginas" data-i18n-attr="aria-label"><a href="/sobre">{{ icon('file-text') }}<span data-i18n>Sobre o Léo</span></a></nav>
   </header>
   <div id="home-scene" aria-hidden="true"></div>
   <div id="home-art" aria-hidden="true"></div>
@@ -105,7 +105,7 @@
     <form id="game-form" novalidate><label for="game-name" data-i18n>Seu nome no ranking</label><div class="game-name-row"><input id="game-name" name="name" minlength="3" maxlength="16" autocomplete="nickname" spellcheck="false" required aria-describedby="game-status"><button id="game-start" class="game-start" type="submit"><span data-i18n>Jogar</span></button></div><p id="game-status" role="status"></p></form>
     <section class="game-board" aria-labelledby="game-board-title"><h2 id="game-board-title">{{ icon('trophy') }}<span data-i18n>Ranking</span></h2><ol id="game-board"></ol><p id="game-board-empty" data-i18n hidden>Ninguém jogou ainda. Seja o primeiro!</p></section>
   </dialog>
-  <noscript><div class="home-noscript glass"><p>Ative JavaScript para conversar com o Sato Agent. · Turn on JavaScript to chat with Sato Agent.</p></div></noscript>
+  <noscript><div class="home-noscript glass"><p>Ative JavaScript para conversar com o Sato Agent. · Turn on JavaScript to chat with Sato Agent.</p> <p>{{ description }} <a href="/sobre">Sobre o Léo</a></p></div></noscript>
 </main>
 <script type="module" src="{{ url_for('versioned_asset', version=asset_version, filename='js/home.js') }}"></script>
 </body>

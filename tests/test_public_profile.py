@@ -39,6 +39,6 @@ def test_profile_pages_carry_public_career_and_never_private_data(anonymous):
     assert person["@type"] == "Person" and person["jobTitle"] == "Dev II"
     assert person["sameAs"] == ["https://github.com/exemplo"] and person["worksFor"]["name"] == "Empresa"
     home = pages["/"]
-    assert 'href="/sobre"' in home and 'rel="alternate" type="text/markdown" href="/llms.txt"' in home
+    assert '<link rel="author" href="/sobre">' in home and 'rel="alternate" type="text/markdown" href="/llms.txt"' in home
     assert _json_ld(home)["mainEntity"]["name"] == "Pessoa Teste"
     assert 'name="description" content="Pessoa Teste: Dev II, Empresa, Cidade/UF.' in home

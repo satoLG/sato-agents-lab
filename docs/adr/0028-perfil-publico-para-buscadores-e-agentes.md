@@ -22,7 +22,8 @@ cada pedido da base de carreira (`knowledge.owner_profile`), em `hermes_dashboar
   com o que o Léo fez em cada frente).
 - `/robots.txt` liberando tudo menos áreas privadas e APIs, apontando o `/sitemap.xml`.
 - Home: meta description, Open Graph, o mesmo JSON-LD, `<link rel="alternate" type="text/markdown">`
-  e um link visível "Sobre o Léo".
+  `<link rel="author">` e, só para quem não roda JavaScript, um link para `/sobre` no `<noscript>`.
+  A home continua sem links visíveis para outras páginas.
 
 Campos públicos = os do chat público (`sato_agent.context`) menos `ressalvas` (instruções ao
 modelo) e fontes. Nunca contato privado nem data de nascimento. Por frente, só o que o próprio

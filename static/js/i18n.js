@@ -7,8 +7,6 @@ export const LANGS=['pt','en'];
 const EN={
  // page and composer
  'Converse com o Sato Agent':'Chat with Sato Agent',
- 'Sobre o Léo':'About Léo',
- 'Páginas':'Pages',
  'Pergunte algo…':'Ask something…',
  'Sua mensagem para Sato Agent. Digite / para ver os comandos.':'Your message to Sato Agent. Type / to see the commands.',
  'Enviar mensagem':'Send message',
