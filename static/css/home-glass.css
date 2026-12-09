@@ -73,8 +73,10 @@ body{color:var(--ink)}
 
 /* Theme toggle in the top-right corner: a sun that turns into a moon. */
 .home-header .scheme-toggle{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;box-shadow:none;color:var(--page-ink);filter:drop-shadow(0 1px 6px light-dark(rgb(255 255 255/.5),rgb(0 0 0/.45)))}
-.home-header .scheme-toggle:hover{color:var(--accent)}
-#home .home-header .scheme-toggle:focus-visible{background:none;color:var(--accent)}
+.home-header .scheme-toggle{-webkit-tap-highlight-color:transparent}
+@media (hover:hover){.home-header .scheme-toggle:hover{opacity:.75}}
+#home .home-header .scheme-toggle:focus-visible{background:none;color:var(--page-ink);outline:2px solid currentColor;outline-offset:2px;border-radius:50%}
+#home .home-header .scheme-toggle:focus:not(:focus-visible){outline:none}
 .scheme-icon{width:24px;height:24px;fill:currentColor;stroke-width:1}
 .scheme-icon *{transform-origin:center;transition:opacity .5s,transform .5s,d .5s;transition-timing-function:cubic-bezier(0,0,.05,1.15)}
 .scheme-icon g path{transition-duration:.4s;transition-delay:.1s}
@@ -121,3 +123,16 @@ html,#home{--scroll-thumb-fallback:rgb(150 160 165/.4)}
  #home [data-scrolling]:not(#home-suggestions,#home-commands){scrollbar-color:var(--scroll-thumb,var(--scroll-thumb-fallback)) transparent}
 }
 #home-settings :is(.scene-option,.theme-option) input{inset:0;z-index:1;margin:0}
+
+/* The loading ball's glow is a soft round light behind it, not a filter on
+   the canvas, which some browsers clip to the canvas square. */
+#home-loading .loading-bot{filter:none}
+#home-loading .loading-core::before{content:"";position:absolute;top:-42px;left:50%;width:240px;height:240px;translate:-50% 0;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 20%,transparent),transparent);pointer-events:none}
+/* A tap on the background folds the bubbles, a second puts the icon away. */
+#home[data-preview-dismissed=true] #chat-peek{opacity:0;transform:translate(-50%,-50%) scale(.4);pointer-events:none}
+/* Start chips for an empty chat, one hint chip once it has messages. */
+#home-suggestions[data-mode=hint] .suggestion-chip:not([data-suggestion=hint]),#home-suggestions:not([data-mode=hint]) [data-suggestion=hint]{display:none}
+/* Things floating over the scene fade out before the history opens. */
+#home[data-history-entering=true] :is(#home-speech,#last-question,#chat-peek,#home-suggestions){opacity:0!important;transition:opacity .15s ease-in!important}
+/* Going back, the half-grown circle (the old picture) sits over the page. */
+html[data-scheme-reverse]::view-transition-old(root){z-index:2}

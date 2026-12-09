@@ -18,7 +18,7 @@ test('suggestion chips work before login, pop in above the composer and leave af
  await page.setViewportSize({width:393,height:852});
  await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:original.call(this,type,...args);};});
  const posts=await routes(page);await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true');
- const chips=page.locator('#home-suggestions .suggestion-chip');await expect(page.locator('#home-suggestions')).toBeVisible();await expect(chips).toHaveCount(3);
+ const chips=page.locator('#home-suggestions .suggestion-chip:not([data-suggestion=hint])');await expect(page.locator('#home-suggestions')).toBeVisible();await expect(chips).toHaveCount(3);
  await expect(page.locator('#robot-curiosity')).toHaveCount(0);
  const row=await page.locator('#home-suggestions').boundingBox(),composer=await page.locator('.home-composer').boundingBox();
  expect(row.y+row.height).toBeLessThanOrEqual(composer.y+2);expect(row.x).toBeGreaterThanOrEqual(0);expect(row.x+row.width).toBeLessThanOrEqual(393);
@@ -101,7 +101,7 @@ test('suggestion chips pop in one at a time',async({page})=>{
  await page.emulateMedia({reducedMotion:'no-preference'});await page.setViewportSize({width:393,height:852});
  await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:original.call(this,type,...args);};
   // Which chips are opaque on each frame, from the first frame the row is shown.
-  window.__chips=[];const tick=()=>{const row=document.getElementById('home-suggestions');if(row&&!row.hidden)window.__chips.push([...row.children].map(el=>+getComputedStyle(el).opacity>.5?1:0).join(''));if(window.__chips.length<400)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
+  window.__chips=[];const tick=()=>{const row=document.getElementById('home-suggestions');if(row&&!row.hidden)window.__chips.push([...row.children].filter(el=>getComputedStyle(el).display!=='none').map(el=>+getComputedStyle(el).opacity>.5?1:0).join(''));if(window.__chips.length<400)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
  await routes(page);await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true');
  await expect(page.locator('#home-suggestions')).toBeVisible();await page.waitForTimeout(1200);
  const states=await page.evaluate(()=>window.__chips.filter((value,index,all)=>value!==all[index-1]));
@@ -164,7 +164,7 @@ test('an English browser gets the page, chips and commands in English and can sw
   await page.locator('.lang-option',{hasText:'Português'}).click();
   await expect(page.locator('#settings-title')).toHaveText('Configurações');await expect(page.locator('html')).toHaveAttribute('lang','pt-BR');
   await expect(input).toHaveAttribute('placeholder','Pergunte algo…');
-  await expect(page.locator('#home-suggestions .suggestion-chip').first()).toHaveText('Quem é Sato?');
+  await expect(page.locator('#home-suggestions .suggestion-chip:not([data-suggestion=hint])').first()).toHaveText('Quem é Sato?');
   await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await expect(input).toHaveAttribute('placeholder','Pergunte algo…');
   expect(posts).toEqual([]);
  }finally{await context.close();}
