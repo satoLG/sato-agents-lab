@@ -1,0 +1,93 @@
+/* Home appearance: light and dark palettes, iOS-style glass and quiet scrollbars.
+   The <meta name="color-scheme"> picks the scheme; light-dark() resolves every colour
+   where it is used, so chat bubbles (color-scheme: dark) stay dark on the light page.
+   Browsers without light-dark() keep the dark palette from home-appearance.css. */
+:root{color-scheme:dark}
+
+@supports (color:light-dark(#000,#fff)){
+:root{color-scheme:light dark}
+:root:has(> head > meta[name="color-scheme"][content="dark"]){color-scheme:dark}
+:root:has(> head > meta[name="color-scheme"][content="light"]){color-scheme:light}
+
+:root,#home{
+ --page:light-dark(#e9e3d8,#111b21);
+ --doodle-line:light-dark(#9a8c76,#6ea093);
+ --doodle-cut:var(--page);
+ --glass-edge:light-dark(rgb(255 255 255/.62),rgb(255 255 255/.11));
+ --glass-shine:light-dark(rgb(255 255 255/.85),rgb(255 255 255/.09));
+ --glass-drop:light-dark(rgb(80 62 38/.16),rgb(0 0 0/.3));
+ --scroll-thumb:light-dark(rgb(40 34 26/.34),rgb(230 244 250/.3));
+ --overlay:light-dark(rgb(243 238 229/.22),#07131b30);
+}
+#home[data-theme=cyan]{--accent:light-dark(#0f5576,#b1e9fb);--surface:light-dark(rgb(250 247 242/.56),rgb(20 35 49/.52));--surface-strong:light-dark(rgb(250 247 242/.8),rgb(20 35 49/.76));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#bbd0db)}
+#home[data-theme=mint]{--accent:light-dark(#16664a,#b7f3d4);--surface:light-dark(rgb(250 247 242/.56),rgb(20 43 35/.52));--surface-strong:light-dark(rgb(250 247 242/.8),rgb(20 43 35/.76));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#bdd7cb)}
+#home[data-theme=red]{--accent:light-dark(#a1232d,#ffc7c7);--surface:light-dark(rgb(250 247 242/.56),rgb(51 25 28/.52));--surface-strong:light-dark(rgb(250 247 242/.8),rgb(51 25 28/.76));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#e3c4c4)}
+#home[data-theme=amber]{--accent:light-dark(#83560a,#ffe0a8);--surface:light-dark(rgb(250 247 242/.56),rgb(48 39 28/.52));--surface-strong:light-dark(rgb(250 247 242/.8),rgb(48 39 28/.76));--ink:light-dark(#1c1a17,#f4f9fc);--muted:light-dark(#5a554d,#decdb2)}
+
+html,body,#home{background:var(--page)}
+body{color:var(--ink)}
+.site-loading{background:var(--page)}
+.site-loading progress,.site-loading progress::-webkit-progress-bar{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.site-loading progress::-webkit-progress-value{background:var(--accent)}
+.site-loading progress::-moz-progress-bar{background:var(--accent)}
+
+/* Chat bubbles keep the dark reading surface in both schemes, like the reference chat. */
+#home :is(.speech-card,#last-question,.history-question,.history-answer),#game-layer,#game-dialog{color-scheme:dark}
+
+/* Glass: translucent, strongly blurred and saturated, with a bright hairline edge. */
+#home :is(.glass,.site-nav,.session-card,.history-day),#home .home-header .brand{
+ background:var(--surface);
+ box-shadow:inset 0 0 0 1px var(--glass-edge),inset 0 1px 0 var(--glass-shine),0 10px 34px var(--glass-drop);
+ backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);
+}
+#home .home-header .brand{border:0}
+#home :is(.speech-card,#last-question,.history-question,.history-answer){
+ box-shadow:inset 0 0 0 1px var(--glass-edge),inset 0 1px 0 var(--glass-shine),0 8px 26px rgb(0 0 0/.18);
+ backdrop-filter:blur(20px) saturate(170%);-webkit-backdrop-filter:blur(20px) saturate(170%);
+}
+#home-settings{background:var(--surface-strong)!important;backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%)}
+#home-settings::backdrop{background:rgb(0 0 0/.22);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#home .session-card:hover{background:color-mix(in srgb,var(--accent) 14%,var(--surface))}
+
+/* Chrome that used fixed light-on-dark colours now follows the palette. */
+#home .icon-button:hover,#home .site-nav a:hover,#home .site-nav a[aria-current=page]{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+#home .text-button:hover{color:var(--ink)}
+#home-login label,#home-chat-status{color:var(--muted)}
+#home-chat-status[data-error=true]{color:light-dark(#9c3412,#ffdab9)}
+#home-password{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+#home .lang-options{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+#home .settings-sound{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+#home-fallback{color:var(--ink)}
+#home .home-nav a{color:var(--muted)}
+
+/* Light only: stronger doodles and a dark logo. */
+@media (prefers-color-scheme:light){
+ :root:has(> head > meta[name="color-scheme"][content="light dark"]) #home:is([data-scenario=black],[data-portal=black]) #home-art{opacity:.32}
+ :root:has(> head > meta[name="color-scheme"][content="light dark"]) #home .brand img{filter:url('#home-logo-ink')}
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) #home:is([data-scenario=black],[data-portal=black]) #home-art{opacity:.32}
+:root:has(> head > meta[name="color-scheme"][content="light"]) #home .brand img{filter:url('#home-logo-ink')}
+
+/* Switching appearance: the new scheme grows as a circle (clip-path set in home.js). */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+}
+
+#home .appearance-options{grid-template-columns:repeat(3,1fr)}
+
+/* Scrollbars: no track, no arrow buttons, a thin thumb that shows only while scrolling.
+   Chromium and Safari draw arrows unless ::-webkit-scrollbar is styled, so they get the
+   pseudo-elements; other browsers use the standard properties. */
+html,#home{--scroll-thumb-fallback:rgb(150 160 165/.4)}
+@supports selector(::-webkit-scrollbar){
+ #home :not(#home-suggestions,#home-commands){scrollbar-width:auto;scrollbar-color:auto}
+ #home ::-webkit-scrollbar{width:6px;height:6px;background:transparent}
+ #home ::-webkit-scrollbar-button{display:none;width:0;height:0}
+ #home ::-webkit-scrollbar-track,#home ::-webkit-scrollbar-corner{background:transparent}
+ #home ::-webkit-scrollbar-thumb{background:transparent;border-radius:999px}
+ #home [data-scrolling]::-webkit-scrollbar-thumb{background:var(--scroll-thumb,var(--scroll-thumb-fallback))}
+ #home :is(#home-suggestions,#home-commands)::-webkit-scrollbar{display:none}
+}
+@supports not selector(::-webkit-scrollbar){
+ #home :not(#home-suggestions,#home-commands){scrollbar-width:thin;scrollbar-color:transparent transparent}
+ #home [data-scrolling]:not(#home-suggestions,#home-commands){scrollbar-color:var(--scroll-thumb,var(--scroll-thumb-fallback)) transparent}
+}

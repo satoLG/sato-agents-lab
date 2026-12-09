@@ -10,6 +10,8 @@ export async function createHomeWallpaper(home,layer){
  const response=await fetch(new URL('../images/robot-doodles.svg',import.meta.url));if(!response.ok)return {dispose(){}};
  const source=new DOMParser().parseFromString(await response.text(),'image/svg+xml'),ns='http://www.w3.org/2000/svg';
  const svg=document.createElementNS(ns,'svg');svg.setAttribute('aria-hidden','true');svg.append(document.importNode(source.querySelector('defs'),true));
+ // Doodle inks follow the page palette, so light and dark both keep the drawings.
+ for(const [ink,variable] of [['#6ea093','--doodle-line'],['#111b21','--doodle-cut']])svg.querySelectorAll(`[fill="${ink}"]`).forEach(el=>el.style.fill=`var(${variable})`);
  const originals=[...source.documentElement.children].filter(el=>el.tagName==='use');layer.append(svg);layer.classList.add('interactive-wallpaper');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');let drawings=[],grid=new Map(),frame=0,last=0,hover=null,disposed=false;
  function layout(){

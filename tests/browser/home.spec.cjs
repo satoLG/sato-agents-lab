@@ -230,7 +230,7 @@ test('themes are legible across skyboxes, scene is not selectable and sound SVG 
  await page.locator('#home-settings-toggle').click();await expect(page.locator('#settings-title')).toHaveText('Configurações');
  for(const kind of ['black','lab','forest']){
   await selectScene(page,kind);await openSettings(page);
-  for(const theme of ['cyan','mint','violet','amber']){
+  for(const theme of ['cyan','mint','red','amber']){
    await page.locator(`[name="home-theme"][value="${theme}"]`).check();
    const ratios=await page.evaluate(()=>{
     const rgb=value=>value.match(/[\d.]+/g).map(Number),luminance=values=>values.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
@@ -243,7 +243,7 @@ test('themes are legible across skyboxes, scene is not selectable and sound SVG 
   await page.locator('[name="home-theme"][value="cyan"]').check();await closeSettings(page);
   await page.locator('#home-settings-toggle').click();
  }
- await page.locator('[name="home-theme"][value="violet"]').check();
+ await page.locator('[name="home-theme"][value="red"]').check();
  for(const active of [false,true]){
   if(active)await page.locator('#home-sound').click();
   const offset=await page.locator('#home-sound').evaluate(button=>{const b=button.getBoundingClientRect(),svg=[...button.querySelectorAll('svg')].find(svg=>svg.getBoundingClientRect().width),s=svg.getBoundingClientRect();return Math.hypot(b.x+b.width/2-s.x-s.width/2,b.y+b.height/2-s.y-s.height/2);});expect(offset).toBeLessThan(.5);
@@ -251,7 +251,21 @@ test('themes are legible across skyboxes, scene is not selectable and sound SVG 
  await closeSettings(page);await page.locator('#home-history-toggle').click();
  const blur=await page.locator('#home-history').evaluate(el=>getComputedStyle(el).backdropFilter);expect(blur).toBe('blur(1px)');
  const terrain=await page.evaluate(()=>{const mesh=__companionQA.world.getObjectByName('forest-terrain');const positions=mesh.geometry.getAttribute('position');return {texture:!!mesh.material.map,variation:Math.max(...Array.from({length:positions.count},(_,i)=>positions.getY(i)))-Math.min(...Array.from({length:positions.count},(_,i)=>positions.getY(i))),sky:__companionQA.world.getObjectByName('forest-skybox').visible};});expect(terrain.texture).toBe(true);expect(terrain.variation).toBeGreaterThan(.1);expect(terrain.sky).toBe(true);
- await page.reload();await expect(page.locator('#home')).toHaveAttribute('data-theme','violet');
+ await page.reload();await expect(page.locator('#home')).toHaveAttribute('data-theme','red');
+});
+
+test('appearance switches between light, dark and system and keeps chat bubbles dark',async({page})=>{
+ await page.emulateMedia({colorScheme:'dark'});await page.setViewportSize({width:393,height:852});await chatRoutes(page);await ready(page);
+ const look=()=>page.evaluate(()=>({meta:document.querySelector('meta[name="color-scheme"]').content,page:getComputedStyle(document.querySelector('#home')).backgroundColor,composer:getComputedStyle(document.querySelector('.home-composer')).color,bubble:getComputedStyle(document.querySelector('#last-question')).color}));
+ expect(await look()).toMatchObject({meta:'light dark',page:'rgb(17, 27, 33)'});
+ await openSettings(page);await page.locator('[name="home-appearance"][value="light"]').check();
+ await expect.poll(look).toMatchObject({meta:'light',page:'rgb(233, 227, 216)',composer:'rgb(28, 26, 23)',bubble:'rgb(244, 249, 252)'});
+ await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
+ expect((await look()).meta).toBe('light');await expect(page.locator('[name="home-appearance"][value="light"]')).toBeChecked();
+ await openSettings(page);await page.locator('[name="home-appearance"][value="system"]').check();
+ await expect.poll(look).toMatchObject({meta:'light dark',page:'rgb(17, 27, 33)'});
+ expect(await page.evaluate(()=>localStorage.getItem('sato-color-scheme'))).toBeNull();
+ const thumb=await page.evaluate(()=>getComputedStyle(document.querySelector('#home-settings'),'::-webkit-scrollbar-thumb').backgroundColor);expect(thumb).toBe('rgba(0, 0, 0, 0)');
 });
 
 test('history collapses long messages by default and keeps completed footers during thinking',async({page},testInfo)=>{
