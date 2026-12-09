@@ -7,7 +7,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111b21">
   <meta name="color-scheme" content="dark">
-  <title>Sato Agent</title>
+  <title>Sato Agent · Léo Sato</title>
+  <meta name="description" content="{{ description }}">
+  <link rel="canonical" href="{{ site }}/">
+  <link rel="alternate" type="text/markdown" href="/llms.txt" title="Resumo para agentes de IA">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Sato Agent · Léo Sato">
+  <meta property="og:description" content="{{ description }}">
+  <meta property="og:url" content="{{ site }}/">
+  <meta property="og:image" content="{{ site }}{{ url_for('versioned_asset', version=asset_version, filename='sato-logo.png') }}">
+  <script type="application/ld+json">{{ json_ld | tojson }}</script>
   <link rel="preload" href="{{ url_for('versioned_asset', version=asset_version, filename='fonts/Nunito.ttf') }}" as="font" type="font/ttf" crossorigin>
   <link rel="icon" href="{{ url_for('versioned_asset', version=asset_version, filename='sato-logo.png') }}" type="image/png">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/identity.css') }}">
@@ -95,7 +104,7 @@
     <form id="game-form" novalidate><label for="game-name" data-i18n>Seu nome no ranking</label><div class="game-name-row"><input id="game-name" name="name" minlength="3" maxlength="16" autocomplete="nickname" spellcheck="false" required aria-describedby="game-status"><button id="game-start" class="game-start" type="submit"><span data-i18n>Jogar</span></button></div><p id="game-status" role="status"></p></form>
     <section class="game-board" aria-labelledby="game-board-title"><h2 id="game-board-title">{{ icon('trophy') }}<span data-i18n>Ranking</span></h2><ol id="game-board"></ol><p id="game-board-empty" data-i18n hidden>Ninguém jogou ainda. Seja o primeiro!</p></section>
   </dialog>
-  <noscript><div class="home-noscript glass"><p>Ative JavaScript para conversar com o Sato Agent. · Turn on JavaScript to chat with Sato Agent.</p></div></noscript>
+  <noscript><div class="home-noscript glass"><p>Ative JavaScript para conversar com o Sato Agent. · Turn on JavaScript to chat with Sato Agent.</p></div><div class="sr-only">{% include "fragments/perfil-publico.html" %}</div></noscript>
 </main>
 <script type="module" src="{{ url_for('versioned_asset', version=asset_version, filename='js/home.js') }}"></script>
 </body>
