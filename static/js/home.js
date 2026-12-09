@@ -55,13 +55,23 @@ function schedulePreviewCollapse(){
 function setPreviewCollapsed(collapsed){
  clearTimeout(previewTimer);previewTimer=null;
  const wasCollapsed=$('home').dataset.previewCollapsed==='true',bubbles=['home-speech','last-question'].map($).filter(el=>!el.hidden&&el.checkVisibility?.()),rects=collapsed&&!wasCollapsed?bubbles.map(el=>el.getBoundingClientRect()):[];
- $('home').dataset.previewCollapsed=String(collapsed);
+ $('home').dataset.previewCollapsed=String(collapsed);if(!collapsed)delete $('home').dataset.previewDismissed;
  for(const id of ['home-speech','last-question']){$(id).inert=collapsed;$(id).setAttribute('aria-hidden',String(collapsed));}
  $('chat-peek').hidden=!jobs.length;$('chat-peek').setAttribute('aria-expanded',String(!collapsed));$('chat-peek').tabIndex=collapsed?0:-1;
  if(rects.length)juice.pop($('chat-peek'),{fade:false,delay:200});
  if(!collapsed&&wasCollapsed)bubbles.forEach(el=>juice.pop(el,{fade:false}));
  if(collapsed){typing.finishAll();if($('last-question').contains(document.activeElement)||$('home-speech').contains(document.activeElement))$('chat-peek').focus({preventScroll:true});}
+ updateSuggestions();
 }
+// A tap on the empty background folds the bubbles into the icon over the
+// robot's head; a second one puts the icon away too. The icon brings them back.
+function dismissPeek(){$('home').dataset.previewDismissed='true';$('chat-peek').tabIndex=-1;if(document.activeElement===$('chat-peek'))document.activeElement.blur();}
+$('home').addEventListener('click',event=>{
+ if(!jobs.length||scene?.exploring||!$('home-history').hidden||document.querySelector('dialog[open]'))return;
+ if(event.target.closest('button,a,input,textarea,label,dialog,#home-chat,#home-speech,#last-question,#home-history,#chat-peek,#game-layer,.home-header'))return;
+ if($('home').dataset.previewCollapsed!=='true')setPreviewCollapsed(true);
+ else if($('home').dataset.previewDismissed!=='true')dismissPeek();
+});
 
 $('chat-peek').addEventListener('click',()=>{setPreviewCollapsed(false);schedulePreviewCollapse();});
 for(const id of ['home-speech','last-question']){
@@ -234,13 +244,24 @@ function showLatest(){
  else{awaitingAnswers.add(latest.id);const phrase=pendingStatus(latest);status(phrase);if((lastSpoken!==phrase||!speechPending))say(phrase,{sound:false,pending:true});}
  renderHistory();animatedAnswers.clear();updateComposerHints();
 }
-// An empty conversation offers suggestion chips; once it has messages the
-// placeholder carries the model's own hint for how to keep the conversation going.
-let introDone=false;
-function updateSuggestions(){suggestions.set(introDone&&!jobs.length&&!requesting&&$('home-history').hidden);layoutComposer();}
+// An empty conversation offers suggestion chips. Once it has messages, the
+// model's own hint for how to keep going becomes a single chip, shown only while
+// the bubbles are folded away and the robot is alone; the placeholder stays short.
+let introDone=false,hintTimer=0;
+const hintChip=document.createElement('button');hintChip.type='button';hintChip.className='suggestion-chip glass';hintChip.dataset.suggestion='hint';$('home-suggestions').append(hintChip);
+function currentHint(){const latest=jobs.at(-1);return latest?.status==='done'&&typeof latest.hint==='string'?latest.hint.trim():'';}
+function updateSuggestions(){
+ const open=introDone&&!requesting&&$('home-history').hidden,hint=currentHint();
+ const mode=!jobs.length?'start':hint&&$('home').dataset.previewCollapsed==='true'?'hint':'';
+ if(hint&&hintChip.textContent!==hint)hintChip.textContent=hint;
+ clearTimeout(hintTimer);
+ if(!open||!mode){suggestions.set(false);layoutComposer();return;}
+ const show=()=>{if($('home-suggestions').dataset.mode!==mode&&suggestions.shown)suggestions.set(false);$('home-suggestions').dataset.mode=mode;suggestions.set(true);layoutComposer();};
+ // The folding bubbles leave first; the chip follows once they are gone.
+ if(mode==='hint'&&!suggestions.shown)hintTimer=setTimeout(show,520);else show();
+}
 function updateComposerHints(){
- const latest=jobs.at(-1),hint=latest?.status==='done'&&typeof latest.hint==='string'?latest.hint.trim():'';
- const value=hint||t(PLACEHOLDER);if($('home-input').placeholder!==value)$('home-input').placeholder=value;
+ if($('home-input').placeholder!==t(PLACEHOLDER))$('home-input').placeholder=t(PLACEHOLDER);
  updateSuggestions();
 }
 function schedulePoll(){clearTimeout(pollTimer);if(!disposed&&authenticated)pollTimer=setTimeout(refresh,jobs.some(j=>['queued','running'].includes(j.status))?900:15000);}
@@ -287,7 +308,16 @@ async function revealThread(hold){
 }
 function newConversation(){if(requesting)return;selectConversation();historyOpen(false);status(t('Nova conversa.'));schedulePoll();$('home-input').focus({preventScroll:true});}
 function historyScroll(){const log=$('home-messages');$('history-bottom').hidden=historyView!=='thread'||log.scrollHeight-log.scrollTop-log.clientHeight<120;}
-function historyOpen(open,role){if(open){scene?.setExploring(false);delete $('home').dataset.historyLeaving;}else cancelReveal();clearTimeout(previewTimer);previewTimer=null;$('home-history').hidden=!open;typing.finishAll();$('home').dataset.history=String(open);$('home-history-toggle').setAttribute('aria-expanded',String(open));$('home-history-toggle').setAttribute('aria-label',open?t('Fechar histórico da conversa'):t('Abrir histórico da conversa'));setHistoryView(role||conversationId?'thread':'sessions');updateSuggestions();if(open){if(role&&jobs.length)expandedMessages.add(`${jobs.at(-1).id}:${role}`);if(historyView==='sessions'&&authenticated)loadConversations().catch(error=>status(error.message,true));renderHistory();const target=role?$('home-messages').querySelector('.history-turn:last-child .history-'+role):null;if(target)target.scrollIntoView({block:'start'});else $('home-messages').scrollTop=$('home-messages').scrollHeight;$('history-close').focus({preventScroll:true});historyScroll();}else{$('home-history-toggle').focus({preventScroll:true});setPreviewCollapsed(false);schedulePreviewCollapse();revealAfterHistory();}}
+// Opening the history, whatever floats over the scene fades out first; the
+// overlay comes in only once it is gone, so the two never overlap.
+let historyEntering=0;
+function historyOpen(open,role){
+ const home=$('home'),floating=['home-speech','last-question','chat-peek','home-suggestions'].map($).some(el=>!el.hidden&&el.checkVisibility?.({opacityProperty:true}));
+ clearTimeout(historyEntering);historyEntering=0;
+ if(open&&$('home-history').hidden&&floating&&!matchMedia('(prefers-reduced-motion: reduce)').matches){home.dataset.historyEntering='true';historyEntering=setTimeout(()=>{historyEntering=0;delete home.dataset.historyEntering;historyOpenNow(true,role);},170);return;}
+ delete home.dataset.historyEntering;historyOpenNow(open,role);
+}
+function historyOpenNow(open,role){if(open){scene?.setExploring(false);delete $('home').dataset.historyLeaving;}else cancelReveal();clearTimeout(previewTimer);previewTimer=null;$('home-history').hidden=!open;typing.finishAll();$('home').dataset.history=String(open);$('home-history-toggle').setAttribute('aria-expanded',String(open));$('home-history-toggle').setAttribute('aria-label',open?t('Fechar histórico da conversa'):t('Abrir histórico da conversa'));setHistoryView(role||conversationId?'thread':'sessions');updateSuggestions();if(open){if(role&&jobs.length)expandedMessages.add(`${jobs.at(-1).id}:${role}`);if(historyView==='sessions'&&authenticated)loadConversations().catch(error=>status(error.message,true));renderHistory();const land=()=>{const log=$('home-messages'),target=role?log.querySelector('.history-turn:last-child .history-'+role):null;if(target)log.scrollTop=target.offsetTop-8;else log.scrollTop=log.scrollHeight;historyScroll();};land();requestAnimationFrame(land);juice.settled().then(()=>new Promise(requestAnimationFrame)).then(()=>{if(!$('home-history').hidden)land();});$('history-close').focus({preventScroll:true});historyScroll();}else{$('home-history-toggle').focus({preventScroll:true});setPreviewCollapsed(false);schedulePreviewCollapse();revealAfterHistory();}}
 // Leaving the history, the overlay shrinks away first; only then do the logo,
 // the reply and the question pop back in, instead of appearing under it at once.
 function revealAfterHistory(){
@@ -359,6 +389,7 @@ function reportMimic(id,state){
  mimicReports.set(id,pending);
 }
 const suggestions=createSuggestions($('home-suggestions'),{juice,onPick(id){
+ if(id==='hint'){const hint=currentHint();if(!hint||requesting||!authenticated)return;$('home-input').value=hint;$('home-form').requestSubmit();return;}
  const item=suggestedAnswers.get(id);if(!item||requesting)return;
  if(item.command)performMimic(item.question);else instantReply(item.question,item.answer);
  // On touch screens focusing the field would pop the keyboard up over the
@@ -407,18 +438,36 @@ try{changeTheme(localStorage.getItem('sato-home-theme')||'cyan');}catch{}
 const schemeMeta=document.querySelector('meta[name="color-scheme"]'),darkQuery=matchMedia('(prefers-color-scheme: dark)'),schemeButton=$('home-scheme');
 const systemScheme=()=>darkQuery.matches?'dark':'light',renderedScheme=()=>schemeMeta.content==='light dark'?systemScheme():schemeMeta.content;
 const showScheme=()=>{schemeButton.dataset.scheme=renderedScheme();};
+// A second tap while the circle is still growing sends it back: the page
+// returns to the scheme it had, and a picture of the half-grown circle shrinks
+// into the button over it. Taps are ignored until that settles, so it never
+// ping-pongs without landing.
+let schemeSwitch=null;
+const storeScheme=target=>{try{if(target===systemScheme())localStorage.removeItem('sato-color-scheme');else localStorage.setItem('sato-color-scheme',target);}catch{}};
+const schemeValue=scheme=>scheme===systemScheme()?'light dark':scheme;
 function setAppearance(pick,origin){
  const before=renderedScheme(),value=pick==='light'||pick==='dark'?pick:'light dark';
  const apply=()=>{schemeMeta.content=value;showScheme();};
  const after=value==='light dark'?systemScheme():value;
  if(!origin||before===after||!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return;}
  const {x,y}=origin,radius=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
- document.startViewTransition(apply).ready.then(()=>document.documentElement.animate({clipPath:[`circle(0px at ${x}px ${y}px)`,`circle(${radius}px at ${x}px ${y}px)`]},{duration:700,easing:'cubic-bezier(.22,.8,.25,1)',pseudoElement:'::view-transition-new(root)'})).catch(()=>{});
+ const transition=document.startViewTransition(apply),current={from:before,x,y,radius,animation:null,reversed:false};schemeSwitch=current;
+ transition.ready.then(()=>{current.animation=document.documentElement.animate({clipPath:[`circle(0px at ${x}px ${y}px)`,`circle(${radius}px at ${x}px ${y}px)`]},{duration:1100,easing:'cubic-bezier(.3,.7,.3,1)',pseudoElement:'::view-transition-new(root)'});}).catch(()=>{});
+ transition.finished.finally(()=>{if(schemeSwitch===current)schemeSwitch=null;});
+}
+function reverseAppearance(active){
+ const progress=active.animation.effect.getComputedTiming().progress||0,start=active.radius*progress,{x,y}=active,root=document.documentElement;
+ const back={reversed:true};schemeSwitch=back;storeScheme(active.from);root.dataset.schemeReverse='';
+ const transition=document.startViewTransition(()=>{schemeMeta.content=schemeValue(active.from);showScheme();});
+ transition.ready.then(()=>root.animate({clipPath:[`circle(${start}px at ${x}px ${y}px)`,`circle(0px at ${x}px ${y}px)`]},{duration:Math.max(380,800*progress),easing:'cubic-bezier(.5,0,.75,.4)',pseudoElement:'::view-transition-old(root)'})).catch(()=>{});
+ transition.finished.finally(()=>{delete root.dataset.schemeReverse;if(schemeSwitch===back)schemeSwitch=null;});
 }
 schemeButton.addEventListener('click',()=>{
+ const active=schemeSwitch;
+ if(active){if(!active.reversed&&active.animation?.playState==='running')reverseAppearance(active);return;}
  const target=renderedScheme()==='dark'?'light':'dark',box=schemeButton.getBoundingClientRect();
- try{if(target===systemScheme())localStorage.removeItem('sato-color-scheme');else localStorage.setItem('sato-color-scheme',target);}catch{}
- setAppearance(target===systemScheme()?'system':target,{x:box.left+box.width/2,y:box.top+box.height/2});
+ storeScheme(target);
+ setAppearance(schemeValue(target)==='light dark'?'system':target,{x:box.left+box.width/2,y:box.top+box.height/2});
 });
 window.addEventListener('storage',event=>{if(event.key==='sato-color-scheme')setAppearance(event.newValue);});
 darkQuery.addEventListener('change',showScheme);showScheme();

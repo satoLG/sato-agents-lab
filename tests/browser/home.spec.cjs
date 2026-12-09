@@ -22,7 +22,7 @@ async function ready(page){await page.goto('/');await expect(page.locator('body'
 async function openSettings(page){if(!await page.locator('#home-settings').isVisible())await page.locator('#home-settings-toggle').click();await expect(page.locator('#home-settings')).toBeVisible();}
 async function closeSettings(page){if(await page.locator('#home-settings').isVisible())await page.locator('#settings-close').click();await expect(page.locator('#home-settings')).toBeHidden();}
 async function selectScene(page,kind){await openSettings(page);const input=page.locator(`[name="home-scenario"][value="${kind}"]`),changed=!await input.isChecked();await input.check();if(changed)await expect(page.locator('#home-settings')).toBeHidden({timeout:30000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind,{timeout:60000});}
-async function chooseSession(page){if(await page.locator('#home-sessions').isVisible()){await expect(page.locator('.session-card').first()).toBeVisible();await page.locator('.session-card').first().click();}await expect(page.locator('.history-turn').first()).toBeVisible();}
+async function chooseSession(page){await expect(page.locator('#home-history')).toBeVisible();if(await page.locator('#home-sessions').isVisible()){await expect(page.locator('.session-card').first()).toBeVisible();await page.locator('.session-card').first().click();}await expect(page.locator('.history-turn').first()).toBeVisible();}
 async function resumeSeeded(page){await page.locator('#home-history-toggle').click();await chooseSession(page);await page.keyboard.press('Escape');}
 
 test('root starts empty with one robot, real chat protocol and a glass history',async({page},testInfo)=>{
@@ -579,5 +579,26 @@ for(const viewport of [{width:393,height:852},{width:393,height:480}])test(`typi
   const text=page.locator('#home-speech .speech-text');await expect(text).toHaveAttribute('data-typing','true',{timeout:10000});await page.waitForFunction(()=>!!__typingAudio());await expect(text).not.toHaveAttribute('data-typing','true',{timeout:10000});
   const excerpt=await text.textContent();expect(answer.startsWith(excerpt.slice(0,-1))).toBe(true);expect(excerpt.endsWith('…')).toBe(true);expect(excerpt.length).toBeLessThan(420);expect(await text.evaluate(el=>el.scrollHeight<=el.clientHeight+2)).toBe(true);expect(await page.evaluate(()=>!!__typingAudio())).toBe(false);await expect(page.locator('#speech-more')).toBeVisible();
   await page.waitForTimeout(1200);expect(await text.textContent()).toBe(excerpt);expect(await page.evaluate(()=>!!__typingAudio())).toBe(false);
+ }finally{await context.close();}
+});
+
+test('the reply hint waits as a chip while the bubbles are folded; background taps fold them and put the icon away',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:393,height:852},reducedMotion:'no-preference'}),page=await context.newPage();
+ try{
+  const chat=await chatRoutes(page);seedLongConversation(chat,12);chat.jobs.at(-1).hint='Quer ver os projetos atuais dele?';
+  await ready(page);await resumeSeeded(page);await page.mouse.move(0,0);
+  await expect(page.locator('#home-input')).toHaveAttribute('placeholder','Pergunte algo…');
+  const hint=page.locator('#home-suggestions [data-suggestion=hint]');
+  await expect(page.locator('#home-speech')).toHaveCSS('opacity','1');await expect(hint).toBeHidden();
+  // A tap on the empty scene folds the bubbles, and only then the hint shows.
+  await page.mouse.click(40,560);await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','true');
+  await expect(hint).toBeVisible();await expect(hint).toHaveText('Quer ver os projetos atuais dele?');
+  await expect(page.locator('#home-suggestions .suggestion-chip:visible')).toHaveCount(1);
+  // A second tap puts the icon away too; the icon is what brought them back.
+  await expect(page.locator('#chat-peek')).toHaveCSS('opacity','1');await page.mouse.click(40,560);
+  await expect(page.locator('#home')).toHaveAttribute('data-preview-dismissed','true');await expect(page.locator('#chat-peek')).toHaveCSS('opacity','0');
+  // The bubbles' "See more" opens the history on the latest message, not the top.
+  await page.locator('#home-history-toggle').click();await expect(page.locator('#home-history')).toBeVisible();await page.waitForTimeout(900);
+  const gap=await page.locator('#home-messages').evaluate(log=>log.scrollHeight-log.scrollTop-log.clientHeight);expect(gap).toBeLessThan(40);
  }finally{await context.close();}
 });

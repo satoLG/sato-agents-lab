@@ -78,7 +78,7 @@ export function createSuggestions(root,{juice,onPick}){
  root.addEventListener('click',event=>{const chip=event.target.closest('[data-suggestion]');if(chip)onPick(chip.dataset.suggestion);});
  function set(value){
   value=!!value;if(value===shown)return;shown=value;const current=++revision;
-  const chips=[...root.querySelectorAll('.suggestion-chip')];
+  const chips=[...root.querySelectorAll('.suggestion-chip')].filter(chip=>getComputedStyle(chip).display!=='none');
   if(!value){
    // A quick shrink, no particles; a newer show() cancels it.
    if(root.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches){root.hidden=true;return;}
