@@ -219,11 +219,12 @@ def test_runner_events_skip_late_answers_from_a_timed_out_request():
 
 def test_judge_is_never_from_the_evaluated_family_and_falls_back():
     module = load_eval()
-    up = lambda model: model != 'nvidia/nemotron-3-ultra-550b-a55b:free'  # o grátis travado
-    assert module.pick_judge('baidu/ernie-5.5-flash-preview:free', ping=up) == 'google/gemma-4-31b-it:free'
-    assert module.pick_judge('nvidia/nemotron-3-ultra-550b-a55b:free', ping=up) == 'google/gemma-4-31b-it:free'
-    only_paid = lambda model: ':free' not in model
-    assert module.pick_judge('baidu/ernie-5.5-flash-preview:free', ping=only_paid) == 'nvidia/nemotron-3-ultra-550b-a55b'
+    up = lambda model: True
+    assert module.pick_judge('deepseek/deepseek-v4.1-flash-1017', ping=up) == 'anthropic/claude-haiku-5.5'
+    assert module.pick_judge('anthropic/claude-sonnet-5.5', ping=up) == 'xiaomi/mimo-v2.6-flash'
+    no_haiku = lambda model: model != 'anthropic/claude-haiku-5.5'  # juiz principal fora do ar
+    assert module.pick_judge('deepseek/deepseek-v4.1-flash-1017', ping=no_haiku) == 'xiaomi/mimo-v2.6-flash'
+    assert not any(':free' in model for model in module.JUDGE_CHAIN)
     with pytest.raises(RuntimeError, match='nenhum juiz'):
         module.pick_judge('baidu/x', ping=lambda _: False)
     with pytest.raises(ValueError, match='mesma família'):

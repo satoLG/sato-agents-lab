@@ -4,7 +4,7 @@ Roda pelo mesmo caminho do chat (prompt de `web_chat` + `tools/web_chat_runner.p
 com o Hermes de verdade), trocando só o modelo via HERMES_WEB_CHAT_MODEL. Precisa
 rodar na máquina do Hermes. Guia completo: docs/evals-persona.md.
 
-    python tools/eval_persona.py --model nvidia/nemotron-3-ultra-550b-a55b:free
+    python tools/eval_persona.py --model deepseek/deepseek-v4.1-flash-1017
     python tools/eval_persona.py --calibrate            # só confere o juiz
     python tools/eval_persona.py --rejudge 3            # julga de novo a rodada 3
     python tools/eval_persona.py --suite carreira       # perguntas sobre o Léo contra o gabarito
@@ -40,14 +40,13 @@ sys.path.insert(0, str(ROOT))
 from hermes_dashboard import config, knowledge, persona_evals, sato_agent, web_chat  # noqa: E402
 
 RUNNER = ROOT / 'tools' / 'web_chat_runner.py'
-# Juiz de outra família que o modelo avaliado (Nemotron): Ernie concordou 23/23 com
-# os rótulos humanos na calibração de 2026-11-30.
-JUDGE_MODEL = os.getenv('PERSONA_EVAL_JUDGE_MODEL', 'baidu/ernie-5.5-flash-preview:free')
+# Juiz pago de outra família que os modelos do chat: Haiku concordou 30-31/31 (persona),
+# 12-13/14 (carreira) e 8/8 (fatos) nas calibrações de 2026-12-08.
+JUDGE_MODEL = os.getenv('PERSONA_EVAL_JUDGE_MODEL', 'anthropic/claude-haiku-5.5')
 # Juiz nunca da mesma família do modelo avaliado (ele tende a aprovar o próprio estilo).
 # Sem --judge-model, cada rodada usa o primeiro desta lista que for de outra família e
-# responder a um teste rápido; o pago fica por último (uma rodada custa centavos).
-JUDGE_CHAIN = ('nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free',
-               'baidu/ernie-5.5-flash-preview:free', 'nvidia/nemotron-3-ultra-550b-a55b')
+# responder a um teste rápido. Só pagos baratos (uma rodada inteira custa menos de um centavo).
+JUDGE_CHAIN = ('anthropic/claude-haiku-5.5', 'xiaomi/mimo-v2.6-flash', 'deepseek/deepseek-v4.1-flash-1017')
 
 
 def _family(model):
@@ -77,7 +76,7 @@ def pick_judge(evaluated, chosen=None, ping=_responds):
             return model
     raise RuntimeError(f'nenhum juiz de outra família respondeu para avaliar {evaluated}')
 # Primeiro da cadeia do chat (web_chat_runner.DEFAULT_MODELS): é quem responde quase sempre.
-DEFAULT_MODEL = 'baidu/ernie-5.5-flash-preview:free'
+DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1017'
 
 # kind: off = fora do tema (deve brincar e redirecionar sem fingir ignorância);
 # sig = fora do tema com piada de assinatura na persona (mesmas checagens);

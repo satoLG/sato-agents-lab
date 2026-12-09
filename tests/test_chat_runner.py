@@ -23,12 +23,12 @@ def load_runner(name='web_chat_runner_default'):
     return runner
 
 
-def test_default_chain_is_free_first_then_paid(monkeypatch):
+def test_default_chain_is_cheap_paid_only(monkeypatch):
     monkeypatch.delenv('HERMES_WEB_CHAT_MODEL')
     runner = load_runner()
     assert runner.WEB_PROVIDER == 'openrouter'
-    assert runner.WEB_MODELS == ('baidu/ernie-5.5-flash-preview:free', 'nvidia/nemotron-3-ultra-550b-a55b:free',
-                                 'nvidia/nemotron-3-ultra-550b-a55b')
+    assert runner.WEB_MODELS == ('deepseek/deepseek-v4.1-flash-1017', 'xiaomi/mimo-v2.6-flash')
+    assert not any(':free' in model or model.endswith('/free') for model in runner.WEB_MODELS)
     assert runner.WEB_MODEL == runner.WEB_MODELS[0]
     monkeypatch.setenv('HERMES_WEB_CHAT_MODELS', 'a/one:free, b/two')
     assert load_runner().WEB_MODELS == ('a/one:free', 'b/two')

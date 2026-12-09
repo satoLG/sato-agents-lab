@@ -44,6 +44,10 @@ LEGACY_CONVERSATION = "00000000000000000000000000000001"
 OWNER = "sato"
 VISITOR_LIMIT = 30
 VISITOR_WINDOW_SECONDS = 3600
+# Teto de custo: soma de mensagens de todos os visitantes em 24 h (o dono não conta).
+# Com ~US$ 0,0003/mensagem (docs/sato-agent.md, "Custo"), 1000/dia dá no máximo ~US$ 9/mês.
+VISITOR_DAILY_LIMIT = int(os.getenv("HERMES_WEB_CHAT_DAILY_LIMIT", "1000"))
+VISITOR_DAILY_WINDOW_SECONDS = 86400
 
 
 def configure(app):
@@ -208,6 +212,12 @@ def submit():
             if recent >= VISITOR_LIMIT:
                 conn.rollback()
                 return jsonify({"error": f"Limite de {VISITOR_LIMIT} mensagens por hora atingido. Tente novamente mais tarde."}), 429
+            today = conn.execute("SELECT count(*) FROM jobs WHERE client IS NOT NULL AND created_at>?",
+                                 (now - VISITOR_DAILY_WINDOW_SECONDS,)).fetchone()[0]
+            if today >= VISITOR_DAILY_LIMIT:
+                conn.rollback()
+                LOG.warning("Web chat daily visitor limit reached (%s)", VISITOR_DAILY_LIMIT)
+                return jsonify({"error": "O chat atingiu o limite de mensagens de hoje. Volte amanhã."}), 429
         waiting = conn.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]
         if waiting >= 30:
             conn.rollback()

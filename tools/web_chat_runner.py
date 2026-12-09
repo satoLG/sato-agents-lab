@@ -11,13 +11,11 @@ from threading import Lock
 
 
 WEB_PROVIDER = 'openrouter'
-# Fixed models keep the persona consistent; the openrouter/free router picked a
-# different (often tiny) model every call. Free models have no uptime promise
-# (2026-12-01: the Nemotron free SKU hung for hours), so the site tries them in
-# order and only then the paid SKU. Léo's choice: Ernie first, Nemotron free,
-# Nemotron paid. The site reads this list from the ready event (warm_runner).
-DEFAULT_MODELS = ('baidu/ernie-5.5-flash-preview:free', 'nvidia/nemotron-3-ultra-550b-a55b:free',
-                  'nvidia/nemotron-3-ultra-550b-a55b')
+# Fixed models keep the persona consistent. Since 2026-12-08 only cheap paid
+# models (Léo: no more free SKUs; Ernie :free cost ~60 s per message). The
+# persona eval picked DeepSeek V4.1 Flash (rounds 27, 30, 33); MiMo is the
+# fallback. The site reads this list from the ready event (warm_runner).
+DEFAULT_MODELS = ('deepseek/deepseek-v4.1-flash-1017', 'xiaomi/mimo-v2.6-flash')
 
 
 def _models():
