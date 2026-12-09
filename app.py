@@ -10,13 +10,13 @@ from pathlib import Path
 
 from urllib.parse import quote
 
-from flask import Flask, abort, jsonify, redirect, render_template, request
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request
 from werkzeug.exceptions import NotFound
 
 from hermes_dashboard import activity, auth, cron, lab, mcp, memory, rag, stats, tools, vm, web_chat, webhooks
 from hermes_dashboard import db
 from hermes_dashboard import config, flow_map, lab_feed, streaming, sato_agent, mimic
-from hermes_dashboard import kanbagent_web, games
+from hermes_dashboard import kanbagent_web, games, public_profile
 
 app = Flask(__name__)
 
@@ -51,7 +51,8 @@ app.register_blueprint(kanbagent_web.bp)
 # as que ainda vão nascer, exige a sessão do login do site.
 # ADR 0018: o mapa vivo dos fluxos (/fluxos) também é público.
 # ADR 0024: os rankings dos minigames da home também são públicos.
-PUBLIC_PATHS = frozenset({"/", "/login", "/logout", "/api/lab/chat", "/fluxos", "/api/fluxos/stream"})
+PUBLIC_PATHS = frozenset({"/", "/login", "/logout", "/api/lab/chat", "/fluxos", "/api/fluxos/stream",
+                          "/sobre", "/llms.txt", "/llms-full.txt", "/robots.txt", "/sitemap.xml"})
 PUBLIC_PREFIXES = ("/assets/", "/static/", "/api/lab/hermes-chat/", "/api/sato-agent/", "/api/games/")
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -144,7 +145,45 @@ def api_fluxos_stream():
 
 @app.route("/")
 def home():
-    return render_template("home.html", asset_version=ASSET_VERSION)
+    p = public_profile.profile()
+    return render_template("home.html", asset_version=ASSET_VERSION, site=public_profile.SITE,
+                           description=public_profile.description(p), json_ld=public_profile.json_ld(p))
+
+
+# --- perfil público para buscadores e agentes de IA (ADR 0028) ---
+
+def _text(body, mimetype):
+    response = Response(body, mimetype=mimetype)
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+@app.route("/sobre")
+def about():
+    p = public_profile.profile()
+    return render_template("sobre.html", p=p, site=public_profile.SITE, period=public_profile.period,
+                           role_line=public_profile.role_line(p), when=public_profile.when, links=public_profile.links(p),
+                           description=public_profile.description(p), json_ld=public_profile.json_ld(p))
+
+
+@app.route("/llms.txt")
+def llms_txt():
+    return _text(public_profile.llms_txt(), "text/markdown")
+
+
+@app.route("/llms-full.txt")
+def llms_full_txt():
+    return _text(public_profile.llms_full_txt(), "text/markdown")
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    return _text(public_profile.ROBOTS, "text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    return _text(public_profile.sitemap(public_profile.profile().get("updated")), "application/xml")
 
 
 @app.route("/api/stats")

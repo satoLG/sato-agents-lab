@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name or 'Léo Sato' }} · Sobre · Sato Agents{% endblock %}
+{% block head %}
+<meta name="description" content="{{ description }}">
+<link rel="canonical" href="{{ site }}/sobre">
+<link rel="alternate" type="text/markdown" href="/llms-full.txt" title="Perfil completo em Markdown">
+<meta property="og:type" content="profile">
+<meta property="og:title" content="{{ p.name or 'Léo Sato' }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:url" content="{{ site }}/sobre">
+<meta property="og:locale" content="pt_BR">
+<script type="application/ld+json">{{ json_ld | tojson }}</script>
+<style>
+  .about { max-width: 72ch; margin: 0 auto; padding: 1.5rem 1rem 3rem; line-height: 1.6; }
+  .about h2 { margin-top: 2rem; }
+  .about h3 { margin-bottom: .25rem; }
+  .about .muted { margin-top: 0; }
+  .about ul { padding-left: 1.25rem; }
+  .about dt { font-weight: 700; margin-top: .5rem; }
+  .about dd { margin: 0; }
+  .about article + article { margin-top: 1.25rem; }
+  .about .links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding: 0; list-style: none; }
+</style>
+{% endblock %}
+{% block content %}
+<article class="about" lang="pt-br">
+  <header>
+    <h1>{{ p.name or 'Léo Sato' }}</h1>
+    <p class="muted">{{ role_line }}</p>
+    <ul class="links">
+      {% for label, url in links %}<li><a href="{{ url }}" rel="me">{{ label }}</a></li>{% endfor %}
+      <li><a href="/">Converse com o Sato Agent</a></li>
+    </ul>
+  </header>
+  {% if p.bio %}<section aria-labelledby="sobre-bio"><h2 id="sobre-bio">Sobre</h2><p>{{ p.bio }}</p>{% if p.objective %}<p>{{ p.objective }}</p>{% endif %}</section>{% endif %}
+  {% if p.skills %}
+  <section aria-labelledby="sobre-skills"><h2 id="sobre-skills">Habilidades</h2>
+    <dl>{% for area, items in p.skills.items() %}<dt>{{ area }}</dt><dd>{{ items | join(', ') }}</dd>{% endfor %}</dl>
+  </section>
+  {% endif %}
+  {% if p.experience %}
+  <section aria-labelledby="sobre-exp"><h2 id="sobre-exp">Experiência</h2>
+    {% for job in p.experience %}
+    <article>
+      <h3>{{ job.role }}, {{ job.organization }}</h3>
+      {% if period(job) %}<p class="muted">{{ period(job) }}</p>{% endif %}
+      {% if job.description %}<p>{{ job.description }}</p>{% endif %}
+      {% if job.frentes %}<ul>{% for front in job.frentes %}
+        <li><strong>{{ front.name }}</strong>{% if front.solution %}: {{ front.solution }}{% endif %}{% if front.autoria and front.autoria.feito_pelo_leo %} <em>Feito pelo Léo:</em> {{ front.autoria.feito_pelo_leo }}{% endif %}</li>
+      {% endfor %}</ul>{% endif %}
+      {% if job.technologies %}<p><small>{{ job.technologies | join(' · ') }}</small></p>{% endif %}
+    </article>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% if p.education %}
+  <section aria-labelledby="sobre-edu"><h2 id="sobre-edu">Formação</h2>
+    <ul>{% for e in p.education %}<li>{{ e.degree }}{% if e.field %} em {{ e.field }}{% endif %}, {{ e.institution }}{{ when(e) }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if p.certificates %}
+  <section aria-labelledby="sobre-cert"><h2 id="sobre-cert">Certificados</h2>
+    <ul>{% for c in p.certificates %}<li>{{ c.title }}, {{ c.issuer }}{% if c.issued %} ({{ c.issued }}){% endif %}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  <footer><p class="muted"><small>Fonte: base de carreira mantida pelo próprio Léo{% if p.updated %}, atualizada em <time datetime="{{ p.updated }}">{{ p.updated }}</time>{% endif %}. Versão para agentes de IA: <a href="/llms.txt">llms.txt</a> · <a href="/llms-full.txt">llms-full.txt</a>.</small></p></footer>
+</article>
+{% endblock %}

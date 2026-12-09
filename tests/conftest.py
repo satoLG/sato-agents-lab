@@ -124,6 +124,11 @@ def client(vm, site_login):
 # Toda rota que a interface chama. Se alguma responder 500, o teste falha.
 ROUTES = [
     "/",
+    "/sobre",
+    "/llms.txt",
+    "/llms-full.txt",
+    "/robots.txt",
+    "/sitemap.xml",
     "/dashboard",
     "/fluxos",
     "/api/lab/state",
