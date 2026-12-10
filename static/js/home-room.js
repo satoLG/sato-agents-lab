@@ -13,16 +13,19 @@ function plankTexture(){
  const map=new T.CanvasTexture(canvas);map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(6,6);map.magFilter=T.NearestFilter;return map;
 }
 
-// The sky behind the window follows the visitor's own clock: stars, moon and
-// lit windows at night, a warm horizon at dawn and dusk, sun and clouds by day.
+// The sky behind the window follows the page's theme: sun and clouds by day;
+// stars, moon and lit windows at night; a warm horizon while it turns.
 const mix=(a,b,t)=>{const p=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));const x=p(a),y=p(b);return `#${x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')}`;};
 const clamp=v=>Math.min(1,Math.max(0,v));
 export function skyLight(date=new Date()){
  const hour=date.getHours()+date.getMinutes()/60,sun=Math.sin(Math.PI*(hour-6)/12);
  return {hour,sun,day:clamp((sun+.08)/.33),glow:clamp(1-Math.abs(sun+.02)/.28)};
 }
-function paintSky(ctx,date){
- const {hour,sun,day,glow}=skyLight(date);let seed=11;
+// `night` 0 is late morning, 1 is late evening; in between the sun sets and
+// the moon rises over a warm horizon.
+export function themeSky(night){const sun=Math.cos(Math.PI*night)*.97;return {hour:night<.5?11:23,sun,day:clamp((sun+.08)/.33),glow:Math.sin(Math.PI*night)*.9};}
+function paintSky(ctx,light){
+ const {hour,sun,day,glow}=light;let seed=11;
  const random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
  // Only the middle of this plane shows through the window: the horizon sits
  // a little below its centre.
@@ -32,7 +35,7 @@ function paintSky(ctx,date){
  ctx.fillStyle=mix('#070a14','#3b4656',day);ctx.fillRect(0,horizon,64,48-horizon);
  for(let i=0;i<40;i++){const v=120+Math.floor(random()*135),x=Math.floor(random()*64),y=Math.floor(random()*(horizon-4)),a=(.5+random()*.5)*(1-day);if(a>.05){ctx.fillStyle=`rgba(${v},${v},${Math.min(255,v+30)},${a})`;ctx.fillRect(x,y,1,1);}}
  // Sun or moon crossing the window from left to right.
- const arc=((hour+18)%12)/12,body={x:6+arc*52,y:horizon-6-Math.abs(sun)*15};
+ const arc=((hour+18)%12)/12,body={x:6+arc*52,y:horizon-6-Math.abs(sun)*9};
  if(sun>-.1){ctx.fillStyle=`rgba(255,${Math.round(190+60*day)},${Math.round(120+100*day)},.35)`;ctx.beginPath();ctx.arc(body.x,body.y,5,0,Math.PI*2);ctx.fill();ctx.fillStyle=mix('#ffb15c','#fff6d0',day);ctx.beginPath();ctx.arc(body.x,body.y,3,0,Math.PI*2);ctx.fill();}
  else{ctx.fillStyle='#f4ecc8';ctx.beginPath();ctx.arc(body.x,body.y,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#0f1a3a';ctx.beginPath();ctx.arc(body.x+1.4,body.y-.8,2.6,0,Math.PI*2);ctx.fill();}
  if(day>.3){ctx.fillStyle=`rgba(255,255,255,${(day-.3)*.9})`;for(const [x,y,w] of [[8,8,9],[12,6,6],[40,12,11],[45,10,6],[24,18,7]])ctx.fillRect(x,y,w,2);}
@@ -41,10 +44,32 @@ function paintSky(ctx,date){
   x+=w+Math.floor(random()*2);}
 }
 function skyTexture(){
- const canvas=document.createElement('canvas');canvas.width=64;canvas.height=48;const ctx=canvas.getContext('2d');paintSky(ctx,new Date());
+ const canvas=document.createElement('canvas');canvas.width=64;canvas.height=48;const ctx=canvas.getContext('2d');paintSky(ctx,themeSky(0));
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;
- let minute=-1;map.userData.refresh=()=>{const now=new Date(),key=now.getHours()*60+now.getMinutes();if(key===minute)return;minute=key;paintSky(ctx,now);map.needsUpdate=true;};
+ // Repainted in 24 steps while the theme turns: a tiny canvas, a cheap upload.
+ let step=0;map.userData.setNight=night=>{const next=Math.round(night*24);if(next===step)return;step=next;paintSky(ctx,themeSky(step/24));map.needsUpdate=true;};
  return map;
+}
+// The sun through the window by day: a soft shaft from the opening to the
+// floor and the window's bright print on it, crossed by the frame's bars.
+function sunPrint(){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const ctx=canvas.getContext('2d');
+ ctx.fillStyle='#000';ctx.fillRect(0,0,64,64);ctx.fillStyle='#ffe4b0';ctx.fillRect(3,3,58,58);ctx.fillStyle='#000';ctx.fillRect(30,0,4,64);ctx.fillRect(0,30,64,4);
+ ctx.filter='blur(2px)';ctx.drawImage(canvas,0,0);
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;return map;
+}
+function sunShaft(win,minZ,direction){
+ const t0=win.y0/-direction.y,t1=win.y1/-direction.y;
+ const floor=(x,t)=>[x+direction.x*t,.012,minZ+direction.z*t];
+ const top=[[win.x0,win.y1,minZ],[win.x1,win.y1,minZ]],bottom=[[win.x0,win.y0,minZ],[win.x1,win.y0,minZ]];
+ const far=[floor(win.x0,t1),floor(win.x1,t1)],near=[floor(win.x0,t0),floor(win.x1,t0)];
+ const positions=[],colors=[],quad=(a,b,c,d)=>{for(const [p,k] of [[a,1],[b,1],[c,0],[a,1],[c,0],[d,0]]){positions.push(...p);colors.push(.06*k+.012,.048*k+.009,.026*k+.005);}};
+ quad(top[0],top[1],far[1],far[0]);quad(bottom[0],bottom[1],near[1],near[0]);quad(top[0],bottom[0],near[0],far[0]);quad(top[1],bottom[1],near[1],far[1]);
+ const shaft=new T.BufferGeometry();shaft.setAttribute('position',new T.Float32BufferAttribute(positions,3));shaft.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ const print=new T.BufferGeometry();
+ print.setAttribute('position',new T.Float32BufferAttribute([...near[0],...near[1],...far[1],...near[0],...far[1],...far[0]],3));
+ print.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,0,1,1,0,1],2));
+ return {shaft,print};
 }
 
 // The old computer's screen between games: a blue BASIC prompt with a
@@ -103,7 +128,8 @@ export function createHomeRoom(root,art){
  const wx=(win.x0+win.x1)/2,wy=(win.y0+win.y1)/2;
  for(const [x,y,bw,bh] of [[wx,win.y0,win.x1-win.x0+.2,.1],[wx,win.y1,win.x1-win.x0+.2,.1],[win.x0,wy,.1,win.y1-win.y0],[win.x1,wy,.1,win.y1-win.y0],[wx,wy,.06,win.y1-win.y0],[wx,wy,win.x1-win.x0,.06]])box(root,bw,bh,.14,trim,x,y,minZ-.04);
  box(root,win.x1-win.x0+.5,.08,.34,trim,wx,win.y0-.06,minZ+.1);
- const sky=skyTexture(),rain=new T.Mesh(new T.PlaneGeometry(9,6),M({color:'#000',emissive:'#ffffff',emissiveMap:sky}));rain.position.set(wx,wy,minZ-1.4);rain.name='room-rain';root.add(rain);
+ const sky=skyTexture(),skyFinish=new T.MeshLambertMaterial({color:'#000',emissive:'#ffffff',emissiveMap:sky});skyFinish.userData.keepsLight=true;
+ const rain=new T.Mesh(new T.PlaneGeometry(9,6),skyFinish);rain.position.set(wx,wy,minZ-1.4);rain.name='room-rain';root.add(rain);
 
  // Bed in the back left corner, head against the wall.
  const bed={x0:minX,x1:minX+2.25,z0:minZ,z1:minZ+3};
@@ -114,6 +140,14 @@ export function createHomeRoom(root,art){
  box(root,bed.x1-bed.x0-.4,.16,.5,sheet,bx,.74,bed.z0+.45);
  box(root,bed.x1-bed.x0,1.15,.1,wood,bx,.58,bed.z0+.05);
  for(const x of [bed.x0+.06,bed.x1-.06])box(root,.1,.18,.1,dark,x,.06,bed.z1-.05);
+ // A night stand by the bed with a small lamp: by night, with the monitor,
+ // the room's only light.
+ const stand={x:bed.x1+.4,z:minZ+.34};
+ box(root,.56,.56,.5,wood,stand.x,.28,stand.z);box(root,.4,.03,.02,trim,stand.x,.4,stand.z+.26);
+ cylinder(root,.1,.04,metal,stand.x,.58,stand.z);art.rod(root,[stand.x,.6,stand.z],[stand.x,.92,stand.z],.016,metal);
+ const shadeFinish=new T.MeshLambertMaterial({color:'#f3dfb4',emissive:'#ffc46b',emissiveIntensity:.08,side:T.DoubleSide});shadeFinish.userData.keepsLight=true;
+ const shade=new T.Mesh(new T.CylinderGeometry(.11,.18,.22,16,1,true),shadeFinish);shade.position.set(stand.x,.98,stand.z);shade.name='room-lamp-shade';shade.userData.dynamic=true;root.add(shade);
+ const LAMP=new T.Vector3(stand.x,1.02,stand.z+.12);
  // A clock above the bed on the left wall.
  const clock=cylinder(root,.32,.06,trim,minX+.04,2.75,bz+.4);clock.rotation.z=Math.PI/2;
  box(root,.03,.22,.03,dark,minX+.1,2.82,bz+.4);box(root,.03,.03,.16,dark,minX+.1,2.75,bz+.47);
@@ -155,11 +189,18 @@ export function createHomeRoom(root,art){
  box(root,4.2,.03,3.2,rug,0,.015,.9);
  // Ceiling light.
  cylinder(root,.28,.05,lampGlow,0,height-.03,2.6);
+ // Sunlight through the window (day only).
+ const sun=sunShaft(win,minZ,new T.Vector3(.2,-.6,1));
+ const shaftFinish=new T.MeshBasicMaterial({vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,fog:false});shaftFinish.userData.keepsLight=true;
+ const printFinish=new T.MeshBasicMaterial({map:sunPrint(),transparent:true,opacity:.55,blending:T.AdditiveBlending,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2});printFinish.userData.keepsLight=true;
+ const shaftMesh=new T.Mesh(sun.shaft,shaftFinish);shaftMesh.name='room-sun-shaft';shaftMesh.renderOrder=2;root.add(shaftMesh);
+ const printMesh=new T.Mesh(sun.print,printFinish);printMesh.name='room-sun-print';printMesh.renderOrder=1;root.add(printMesh);
 
  let near=false;
  return {
   navigation:{minX:minX+.15,maxX:maxX-.15,minZ:minZ+.15,maxZ:maxZ-.15,ceiling:height-.35,obstacles:[
    {minX:bed.x0,maxX:bed.x1+.05,minZ:bed.z0,maxZ:bed.z1+.05},
+   {minX:stand.x-.32,maxX:stand.x+.32,minZ,maxZ:stand.z+.3},
    {minX:desk.x0,maxX:desk.x1,minZ:desk.z0,maxZ:desk.z1},
    {x:4.35,z:-1.55,radius:.42},
    {minX:maxX-1.1,maxX,minZ:3.55,maxZ:5.65},
@@ -171,6 +212,22 @@ export function createHomeRoom(root,art){
   markerMaterial:M({color:'#ffc928',emissive:'#7a5200',flat:true}),
   // While the robot is close the buttons breathe and the cursor blinks faster.
   highlight(id){near=id==='story';},
-  tick(time){sky.userData.refresh();crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;},
+  // Night: only the bedside lamp and the monitor light the room; the window
+  // shows the night sky. Day: the sun pours in through the window.
+  night:{
+   look:{sky:.1,skyColor:'#51608f',ground:'#07080d',sun:'#7f97ff',key:.28,fill:.1,rim:.55,exposure:1.25},
+   tint:'#141a2c',emissive:.03,
+   lights:[
+    {position:LAMP,color:'#ffae5c',distance:9,intensity:n=>n*7},
+    {position:new T.Vector3(CRT.x,CRT.y,CRT.z+.4),color:'#6c76ff',distance:6,intensity:(n,t)=>n*(2.6+.25*Math.sin(t*9)+.15*Math.sin(t*23))},
+   ],
+  },
+  setNight(n){
+   sky.userData.setNight(n);
+   const shade=root.getObjectByName('room-lamp-shade'),shaft=root.getObjectByName('room-sun-shaft'),print=root.getObjectByName('room-sun-print');
+   if(shade)shade.material.emissiveIntensity=.08+n*2.2;
+   for(const [mesh,peak] of [[shaft,1],[print,.55]])if(mesh){mesh.material.opacity=peak*(1-n);mesh.visible=n<.995;}
+  },
+  tick(time){crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;},
  };
 }

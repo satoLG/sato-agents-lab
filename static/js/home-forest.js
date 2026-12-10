@@ -127,6 +127,33 @@ export async function createHomeForest(root,art){
   dummy.position.set(x,forestGroundHeight(x,z)+r*.25,z);dummy.rotation.set(random()*.6,random()*6,random()*.5);dummy.scale.set(r*1.5,r*.75,r);dummy.updateMatrix();stones.setMatrixAt(i,dummy.matrix);stones.setColorAt(i,color.setHSL(.11+random()*.07,.08,.48+random()*.18));
  }
  stones.name='shore-stones';root.add(stones);
+ // A campfire in the middle of the clearing, lit at night: a ring of stones,
+ // crossed logs, embers and three flickering flames.
+ const fire={x:.4,z:-2.4},fireY=forestGroundHeight(fire.x,fire.z),camp=new T.Group();camp.position.set(fire.x,fireY,fire.z);camp.name='forest-campfire';root.add(camp);
+ const rock=new T.MeshStandardMaterial({color:'#7d817c',roughness:1,flatShading:true}),log=new T.MeshStandardMaterial({color:'#5a3d27',roughness:1,flatShading:true});
+ for(let i=0;i<10;i++){const a=i/10*Math.PI*2,stone=new T.Mesh(new T.IcosahedronGeometry(.13,0),rock);stone.position.set(Math.cos(a)*.5,.05,Math.sin(a)*.5);stone.scale.set(1.2,.7,1);stone.rotation.y=a*3;camp.add(stone);}
+ for(let i=0;i<4;i++){const a=i/4*Math.PI*2+.4,wood=new T.Mesh(new T.CylinderGeometry(.055,.07,.85,6),log);wood.position.set(Math.cos(a)*.16,.2,Math.sin(a)*.16);wood.rotation.set(Math.sin(a)*.95,0,-Math.cos(a)*.95);camp.add(wood);}
+ const emberFinish=new T.MeshStandardMaterial({color:'#2a1408',emissive:'#ff5a1a',emissiveIntensity:0,roughness:1});emberFinish.userData.keepsLight=true;
+ const embers=new T.Mesh(new T.CylinderGeometry(.3,.34,.06,10),emberFinish);embers.position.y=.04;embers.name='forest-embers';embers.userData.dynamic=true;camp.add(embers);
+ const flames=[['#ffb347',.22,.75,0,0],['#ff7a26',.17,.55,.09,.05],['#ffd36b',.12,.45,-.08,-.04]].map(([color,radius,height,x,z],i)=>{
+  const finish=new T.MeshBasicMaterial({color,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.9,fog:false});finish.userData.keepsLight=true;
+  const flame=new T.Mesh(new T.ConeGeometry(radius,height,7,1,true),finish);flame.geometry.translate(0,height/2,0);flame.position.set(x,.06,z);flame.name=`forest-flame-${i}`;flame.userData.dynamic=true;flame.visible=false;camp.add(flame);return flame;});
+ obstacles.push({x:fire.x,z:fire.z,radius:.75,low:true});
+ const FIRE=new T.Vector3(fire.x,fireY+.6,fire.z);
  return {navigation:{minX:-11,maxX:7,minZ:-8.5,maxZ:8.5,obstacles},groundHeight:forestGroundHeight,
-  interactions:[{id:'archery',position:new T.Vector3(stump.x,stumpY+.5,stump.z),radius:1.9,marker:{y:stumpY+1.35,size:1.1}}],game:'archery',tick(t){water.userData.waterTime.value=t;grass.tick(t);}};
+  interactions:[{id:'archery',position:new T.Vector3(stump.x,stumpY+.5,stump.z),radius:1.9,marker:{y:stumpY+1.35,size:1.1}}],game:'archery',
+  // Night: moonlit blue, the sky deepens and the campfire lights the clearing.
+  night:{
+   look:{sky:.2,skyColor:'#3d4c78',ground:'#0b100e',sun:'#8ea6ff',key:.5,fill:.06,rim:.35,exposure:1.15,fog:'#0a1220'},
+   tint:'#15203a',emissive:.2,sky:'#0e1730',
+   glow:{position:FIRE,color:'#ffb070',range:7.5},
+   lights:[{position:FIRE,color:'#ff8a3a',distance:16,intensity:(n,t)=>n*(16+3*Math.sin(t*13)+2*Math.sin(t*7.3+1))}],
+  },
+  setNight(n,t){
+   const lit=Math.max(0,(n-.25)/.75),live=root.getObjectByName('forest-embers');
+   if(live)live.material.emissiveIntensity=lit*(1.6+.4*Math.sin(t*5));
+   flames.forEach((flame,i)=>{const mesh=root.getObjectByName(`forest-flame-${i}`);if(!mesh)return;mesh.visible=lit>.01;
+    const flicker=1+.18*Math.sin(t*(11+i*3)+i)+.1*Math.sin(t*(23+i*5));mesh.scale.set(lit*(1-.08*Math.sin(t*9+i)),lit*flicker,lit);mesh.rotation.y=t*(.8+i*.3);});
+  },
+  tick(t){water.userData.waterTime.value=t;grass.tick(t);}};
 }

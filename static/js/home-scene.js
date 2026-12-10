@@ -6,6 +6,7 @@ import {createSceneArt} from './scene-art.js';
 import {createHomeNavigation} from './home-navigation.js';
 import {createPortal,riftRadii} from './home-portal.js';
 import {aimSeeThrough} from './see-through.js';
+import {sceneNight} from './scene-night.js';
 import {validMimicPlan} from './robot-mimic.js';
 import {createMimicPerformer} from './mimic-performer.js';
 
@@ -41,6 +42,10 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const key=new T.DirectionalLight('#fff3e5',3.4);key.position.set(-3,5,4);world.add(key);
  const fill=new T.DirectionalLight('#95ceff',2.2);fill.position.set(4,2,1);world.add(fill);
  const rim=new T.DirectionalLight('#79c6ff',3);rim.position.set(1,3,-4);world.add(rim);
+ // Lamps of the scenarios (a bedside lamp, a monitor, a campfire): always two
+ // point lights in the world, dark when unused, so the number of lights, and
+ // with it every shader, stays the same from one scenario to another.
+ const practicals=[0,1].map(()=>{const light=new T.PointLight('#ffffff',0,10,2);world.add(light);return light;});
  const camera=new T.PerspectiveCamera(42,1,.1,160),art=createSceneArt();
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  const rig=createCompanionBot(art,{reduced:()=>reducedMotion.matches});rig.root.name='sato-companion';rig.root.rotation.y=.12;rig.root.visible=false;world.add(rig.root);
@@ -223,7 +228,24 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   lab:{sky:1.4,ground:'#536775',sun:'#fff3e5',key:2.6,fill:.8,rim:1,exposure:1.1,fog:new T.FogExp2('#c0d2df',.017)},
   forest:{sky:1.15,ground:'#435a39',sun:'#ffe6ba',key:2.7,fill:.45,rim:.75,exposure:1.08,fog:new T.FogExp2('#a8c8cf',.068)},
  };
- function applyLook(kind){const look=looks[kind];hemisphere.intensity=look.sky;hemisphere.groundColor.set(look.ground);key.color.set(look.sun);key.intensity=look.key;fill.intensity=look.fill;rim.intensity=look.rim;renderer.toneMappingExposure=look.exposure;world.fog=look.fog;}
+ for(const look of Object.values(looks))if(look.fog)look.fogDay=look.fog.color.clone();
+ // Day and night follow the page's theme: `night` eases toward its target and
+ // each scenario's `night` description says what changes in the dark.
+ let night=0,nightTarget=0;
+ const nightColor=new T.Color(),SKY='#e3f4ff';
+ function applyLook(kind){
+  const look=looks[kind],set=sets.get(kind),spec=set?.night,n=spec?night*night*(3-2*night):0,dark=spec?.look||{};
+  const blend=(day,dusk)=>dusk===undefined?day:day+(dusk-day)*n,tone=(color,day,dusk)=>{color.set(day);if(dusk)color.lerp(nightColor.set(dusk),n);};
+  hemisphere.intensity=blend(look.sky,dark.sky);tone(hemisphere.color,SKY,dark.skyColor);tone(hemisphere.groundColor,look.ground,dark.ground);
+  tone(key.color,look.sun,dark.sun);key.intensity=blend(look.key,dark.key);fill.intensity=blend(look.fill,dark.fill);rim.intensity=blend(look.rim,dark.rim);
+  renderer.toneMappingExposure=blend(look.exposure,dark.exposure);world.fog=look.fog;if(look.fog)tone(look.fog.color,look.fogDay,dark.fog);
+  sceneNight.uNight.value=n;sceneNight.uNightTint.value.set(spec?.tint||'#ffffff');sceneNight.uNightEmissive.value=spec?.emissive??1;
+  const glow=spec?.glow;sceneNight.uGlowRange.value=glow?glow.range:0;
+  if(glow){set.root.localToWorld(sceneNight.uGlowPos.value.copy(glow.position));sceneNight.uGlowColor.value.set(glow.color);}
+  practicals.forEach((light,i)=>{const lamp=spec?.lights?.[i];if(!lamp){light.intensity=0;return;}light.color.set(lamp.color);light.distance=lamp.distance||0;light.intensity=lamp.intensity(n,time);set.root.localToWorld(light.position.copy(lamp.position));});
+  set?.setNight?.(n,time);
+ }
+ function updateNight(dt){if(night===nightTarget)return;const step=reduced.matches?1:dt/1.8;night=nightTarget>night?Math.min(nightTarget,night+step):Math.max(nightTarget,night-step);}
  const home=container.closest('#home');
  function portalStage(name){if(transition.stage===name)return;transition.stage=name;container.dataset.portal=name;onPortal?.(name,transition.to);}
  function updateScenario(dt){
@@ -327,7 +349,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(stamp-last<1000/30&&!resizePending)return;const dt=Math.min(.06,(stamp-last)/1000||.033);last=stamp;time+=dt;
   // Navigation keeps steering its own camera; only the drawn frame blended.
   if(blend.restore){apply(goal);blend.restore=false;}
-  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);updateScenario(dt);updateNear();if(!transition&&!game)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);updateNature(time,reduced.matches);sets.get(currentScenario)?.tick(reduced.matches?0:time);
+  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);updateNight(dt);updateScenario(dt);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);updateNature(time,reduced.matches);sets.get(currentScenario)?.tick(reduced.matches?0:time);
   // Adapt fill resolution to sustained speed, never the CSS size. The loop
   // targets 30 fps. Each window of 30 frames is judged by its median, so a
   // page hiccup (loading, a theme switch) never costs sharpness. Two slow
@@ -377,7 +399,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function disposeSet(set){for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
  onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;await renderer.compileAsync(world,camera);rig.root.visible=false;chute.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
- return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get near(){return near;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
+ return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get near(){return near;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
   stopMimic();stopGame();rig.face.dispose();disposed=true;arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
   geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer.dispose();renderer.domElement.remove();
