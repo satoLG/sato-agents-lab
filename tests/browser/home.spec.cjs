@@ -602,3 +602,20 @@ test('the reply hint waits as a chip while the bubbles are folded; background ta
   const gap=await page.locator('#home-messages').evaluate(log=>log.scrollHeight-log.scrollTop-log.clientHeight);expect(gap).toBeLessThan(40);
  }finally{await context.close();}
 });
+
+test('a second real tap while the theme wave grows sends it back, and the robot keeps rendering live',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:393,height:852},colorScheme:'dark',reducedMotion:'no-preference'}),page=await context.newPage();
+ try{
+  await chatRoutes(page,{loggedIn:false});await ready(page);
+  const box=await page.locator('#home-scheme').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+  await page.mouse.click(x,y);await expect(page.locator('#scheme-wave')).toHaveCount(1);
+  // No page picture: the old background is a layer under the canvas and the UI.
+  expect(await page.evaluate(()=>document.getAnimations().some(a=>String(a.effect?.pseudoElement||'').includes('view-transition')))).toBe(false);
+  await page.waitForTimeout(200);await page.mouse.click(x,y);
+  await expect.poll(()=>page.evaluate(()=>document.getElementById('scheme-wave')?.style.colorScheme)).toBe('light');
+  await page.mouse.click(x,y);
+  await expect(page.locator('#scheme-wave')).toHaveCount(0,{timeout:3000});
+  await expect(page.locator('#home')).toHaveCSS('background-color','rgb(17, 27, 33)');
+  expect(await page.evaluate(()=>localStorage.getItem('sato-color-scheme'))).toBe(null);
+ }finally{await context.close();}
+});
