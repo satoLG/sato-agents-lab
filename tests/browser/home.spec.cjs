@@ -612,9 +612,12 @@ test('a second real tap while the theme wave grows sends it back, and the robot 
   // No page picture: the old background is a layer under the canvas and the UI.
   expect(await page.evaluate(()=>document.getAnimations().some(a=>String(a.effect?.pseudoElement||'').includes('view-transition')))).toBe(false);
   await page.waitForTimeout(200);await page.mouse.click(x,y);
-  await expect.poll(()=>page.evaluate(()=>document.getElementById('scheme-wave')?.style.colorScheme)).toBe('light');
+  // Back to the system (dark) scheme at once, under the shrinking picture,
+  // and the live drawings stay out of the page until the wave is over.
+  await expect(page.locator('meta[name=color-scheme]')).toHaveAttribute('content','light dark');
+  await expect(page.locator('#scheme-wave')).toHaveCount(1);await expect(page.locator('#home-art')).toHaveCSS('display','none');
   await page.mouse.click(x,y);
-  await expect(page.locator('#scheme-wave')).toHaveCount(0,{timeout:3000});
+  await expect(page.locator('#scheme-wave')).toHaveCount(0,{timeout:6000});await expect(page.locator('#home-art')).toHaveCSS('display','block');
   await expect(page.locator('#home')).toHaveCSS('background-color','rgb(17, 27, 33)');
   expect(await page.evaluate(()=>localStorage.getItem('sato-color-scheme'))).toBe(null);
  }finally{await context.close();}

@@ -45,7 +45,7 @@ const juice=createHomeJuice($('home'),audio);
 const juiceOptions={'home-loading':{shrink:'.loading-core',burst:'.loading-core',particles:true},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card'},'home-sessions':{stagger:'.session-card'},'home-speech':{sound:'message'},'last-question':{sound:'message'},'chat-peek':{fade:false},'home-suggestions':{fade:false},'home-commands':{fade:false}};
 for(const el of document.querySelectorAll('#home [id]'))if(!['robot-touch','home-suggestions','home-commands','history-thread'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
 juice.watch(bubble.copy);
-createHomeWallpaper($('home'),$('home-art')).then(value=>{if(disposed)value.dispose();else wallpaper=value;}).catch(error=>console.warn('Wallpaper animation unavailable',error));
+createHomeWallpaper($('home'),$('home-art')).then(value=>{if(disposed)value.dispose();else{wallpaper=value;prepareBackgrounds();}}).catch(error=>console.warn('Wallpaper animation unavailable',error));
 const typing=createChatTypewriter(audio,()=>{measurePreviews();placeSpeech();historyScroll();schedulePreviewCollapse();});
 
 function schedulePreviewCollapse(){
@@ -450,30 +450,61 @@ const storeScheme=target=>{try{if(target===systemScheme())localStorage.removeIte
 const schemeValue=scheme=>scheme===systemScheme()?'light dark':scheme;
 const WAVE_PARTS=['.home-header .brand','#home-scheme','#home-history-toggle','#home-chat','#home-suggestions','#home-speech','#last-question','#chat-peek','#home-history','#home-explore-hint'];
 const cubicOut=t=>1-(1-t)**3,smooth=t=>t*t*(3-2*t);
-function waveLayer(scheme){
- const art=$('home-art'),layer=document.createElement('div'),copy=art.cloneNode(true);
- layer.id='scheme-wave';layer.setAttribute('aria-hidden','true');layer.style.colorScheme=scheme;
- copy.removeAttribute('id');copy.className=art.className;copy.style.opacity=getComputedStyle(art).opacity;
- layer.append(copy);art.after(layer);return layer;
+// Both backgrounds (colour and drawings) are drawn ahead, while the page is
+// idle, one picture per scheme. During the wave a canvas in place of the background
+// shows the old picture with the new one inside the circle. The live
+// drawings (two thousand SVG nodes) are taken out of the page meanwhile, so
+// the theme change neither restyles nor recomposites them mid-animation;
+// they come back, already in the new colours, once the wave is over.
+const ART_ALPHA={light:.32,dark:.16},backgrounds=new Map();
+const backgroundKey=scheme=>{const home=$('home'),box=home.getBoundingClientRect(),wall=home.dataset.scenario==='black'||home.dataset.portal==='black';return `${scheme}:${Math.round(box.width)}x${Math.round(box.height)}:${wall}`;};
+function schemeColors(scheme){
+ const probe=document.createElement('div');probe.style.cssText=`position:absolute;visibility:hidden;color-scheme:${scheme};color:var(--doodle-line);background-color:var(--page)`;
+ $('home').append(probe);const style=getComputedStyle(probe),colors={line:style.color,page:style.backgroundColor};probe.remove();return colors;
 }
+function plainBackground(scheme){
+ const box=$('home').getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1),canvas=document.createElement('canvas');canvas.width=Math.round(box.width*dpr);canvas.height=Math.round(box.height*dpr);
+ const ctx=canvas.getContext('2d');ctx.fillStyle=schemeColors(scheme).page;ctx.fillRect(0,0,canvas.width,canvas.height);return canvas;
+}
+async function drawBackground(scheme){
+ const key=backgroundKey(scheme);if(backgrounds.get(key)?.canvas)return;backgrounds.set(key,{pending:true});
+ const home=$('home'),box=home.getBoundingClientRect(),canvas=plainBackground(scheme),ctx=canvas.getContext('2d'),art=$('home-art').querySelector('svg');
+ if(art&&key.endsWith('true')){
+  const colors=schemeColors(scheme),copy=art.cloneNode(true);copy.setAttribute('xmlns','http://www.w3.org/2000/svg');copy.setAttribute('width',box.width);copy.setAttribute('height',box.height);copy.setAttribute('style','fill:none;stroke:none');
+  const markup=new XMLSerializer().serializeToString(copy).replaceAll('var(--doodle-line)',colors.line).replaceAll('var(--doodle-cut)',colors.page);
+  const image=new Image();image.src=URL.createObjectURL(new Blob([markup],{type:'image/svg+xml'}));
+  try{await image.decode();ctx.globalAlpha=ART_ALPHA[scheme];ctx.drawImage(image,0,0,canvas.width,canvas.height);}catch{backgrounds.delete(key);return;}finally{URL.revokeObjectURL(image.src);}
+ }
+ backgrounds.set(key,{canvas});
+}
+const idle=window.requestIdleCallback?fn=>requestIdleCallback(fn,{timeout:4000}):fn=>setTimeout(fn,600);
+function prepareBackgrounds(){idle(()=>drawBackground('dark').then(()=>idle(()=>drawBackground('light'))));}
+let prepareTimer=0;const prepareSoon=()=>{clearTimeout(prepareTimer);prepareTimer=setTimeout(prepareBackgrounds,700);};addEventListener('resize',prepareSoon);
+new MutationObserver(prepareSoon).observe($('home'),{attributes:true,attributeFilter:['data-scenario']});
+const backgroundPicture=scheme=>backgrounds.get(backgroundKey(scheme))?.canvas||(drawBackground(scheme),plainBackground(scheme));
 // When the moving edge passes each part, that part starts its own fade.
 function scheduleParts(origin,arrival){
- const root=document.documentElement;
  for(const selector of WAVE_PARTS){const el=document.querySelector(selector);if(!el)continue;const box=el.getBoundingClientRect();if(!box.width&&!box.height){el.style.removeProperty('--wave-delay');continue;}
   const d=Math.hypot(Math.min(Math.max(origin.x,box.left),box.right)-origin.x,Math.min(Math.max(origin.y,box.top),box.bottom)-origin.y);
-  el.style.setProperty('--wave-delay',`${Math.round(arrival(d))}ms`);}
- root.dataset.schemeWave='';
+  el.style.setProperty('--wave-delay',`${Math.round(arrival(d))}ms`);el.classList.add('wave-fade');}
 }
 function endWave(current){
- if(schemeSwitch!==current)return;schemeSwitch=null;cancelAnimationFrame(current.frame);current.layer.remove();
- setTimeout(()=>{if(schemeSwitch)return;delete document.documentElement.dataset.schemeWave;for(const selector of WAVE_PARTS)document.querySelector(selector)?.style.removeProperty('--wave-delay');},450);
+ if(schemeSwitch!==current)return;schemeSwitch=null;cancelAnimationFrame(current.frame);
+ // The live drawings take their colours now, under the finished picture,
+ // and the picture leaves once they are painted.
+ const art=$('home-art');idle(()=>{if(schemeSwitch)return;art.style.removeProperty('display');requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!schemeSwitch)current.canvas.remove();}));});
+ setTimeout(()=>{if(schemeSwitch)return;for(const selector of WAVE_PARTS){const el=document.querySelector(selector);el?.style.removeProperty('--wave-delay');el?.classList.remove('wave-fade');}},450);
 }
-function runWave(current,{from,to,duration,ease,mask}){
- const start=performance.now();
- const step=now=>{const t=Math.min(1,(now-start)/duration),r=from+(to-from)*ease(t);current.radius=r;
-  const {x,y}=current,m=mask(r,x,y);current.layer.style.maskImage=m;current.layer.style.webkitMaskImage=m;
+// Every frame: the old picture outside the circle, the new one inside.
+function runWave(current,{from,to,duration,ease}){
+ const start=performance.now(),{ctx,dpr,x,y,before,after}=current,width=current.canvas.width,height=current.canvas.height,growing=to>from;
+ const step=now=>{const t=Math.min(1,(now-start)/duration),r=Math.max(0,from+(to-from)*ease(t));current.radius=r;
+  ctx.save();ctx.beginPath();
+  if(growing){ctx.arc(x*dpr,y*dpr,r*dpr,0,Math.PI*2);ctx.clip();ctx.drawImage(after,0,0,width,height);}
+  else{ctx.rect(0,0,width,height);ctx.arc(x*dpr,y*dpr,r*dpr,0,Math.PI*2);ctx.clip('evenodd');ctx.drawImage(before,0,0,width,height);}
+  ctx.restore();
   if(t<1)current.frame=requestAnimationFrame(step);else endWave(current);};
- step(start);
+ current.frame=requestAnimationFrame(step);
 }
 function setAppearance(pick,origin){
  const before=renderedScheme(),value=pick==='light'||pick==='dark'?pick:'light dark';
@@ -481,17 +512,24 @@ function setAppearance(pick,origin){
  const after=value==='light dark'?systemScheme():value;
  if(!origin||before===after||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return;}
  const {x,y}=origin,max=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)),duration=1100;
- const current={from:before,x,y,max,radius:0,frame:0,reversed:false,started:performance.now(),layer:waveLayer(before)};schemeSwitch=current;
- scheduleParts(origin,d=>duration*(1-Math.cbrt(Math.max(0,1-d/max))));apply();
- runWave(current,{from:0,to:max,duration,ease:cubicOut,mask:(r,x,y)=>`radial-gradient(circle at ${x}px ${y}px,transparent ${r}px,#000 ${r+1}px)`});
+ // Parts are measured first, while the page is still clean to read.
+ scheduleParts(origin,d=>duration*(1-Math.cbrt(Math.max(0,1-d/max))));
+ const old=backgroundPicture(before),next=backgroundPicture(after),canvas=document.createElement('canvas'),dpr=old.width/$('home').getBoundingClientRect().width;
+ canvas.id='scheme-wave';canvas.setAttribute('aria-hidden','true');canvas.width=old.width;canvas.height=old.height;const ctx=canvas.getContext('2d');ctx.drawImage(old,0,0);
+ // A wave still finishing leaves its picture in place; this one covers it.
+ document.querySelectorAll('#scheme-wave').forEach(el=>el.remove());$('home-art').after(canvas);
+ $('home-art').style.display='none';
+ const current={from:before,to:after,x,y,max,radius:0,frame:0,reversed:false,canvas,ctx,dpr,before:old,after:next};schemeSwitch=current;
+ apply();
+ runWave(current,{from:0,to:max,duration,ease:cubicOut});
 }
 function reverseAppearance(active){
- cancelAnimationFrame(active.frame);active.layer.remove();
- const start=active.radius,duration=Math.max(380,800*start/active.max),back={...active,reversed:true,layer:waveLayer(renderedScheme())};schemeSwitch=back;
+ cancelAnimationFrame(active.frame);
+ const start=active.radius,duration=Math.max(380,800*start/active.max),back={...active,reversed:true,frame:0};schemeSwitch=back;
  // The shrinking edge reaches a part at distance d when the radius falls to d.
  const arrival=d=>{if(d>=start)return 0;let lo=0,hi=1;for(let i=0;i<20;i++){const mid=(lo+hi)/2;if(start*(1-smooth(mid))>d)lo=mid;else hi=mid;}return duration*hi;};
  storeScheme(active.from);scheduleParts(active,arrival);schemeMeta.content=schemeValue(active.from);showScheme();
- runWave(back,{from:start,to:0,duration,ease:smooth,mask:(r,x,y)=>`radial-gradient(circle at ${x}px ${y}px,#000 ${r}px,transparent ${r+1}px)`});
+ runWave(back,{from:start,to:0,duration,ease:smooth});
 }
 schemeButton.addEventListener('click',()=>{
  const active=schemeSwitch;
