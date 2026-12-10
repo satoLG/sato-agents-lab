@@ -33,7 +33,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // budget (see applyResize); sustained slow frames shrink it by up to two
  // more steps of 30%.
  const renderer=new T.WebGLRenderer({antialias:!softwareRenderer(),alpha:true,powerPreference:'low-power'});
- let coarseness=0,qualityFrames=0,qualityElapsed=0;
+ let coarseness=0,qualityTimes=[],slowWindows=0,fastWindows=0,downgrades=0;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
  container.append(renderer.domElement);onProgress?.(40,'Montando o robô…');
  const world=new T.Scene();renderer.setClearColor('#111b21',0);
@@ -147,9 +147,10 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(game)game.frame(width,height);
   else if(navigation.active){camera.clearViewOffset();camera.fov=55;camera.aspect=width/height;}else navigation.frameFront(frontPosition,frontTarget,.033,frontFov);
   camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
-  // At most 1.5 device pixels per CSS pixel and about 1.6 million pixels in
-  // all, so a big desktop window costs no more than a sharp phone screen.
-  const scale=Math.min(devicePixelRatio,1.5,Math.sqrt(1.6e6/(width*height)))*Math.pow(.7,coarseness),columns=Math.ceil(width*scale),lines=Math.ceil(height*scale);
+  // At most 2 device pixels per CSS pixel and about 2.4 million pixels in
+  // all: a phone renders near its own sharpness (with MSAA on top) and a big
+  // desktop window costs no more than that phone screen.
+  const scale=Math.min(devicePixelRatio,2,Math.sqrt(2.4e6/(width*height)))*Math.pow(.8,coarseness),columns=Math.ceil(width*scale),lines=Math.ceil(height*scale);
   if(bufferWidth!==columns||bufferHeight!==lines){renderer.setSize(columns,lines,false);bufferWidth=columns;bufferHeight=lines;}
   pixelScale=scale;for(const set of sets.values())set.setPixelScale(scale,bufferWidth,bufferHeight);
   const neutral=new T.Matrix4().makeRotationY(.12),corners=bodyCorners.map(v=>v.clone().applyMatrix4(neutral).project(camera)),xs=corners.map(p=>(p.x+1)*width/2),ys=corners.map(p=>(1-p.y)*height/2);
@@ -327,11 +328,20 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // Navigation keeps steering its own camera; only the drawn frame blended.
   if(blend.restore){apply(goal);blend.restore=false;}
   if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);updateScenario(dt);updateNear();if(!transition&&!game)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);updateNature(time,reduced.matches);sets.get(currentScenario)?.tick(reduced.matches?0:time);
-  // Adapt fill resolution only after sustained slow frames, never the CSS size.
-  qualityElapsed+=Math.min(.25,(stamp-(render.previousStamp||stamp))/1000);render.previousStamp=stamp;
-  // The loop targets 30 fps; when 30 frames average under ~24 fps, make the
-  // pixels one step coarser (twice at most) and keep checking.
-  if(++qualityFrames>=30){if(qualityElapsed/qualityFrames>.042&&coarseness<2&&!transition){coarseness++;resizePending=true;}qualityFrames=0;qualityElapsed=0;}
+  // Adapt fill resolution to sustained speed, never the CSS size. The loop
+  // targets 30 fps. Each window of 30 frames is judged by its median, so a
+  // page hiccup (loading, a theme switch) never costs sharpness. Two slow
+  // windows in a row make the pixels one step coarser (twice at most);
+  // plenty of headroom for a while brings a step back, but a screen that
+  // keeps flipping between the two stays on the safe side.
+  qualityTimes.push(stamp-(render.previousStamp||stamp));render.previousStamp=stamp;
+  if(qualityTimes.length>=30){
+   const median=qualityTimes.sort((a,b)=>a-b)[15];qualityTimes=[];
+   if(transition||game){slowWindows=fastWindows=0;}
+   else if(median>42){fastWindows=0;if(++slowWindows>=2&&coarseness<2){coarseness++;downgrades++;slowWindows=0;resizePending=true;}}
+   else if(median<35){slowWindows=0;if(++fastWindows>=8&&coarseness>0&&downgrades<3){coarseness--;fastWindows=0;resizePending=true;}}
+   else slowWindows=fastWindows=0;
+  }
   if(!game)blend.restore=blendCamera();
   aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0});
   drawPortal();
