@@ -27,7 +27,6 @@
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/home-appearance.css') }}">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/sato-ui.css') }}">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/home-games.css') }}">
-  <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/game-ui.css') }}">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/home-glass.css') }}">
 </head>
 <body data-page="home" data-ready="false">
@@ -41,7 +40,7 @@
   <div id="home-art" aria-hidden="true"></div>
   <div id="home-joystick" aria-hidden="true" hidden><span></span></div>
   <p id="home-explore-hint" role="status" data-i18n hidden>WASD ou setas · arraste para girar · Esc para sair</p>
-  <button id="home-interact" class="glass" type="button" aria-keyshortcuts="E" hidden><kbd aria-hidden="true">E</kbd><span class="interact-label" aria-live="polite">Ligar o computador</span></button>
+  <button id="home-interact" class="glass" type="button" aria-keyshortcuts="E" hidden><svg class="interact-pad" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.55-.6-6.58-.69-7.26A4 4 0 0 0 17.32 5Z"/></svg><svg class="interact-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span class="interact-label sr-only" aria-live="polite">Ligar o computador</span></button>
   <section id="game-layer" tabindex="-1" aria-labelledby="game-layer-title" hidden>
     <h2 id="game-layer-title" class="sr-only"></h2>
     <div class="game-hud glass" data-for="archery"><span><span data-i18n>Pontos</span> <strong id="game-score">0</strong></span><span><span data-i18n>Tempo</span> <strong id="game-time">60</strong></span><span class="game-streak"><span data-i18n>Sequência</span> <strong id="game-streak">0</strong></span></div>
@@ -77,7 +76,7 @@
       <div class="composer-row">
         <button id="home-history-toggle" class="icon-button" type="button" aria-label="Abrir histórico da conversa" title="Histórico" data-i18n-attr="title" aria-expanded="false" aria-controls="home-history">{{ icon('history') }}</button>
         <form id="home-form"><label class="sr-only" for="home-input" data-i18n>Sua mensagem para Sato Agent. Digite / para ver os comandos.</label><textarea id="home-input" rows="1" maxlength="4000" placeholder="Pergunte algo…" autocomplete="off" required disabled aria-autocomplete="list" aria-controls="home-commands"></textarea><button id="home-send" class="icon-button" type="submit" aria-label="Enviar mensagem" data-i18n-attr="aria-label" disabled>{{ icon('arrow-up') }}</button></form>
-        <button id="home-explore" class="icon-button" type="button" aria-label="Explorar cenário" title="Explorar cenário" aria-pressed="false" aria-describedby="home-explore-hint" hidden><svg class="explore-play" aria-hidden="true"><path d="m8 5 12 7-12 7Z"/></svg><svg class="explore-stop" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
+        <button id="home-explore" class="icon-button" type="button" aria-label="Explorar cenário" title="Explorar cenário" aria-pressed="false" aria-describedby="home-explore-hint" hidden><svg class="explore-play" aria-hidden="true"><path d="m8 5 12 7-12 7Z"/></svg><svg class="explore-stop" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
         <button id="home-settings-toggle" class="icon-button" type="button" aria-label="Configurações" title="Configurações" data-i18n-attr="aria-label,title" aria-haspopup="dialog" aria-controls="home-settings">{{ icon('settings-2') }}</button>
       </div>
     </div>

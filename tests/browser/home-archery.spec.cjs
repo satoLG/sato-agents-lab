@@ -22,12 +22,11 @@ async function setup(page,{claim}={}){
 // Games start inside the scene: explore, walk up to the object under the big
 // arrow and press E (there is no menu button for them).
 async function open(page,x,z){
- await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.evaluate(([x,z])=>__gameQA.place(x,z),[x,z]);
- await expect(page.locator('#home-interact')).toBeVisible();await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();
+ if(await page.locator('#home-explore').getAttribute('aria-pressed')!=='true')await page.locator('#home-explore').click();await page.evaluate(([x,z])=>__gameQA.place(x,z),[x,z]);
+ await expect(page.locator('#home-interact')).toBeVisible();await page.keyboard.press('e');await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-dialog')).toBeHidden();
 }
 async function begin(page,name='Robô Azul'){
  await open(page,-2.7,2.8);
- await page.locator('#game-name').fill(name);await page.locator('#game-start').click();
  await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-dialog')).toBeHidden();
 }
 // Freezes the round (a slow runner cannot move it between two checks), skips
@@ -41,7 +40,7 @@ async function standingTarget(page){
  expect(index).toBeGreaterThan(-1);return index;
 }
 
-test('play from the forest: aim, draw, hit, then the round is ranked under the chosen name',async({page})=>{
+test('play from the forest: aim, draw, hit, then the score shows and the playable mode comes back',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);
  await expect(page.locator('#home-play')).toHaveCount(0);expect(await page.evaluate(()=>__gameQA.marker)).toBe(true);
  // The countdown lasts 3 s; record what it shows, so a slow runner cannot miss it.
@@ -66,17 +65,15 @@ test('play from the forest: aim, draw, hit, then the round is ranked under the c
  expect(await page.evaluate(()=>__gameQA.game.stats.hits)).toBe(1);
  const hit=await page.evaluate(()=>__gameQA.game.stats);expect(hit.score).toBeGreaterThan(0);
  await expect(page.locator('#game-score')).toHaveText(String(hit.score));expect(await page.evaluate(()=>window.__pops)).toBe(1);
- // Time's up: the score goes to the server with the run and the token.
+ // Time's up: the score shows in the middle (no ranking for now) and the
+ // scene goes back to the playable mode, the robot where it stood.
  await page.evaluate(()=>{const qa=__gameQA.game.qa;qa.freeze(false);qa.skip(61);});
- await expect(page.locator('#game-dialog')).toBeVisible();await expect(page.locator('#game-final')).toHaveText(String(hit.score));
- expect(api.scores).toEqual([{run:'run-1',name:'Robô Azul',token:'token-1',score:hit.score,detail:{hits:1,shots:1,best_streak:1,bullseyes:hit.bullseyes}}]);
- await expect(page.locator('#game-rank')).toContainText('1');await expect(page.locator('#game-board li')).toHaveCount(1);
- expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sato-games-player')))).toEqual({name:'Robô Azul',token:'token-1'});
- // Closing puts the page back and the robot back at its place.
- await page.locator('#game-close').click();await expect(page.locator('#game-layer')).toBeHidden();
- await expect(page.locator('#home')).not.toHaveAttribute('data-game',/./);await expect(page.locator('#home-chat')).toBeVisible();
+ await expect(page.locator('#game-banner')).toHaveText(`Pontuação: ${hit.score}`);await expect(page.locator('#game-dialog')).toBeHidden();
+ await expect(page.locator('#game-layer')).toBeHidden({timeout:5000});await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
+ expect(api.scores).toEqual([]);expect(api.claims).toEqual([]);
+ await expect(page.locator('#home')).not.toHaveAttribute('data-game',/./);await expect(page.locator('#home-interact')).toBeVisible();
  expect(await page.evaluate(()=>__gameQA.game)).toBe(null);
- const [x,,z]=await page.evaluate(()=>__gameQA.rig);expect(Math.hypot(x,z)).toBeLessThan(.01);
+ const [x,,z]=await page.evaluate(()=>__gameQA.rig);expect(Math.hypot(x+2.7,z-2.8)).toBeLessThan(1.5);
  expect(errors).toEqual([]);
 });
 
@@ -104,7 +101,7 @@ test('mouse hold, keyboard Space and a touch slingshot each shoot an arrow',asyn
  await page.keyboard.press('Escape');await expect(page.locator('#game-layer')).toBeHidden();
 });
 
-test('a name owned by someone else keeps the dialog open with the reason',async({page})=>{
+test.fixme('a name owned by someone else keeps the dialog open with the reason (ranking paused)',async({page})=>{
  await setup(page,{claim:route=>route.fulfill({status:409,json:{error:'Esse nome já está em uso. Escolha outro.'}})});
  await open(page,-2.7,2.8);await page.locator('#game-name').fill('Alpha');await page.locator('#game-start').click();
  await expect(page.locator('#game-status')).toHaveText('Esse nome já está em uso. Escolha outro.');
@@ -119,6 +116,6 @@ test('exploring to the stump offers the game',async({page})=>{
  await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();
  await page.evaluate(()=>__gameQA.place(-2.7,2.8));
  const interact=page.locator('#home-interact');await expect(interact).toBeVisible();await expect(interact).toContainText('Jogar tiro ao alvo');
- await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();
+ await page.keyboard.press('e');await expect(page.locator('#game-layer')).toBeVisible();
 });
 });

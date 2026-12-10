@@ -22,13 +22,11 @@ async function setup(page){
 // Games start inside the scene: explore, walk up to the object under the big
 // arrow and press E (there is no menu button for them).
 async function open(page,x,z){
- await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.evaluate(([x,z])=>__gameQA.place(x,z),[x,z]);
- await expect(page.locator('#home-interact')).toBeVisible();await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();
+ if(await page.locator('#home-explore').getAttribute('aria-pressed')!=='true')await page.locator('#home-explore').click();await page.evaluate(([x,z])=>__gameQA.place(x,z),[x,z]);
+ await expect(page.locator('#home-interact')).toBeVisible();await page.keyboard.press('e');await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-dialog')).toBeHidden();
 }
 async function begin(page,name='Espada Azul'){
  await open(page,-2.6,2.6);
- await expect(page.locator('#game-title')).toHaveText('Teste de combate');await expect(page.locator('#combat-intro')).toBeVisible();await expect(page.locator('#game-intro')).toBeHidden();
- await page.locator('#game-name').fill(name);await page.locator('#game-start').click();
  await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-dialog')).toBeHidden();
  await expect.poll(()=>page.evaluate(()=>!!__gameQA.game)).toBe(true);
 }
@@ -66,11 +64,10 @@ test('the sword cuts robots down, they fall like rag dolls, and a lost fight is 
  expect(await qa(page,i=>__gameQA.game.qa.hurt(i),index)).toBe(true);
  await expect(page.locator('#game-hp')).not.toHaveAttribute('aria-valuenow','100');
  await qa(page,i=>{const q=__gameQA.game.qa;q.player.hp=5;q.player.guard=0;q.hurt(i);},index);
- await expect(page.locator('#game-dialog')).toBeVisible({timeout:8000});await expect(page.locator('#game-final')).toHaveText(String(stats.score));
- expect(api.scores).toEqual([{run:'run-1',name:'Espada Azul',token:'token-1',score:stats.score,detail:{kills:2,wave:1,hits:stats.hits,best_combo:stats.best_combo}}]);
- await expect(page.locator('#game-board li')).toHaveCount(1);
- // Closing puts the page back and the arm back to its paddle.
- await page.locator('#game-close').click();await expect(page.locator('#game-layer')).toBeHidden();await expect(page.locator('#home-chat')).toBeVisible();
+ // A lost fight shows the score (no ranking for now) and hands the scene back
+ // to the playable mode, the arm back to its paddle.
+ await expect(page.locator('#game-banner')).toHaveText(`Pontuação: ${stats.score}`,{timeout:8000});expect(api.scores).toEqual([]);
+ await expect(page.locator('#game-layer')).toBeHidden({timeout:5000});await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
  expect(await qa(page,()=>__gameQA.game)).toBe(null);
  await expect.poll(()=>qa(page,()=>__gameQA.rig.arms[1].mesh.scale.y),{timeout:5000}).toBeLessThan(1.2);
  expect(errors).toEqual([]);
@@ -139,6 +136,6 @@ test('exploring to the lab console offers the combat test',async({page})=>{
  await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();
  await page.evaluate(()=>__gameQA.place(-2.6,2.6));
  const interact=page.locator('#home-interact');await expect(interact).toBeVisible();await expect(interact).toContainText('Entrar no teste de combate');
- await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();await expect(page.locator('#game-title')).toHaveText('Teste de combate');
+ await page.keyboard.press('e');await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-layer-title')).toHaveText('Teste de combate');
 });
 });

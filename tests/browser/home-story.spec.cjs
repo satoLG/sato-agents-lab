@@ -26,13 +26,11 @@ const story=page=>qa(page,()=>{const q=__gameQA.game.qa;return {phase:q.phase,no
 // Games start inside the scene: explore, walk up to the object under the big
 // arrow and press E (there is no menu button for them).
 async function open(page,x,z){
- await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.evaluate(([x,z])=>__gameQA.place(x,z),[x,z]);
- await expect(page.locator('#home-interact')).toBeVisible();await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();
+ if(await page.locator('#home-explore').getAttribute('aria-pressed')!=='true')await page.locator('#home-explore').click();await page.evaluate(([x,z])=>__gameQA.place(x,z),[x,z]);
+ await expect(page.locator('#home-interact')).toBeVisible();await page.keyboard.press('e');
 }
 async function begin(page,name='Leitor Azul'){
  await open(page,2.4,-1.2);
- await expect(page.locator('#game-title')).toHaveText('Código-Fonte');await expect(page.locator('#story-intro')).toBeVisible();await expect(page.locator('#game-intro')).toBeHidden();
- await page.locator('#game-name').fill(name);await page.locator('#game-start').click();
  await expect(page.locator('.story-screen canvas')).toBeVisible();await expect(page.locator('#game-dialog')).toBeHidden();
  await expect.poll(()=>qa(page,()=>__gameQA.game?.qa.phase)).toBe('title');
 }
@@ -65,8 +63,6 @@ test('the 8-bit screen boots, types the story and branches to a ranked ending',a
  await choices(page);await page.keyboard.press('2');await expect.poll(async()=>(await story(page)).node).toBe('puppet');
  await qa(page,()=>__gameQA.game.qa.skip());await qa(page,()=>__gameQA.game.qa.skip());
  await expect.poll(async()=>(await story(page)).phase).toBe('ending');
- await expect.poll(()=>api.scores.length).toBe(1);
- expect(api.scores[0]).toMatchObject({run:'run-1',name:'Leitor Azul',token:'token-1',score:1,detail:{ending:1}});
  await expect(page.locator('#game-banner')).toContainText('1/8');
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sato-story-endings')))).toEqual([1]);
  await expect(options).toHaveCount(2);await expect(options.first()).toHaveText('Voltar à última escolha');
@@ -74,7 +70,6 @@ test('the 8-bit screen boots, types the story and branches to a ranked ending',a
  await options.first().click();await expect.poll(async()=>(await story(page)).node).toBe('me');
  await choices(page);await page.keyboard.press('1');await expect.poll(async()=>(await story(page)).node).toBe('free');
  await qa(page,()=>__gameQA.game.qa.skip());await qa(page,()=>__gameQA.game.qa.skip());
- await expect.poll(()=>api.scores.length).toBe(2);expect(api.scores[1]).toMatchObject({run:'run-2',score:2,detail:{ending:2}});
  expect((await story(page)).found).toEqual([1,2]);
  // The 3D robot stands beside the desk; the story is drawn on the computer's own screen.
  const robot=await qa(page,()=>__gameQA.rig.root.position.toArray());expect(robot[0]).toBeCloseTo(2.05,1);expect(robot[2]).toBeCloseTo(-1.55,1);
@@ -103,11 +98,11 @@ test('the timer picks the highlighted choice and can be turned off on the title 
 test('production on fire sends the robot to defend the lab',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);await begin(page);
  await qa(page,()=>__gameQA.game.qa.go('fire'));await qa(page,()=>__gameQA.game.qa.skip());await qa(page,()=>__gameQA.game.qa.skip());
- await expect.poll(async()=>(await story(page)).phase).toBe('ending');await expect.poll(()=>api.scores.length).toBe(1);
+ await expect.poll(async()=>(await story(page)).phase).toBe('ending');expect(api.scores).toEqual([]);
  await expect(page.locator('.story-option').nth(2)).toHaveText('Defender o lab');
  await page.locator('.story-option').nth(2).click();
  await expect(page.locator('#home')).toHaveAttribute('data-scenario','lab',{timeout:30000});
- await expect(page.locator('#game-dialog')).toBeVisible({timeout:30000});await expect(page.locator('#game-title')).toHaveText('Teste de combate');
+ await expect(page.locator('#game-layer')).toHaveAttribute('data-kind','combat',{timeout:30000});await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-layer-title')).toHaveText('Teste de combate');
  expect(errors).toEqual([]);
 });
 

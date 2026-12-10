@@ -138,3 +138,44 @@ html,#home{--scroll-thumb-fallback:rgb(150 160 165/.4)}
    when the edge reaches them (--wave-delay, set per part). */
 #scheme-wave{position:absolute;inset:0;z-index:0;width:100%;height:100%;pointer-events:none}
 .wave-fade,.wave-fade :not(.scheme-icon,.scheme-icon *){transition-property:background-color,color,fill,stroke,box-shadow,border-color,outline-color,text-decoration-color;transition-duration:.4s;transition-timing-function:ease;transition-delay:var(--wave-delay,0s)}
+
+/* ---- Playable mode ------------------------------------------------------
+   Springs from linear(): a soft one for movement, a livelier one for pops. */
+#home{
+ --spring:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017 19.4%,1.067,1.099 24.3%,1.108 26%,1.1,1.077 30.6%,1.002 38.8%,.976 43.9%,.968 48.8%,.976 56.1%,1.002 70.3%,1.002 79.5%,1);
+ --spring-soft:linear(0,0.020 2.5%,0.073 5%,0.148 7.5%,0.236 10%,0.331 12.5%,0.426 15%,0.519 17.5%,0.606 20%,0.685 22.5%,0.756 25%,0.817 27.5%,0.869 30%,0.913 32.5%,0.948 35%,0.977 37.5%,0.998 40%,1.014 42.5%,1.025 45%,1.033 47.5%,1.037 50%,1.038 52.5%,1.038 55%,1.036 57.5%,1.034 60%,1.030 62.5%,1.027 65%,1.023 67.5%,1.020 70%,1.016 72.5%,1.013 75%,1.010 77.5%,1.008 80%,1.006 82.5%,1.004 85%,1.002 87.5%,1.001 90%,1.000 92.5%,1.000 95%,0.999 97.5%,1 100%);
+ --pop:linear(0,.016 .5%,.06 1%,.226 2%,1.116 5.4%,1.375 6.6%,1.527 7.7%,1.565 8.2%,1.585 8.8%,1.581 9.3%,1.559 9.8%,1.458 10.9%,.937 14.3%,.784 15.5%,.693 16.6%,.67 17.1%,.657 17.7%,.671 18.7%,.729 19.8%,1.042 23.3%,1.13 24.5%,1.182 25.6%,1.201 26.7%,1.192 27.7%,1.156 28.8%,.977 32.2%,.925 33.4%,.894 34.5%,.882 35.6%,.887 36.6%,.907 37.7%,1.045 42.4%,1.069 44.5%,1.059 46.3%,.979 50.9%,.96 53.4%,.966 55.3%,1.013 59.9%,1.024 62.3%,.986 71.2%,1.008 79.9%,.995 88.9%,1);
+}
+/* Play / pause. Coming and going it opens or closes its own room in the bar:
+   the bar keeps its size, the field gives way and the buttons glide over. */
+#home-explore rect{fill:currentColor;stroke:none}
+#home-explore{overflow:hidden;padding:0;min-width:0}
+@media (prefers-reduced-motion:no-preference){
+ #home-explore{transition-property:width,opacity,scale,display,background,color;transition-duration:.6s,.2s,.6s,.6s,.2s,.2s;transition-timing-function:var(--spring),ease,var(--spring),linear,ease,ease;transition-behavior:allow-discrete}
+ #home-explore[hidden]{display:none;width:0;opacity:0;scale:.5}
+ @starting-style{#home-explore:not([hidden]){width:0;opacity:0;scale:.5}}
+}
+/* The bar keeps its right edge, so shrinking to pause + settings pulls in
+   from the left (and grows back out to the left). */
+#home-chat{--chat-w:min(640px,calc(100% - 24px));width:var(--chat-w)}
+@media (max-width:700px){#home-chat{--chat-w:calc(100% - 16px)}}
+#home:is([data-exploring],[data-chat-morph]) #home-chat{left:auto;right:calc((100% - var(--chat-w))/2);transform:none}
+#home[data-chat-morph] .home-composer{overflow:hidden}
+#home[data-chat-morph] .composer-row{justify-content:flex-end}
+
+/* A game nearby: only a gamepad. Tapped, it flies to the top-right corner
+   and turns into the X that leaves the game (not the playable mode). */
+#home #home-interact{bottom:184px;left:50%;translate:-50% 0;display:grid;place-items:center;width:58px;height:58px;padding:0;border-radius:50%;color:var(--accent)}
+#home-interact svg{grid-area:1/1;width:30px;height:30px;transition:opacity .25s ease,rotate .45s var(--spring),scale .45s var(--spring)}
+#home-interact .interact-x{width:22px;height:22px;opacity:0;rotate:-90deg;scale:.4}
+#home #home-interact[data-state=quit]{top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));bottom:auto;left:auto;translate:none;width:42px;height:42px;color:var(--ink)}
+#home-interact[data-state=quit] .interact-pad{opacity:0;rotate:90deg;scale:.4}
+#home-interact[data-state=quit] .interact-x{opacity:1;rotate:0deg;scale:1}
+@media (prefers-reduced-motion:no-preference){
+ #home-interact{transition-property:opacity,scale,display;transition-duration:.25s,.5s,.5s;transition-timing-function:ease,var(--pop),linear;transition-behavior:allow-discrete}
+ #home-interact[hidden]{display:none;opacity:0;scale:.4}
+ @starting-style{#home-interact:not([hidden]){opacity:0;scale:.4}}
+}
+#game-layer #game-quit{border-radius:50%;width:42px;height:42px}
+/* While a game is open the corner belongs to its X. */
+#home[data-game-session] #home-scheme{opacity:0;pointer-events:none}

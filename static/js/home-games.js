@@ -21,7 +21,7 @@ async function api(path,body){
  return data;
 }
 
-export function createHomeGames({home,scene,audio,defend=()=>{}}){
+export function createHomeGames({home,scene,audio,defend=()=>{},onLeave=()=>{}}){
  const $=id=>document.getElementById(id);
  const layer=$('game-layer'),dialog=$('game-dialog'),form=$('game-form'),name=$('game-name'),status=$('game-status');
  let game=null,run=null,kind='archery',hintTimer=0;
@@ -43,7 +43,11 @@ export function createHomeGames({home,scene,audio,defend=()=>{}}){
    $('game-board-empty').hidden=entries.length>0;
   }catch{list.replaceChildren();$('game-board-empty').hidden=false;$('game-board-empty').textContent=t('Ranking indisponível agora.');}
  }
+ // For now a game starts straight away: no name, no ranking. The ranking
+ // dialog below stays for when it comes back (RANKING=true).
+ const RANKING=false;
  function open({result=null,kind:next=kind}={}){
+  if(!RANKING){if(game)return;setKind(next);play({name:'',offline:true});return;}
   if(dialog.open)return;if(!game)setKind(next);
   const player=storedPlayer();if(!name.value)name.value=player?.name||'';
   $('game-result').hidden=!result;dialog.dataset.result=String(!!result);
@@ -75,7 +79,7 @@ export function createHomeGames({home,scene,audio,defend=()=>{}}){
    if(!game){
    home.dataset.game=kind;layer.hidden=false;
    const controller=await scene.startGame(kind,{layer,sound:(name,options)=>audio.ui?.(name,options),onHud:hud,onHit:pop,onBanner:banner,onEnd:result=>finish(player,result),onEnding:result=>record(result),onDefend:()=>{end();defend();}});
-   if(!controller){end();setStatus(t('Não deu para começar agora.'),true);return;}
+   if(!controller){end();if(RANKING)setStatus(t('Não deu para começar agora.'),true);else banner(t('Não deu para começar agora.'));return;}
    game={controller,running:false};
   }
   run=player.offline?null:await api(`/api/games/${kind}/runs`,{}).then(data=>data.run).catch(()=>null);
@@ -102,7 +106,11 @@ export function createHomeGames({home,scene,audio,defend=()=>{}}){
   label.style.left=`${x}px`;label.style.top=`${y}px`;layer.append(label);setTimeout(()=>label.remove(),950);
  }
  async function finish(player,result){
-  if(!game)return;game.running=false;$('game-final').textContent=result.score.toLocaleString();
+  if(!game)return;game.running=false;
+  // Without the ranking the score shows in the middle and the game hands the
+  // scene back to the playable mode.
+  if(!RANKING){const done=game;banner(t('Pontuação: {score}').replace('{score}',kind==='story'?`${result.score}/8`:result.score.toLocaleString()),2.4);setTimeout(()=>{if(game===done)end();},2400);return;}
+  $('game-final').textContent=result.score.toLocaleString();
   let message=t('Sua pontuação não entrou no ranking (servidor indisponível).');
   if(run&&!player.offline){
    try{const saved=await api(`/api/games/${kind}/scores`,{run,name:player.name,token:player.token,score:result.score,detail:result.detail});
@@ -130,8 +138,9 @@ export function createHomeGames({home,scene,audio,defend=()=>{}}){
  }
  // Leaving: the robot puts the bow down and the page comes back.
  function end(){
-  clearTimeout(hintTimer);clearTimeout(bannerTimer);$('game-banner').textContent='';if(!game&&!home.dataset.game)return;
-  game=null;run=null;scene.stopGame();layer.hidden=true;delete home.dataset.game;layer.querySelectorAll('.game-pop').forEach(el=>el.remove());$('game-countdown').textContent='';
+  clearTimeout(hintTimer);clearTimeout(bannerTimer);$('game-banner').textContent='';if(dialog.open)dialog.close();
+  if(game||home.dataset.game){game=null;run=null;scene.stopGame({keepPlace:home.dataset.gameSession==='true'});layer.hidden=true;delete home.dataset.game;layer.querySelectorAll('.game-pop').forEach(el=>el.remove());$('game-countdown').textContent='';}
+  onLeave();
  }
  $('game-quit').addEventListener('click',()=>{if(game)game.running=false;end();});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&game?.running&&!dialog.open){event.preventDefault();game.running=false;end();}});
