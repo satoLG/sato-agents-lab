@@ -25,10 +25,10 @@ const PITCH=.34;
 export function createHomeNavigation(container,rig,camera,{getEnvironment,onChange}){
  const home=container.closest('#home'),stick=document.getElementById('home-joystick'),knob=stick.firstElementChild;
  const keys=new Set(),axis={x:0,y:0},pointers=new Map(),target=new T.Vector3(),desired=new T.Vector3(),front=new T.Vector3(),orbit=new T.Vector3(),aim=new T.Vector3();
- let active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,lift=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,boom=ZOOM.start,zoom=ZOOM.start,pinch=null;
+ let held=false,active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,lift=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,boom=ZOOM.start,zoom=ZOOM.start,pinch=null;
  const listeners=[];
  const listen=(el,event,fn,options)=>{el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));};
- const controls=()=>!document.querySelector('dialog[open]')&&home.dataset.history!=='true'&&!document.hidden&&!document.activeElement?.matches('input,textarea,[contenteditable=true]');
+ const controls=()=>!held&&!document.querySelector('dialog[open]')&&home.dataset.history!=='true'&&!document.hidden&&!document.activeElement?.matches('input,textarea,[contenteditable=true]');
  const background=event=>!event.target.closest('button,a,input,textarea,dialog,#home-chat,#home-history,#home-speech');
  function reset(){keys.clear();pointers.clear();pinch=null;axis.x=axis.y=0;stickPointer=null;stick.hidden=true;knob.style.transform='';speed=0;container.dataset.moving='false';}
  function setActive(value){
@@ -94,8 +94,16 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  // Safari's own pinch would zoom the page instead.
  for(const type of ['gesturestart','gesturechange'])listen(document,type,event=>{if(active||home.dataset.game)event.preventDefault();},{passive:false});
  listen(home,'contextmenu',event=>{if(active&&background(event))event.preventDefault();});
+ // Held (while the robot opens a portal) the playable mode stays on, but
+ // nothing moves the robot or the camera; let go, the camera is taken from
+ // wherever it was left, so nothing jumps.
+ function hold(value){
+  held=!!value;reset();if(held||!active)return;
+  yaw=viewYaw=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);
+  boom=Math.hypot(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z)/Math.cos(lift);
+ }
  function update(dt){
-  const environment=getEnvironment();speed=0;
+  const environment=getEnvironment();speed=0;if(held)return speed;
   if(active&&environment){
    const area=environment.navigation,view=cameraArea(area),a=controls()?axis.x+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')):0;
    const b=controls()?axis.y+Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')):0;
@@ -164,5 +172,5 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix();}
   camera.lookAt(target);camera.updateMatrixWorld(true);
  }
- return {setActive,get active(){return active;},get speed(){return speed;},get travelAngle(){return travelAngle;},get returning(){return returning;},get facingYaw(){return frontYaw+.12;},get zoom(){return zoom;},update,frameFront,reset,resetFront(){frontYaw=0;returning=false;},dispose(){reset();listeners.forEach(remove=>remove());}};
+ return {setActive,hold,get held(){return held;},get active(){return active;},get speed(){return speed;},get travelAngle(){return travelAngle;},get returning(){return returning;},get facingYaw(){return frontYaw+.12;},get zoom(){return zoom;},update,frameFront,reset,resetFront(){frontYaw=0;returning=false;},dispose(){reset();listeners.forEach(remove=>remove());}};
 }

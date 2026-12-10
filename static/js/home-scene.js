@@ -73,6 +73,34 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const SIDES=24,reveal=Array.from({length:SIDES+1},()=>new T.Plane()),revealShape=reveal.map(()=>new T.Plane()),revealIdle=()=>reveal[0].set(T.Object3D.DEFAULT_UP,1e6);
  revealIdle();
  const portal=createPortal(world);
+ // Opening a portal: the robot turns to the camera and gathers a ball of blue
+ // energy between its hands while the next scenario gets ready; the ball then
+ // flies over its head and becomes the rift behind it.
+ const orb=new T.Group();orb.name='portal-orb';orb.visible=false;world.add(orb);
+ for(const [radius,color,opacity] of [[.11,'#e6f8ff',1],[.2,'#6cc8ff',.55],[.34,'#2f8dff',.25]]){
+  const glow=new T.Mesh(new T.SphereGeometry(radius,20,14),new T.MeshBasicMaterial({color,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false}));glow.renderOrder=20;orb.add(glow);
+ }
+ let charge=null;const orbAt=new T.Vector3();
+ const turnTo=(from,to)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from));
+ function holdOrb(scale){
+  const yaw=rig.root.rotation.y;orbAt.set(rig.root.position.x+Math.sin(yaw)*1.02,rig.root.position.y+.78,rig.root.position.z+Math.cos(yaw)*1.02);
+  orb.position.copy(orbAt);orb.scale.setScalar(Math.max(.001,scale));
+ }
+ function startCharge(){
+  if(charge||transition||reduced.matches||!rig.root.visible||arrival)return;
+  charge={at:time};if(navigation.active)navigation.hold(true);
+  rig.gesture('charge',600);rig.face.mood('wide',600);orb.visible=true;holdOrb(.01);
+ }
+ function endCharge(){
+  if(!charge)return;charge=null;orb.visible=false;rig.gesture('sides');rig.face.mood('normal');
+  if(!transition&&navigation.held)navigation.hold(false);
+ }
+ function updateCharge(dt){
+  if(!charge)return;const age=time-charge.at;
+  // Exploring, the robot turns to the camera where it stands; the camera stays.
+  if(navigation.active){const face=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);rig.root.rotation.y+=(turnTo(rig.root.rotation.y,face)-rig.root.rotation.y)*(1-Math.exp(-dt*7));}
+  holdOrb(smooth(age/1.1)*(1+.08*Math.sin(age*14))+.15*smooth(age/.2));
+ }
  // Whether the rift already spans every screen corner, using the shader's own
  // ellipse (see home-portal.js) with room for its jitter and torn rows.
  const corner=new T.Vector3(),riftNormal=new T.Vector3(),ray=new T.Ray(),riftPlane=new T.Plane();
@@ -114,6 +142,38 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // the companion and the chute never carry these planes.
  function prepareReveal(set){
   set.root.traverse(o=>{for(const m of [o.material].flat())if(m){m.clippingPlanes=reveal;m.clipIntersection=true;}});
+ }
+ // compileAsync builds programs with whatever clipping state the last frame
+ // left, not the planes each material carries, so the programs actually used
+ // were built only on first draw: in the middle of a crossing, a long stall.
+ // Each new scenario is instead drawn into a single pixel, a few materials at
+ // a time over several frames, before its portal opens.
+ const warming=[];
+ // The companion, the rift and its pieces are drawn in every world, so they
+ // are warmed with each world's fog too.
+ const drawables=(...roots)=>{const list=[];for(const root of roots)root.traverse(o=>{if(o.isMesh||o.isPoints||o.isLine)list.push(o);});return list;};
+ function warmSet(kind,set){
+  const groups=new Map();
+  for(const root of [set.root,set.skybox,rig.root,portal.group,revealFloor])root.traverse(o=>{if(!(o.isMesh||o.isPoints||o.isLine))return;const key=[o.material].flat().map(m=>m?.uuid).join();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o);});
+  return new Promise(resolve=>warming.push({kind,set,groups:[...groups.values()],resolve}));
+ }
+ function warmDraw(meshes,fog){
+  const hidden=[];for(const child of world.children)if(!child.isLight&&child.visible){hidden.push(child);child.visible=false;}
+  const shown=[];for(const mesh of meshes){let o=mesh;while(o&&o!==world){if(!o.visible){o.visible=true;shown.push(o);}o=o.parent;}}
+  const culled=meshes.map(mesh=>mesh.frustumCulled);for(const mesh of meshes)mesh.frustumCulled=false;
+  const before=world.fog;world.fog=fog;renderer.setScissor(0,0,1,1);renderer.setScissorTest(true);
+  try{renderer.render(world, camera);}finally{renderer.setScissorTest(false);world.fog=before;meshes.forEach((mesh,i)=>{mesh.frustumCulled=culled[i];});for(const o of shown)o.visible=false;for(const child of hidden)child.visible=true;}
+ }
+ function warmStep(){
+  const job=warming[0];if(!job)return;const start=performance.now();
+  // Every sibling of the meshes below the set's root is hidden for the draw.
+  const all=job.groups.flat();
+  while(job.groups.length&&performance.now()-start<8){
+   const group=job.groups.shift(),others=all.filter(mesh=>!group.includes(mesh)&&mesh.visible);
+   for(const mesh of others)mesh.visible=false;
+   try{warmDraw(group,looks[job.kind].fog);}finally{for(const mesh of others)mesh.visible=true;}
+  }
+  if(!job.groups.length){warming.shift();job.resolve();}
  }
  const frontPosition=new T.Vector3(),frontTarget=new T.Vector3();
  // Entering or leaving exploration never cuts: the first frame repeats the
@@ -188,7 +248,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
    if(container.dataset.arrival!=='rise')rig.face.mood('happy',1.4);stage('rise');const p=smooth((age-3.35)/1.25),crouch=1-p;rig.root.position.y=-.05*crouch;rig.hips.position.y=.54-.12*crouch;rig.spine.rotation.x=.18*crouch;rig.spine.rotation.z=-.13*crouch;
    for(const leg of rig.legs){leg.upper.rotation.x=-.7*crouch;leg.lower.rotation.x=1.05*crouch;leg.ankle.rotation.x=-.35*crouch;}
    rig.gesture('sides');
-  }else{arrival=null;chute.visible=false;stage('settled');arrivalResolve?.();return;}
+  }else{arrival=null;chute.visible=false;stage('settled');arrivalResolve?.();setTimeout(preload,2500);return;}
   if(age>2.65)chute.position.y=3.05+5*smooth((age-2.65)/1.9);
  }
  function pose(dt){
@@ -253,16 +313,23 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(transition){crossPortal();return;}
   if(currentScenario===desiredScenario)return;
   // Without motion, or before the companion has landed, the swap is instant.
-  if(reduced.matches||!rig.root.visible){sets.get(currentScenario)?.setLevel(0);activateScenario(desiredScenario);sets.get(desiredScenario)?.setLevel(1);return;}
-  if(arrival||navigation.active||navigation.returning)return;
+  if(reduced.matches||!rig.root.visible){endCharge();const keep=navigation.active;sets.get(currentScenario)?.setLevel(0);activateScenario(desiredScenario,{keep});sets.get(desiredScenario)?.setLevel(1);return;}
+  if(arrival||navigation.returning)return;
+  // Even a scenario already loaded gets a short charge first.
+  if(!charge)startCharge();if(charge&&time-charge.at<.6)return;
   openPortal(desiredScenario);
  }
  // The rift opens behind the companion, as seen from the camera, and the next
  // world is parked so that its origin lies just beyond it.
  function openPortal(to){
-  const next=sets.get(to),yaw=navigation.facingYaw-.12,start=rig.root.position.clone().setY(0),back=new T.Vector3(0,0,-1).applyAxisAngle(UP,yaw);
+  // The rift opens behind the robot as seen from the camera, wherever the
+  // camera is (exploring, it does not swing round to the front).
+  const start=rig.root.position.clone().setY(0),exploring=navigation.active;
+  const yaw=exploring?Math.atan2(camera.position.x-start.x,camera.position.z-start.z):navigation.facingYaw-.12;
+  const next=sets.get(to),back=new T.Vector3(0,0,-1).applyAxisAngle(UP,yaw);
   const floorFrom=sets.get(currentScenario)?.groundHeight?.(start.x,start.z)||0,floorTo=next?.groundHeight?.(0,0)||0;
-  transition={to,at:time,yaw,start,back,floorFrom,floorTo,camera:camera.position.clone(),stage:'',inNext:false,inFrom:true,coverAt:null};
+  transition={to,at:time,yaw,start,back,floorFrom,floorTo,camera:camera.position.clone(),stage:'',inNext:false,inFrom:true,coverAt:null,exploring,face:yaw+.12,turnFrom:rig.root.rotation.y,orbFrom:orb.visible?orb.position.clone():null,orbScale:orb.scale.x};
+  charge=null;
   portal.place(start.x+back.x*GAP,floorFrom+PORTAL_Y,start.z+back.z*GAP,yaw,floorFrom);
   if(next){next.root.position.copy(start).addScaledVector(back,DEPTH);next.root.rotation.y=next.skybox.rotation.y=yaw;}
   reaction=null;container.dataset.reaction='idle';home.dataset.portal=to;rig.face.mood('wide',ENTER+.2);rig.gesture('up',ENTER);portalStage('open');
@@ -278,7 +345,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   portal.set({open,time,tear:0,glow:1-dive*.55});
   const depth=DEPTH*enter,turn=Math.PI*(smooth((age-.12)/.45)+smooth((age-DIVE-.05)/.6));
   rig.root.position.set(tr.start.x+tr.back.x*depth,tr.floorFrom+(tr.floorTo-tr.floorFrom)*enter+Math.sin(Math.PI*enter)*HOP+Math.sin(time*1.65)*.045,tr.start.z+tr.back.z*depth);
-  rig.root.rotation.y=navigation.facingYaw+turn;
+  rig.root.rotation.y=turnTo(tr.turnFrom,tr.face)+(tr.face-turnTo(tr.turnFrom,tr.face))*smooth(age/.3)+turn;
+  // The ball of energy arcs over the robot's head into the opening rift.
+  if(tr.orbFrom){const fly=smooth(age/.6);orb.visible=fly<1;orb.position.lerpVectors(tr.orbFrom,portal.group.position,fly);orb.position.y+=Math.sin(Math.PI*fly)*.9;orb.scale.setScalar(Math.max(.001,tr.orbScale*(1-fly*.85)));}
   // Each world draws the companion while any part of it is on its side.
   tr.inNext=depth>GAP-.95;tr.inFrom=depth<GAP+.95;
   camera.position.copy(tr.camera).addScaledVector(tr.back,DEPTH*dive);camera.position.y+=(tr.floorTo-tr.floorFrom)*dive;camera.updateMatrixWorld(true);
@@ -293,9 +362,15 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  }
  function arrivePortal(){
   const tr=transition,next=sets.get(tr.to);sets.get(currentScenario)?.setLevel(0);
-  if(next){next.root.position.set(0,0,0);next.root.rotation.y=next.skybox.rotation.y=0;}
+  // The camera moves with the next world as it is put back at the origin, so
+  // the view after the crossing is exactly the last one inside it.
+  if(next){
+   camera.position.sub(next.root.position).applyAxisAngle(UP,-next.root.rotation.y);camera.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(UP,-next.root.rotation.y));camera.updateMatrixWorld(true);
+   next.root.position.set(0,0,0);next.root.rotation.y=next.skybox.rotation.y=0;
+  }
+  orb.visible=false;
   portalStage('arrive');transition=null;portal.group.visible=portal.eraser.visible=revealFloor.visible=false;portal.below=false;revealIdle();rig.root.visible=true;delete home.dataset.portal;
-  activateScenario(tr.to);next?.setLevel(1);
+  activateScenario(tr.to,{keep:tr.exploring});next?.setLevel(1);rig.gesture('sides');rig.face.mood('normal');
  }
  // Two passes while a rift is open: the next world, then the current one
  // around the rift. The second pass is the frame's regular draw.
@@ -312,7 +387,13 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   }
   renderer.autoClear=false;renderer.clearDepth();if(tr.cut>0)sweep.setFromNormalAndCoplanarPoint(sweepPoint.copy(tr.back).negate(),tr.sweepAt);
  }
- function activateScenario(kind){navigation.setActive(false);navigation.resetFront();rig.root.position.set(0,0,0);rig.root.rotation.y=.12;currentScenario=kind;applyLook(kind);container.dataset.scenario=kind;home.dataset.scenario=kind;resizePending=true;nearby(null);onScenario?.(kind,sets.has(kind),sets.get(kind)?.game||null);}
+ function activateScenario(kind,{keep=false}={}){
+  // Arriving in the playable mode it carries on, the camera taken from where
+  // the crossing left it; a scenario without ground to walk ends it.
+  const walkable=sets.has(kind);
+  if(keep&&walkable){rig.root.position.set(0,0,0);rig.root.rotation.y=.12;currentScenario=kind;navigation.hold(false);navigation.resetFront();}
+  else{navigation.hold(false);navigation.setActive(false);navigation.resetFront();}
+  rig.root.position.set(0,0,0);rig.root.rotation.y=.12;currentScenario=kind;applyLook(kind);container.dataset.scenario=kind;home.dataset.scenario=kind;resizePending=true;nearby(null);onScenario?.(kind,sets.has(kind),sets.get(kind)?.game||null);}
  // While exploring, the closest interactive object within reach (the room's
  // book) is offered to the page, which shows the prompt and handles E/tap.
  function nearby(id){if(near===id)return;near=id;sets.get(currentScenario)?.highlight?.(id);container.dataset.near=id||'';onNear?.(id);}
@@ -322,34 +403,48 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   for(const item of set.interactions){const d=Math.hypot(item.position.x-p.x,item.position.z-p.z);if(d<item.radius&&d<distance){best=item.id;distance=d;}}
   nearby(best);
  }
+ // A scenario is built, compiled and warmed (see warmSet) once, then kept.
+ function loadSet(kind){
+  if(kind==='black'||sets.has(kind))return Promise.resolve(sets.get(kind));
+  if(!pendingSets.has(kind))pendingSets.set(kind,(async()=>{
+   const {createMiniEnvironment}=await import('./home-environments.js');if(disposed)return;
+   const set=await createMiniEnvironment(kind,art);if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale,bufferWidth,bufferHeight);world.add(set.root,set.skybox);
+   const fog=world.fog;world.fog=looks[kind].fog;const compiled=renderer.compileAsync(set.root,camera,world);world.fog=fog;
+   await compiled;if(disposed){disposeSet(set);return;}
+   await warmSet(kind,set);if(disposed){disposeSet(set);return;}sets.set(kind,set);return set;
+  })().finally(()=>pendingSets.delete(kind)));
+  return pendingSets.get(kind);
+ }
+ // Once the robot has landed, the other scenarios load one by one while the
+ // page is idle, so a portal rarely waits.
+ let preloading=null;
+ function preload(){
+  if(preloading||disposed)return;
+  const idle=fn=>('requestIdleCallback' in window?requestIdleCallback(fn,{timeout:4000}):setTimeout(fn,600));
+  preloading=(async()=>{for(const kind of ['room','lab','forest']){await new Promise(done=>idle(done));if(disposed)return;try{await loadSet(kind);}catch{}}})();
+ }
  async function setScenario(kind,{immediate=false}={}){
   if(!['black','room','lab','forest'].includes(kind))throw new Error('Cenário inválido.');
   stopMimic();stopGame();
-  navigation.setActive(false);
   const revision=++scenarioRevision;
-  if(kind!=='black'&&!sets.has(kind)){
-   if(!pendingSets.has(kind))pendingSets.set(kind,(async()=>{
-    const {createMiniEnvironment}=await import('./home-environments.js');if(disposed)return;
-    const set=await createMiniEnvironment(kind,art);if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale,bufferWidth,bufferHeight);world.add(set.root,set.skybox);
-    // Compile against the destination's fog so the crossing does not stall.
-    const fog=world.fog;world.fog=looks[kind].fog;const compiled=renderer.compileAsync(set.root,camera,world);world.fog=fog;
-    await compiled;if(disposed){disposeSet(set);return;}sets.set(kind,set);
-   })().finally(()=>pendingSets.delete(kind)));
-   // While the scenario loads the robot spins its arms like propellers.
-   if(!reduced.matches&&!arrival&&!transition){rig.gesture('props',30);rig.face.mood('wide',30);}
-   try{await pendingSets.get(kind);}finally{if(!transition){rig.gesture('sides');rig.face.mood('normal');}}
-  }
+  // The playable mode carries on into the next scenario; the robot gathers
+  // the portal's energy while it loads.
+  if(kind!==currentScenario&&!immediate)startCharge();
+  try{await loadSet(kind);}catch(error){if(revision===scenarioRevision)endCharge();throw error;}
   if(disposed||revision!==scenarioRevision)return false;
-  desiredScenario=kind;
-  if(immediate&&!transition){sets.get(currentScenario)?.setLevel(0);activateScenario(kind);sets.get(kind)?.setLevel(1);renderer.render(world,camera);}
+  desiredScenario=kind;if(kind===currentScenario)endCharge();
+  if(immediate&&!transition){endCharge();sets.get(currentScenario)?.setLevel(0);activateScenario(kind);sets.get(kind)?.setLevel(1);renderer.render(world,camera);}
   return true;
  }
  function render(stamp){
   if(disposed)return;frame=requestAnimationFrame(render);if(document.hidden){last=stamp;return;}
-  if(stamp-last<1000/30&&!resizePending)return;const dt=Math.min(.06,(stamp-last)/1000||.033);last=stamp;time+=dt;
+  // 30 frames a second at rest; 60 while something moves on its own (the
+  // tube, a portal, the playable mode, a game).
+  const fps=arrival||transition||charge||navigation.active||game?60:30;
+  if(stamp-last<1000/fps-2&&!resizePending)return;const dt=Math.min(.06,(stamp-last)/1000||.033);last=stamp;time+=dt;
   // Navigation keeps steering its own camera; only the drawn frame blended.
   if(blend.restore){apply(goal);blend.restore=false;}
-  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);updateNight(dt);updateScenario(dt);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);updateNature(time,reduced.matches);sets.get(currentScenario)?.tick(reduced.matches?0:time);
+  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);updateNight(dt);updateCharge(dt);updateScenario(dt);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);updateNature(time,reduced.matches);sets.get(currentScenario)?.tick(reduced.matches?0:time);
   // Adapt fill resolution to sustained speed, never the CSS size. The loop
   // targets 30 fps. Each window of 30 frames is judged by its median, so a
   // page hiccup (loading, a theme switch) never costs sharpness. Two slow
@@ -366,7 +461,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   }
   if(!game)blend.restore=blendCamera();
   aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0});
-  drawPortal();
+  warmStep();drawPortal();
   renderer.render(world,camera);report();
  }
  // A scenario's mini game takes over the robot, the camera and the input
@@ -398,7 +493,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function look(event){if(navigation.active||event.target.closest('dialog'))return;const bounds=container.getBoundingClientRect(),head=project(0,1.2,.4);lookYaw=T.MathUtils.clamp((event.clientX-bounds.left-head.x)/Math.max(100,bounds.width*.4),-.3,.3);lookPitch=T.MathUtils.clamp((head.y-event.clientY+bounds.top)/Math.max(100,bounds.height*.4),-.3,.3);rig.face.look(lookYaw/.3,lookPitch/.3);}
  function disposeSet(set){for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
- onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;await renderer.compileAsync(world,camera);rig.root.visible=false;chute.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
+ onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,chute,portal.group,revealFloor,orb),world.fog);rig.root.visible=false;chute.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
  return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get near(){return near;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
   stopMimic();stopGame();rig.face.dispose();disposed=true;arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});

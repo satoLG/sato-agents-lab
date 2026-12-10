@@ -210,7 +210,10 @@ function moveArms(rig,dt,{talk,reduced,moving}){
   const g=m.gesture,age=t-(m.gestureAt||0),style=POSES[m.pose];
   if(style){arm.lengthGoal=arm.widthGoal=1;arm.twistGoal=0;arm.target.copy(style.spots[i]);arm.shapeGoal=pick(style.shape,i,1);arm.aim=pick(style.aim,i,'hang');arm.reachGoal=pick(style.reach,i,1);arm.spin=pick(style.spin,i,0);arm.tumble=pick(style.tumble,i,0);}
   let goal=arm.target,rate=reduced?60:4.2,shape=arm.shapeGoal,pointing=arm.aim,tumble=arm.tumble,reach=arm.reachGoal;
-  if(g==='wave'&&arm.side>0){goal=v(.62+Math.sin(age*9)*.32,.75,.35);rate=12;pointing='out';shape=1;}
+  // Charging a portal: both hands close together in front, trembling
+  // around the ball of energy they hold.
+  if(g==='charge'){goal=v(arm.side*(.34+.05*Math.sin(age*13+arm.phase)),-.02+.05*Math.sin(age*9+arm.phase),1).normalize();rate=reduced?60:10;pointing='in';shape=.35;reach=1.05;}
+  else if(g==='wave'&&arm.side>0){goal=v(.62+Math.sin(age*9)*.32,.75,.35);rate=12;pointing='out';shape=1;}
   else if(g==='wave'){goal=SIDES[0];}
   else if(g==='dance'||g==='orbit'){
    const dance=g==='dance',speed=dance?5:2.2,length=(m.until||t+1)-(m.gestureAt||0),settle=Math.min(1,Math.max(0,(age-(length-.7))/.6)),eased=settle*settle*(3-2*settle),angle=age*speed+(arm.side<0?Math.PI:0);
