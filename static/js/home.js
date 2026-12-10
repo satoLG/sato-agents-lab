@@ -438,48 +438,68 @@ try{changeTheme(localStorage.getItem('sato-home-theme')||'cyan');}catch{}
 const schemeMeta=document.querySelector('meta[name="color-scheme"]'),darkQuery=matchMedia('(prefers-color-scheme: dark)'),schemeButton=$('home-scheme');
 const systemScheme=()=>darkQuery.matches?'dark':'light',renderedScheme=()=>schemeMeta.content==='light dark'?systemScheme():schemeMeta.content;
 const showScheme=()=>{schemeButton.dataset.scheme=renderedScheme();};
-// A second tap while the circle is still growing sends it back: the page
-// returns to the scheme it had, and a picture of the half-grown circle shrinks
-// into the button over it. Taps are ignored until that settles, so it never
-// ping-pongs without landing.
+// The page switches theme at once, live: the robot keeps moving and the glass
+// keeps its blur. Over the background only, a copy of the old one (its colour
+// and drawings, painted in the old scheme) opens a hole that grows from the
+// button; each piece of the UI eases into its new colours as the circle
+// reaches it. A second tap while it grows sends it back: the page returns
+// and the new background shrinks into the button. Taps then wait until it
+// settles, so it never ping-pongs without landing.
 let schemeSwitch=null;
 const storeScheme=target=>{try{if(target===systemScheme())localStorage.removeItem('sato-color-scheme');else localStorage.setItem('sato-color-scheme',target);}catch{}};
 const schemeValue=scheme=>scheme===systemScheme()?'light dark':scheme;
+const WAVE_PARTS=['.home-header .brand','#home-scheme','#home-history-toggle','#home-chat','#home-suggestions','#home-speech','#last-question','#chat-peek','#home-history','#home-explore-hint'];
+const cubicOut=t=>1-(1-t)**3,smooth=t=>t*t*(3-2*t);
+function waveLayer(scheme){
+ const art=$('home-art'),layer=document.createElement('div'),copy=art.cloneNode(true);
+ layer.id='scheme-wave';layer.setAttribute('aria-hidden','true');layer.style.colorScheme=scheme;
+ copy.removeAttribute('id');copy.className=art.className;copy.style.opacity=getComputedStyle(art).opacity;
+ layer.append(copy);art.after(layer);return layer;
+}
+// When the moving edge passes each part, that part starts its own fade.
+function scheduleParts(origin,arrival){
+ const root=document.documentElement;
+ for(const selector of WAVE_PARTS){const el=document.querySelector(selector);if(!el)continue;const box=el.getBoundingClientRect();if(!box.width&&!box.height){el.style.removeProperty('--wave-delay');continue;}
+  const d=Math.hypot(Math.min(Math.max(origin.x,box.left),box.right)-origin.x,Math.min(Math.max(origin.y,box.top),box.bottom)-origin.y);
+  el.style.setProperty('--wave-delay',`${Math.round(arrival(d))}ms`);}
+ root.dataset.schemeWave='';
+}
+function endWave(current){
+ if(schemeSwitch!==current)return;schemeSwitch=null;cancelAnimationFrame(current.frame);current.layer.remove();
+ setTimeout(()=>{if(schemeSwitch)return;delete document.documentElement.dataset.schemeWave;for(const selector of WAVE_PARTS)document.querySelector(selector)?.style.removeProperty('--wave-delay');},450);
+}
+function runWave(current,{from,to,duration,ease,mask}){
+ const start=performance.now();
+ const step=now=>{const t=Math.min(1,(now-start)/duration),r=from+(to-from)*ease(t);current.radius=r;
+  const {x,y}=current,m=mask(r,x,y);current.layer.style.maskImage=m;current.layer.style.webkitMaskImage=m;
+  if(t<1)current.frame=requestAnimationFrame(step);else endWave(current);};
+ step(start);
+}
 function setAppearance(pick,origin){
  const before=renderedScheme(),value=pick==='light'||pick==='dark'?pick:'light dark';
  const apply=()=>{schemeMeta.content=value;showScheme();};
  const after=value==='light dark'?systemScheme():value;
- if(!origin||before===after||!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return;}
- const {x,y}=origin,radius=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
- document.documentElement.dataset.schemeSwitching='';
- const transition=document.startViewTransition(apply),current={from:before,x,y,radius,animation:null,reversed:false};schemeSwitch=current;
- transition.ready.then(()=>{current.animation=document.documentElement.animate({clipPath:[`circle(0px at ${x}px ${y}px)`,`circle(${radius}px at ${x}px ${y}px)`]},{duration:1100,easing:'cubic-bezier(.3,.7,.3,1)',pseudoElement:'::view-transition-new(root)'});}).catch(()=>{});
- transition.finished.finally(()=>{if(schemeSwitch===current){schemeSwitch=null;delete document.documentElement.dataset.schemeSwitching;}});
+ if(!origin||before===after||matchMedia('(prefers-reduced-motion: reduce)').matches){apply();return;}
+ const {x,y}=origin,max=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)),duration=1100;
+ const current={from:before,x,y,max,radius:0,frame:0,reversed:false,started:performance.now(),layer:waveLayer(before)};schemeSwitch=current;
+ scheduleParts(origin,d=>duration*(1-Math.cbrt(Math.max(0,1-d/max))));apply();
+ runWave(current,{from:0,to:max,duration,ease:cubicOut,mask:(r,x,y)=>`radial-gradient(circle at ${x}px ${y}px,transparent ${r}px,#000 ${r+1}px)`});
 }
 function reverseAppearance(active){
- const progress=active.animation.effect.getComputedTiming().progress||0,start=active.radius*progress,{x,y}=active,root=document.documentElement;
- const back={reversed:true};schemeSwitch=back;storeScheme(active.from);root.dataset.schemeReverse='';
- const transition=document.startViewTransition(()=>{schemeMeta.content=schemeValue(active.from);showScheme();});
- transition.ready.then(()=>root.animate({clipPath:[`circle(${start}px at ${x}px ${y}px)`,`circle(0px at ${x}px ${y}px)`]},{duration:Math.max(380,800*progress),easing:'cubic-bezier(.5,0,.75,.4)',pseudoElement:'::view-transition-old(root)'})).catch(()=>{});
- transition.finished.finally(()=>{delete root.dataset.schemeReverse;if(schemeSwitch===back){schemeSwitch=null;delete root.dataset.schemeSwitching;}});
+ cancelAnimationFrame(active.frame);active.layer.remove();
+ const start=active.radius,duration=Math.max(380,800*start/active.max),back={...active,reversed:true,layer:waveLayer(renderedScheme())};schemeSwitch=back;
+ // The shrinking edge reaches a part at distance d when the radius falls to d.
+ const arrival=d=>{if(d>=start)return 0;let lo=0,hi=1;for(let i=0;i<20;i++){const mid=(lo+hi)/2;if(start*(1-smooth(mid))>d)lo=mid;else hi=mid;}return duration*hi;};
+ storeScheme(active.from);scheduleParts(active,arrival);schemeMeta.content=schemeValue(active.from);showScheme();
+ runWave(back,{from:start,to:0,duration,ease:smooth,mask:(r,x,y)=>`radial-gradient(circle at ${x}px ${y}px,#000 ${r}px,transparent ${r+1}px)`});
 }
-// While the circle grows the page is a picture laid over everything, so a
-// real tap lands on the document rather than the button: it is matched to the
-// button by where it lands.
-document.addEventListener('pointerdown',event=>{
- if(!schemeSwitch||event.target.closest?.('#home-scheme'))return;
- const box=schemeButton.getBoundingClientRect(),pad=10;
- if(event.clientX<box.left-pad||event.clientX>box.right+pad||event.clientY<box.top-pad||event.clientY>box.bottom+pad)return;
- event.preventDefault();toggleScheme();
-},true);
-schemeButton.addEventListener('click',()=>toggleScheme());
-function toggleScheme(){
+schemeButton.addEventListener('click',()=>{
  const active=schemeSwitch;
- if(active){if(!active.reversed&&active.animation?.playState==='running')reverseAppearance(active);return;}
+ if(active){if(!active.reversed)reverseAppearance(active);return;}
  const target=renderedScheme()==='dark'?'light':'dark',box=schemeButton.getBoundingClientRect();
  storeScheme(target);
  setAppearance(schemeValue(target)==='light dark'?'system':target,{x:box.left+box.width/2,y:box.top+box.height/2});
-}
+});
 window.addEventListener('storage',event=>{if(event.key==='sato-color-scheme')setAppearance(event.newValue);});
 darkQuery.addEventListener('change',showScheme);showScheme();
 // Scrollbars stay invisible until the element they belong to is actually scrolling.
