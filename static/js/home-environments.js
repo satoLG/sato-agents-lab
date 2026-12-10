@@ -3,6 +3,7 @@ import {createExteriorFade} from './lab-chamber-materials.js';
 import {batchStatic} from './lab-batch.js';
 import {pixelateTextures} from './retro-textures.js';
 import {addSeeThrough} from './see-through.js';
+import {addNight} from './scene-night.js';
 
 // Small cube faces form a real skybox, with a continuous horizon on every side.
 function createSkybox(kind){
@@ -56,9 +57,15 @@ export async function createMiniEnvironment(kind,art){
  const fade=createExteriorFade(root);fade(1);
  // The fade's copies belong to this scenario, so the see-through window
  // around the companion can be added to them in place.
- addSeeThrough(root);
+ addNight(root);addSeeThrough(root);
  const skybox=createSkybox(kind);
+ // The sky darkens toward its night tint as the theme turns dark; the
+ // crossing's own level multiplies it.
+ const skyNight=new T.Color(nature?.night?.sky||'#ffffff'),skyTint=new T.Color(1,1,1);let level=0;
+ const paintSky=()=>skybox.material.forEach(material=>material.color.copy(skyTint).multiplyScalar(level));
  return {root,skybox,navigation:nature?.navigation,groundHeight:nature?.groundHeight,interactions:nature?.interactions||[],game:nature?.game||null,
   setPixelScale(scale,width,height){nature?.setPixelScale?.(scale,width,height);},
-  highlight(id){nature?.highlight?.(id);},tick(t){nature?.tick?.(t);for(const m of markers){m.position.y=m.userData.base.y+Math.sin(t*2.6)*.16*m.scale.y;m.rotation.y=t*1.4;}},showMarkers(show){for(const m of markers)m.visible=show;},setLevel(level){fade(1-level);skybox.visible=level>.002;skybox.material.forEach(material=>material.color.setScalar(level));}};
+  highlight(id){nature?.highlight?.(id);},tick(t){nature?.tick?.(t);for(const m of markers){m.position.y=m.userData.base.y+Math.sin(t*2.6)*.16*m.scale.y;m.rotation.y=t*1.4;}},showMarkers(show){for(const m of markers)m.visible=show;},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
+  night:nature?.night||null,
+  setNight(amount,t){skyTint.setRGB(1,1,1).lerp(skyNight,amount);paintSky();nature?.setNight?.(amount,t);}};
 }
