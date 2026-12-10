@@ -43,7 +43,7 @@ const audio=createCompanionAudio(active=>{$('home-sound').setAttribute('aria-pre
 // wrapper never scales, or it would become the log's containing block mid-reveal.
 const juice=createHomeJuice($('home'),audio);
 const juiceOptions={'home-loading':{shrink:'.loading-core',burst:'.loading-core',particles:true},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card'},'home-sessions':{stagger:'.session-card'},'home-speech':{sound:'message'},'last-question':{sound:'message'},'chat-peek':{fade:false},'home-suggestions':{fade:false},'home-commands':{fade:false}};
-for(const el of document.querySelectorAll('#home [id]'))if(!['robot-touch','home-suggestions','home-commands','history-thread'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
+for(const el of document.querySelectorAll('#home [id]'))if(!['robot-touch','home-suggestions','home-commands','history-thread','home-explore','home-interact'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
 juice.watch(bubble.copy);
 createHomeWallpaper($('home'),$('home-art')).then(value=>{if(disposed)value.dispose();else{wallpaper=value;prepareBackgrounds();}}).catch(error=>console.warn('Wallpaper animation unavailable',error));
 const typing=createChatTypewriter(audio,()=>{measurePreviews();placeSpeech();historyScroll();schedulePreviewCollapse();});
@@ -399,14 +399,65 @@ const suggestions=createSuggestions($('home-suggestions'),{juice,onPick(id){
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')&&$('home-history').hidden)scene?.stopMimic();});
 $('robot-touch').addEventListener('click',()=>{if(scene?.exploring)return;const reaction=reactions[reactionIndex++%reactions.length];say(reaction.text,{reaction:reaction.kind});});
 $('home-sound').addEventListener('click',()=>audio.toggle());
-function explorationChanged(active){const button=$('home-explore');button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',active?t('Parar exploração'):t('Explorar cenário'));button.title=active?t('Parar exploração'):t('Explorar cenário');$('home-explore-hint').hidden=!active;$('home').toggleAttribute('data-exploring',active);if(active&&document.activeElement?.closest?.('#home-chat'))document.activeElement.blur();}
-$('home-explore').addEventListener('click',()=>scene?.setExploring(!scene.exploring));
+// Play folds the bar into pause + settings: the bar keeps its right edge and
+// pulls in from the left while the field fades out, with a spring. Pause
+// unfolds it the same way back. A game opened from the playable mode keeps
+// it: the camera leaves the robot, but the bar stays folded until pause.
+const LINEAR_EASE=CSS.supports('animation-timing-function','linear(0,1)'),easeVar=(name,fallback)=>LINEAR_EASE?getComputedStyle($('home')).getPropertyValue(name).trim():fallback;
+const SPRING_EASE=easeVar('--spring','cubic-bezier(.34,1.4,.64,1)'),SOFT_EASE=easeVar('--spring-soft','cubic-bezier(.3,1.1,.5,1)');
+let chatMorph=null;
+function morphChat(active){
+ const home=$('home'),chat=$('home-chat');chatMorph?.cancel();chatMorph=null;delete home.dataset.chatMorph;
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||!chat.checkVisibility()){home.toggleAttribute('data-exploring',active);return;}
+ // Both sizes are read with the bar right-anchored, so only its left edge moves.
+ home.dataset.chatMorph='measure';home.toggleAttribute('data-exploring',!active);const from=chat.getBoundingClientRect().width;
+ home.toggleAttribute('data-exploring',active);const to=chat.getBoundingClientRect().width;
+ if(Math.abs(from-to)<2){delete home.dataset.chatMorph;return;}
+ home.dataset.chatMorph=active?'enter':'leave';
+ const parts=[$('home-history-toggle'),$('home-form')];
+ if(active)parts.forEach(el=>el.animate([{opacity:1},{opacity:0}],{duration:140,fill:'forwards'}));
+ else parts.forEach(el=>el.animate([{opacity:0},{opacity:0,offset:.45},{opacity:1}],{duration:560,easing:'ease-out'}));
+ const animation=chat.animate([{width:`${from}px`},{width:`${to}px`}],{duration:active?620:720,easing:active?SPRING_EASE:SOFT_EASE});chatMorph=animation;
+ animation.finished.then(()=>{if(chatMorph!==animation)return;chatMorph=null;delete home.dataset.chatMorph;parts.forEach(el=>el.getAnimations().forEach(a=>a.cancel()));},()=>{parts.forEach(el=>el.getAnimations().forEach(a=>a.cancel()));});
+}
+function explorationChanged(active){
+ const home=$('home'),button=$('home-explore'),playing=active||home.dataset.gameSession==='true';
+ button.setAttribute('aria-pressed',String(playing));button.setAttribute('aria-label',playing?t('Parar exploração'):t('Explorar cenário'));button.title=playing?t('Parar exploração'):t('Explorar cenário');$('home-explore-hint').hidden=!active;
+ if(active&&document.activeElement?.closest?.('#home-chat'))document.activeElement.blur();
+ // In a game session the robot stops roaming but the playable mode goes on.
+ if(home.dataset.gameSession==='true'){home.toggleAttribute('data-exploring',true);return;}
+ morphChat(active);
+}
+$('home-explore').addEventListener('click',()=>{if($('home').dataset.gameSession==='true'){leaveGame({playing:false});return;}scene?.setExploring(!scene.exploring);});
 // Reaching the room's computer while exploring offers it: E or a tap turns it on.
 let interactTimer=0;
 let games=null;
 const interactLabel=id=>GAMES[id]?t(GAMES[id].play):'';
-function nearChanged(id){const button=$('home-interact');clearTimeout(interactTimer);button.hidden=!id;button.dataset.state='idle';button.dataset.target=id||'';button.querySelector('.interact-label').textContent=interactLabel(id);}
-function interact(){const button=$('home-interact');if(button.hidden)return;if(GAMES[button.dataset.target]){scene?.setExploring(false);games?.open({kind:button.dataset.target});}}
+function nearChanged(id){const button=$('home-interact');if($('home').dataset.gameSession==='true')return;clearTimeout(interactTimer);if(id)button.dataset.state='idle';button.hidden=!id;button.dataset.state='idle';button.dataset.target=id||'';button.querySelector('.interact-label').textContent=interactLabel(id);}
+// The gamepad flies to the top-right corner and turns into the X that
+// leaves the game; the game's own screen opens once it has landed.
+function interact(){
+ const button=$('home-interact'),home=$('home');if(button.hidden)return;
+ if(button.dataset.state==='quit'){leaveGame({playing:true});return;}
+ const kind=button.dataset.target;if(!GAMES[kind])return;
+ home.dataset.gameSession='true';clearTimeout(interactTimer);
+ const before=button.getBoundingClientRect();button.dataset.state='quit';button.setAttribute('aria-label',t('Sair do jogo'));const after=button.getBoundingClientRect();
+ scene?.setExploring(false);
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(!reduced)button.animate([{translate:`${before.left-after.left}px ${before.top-after.top}px`,scale:before.width/after.width},{translate:'0 0',scale:1}],{duration:620,easing:SPRING_EASE});
+ interactTimer=setTimeout(()=>{if(home.dataset.gameSession==='true')games?.open({kind});},reduced?0:520);
+}
+// Leaving a game returns to the playable mode where the robot stood, unless
+// it was pause that ended it.
+function leaveGame({playing}){
+ const home=$('home');if(home.dataset.gameSession!=='true')return;
+ delete home.dataset.gameSession;clearTimeout(interactTimer);
+ if(games?.playing||document.getElementById('game-dialog').open||home.dataset.game)games?.end();
+ // The X fades where it is; it only goes back to being a gamepad once gone.
+ const button=$('home-interact');button.hidden=true;button.removeAttribute('aria-label');setTimeout(()=>{if(button.hidden)button.dataset.state='idle';},320);
+ if(playing&&scene?.setExploring(true))return;
+ explorationChanged(false);
+}
 $('home-interact').addEventListener('click',interact);
 document.addEventListener('keydown',event=>{if(event.key.toLowerCase()==='e'&&!event.repeat&&scene?.exploring&&scene.near&&!event.target.closest('input,textarea,[contenteditable=true]')){event.preventDefault();interact();}});
 const settings=$('home-settings');let settingsRevision=0;juice.dialog(settings);
@@ -547,7 +598,7 @@ new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()
 function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);loadingBot.set(value);}
 async function start(){
  const chatReady=initializeChat();
- try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged});games=createHomeGames({home:$('home'),scene,audio,async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
+ try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged});games=createHomeGames({home:$('home'),scene,audio,onLeave:()=>leaveGame({playing:true}),async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
   // The site always opens on the light drawn wallpaper; heavier scenarios load when chosen.
   try{localStorage.removeItem('sato-home-scenario');localStorage.removeItem('sato-home-ascii');}catch{}
  }

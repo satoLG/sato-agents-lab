@@ -53,7 +53,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  }
  const editable=event=>event.target.closest('input,textarea,[contenteditable=true]');
  listen(window,'keydown',event=>{
-  if(!active||editable(event))return;if(event.key==='Escape'){setActive(false);return;}
+  if(!active||editable(event))return;if(event.key==='Escape'){if(!event.defaultPrevented)setActive(false);return;}
   if(!controls())return;const key=event.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){event.preventDefault();keys.add(key);}
  });
  listen(window,'keyup',event=>keys.delete(event.key.toLowerCase()));listen(window,'blur',reset);listen(document,'visibilitychange',reset);

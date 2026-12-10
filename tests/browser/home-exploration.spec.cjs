@@ -88,10 +88,19 @@ test('the bedroom is explorable and offers the computer within reach',async({pag
  await page.evaluate(()=>__homeQA.place(-2,4));await expect(interact).toBeHidden();
  // Walls and furniture stop the robot inside the room.
  await hold(page,'a',4000);const left=await sample(page);expect(left.position[0]).toBeGreaterThan(-6);
- // E at the computer opens the story's dialog and ends the exploration.
- await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toBeVisible();
- await page.keyboard.press('e');await expect(page.locator('#game-dialog')).toBeVisible();await expect(page.locator('#game-title')).toHaveText('Código-Fonte');
- await page.keyboard.press('Escape');await expect(page.locator('#game-dialog')).toBeHidden();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','false');expect(errors).toEqual([]);
+ // E at the computer: the gamepad becomes the X in the corner and the story
+ // starts straight away. Leaving the game goes back to the playable mode, not
+ // the chat; only pause ends that.
+ await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toBeVisible();await expect(interact).toHaveAccessibleName('Ligar o computador');
+ await page.keyboard.press('e');await expect(interact).toHaveAttribute('data-state','quit');
+ await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-layer-title')).toHaveText('Código-Fonte');await expect(page.locator('#game-dialog')).toBeHidden();
+ await page.locator('#game-quit').click();await expect(page.locator('#game-layer')).toBeHidden();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#home-form')).toBeHidden();await expect(interact).toBeVisible();await expect(interact).toHaveAttribute('data-state','idle');
+ // Esc in a game also leaves only the game.
+ await page.keyboard.press('e');await expect(page.locator('#game-layer')).toBeVisible();await page.keyboard.press('Escape');
+ await expect(page.locator('#game-layer')).toBeHidden();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
+ await page.locator('#home-explore').click();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','false');await expect(page.locator('#home-form')).toBeVisible();
+ expect(errors).toEqual([]);
 });
 
 test('LED eyes follow all pointer quadrants and stay on the visor',async({page},info)=>{

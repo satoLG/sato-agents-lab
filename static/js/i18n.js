@@ -32,6 +32,7 @@ const EN={
  'Botão vermelho ou azul para escolher · ou setas e Enter':'Red or blue button to choose · or arrows and Enter',
  'Toque no botão vermelho ou azul para escolher':'Tap the red or blue button to choose',
  'Finais descobertos: {found}/8':'Endings found: {found}/8',
+ 'Pontuação: {score}':'Score: {score}',
  'Ranking: {found}/8 finais · {rank}º lugar':'Ranking: {found}/8 endings · #{rank}',
  'Às 3h da manhã, o computador velho liga sozinho. Nem toda escolha é sua.':'At 3 a.m., the old computer turns itself on. Not every choice is yours.',
  'Entrar no teste de combate':'Start the combat test',

@@ -353,14 +353,16 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   const set=sets.get(currentScenario);
   if(disposed||game||transition||arrival||set?.game!==kind||currentScenario!==desiredScenario)return null;
   const module=kind==='combat'?await import('./game-combat.js'):kind==='story'?await import('./game-story.js'):await import('./game-archery.js');if(disposed||game)return null;
-  stopMimic();navigation.setActive(false);reaction=null;nearby(null);
+  gameReturn={x:rig.root.position.x,y:rig.root.position.y,z:rig.root.position.z,yaw:rig.root.rotation.y};stopMimic();navigation.setActive(false);reaction=null;nearby(null);
   const create=kind==='combat'?module.createCombatGame:kind==='story'?module.createStoryGame:module.createArcheryGame;
   game=create({world,camera,rig,art,area:set.navigation,groundHeight:set.groundHeight,reduced:()=>reduced.matches,...hooks});
   for(const each of sets.values())each.showMarkers?.(false);container.dataset.game=kind;resizePending=true;return game;
  }
- function stopGame(){
+ // Leaving a game back into the playable mode puts the robot where it stood.
+ let gameReturn=null;
+ function stopGame({keepPlace=false}={}){
   if(!game)return;game.dispose();game=null;delete container.dataset.game;for(const set of sets.values())set.showMarkers?.(true);
-  rig.root.position.set(0,0,0);rig.root.rotation.set(0,.12,0);rig.hips.rotation.set(0,0,0);navigation.resetFront();resizePending=true;
+  if(keepPlace&&gameReturn){rig.root.position.set(gameReturn.x,gameReturn.y,gameReturn.z);rig.root.rotation.set(0,gameReturn.yaw,0);}else{rig.root.position.set(0,0,0);rig.root.rotation.set(0,.12,0);}rig.hips.rotation.set(0,0,0);navigation.resetFront();resizePending=true;
  }
  const reactionFaces={wave:['happy',1.6],hello:['happy',2.2],boop:['ouch',.45],dance:['happy',4.2],shy:['happy',1.8]};
  function stopMimic(){const wasActive=performer.active;performer.stop();if(container.dataset.mimic==='playing'){container.dataset.mimic='idle';container.dataset.reaction='idle';}return wasActive;}
