@@ -136,6 +136,5 @@ html,#home{--scroll-thumb-fallback:rgb(150 160 165/.4)}
 /* Theme wave: the old background, above the live one and below the robot
    and the UI, with a growing hole. The UI parts fade to their new colours
    when the edge reaches them (--wave-delay, set per part). */
-#scheme-wave{position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--page)}
-#scheme-wave>div{position:absolute;inset:0}
-html[data-scheme-wave] #home :not(#home-art,#home-art *,#scheme-wave,#scheme-wave *,.scheme-icon,.scheme-icon *){transition-property:background-color,color,fill,stroke,box-shadow,border-color,outline-color,text-decoration-color;transition-duration:.4s;transition-timing-function:ease;transition-delay:var(--wave-delay,0s)}
+#scheme-wave{position:absolute;inset:0;z-index:0;width:100%;height:100%;pointer-events:none}
+.wave-fade,.wave-fade :not(.scheme-icon,.scheme-icon *){transition-property:background-color,color,fill,stroke,box-shadow,border-color,outline-color,text-decoration-color;transition-duration:.4s;transition-timing-function:ease;transition-delay:var(--wave-delay,0s)}
