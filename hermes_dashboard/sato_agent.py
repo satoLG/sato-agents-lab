@@ -26,7 +26,7 @@ INTERNAL = re.compile(r'(?:/home/|/tmp/|/etc/|\b[A-Z]:[\\/]|\b[\w.-]+\.md\b|sato
 def public_answer(text, question='', lang='pt'):
     """Final boundary also covers old replies reused in a conversation."""
     en = lang == 'en'
-    text = HINT_TAG.sub('\n', text or '').strip()
+    text = strip_tags(HINT_TAG.sub('\n', text or '')).strip()
     if INTERNAL.search(text):
         return REDIRECT_EN if en else REDIRECT
     if not asks_core(question):
@@ -60,13 +60,25 @@ def hint_rule(lang='pt'):
     return HINT_RULE_EN if lang == 'en' else HINT_RULE
 
 
-HINT_TAG = re.compile(r'\s*<sugest[aã]o>(.*?)</sugest[aã]o>\s*', re.I | re.S)
+# Modelos erram a grafia (<sesugestao>, <sugestão >) ou esquecem de fechar a tag;
+# qualquer variação é a sugestão e nunca vira texto da resposta.
+HINT_TAG = re.compile(r'\s*<\s*[\w-]*sugest\w*\s*>(.*?)(?:<\s*/\s*[\w-]*sugest\w*\s*>|\Z)\s*', re.I | re.S)
+# A página renderiza Markdown e escapa HTML: tag solta (<sub>, <small>) aparece
+# literal para o visitante. Remove só a tag, mantém o texto; código fica intacto.
+_HTML_TAG = re.compile(r'</?[a-zA-Z][\w-]*\s*/?>')
+_CODE = re.compile(r'(```.*?```|`[^`\n]*`)', re.S)
+
+
+def strip_tags(text):
+    parts = _CODE.split(text or '')
+    return ''.join(part if index % 2 else _HTML_TAG.sub('', re.sub(r'<br\s*/?>', '\n', part, flags=re.I))
+                   for index, part in enumerate(parts))
 
 
 def split_hint(text):
     """Return the answer without the hint tag, and the hint when it is usable."""
     hints = HINT_TAG.findall(text or '')
-    answer = HINT_TAG.sub('\n', text or '').strip()
+    answer = strip_tags(HINT_TAG.sub('\n', text or '')).strip()
     hint = re.sub(r'\s+', ' ', hints[-1]).strip().strip('"“”\'') if hints else ''
     if not hint or len(hint) > 80 or INTERNAL.search(hint) or re.search(r'\bhermes\b|[<>]', hint, re.I):
         hint = ''

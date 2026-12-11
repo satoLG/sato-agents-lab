@@ -154,3 +154,14 @@ def test_rules_for_facts_cover_missing_design_pattern_sources():
     rules = sato_agent.rules_for_facts()
     assert 'rag.pattern_search' in rules and 'não tem essa informação nas fontes indexadas' in rules
     assert 'não os usa' in rules
+
+
+def test_hint_tag_variants_and_stray_html_never_reach_the_answer():
+    answer, hint = sato_agent.split_hint('Tem backend.\n\n<sesugestao>E o RAG indexa o quê?</sesugestao>')
+    assert answer == 'Tem backend.' and hint == 'E o RAG indexa o quê?'
+    answer, hint = sato_agent.split_hint('Tem backend.\n<sugestão>E depois?')
+    assert answer == 'Tem backend.' and hint == 'E depois?'
+    text = 'Ilha 3D.\n\n<sub>Piada devida: quem dera.</sub>\n\nUse `<div>` ou\n```\n<span>x</span>\n```'
+    clean = sato_agent.public_answer(text)
+    assert '<sub>' not in clean and '</sub>' not in clean and 'Piada devida: quem dera.' in clean
+    assert '`<div>`' in clean and '<span>x</span>' in clean
