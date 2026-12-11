@@ -52,24 +52,30 @@ function skyTexture(){
 }
 // The sun through the window by day: a soft shaft from the opening to the
 // floor and the window's bright print on it, crossed by the frame's bars.
-function sunPrint(){
- const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const ctx=canvas.getContext('2d');
- ctx.fillStyle='#000';ctx.fillRect(0,0,64,64);ctx.fillStyle='#ffe4b0';ctx.fillRect(3,3,58,58);ctx.fillStyle='#000';ctx.fillRect(30,0,4,64);ctx.fillRect(0,30,64,4);
- ctx.filter='blur(2px)';ctx.drawImage(canvas,0,0);
+// Light as a soft patch, never a hard-edged volume: the window's print on
+// the floor and its glow on the wall are blurred gradients.
+function softPatch({bars=false,size=128,inset=.22,blur=10,hole=null}={}){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');
+ const draw=document.createElement('canvas');draw.width=draw.height=size;const d=draw.getContext('2d');
+ const edge=size*inset;d.fillStyle='#fff';d.fillRect(edge,edge,size-2*edge,size-2*edge);
+ if(bars){d.globalCompositeOperation='destination-out';d.fillRect(size/2-size*.025,0,size*.05,size);d.fillRect(0,size/2-size*.025,size,size*.05);}
+ ctx.filter=`blur(${blur}px)`;ctx.drawImage(draw,0,0);
+ // A sharp hole keeps whatever lies under the middle untouched (a screen).
+ if(hole){ctx.filter='none';ctx.globalCompositeOperation='destination-out';ctx.fillRect(size*(1-hole[0])/2,size*(1-hole[1])/2,size*hole[0],size*hole[1]);}
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;return map;
 }
-function sunShaft(win,minZ,direction){
- const t0=win.y0/-direction.y,t1=win.y1/-direction.y;
- const floor=(x,t)=>[x+direction.x*t,.012,minZ+direction.z*t];
- const top=[[win.x0,win.y1,minZ],[win.x1,win.y1,minZ]],bottom=[[win.x0,win.y0,minZ],[win.x1,win.y0,minZ]];
+function sunPrintGeometry(win,minZ,direction){
+ const t0=win.y0/-direction.y,t1=win.y1/-direction.y,grow=.45;
+ // Just above the rug (its top is at .03), so the patch lies on it too.
+ const floor=(x,t)=>[x+direction.x*t,.034,minZ+direction.z*t];
  const far=[floor(win.x0,t1),floor(win.x1,t1)],near=[floor(win.x0,t0),floor(win.x1,t0)];
- const positions=[],colors=[],quad=(a,b,c,d)=>{for(const [p,k] of [[a,1],[b,1],[c,0],[a,1],[c,0],[d,0]]){positions.push(...p);colors.push(.06*k+.012,.048*k+.009,.026*k+.005);}};
- quad(top[0],top[1],far[1],far[0]);quad(bottom[0],bottom[1],near[1],near[0]);quad(top[0],bottom[0],near[0],far[0]);quad(top[1],bottom[1],near[1],far[1]);
- const shaft=new T.BufferGeometry();shaft.setAttribute('position',new T.Float32BufferAttribute(positions,3));shaft.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ // Widened so the texture's blurred margin lands around the bright patch.
+ const cx=(near[0][0]+far[1][0])/2,cz=(near[0][2]+far[0][2])/2,wide=p=>[cx+(p[0]-cx)*(1+grow),p[1],cz+(p[2]-cz)*(1+grow)];
+ const [a,b,c,d]=[near[0],near[1],far[1],far[0]].map(wide);
  const print=new T.BufferGeometry();
- print.setAttribute('position',new T.Float32BufferAttribute([...near[0],...near[1],...far[1],...near[0],...far[1],...far[0]],3));
+ print.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...c,...a,...c,...d],3));
  print.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,0,1,1,0,1],2));
- return {shaft,print};
+ return print;
 }
 
 // The old computer's screen between games: a blue BASIC prompt with a
@@ -166,7 +172,11 @@ export function createHomeRoom(root,art){
  box(root,.05,.03,.01,M({color:'#3dff7a',emissive:'#1fbf4f',flat:true}),CRT.x+.36,top+.14,CRT.z);
  // The screen keeps its own plain material: it glows the same with or
  // and the story game draws on it.
- const crt=new T.Mesh(new T.PlaneGeometry(CRT.width,CRT.height),new T.MeshBasicMaterial({map:idleScreen(),toneMapped:false,fog:false}));
+ // It shines by itself by night too (no night tint), with a soft blue halo
+ // spilling onto the case and the wall behind.
+ const crt=new T.Mesh(new T.PlaneGeometry(CRT.width,CRT.height),new T.MeshBasicMaterial({map:idleScreen(),toneMapped:false,fog:false}));crt.material.userData.keepsLight=true;
+ const halo=new T.Mesh(new T.PlaneGeometry(CRT.width*2.4,CRT.height*2.6),new T.MeshBasicMaterial({map:softPatch({inset:.27,blur:14,hole:[1/2.4,1/2.6]}),color:'#5d7bff',transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,fog:false,toneMapped:false}));
+ halo.material.userData.keepsLight=true;halo.position.set(CRT.x,CRT.y,CRT.z+.004);halo.name='room-crt-backlight';halo.userData.dynamic=true;halo.renderOrder=3;halo.visible=false;root.add(halo);
  crt.position.set(CRT.x,CRT.y,CRT.z);crt.name='room-crt-screen';crt.userData.dynamic=true;root.add(crt);
  box(root,.76,.09,.3,plastic,CRT.x,top+.045,PADS.z);art.rod(root,[CRT.x,top+.03,PADS.z-.15],[CRT.x,top+.02,-2.76],.012,plastic);
  const pads={};
@@ -190,11 +200,12 @@ export function createHomeRoom(root,art){
  // Ceiling light.
  cylinder(root,.28,.05,lampGlow,0,height-.03,2.6);
  // Sunlight through the window (day only).
- const sun=sunShaft(win,minZ,new T.Vector3(.2,-.6,1));
- const shaftFinish=new T.MeshBasicMaterial({vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,fog:false});shaftFinish.userData.keepsLight=true;
- const printFinish=new T.MeshBasicMaterial({map:sunPrint(),transparent:true,opacity:.55,blending:T.AdditiveBlending,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2});printFinish.userData.keepsLight=true;
- const shaftMesh=new T.Mesh(sun.shaft,shaftFinish);shaftMesh.name='room-sun-shaft';shaftMesh.renderOrder=2;root.add(shaftMesh);
- const printMesh=new T.Mesh(sun.print,printFinish);printMesh.name='room-sun-print';printMesh.renderOrder=1;root.add(printMesh);
+ // No light volume in the air (it cut through the robot): a soft warm patch
+ // on the floor and a glow on the wall around the window.
+ const printFinish=new T.MeshBasicMaterial({map:softPatch({bars:true}),color:'#ffd49a',transparent:true,opacity:.7,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2});printFinish.userData.keepsLight=true;
+ const printMesh=new T.Mesh(sunPrintGeometry(win,minZ,new T.Vector3(.2,-.6,1)),printFinish);printMesh.name='room-sun-print';printMesh.renderOrder=1;root.add(printMesh);
+ const glowFinish=new T.MeshBasicMaterial({map:softPatch({inset:.3,blur:14}),color:'#fff0d0',transparent:true,opacity:.45,blending:T.AdditiveBlending,depthWrite:false,fog:false});glowFinish.userData.keepsLight=true;
+ const glowMesh=new T.Mesh(new T.PlaneGeometry((win.x1-win.x0)*1.9,(win.y1-win.y0)*1.9),glowFinish);glowMesh.position.set((win.x0+win.x1)/2,(win.y0+win.y1)/2,minZ+.02);glowMesh.name='room-sun-glow';glowMesh.renderOrder=1;root.add(glowMesh);
 
  let near=false;
  return {
@@ -224,9 +235,10 @@ export function createHomeRoom(root,art){
   },
   setNight(n){
    sky.userData.setNight(n);
-   const shade=root.getObjectByName('room-lamp-shade'),shaft=root.getObjectByName('room-sun-shaft'),print=root.getObjectByName('room-sun-print');
+   const shade=root.getObjectByName('room-lamp-shade'),glow=root.getObjectByName('room-sun-glow'),print=root.getObjectByName('room-sun-print'),backlight=root.getObjectByName('room-crt-backlight');
    if(shade)shade.material.emissiveIntensity=.08+n*2.2;
-   for(const [mesh,peak] of [[shaft,1],[print,.55]])if(mesh){mesh.material.opacity=peak*(1-n);mesh.visible=n<.995;}
+   for(const [mesh,peak] of [[glow,.45],[print,.7]])if(mesh){mesh.material.opacity=peak*(1-n);mesh.visible=n<.995;}
+   if(backlight){backlight.material.opacity=.55*n;backlight.visible=n>.005;}
   },
   tick(time){crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;},
  };

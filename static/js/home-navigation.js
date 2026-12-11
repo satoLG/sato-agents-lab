@@ -25,7 +25,7 @@ const PITCH=.34;
 export function createHomeNavigation(container,rig,camera,{getEnvironment,onChange}){
  const home=container.closest('#home'),stick=document.getElementById('home-joystick'),knob=stick.firstElementChild;
  const keys=new Set(),axis={x:0,y:0},pointers=new Map(),target=new T.Vector3(),desired=new T.Vector3(),front=new T.Vector3(),orbit=new T.Vector3(),aim=new T.Vector3();
- let held=false,active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,lift=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,boom=ZOOM.start,zoom=ZOOM.start,pinch=null;
+ let alignFront=false,held=false,active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,lift=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,boom=ZOOM.start,zoom=ZOOM.start,pinch=null;
  const listeners=[];
  const listen=(el,event,fn,options)=>{el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));};
  const controls=()=>!held&&!document.querySelector('dialog[open]')&&home.dataset.history!=='true'&&!document.hidden&&!document.activeElement?.matches('input,textarea,[contenteditable=true]');
@@ -35,20 +35,9 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   value=!!value&&!!getEnvironment();if(active===value)return active;
   active=value;reset();returning=!active;home.dataset.exploring=String(active);container.dataset.exploring=String(active);
   if(active){yaw=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);viewYaw=yaw;pitch=viewPitch=lift=PITCH;zoom=ZOOM.start;boom=Math.hypot(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);document.activeElement?.blur();}
-  if(!active){
-   const area=cameraArea(getEnvironment()?.navigation);
-   frontYaw=0;
-   if(area){
-    // Find a clear view in front of the robot even when it stopped by a wall.
-    let best=-Infinity;
-    for(let i=0;i<16;i++){
-     const angle=i*Math.PI/8,viewAngle=angle+Math.atan2(.45,7);let distance=0;
-     for(let d=.2;d<=7.2;d+=.2){if(!allowedPosition(rig.root.position.x+Math.sin(viewAngle)*d,rig.root.position.z+Math.cos(viewAngle)*d,area,.25+.5*Math.min(1,d/1.5)))break;distance=d;}
-     const score=distance-Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))*.3;
-     if(score>best){best=score;frontYaw=angle;}
-    }
-   }
-  }
+  // Leaving, the robot turns to face the camera where it stands; the camera
+  // keeps its side and only settles to the usual distance and height.
+  if(!active)alignFront=true;
   onChange?.(active);return active;
  }
  const editable=event=>event.target.closest('input,textarea,[contenteditable=true]');
@@ -151,6 +140,20 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   // Framing follows ground translation, never the fall or hover animation.
   const floor=getEnvironment()?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0;
   desired.set(rig.root.position.x,floor,rig.root.position.z);
+  if(alignFront){
+   // Keep the camera's side when the view from there is clear; by a wall,
+   // take the nearest clear angle instead.
+   alignFront=false;const base=Math.atan2(basePosition.x-baseTarget.x,basePosition.z-baseTarget.z),current=Math.atan2(camera.position.x-desired.x,camera.position.z-desired.z)-base;
+   const area=cameraArea(getEnvironment()?.navigation),need=Math.hypot(basePosition.x-baseTarget.x,basePosition.z-baseTarget.z);frontYaw=current;
+   if(area){
+    let best=-Infinity;
+    for(let i=0;i<32;i++){
+     const offset=(i<16?i:i-32)*Math.PI/16,angle=current+offset,viewAngle=angle+base;let distance=0;
+     for(let d=.2;d<=need+.2;d+=.2){if(!allowedPosition(desired.x+Math.sin(viewAngle)*d,desired.z+Math.cos(viewAngle)*d,area,.25+.5*Math.min(1,d/1.5)))break;distance=d;}
+     const score=Math.min(distance,need)-Math.abs(offset)*.3;if(score>best){best=score;frontYaw=angle;}
+    }
+   }
+  }
   front.copy(basePosition).applyAxisAngle(T.Object3D.DEFAULT_UP,frontYaw).add(desired);target.copy(baseTarget).add(desired);
   const area=cameraArea(getEnvironment()?.navigation);
   if(area){
@@ -172,5 +175,5 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix();}
   camera.lookAt(target);camera.updateMatrixWorld(true);
  }
- return {setActive,hold,get held(){return held;},get active(){return active;},get speed(){return speed;},get travelAngle(){return travelAngle;},get returning(){return returning;},get facingYaw(){return frontYaw+.12;},get zoom(){return zoom;},update,frameFront,reset,resetFront(){frontYaw=0;returning=false;},dispose(){reset();listeners.forEach(remove=>remove());}};
+ return {setActive,hold,get held(){return held;},get active(){return active;},get speed(){return speed;},get travelAngle(){return travelAngle;},get returning(){return returning;},get facingYaw(){return frontYaw+.12;},get zoom(){return zoom;},update,frameFront,reset,resetFront(){frontYaw=0;alignFront=false;returning=false;},dispose(){reset();listeners.forEach(remove=>remove());}};
 }

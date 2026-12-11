@@ -120,6 +120,9 @@ html,body,#home{background:#111b21}
 #home-explore[aria-pressed=true] .explore-stop{display:block}
 #home-explore[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 18%,transparent)}
 #home[data-exploring=true]{touch-action:none}
+/* Holding a finger to walk or look must never select page text or open the
+   copy/search callout. */
+#home-scene,#home[data-exploring=true],#home[data-game-session]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #home-scene{touch-action:none}
 #home[data-exploring=true] #robot-touch,#home[data-exploring=true] #home-speech,#home[data-exploring=true] #last-question,#home[data-exploring=true] #chat-peek{visibility:hidden}
 #home[data-exploring=true] #home-scene{cursor:grab}
