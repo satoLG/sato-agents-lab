@@ -1,7 +1,7 @@
 import json
 
 from app import app
-from hermes_dashboard import config, sato_agent, web_chat
+from hermes_dashboard import config, portfolio, sato_agent, web_chat
 
 
 def profile(vm):
@@ -41,28 +41,38 @@ def test_identity_and_core_are_separate_and_internal_output_is_not_disclosed():
 
 def test_public_suggestions_are_grounded_and_do_not_call_the_model(vm, monkeypatch):
     profile(vm)
-    monkeypatch.setattr(sato_agent, '_is_public_repo', lambda repo: repo == 'satoLG/example')
     monkeypatch.setattr(web_chat.RUNNER, 'run', lambda *_: (_ for _ in ()).throw(AssertionError('Model called')))
-    docs = [
-        {'type': 'commit', 'repo': 'satoLG/example', 'title': 'Melhoria de câmera', 'updated': '2026-11-14', 'url': 'https://github.com/satoLG/example/commit/1'},
-        {'type': 'readme', 'repo': 'satoLG/example', 'title': 'Example', 'preview': 'Um jogo de exploração espacial com câmera em terceira pessoa.'},
-    ]
-    monkeypatch.setattr(sato_agent.chat_context.rag, 'catalog', lambda **_: {'docs': docs, 'total': len(docs)})
+    monkeypatch.setattr(sato_agent.chat_context.rag, 'catalog', lambda **_: {'docs': [], 'total': 0})
     response = app.test_client().get('/api/sato-agent/suggestions')
     assert response.status_code == 200
     about, work, rabbit = response.json['suggestions']
     assert 'Leonardo Sato' in about['answer'] and 'Python' in about['answer']
-    assert 'https://github.com/satoLG/example' in work['answer']
+    assert 'https://biscoidino.com.br' in work['answer']
     assert rabbit['command'] == '/mimic coelho'
     assert 'PRIVATE.md' not in response.text
 
 
-def test_work_shortcut_omits_private_repositories(monkeypatch):
-    monkeypatch.setattr(sato_agent, '_is_public_repo', lambda repo: repo == 'satoLG/public')
-    facts = {'rag': {'project_overview': [{'repo': 'satoLG/private'}, {'repo': 'satoLG/public'}]}}
-    answer = sato_agent._work_answer(facts)
-    assert 'satoLG/private' not in answer and 'satoLG/public' in answer
+def test_work_shortcut_lists_deliveries_first_and_experiments_by_technology():
+    answer = sato_agent._work_answer()
+    names = [item['name'] for item in portfolio.ENTREGAS]
+    positions = [answer.index(name) for name in names]
+    assert positions == sorted(positions)
+    assert all(answer.index(item['name']) > positions[-1] for item in portfolio.EXPERIMENTOS)
+    assert 'experimentos menores para aprender tecnologias' in answer
+    # Repositórios privados entram pelo site, nunca pelo GitHub.
+    for private in ('satoLG/abe', 'satoLG/autismo-ciencia', 'satoLG/biscoidino_api', 'satoLG/super-roblox-galaxy'):
+        assert 'github.com/' + private not in answer
+    assert answer == sato_agent.public_answer(answer)
+    english = sato_agent._work_answer(lang='en')
+    assert english.startswith("Léo's main projects") and 'smaller experiments' in english
     assert not sato_agent.asks_core('Explique o núcleo de uma célula')
+
+
+def test_visitor_context_carries_deliveries_and_the_rule_to_present_them():
+    facts = portfolio.facts()
+    assert [item['nome'] for item in facts['entregas']] == [item['name'] for item in portfolio.ENTREGAS]
+    assert 'Hermes' not in str(facts)
+    assert 'portfolio.entregas' in sato_agent.instructions('Quais projetos ele tem?')
 
 
 def test_persona_is_loaded_before_fixed_safety_rules():
@@ -130,7 +140,7 @@ def test_english_suggestions_and_boundary(monkeypatch):
     data = sato_agent.suggestions('en')['suggestions']
     assert [item['question'] for item in data] == ['Who is Sato?', 'What has he been working on?', 'Imitate a rabbit']
     assert data[0]['answer'].startswith('Léo Sato (Leonardo Sato) is a software developer')
-    assert "Léo's work" in data[1]['answer']
+    assert "Léo's main projects" in data[1]['answer']
     assert sato_agent.public_answer('I am Hermes, nice.', lang='en') == "I'm Sato Agent, nice."
     assert sato_agent.public_answer('see /home/x', lang='en') == sato_agent.REDIRECT_EN
 
