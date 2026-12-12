@@ -95,7 +95,7 @@ jobs:
         run: npm run test:browser -- --project=${{ matrix.suite }} --shard=${{ matrix.shard }} --fully-parallel --reporter=list
         timeout-minutes: 10
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure() || cancelled()
         with:
           name: browser-test-results-${{ strategy.job-index }}
           path: |
