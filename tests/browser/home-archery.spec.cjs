@@ -77,7 +77,7 @@ test('play from the forest: aim, draw, hit, then the score shows and the playabl
  expect(errors).toEqual([]);
 });
 
-test('mouse hold, keyboard Space and a touch slingshot each shoot an arrow',async({page})=>{
+test('mouse hold, keyboard Space and a touch hold each shoot an arrow',async({page})=>{
  await setup(page);await begin(page);
  // The round is frozen; holding the draw and the reload are stepped by hand.
  const step=seconds=>page.evaluate(seconds=>__gameQA.game.qa.step(seconds),seconds);
@@ -88,12 +88,21 @@ test('mouse hold, keyboard Space and a touch slingshot each shoot an arrow',asyn
  await step(.35);await page.keyboard.press('ArrowLeft');await page.keyboard.down('Space');await step(.45);await page.keyboard.up('Space');
  await expect.poll(shots).toBe(2);
  await step(.35);
- await page.locator('#game-layer').evaluate(layer=>{
-  const fire=(type,x,y)=>layer.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:7,button:0,clientX:x,clientY:y,bubbles:true}));
-  fire('pointerdown',700,600);fire('pointermove',680,720);fire('pointermove',660,800);fire('pointerup',660,800);
- });
+ // Touch: press where the arrow should land and hold. The shot starts short
+ // of that point (lower on screen) and climbs to it as the draw fills; moving
+ // the finger only moves the point, never the draw.
+ const fire=(type,x,y)=>page.locator('#game-layer').evaluate((layer,[type,x,y])=>{const r=layer.getBoundingClientRect();layer.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:7,button:0,clientX:r.left+x,clientY:r.top+y,bubbles:true}));},[type,x,y]);
+ const state=()=>page.evaluate(()=>{const qa=__gameQA.game.qa;return {power:qa.power,...qa.landing()};});
+ await fire('pointerdown',700,500);
+ const pressed=await state();expect(pressed.power).toBe(0);expect(pressed.y).toBeGreaterThan(560);
+ await step(.45);const half=await state();
+ expect(half.power).toBeGreaterThan(.4);expect(half.y).toBeLessThan(pressed.y);expect(half.y).toBeGreaterThan(500);
+ await fire('pointermove',760,500);const moved=await state();
+ expect(moved.power).toBeCloseTo(half.power,5);expect(moved.x).toBeCloseTo(760,0);
+ await step(.6);const full=await state();expect(full.power).toBe(1);expect(full.y).toBeCloseTo(500,0);
+ await fire('pointerup',760,500);
  await expect.poll(shots).toBe(3);
- // A tap that barely moves does not shoot.
+ // A tap that is not held does not shoot.
  await step(.35);
  await page.locator('#game-layer').evaluate(layer=>{const fire=type=>layer.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:8,button:0,clientX:500,clientY:500,bubbles:true}));fire('pointerdown');fire('pointerup');});
  await page.waitForTimeout(200);expect(await shots()).toBe(3);

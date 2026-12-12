@@ -6,7 +6,7 @@ import {t} from './i18n.js';
 const STORE='sato-games-player';
 // Each scenario's game: its title, the button that opens it and the hints.
 export const GAMES={
- archery:{title:'Tiro ao alvo',play:'Jogar tiro ao alvo',hint:'Mire e segure para puxar a flecha · solte para atirar',touch:'Arraste para trás e solte para atirar'},
+ archery:{title:'Tiro ao alvo',play:'Jogar tiro ao alvo',hint:'Segure onde quer acertar · solte para atirar',touch:'Toque e segure onde quer acertar · solte para atirar'},
  combat:{title:'Teste de combate',play:'Entrar no teste de combate',hint:'WASD para andar · J ou clique para atacar, segure para girar · Shift ou K para esquivar',touch:'Arraste à esquerda para andar · arraste a espada para mirar, segure para girar'},
  story:{title:'Código-Fonte',play:'Ligar o computador',hint:'Botão vermelho ou azul para escolher · ou setas e Enter',touch:'Toque no botão vermelho ou azul para escolher'},
 };

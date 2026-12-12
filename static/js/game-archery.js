@@ -4,11 +4,14 @@ import {applyTrack,beat,glide,smooth,snapshot,viewFrom} from './game-cutscene.js
 
 // Forest archery: the robot stands still on the range with a bow and shoots
 // at targets that pop up behind bushes, slide behind the hedge or peek out
-// from behind trunks. Mouse: aim with the pointer, hold to draw, release to
-// shoot. Keyboard: arrows aim, hold and release Space. Touch: drag back from
-// anywhere like a slingshot and let go. Arrows fly with gravity.
+// from behind trunks. Mouse and touch work the same: press where the arrow
+// should land and hold; while the robot draws the string, the shot (its
+// dotted path and the reticle) rises from short of that point up to it, and
+// letting go shoots. Moving the pointer while holding only moves the aim, never
+// the draw. Keyboard: arrows aim, hold and release Space. Arrows fly with
+// gravity and land where the reticle stood.
 export const ROUND_SECONDS=60;
-const COUNTDOWN=3,GRAVITY=9.8,RADIUS=.5,MIN_POWER=.15,RELOAD=.3,UP=new T.Vector3(0,1,0),FORWARD=new T.Vector3(0,0,1);
+const COUNTDOWN=3,GRAVITY=9.8,RADIUS=.5,MIN_POWER=.15,RELOAD=.3,DRAW_SECONDS=.9,PATH_DOTS=22,UP=new T.Vector3(0,1,0),FORWARD=new T.Vector3(0,0,1);
 // Rings from the centre (fraction of the radius) and their points.
 const RINGS=[[.2,10],[.45,7],[.7,5],[1,3]],KIND_BONUS={pop:1,peek:1.5,move:2};
 
@@ -61,10 +64,16 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
 
  // Screen aim in CSS pixels; the world point it names on a plane 10 m out.
  let width=1,height=1,running=false,phase=entry&&!reduced()?'intro':'countdown',gameView=null,cut=null,startQueued=false,clock=0,shotAt=-1,spawnIn=1,disposed=false;
- const aim={x:0,y:0},input={draw:false,power:0,mode:null,anchor:null,keys:new Set()},stats={score:0,streak:0,hits:0,shots:0,best_streak:0,bullseyes:0};
+ const aim={x:0,y:0},input={draw:false,power:0,mode:null,keys:new Set()},stats={score:0,streak:0,hits:0,shots:0,best_streak:0,bullseyes:0};
  const ray=new T.Raycaster(),plane=new T.Plane(),aimPoint=new T.Vector3(),ndc=new T.Vector2();
  let yaw=baseYaw,pitch=0;
- const reticle=document.createElement('div');reticle.className='archery-reticle';reticle.setAttribute('aria-hidden','true');layer.append(reticle);
+ const reticle=document.createElement('div');reticle.className='archery-reticle';reticle.setAttribute('aria-hidden','true');
+ // Where the visitor pressed: the shot climbs to it as the draw fills.
+ const goal=document.createElement('div');goal.className='archery-goal';goal.setAttribute('aria-hidden','true');layer.append(goal,reticle);
+ // The arrow's path while drawing, as a row of dots.
+ const pathMaterial=new T.PointsMaterial({color:'#fff6d8',size:5,sizeAttenuation:false,transparent:true,opacity:.6,depthWrite:false,fog:false});
+ const path=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(PATH_DOTS*3),3)),pathMaterial);
+ path.frustumCulled=false;path.visible=false;path.renderOrder=4;group.add(path);
  function defaultAim(){const p=stand.clone().addScaledVector(baseDir,10);p.y+=1.3;p.project(camera);return {x:(p.x+1)*width/2,y:(1-p.y)*height/2};}
  function frame(w,h){
   width=w;height=h;size.width=w;size.height=h;camera.clearViewOffset();camera.aspect=w/h;
@@ -82,10 +91,17 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
  // Turn from the range's direction toward a heading, the short way round
  // (headings near ±π wrap), limited to what the stand allows.
  function turn(heading){return T.MathUtils.clamp(T.MathUtils.euclideanModulo(heading-baseYaw+Math.PI,2*Math.PI)-Math.PI,-.6,.6);}
+ // How far below the pressed point an empty draw lands, in CSS pixels.
+ const drop=()=>T.MathUtils.clamp(height*.24,90,230);
+ // The draw eases in: the shot climbs fast first, then settles on the point.
+ const rise=power=>1-(1-power)**2;
+ // Where the arrow lands for the current draw: the pressed point at a full
+ // draw, short of it (lower on screen) while the string is still coming back.
+ function landing(){return {x:aim.x,y:Math.min(height,aim.y+(input.draw?drop()*(1-rise(input.power)):0))};}
  function worldAim(){
   // The reticle names a point on a target under it, else on a plane 7 m out
   // (about where targets stand): the arrow is sent there, not along the ray.
-  ndc.set(aim.x/width*2-1,1-aim.y/height*2);ray.setFromCamera(ndc,camera);
+  const at=landing();ndc.set(at.x/width*2-1,1-at.y/height*2);ray.setFromCamera(ndc,camera);
   const [hit]=ray.intersectObjects(targets.filter(t=>t.state==='up'||t.state==='rise').map(t=>t.disc),false);
   plane.setFromNormalAndCoplanarPoint(baseDir,stand.clone().addScaledVector(baseDir,7));
   if(hit)aimPoint.copy(hit.point);else if(!ray.ray.intersectPlane(plane,aimPoint))aimPoint.copy(stand).addScaledVector(baseDir,7);
@@ -134,17 +150,32 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
  function shoot(){
   const power=input.power;input.power=0;input.draw=false;
   if(phase!=='play'||power<MIN_POWER||clock-shotAt<RELOAD)return;
-  shotAt=clock;stats.shots++;worldAim();
-  // A full enough draw lands on the reticle: the launch angle allows for
-  // gravity. Too weak a draw cannot reach it and falls short.
-  const arrow=arrowMesh(),speed=13+25*power;nocked.getWorldPosition(arrow.position);
-  const d=aimPoint.clone().sub(arrow.position),reach=Math.hypot(d.x,d.z),square=speed**4-GRAVITY*(GRAVITY*reach*reach+2*d.y*speed*speed);
-  const angle=square>=0?Math.atan((speed*speed-Math.sqrt(square))/(GRAVITY*reach)):pitch,heading=baseYaw+turn(Math.atan2(d.x,d.z));
-  const dir=new T.Vector3(Math.sin(heading)*Math.cos(angle),Math.sin(angle),Math.cos(heading)*Math.cos(angle));
-  arrow.quaternion.setFromUnitVectors(FORWARD,dir);group.add(arrow);
-  arrows.push({mesh:arrow,velocity:dir.multiplyScalar(speed),age:0,live:true});
+  input.power=power;input.draw=true;worldAim();input.power=0;input.draw=false;
+  shotAt=clock;stats.shots++;
+  // The arrow lands on the reticle: the launch angle allows for gravity.
+  const arrow=arrowMesh();nocked.getWorldPosition(arrow.position);
+  const velocity=launch(arrow.position,power);
+  arrow.quaternion.setFromUnitVectors(FORWARD,launchDir.copy(velocity).normalize());group.add(arrow);
+  arrows.push({mesh:arrow,velocity,age:0,live:true});
   while(arrows.length>14)recycle(arrows[0].mesh);
   nocked.visible=false;sound('release',{power});hud();
+ }
+ // Launch velocity from `from` to the aimed point; a stronger draw flies faster
+ // and flatter. Even an empty draw is fast enough to reach the whole range.
+ const launchDir=new T.Vector3();
+ function launch(from,power){
+  const speed=20+18*power,d=aimPoint.clone().sub(from),reach=Math.max(.01,Math.hypot(d.x,d.z)),square=speed**4-GRAVITY*(GRAVITY*reach*reach+2*d.y*speed*speed);
+  const angle=square>=0?Math.atan((speed*speed-Math.sqrt(square))/(GRAVITY*reach)):pitch,heading=baseYaw+turn(Math.atan2(d.x,d.z));
+  return new T.Vector3(Math.sin(heading)*Math.cos(angle),Math.sin(angle),Math.cos(heading)*Math.cos(angle)).multiplyScalar(speed);
+ }
+ const pathFrom=new T.Vector3();
+ function drawPath(){
+  const show=input.draw&&running&&!cut&&input.power>0;path.visible=show;if(!show)return;
+  nocked.getWorldPosition(pathFrom);const v=launch(pathFrom,input.power),d=aimPoint.clone().sub(pathFrom),reach=Math.hypot(d.x,d.z),flat=Math.max(.01,Math.hypot(v.x,v.z)),time=reach/flat;
+  const a=path.geometry.attributes.position;
+  // From a little in front of the bow to just short of the landing point.
+  for(let i=0;i<PATH_DOTS;i++){const t=time*(.08+.9*i/(PATH_DOTS-1));a.setXYZ(i,pathFrom.x+v.x*t,pathFrom.y+v.y*t-GRAVITY*t*t/2,pathFrom.z+v.z*t);}
+  a.needsUpdate=true;pathMaterial.opacity=.25+.45*input.power;
  }
  function recycle(mesh){const i=arrows.findIndex(a=>a.mesh===mesh);if(i>=0)arrows.splice(i,1);mesh.removeFromParent();mesh.traverse(o=>o.geometry?.dispose());}
  const center=new T.Vector3(),normal=new T.Vector3(),hitPoint=new T.Vector3(),previous=new T.Vector3();
@@ -198,30 +229,30 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
  }
 
  function local(event){const r=layer.getBoundingClientRect();return {x:event.clientX-r.left,y:event.clientY-r.top};}
+ // Press where the arrow should land and hold: the draw fills with time, and
+ // moving while holding only moves that point.
  function down(event){
   if(event.button!==0||!running)return;event.preventDefault();try{layer.setPointerCapture(event.pointerId);}catch{}
-  const point=local(event);input.mode=event.pointerType==='touch'?'sling':'hold';input.draw=true;input.power=0;
-  if(input.mode==='sling')input.anchor={...point,aim:{...aim}};else{aim.x=point.x;aim.y=point.y;aim.set=true;}
+  const point=local(event);input.mode='hold';input.draw=true;input.power=0;input.pointer=event.pointerId;
+  aim.x=T.MathUtils.clamp(point.x,0,width);aim.y=T.MathUtils.clamp(point.y,0,height);aim.set=true;
   if(phase==='play')sound('draw');
  }
  function move(event){
-  if(!running)return;const point=local(event);
-  if(input.mode==='sling'&&input.anchor&&input.draw){
-   const dx=input.anchor.x-point.x,dy=input.anchor.y-point.y,reach=Math.min(width,height)*.24;
-   input.power=Math.min(1,Math.hypot(dx,dy)/reach);aim.x=T.MathUtils.clamp(input.anchor.aim.x+dx*1.6,0,width);aim.y=T.MathUtils.clamp(input.anchor.aim.y+dy*1.6,0,height);aim.set=true;
-  }else if(event.pointerType!=='touch'){aim.x=point.x;aim.y=point.y;aim.set=true;}
+  if(!running)return;
+  if(input.draw?event.pointerId!==input.pointer:event.pointerType==='touch')return;
+  const point=local(event);aim.x=T.MathUtils.clamp(point.x,0,width);aim.y=T.MathUtils.clamp(point.y,0,height);aim.set=true;
  }
- function up(event){if(!input.draw)return;if(event.type==='pointerup')shoot();else{input.draw=false;input.power=0;}input.anchor=null;}
+ function up(event){if(!input.draw||event.pointerId!==input.pointer)return;input.pointer=null;if(event.type==='pointerup')shoot();else{input.draw=false;input.power=0;}}
  const AIM_KEYS={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1]};
  function keydown(event){
   if(!running||event.target.closest?.('input,textarea,dialog'))return;
   const key=event.key.length===1?event.key.toLowerCase():event.key;
   if(AIM_KEYS[key]){event.preventDefault();input.keys.add(key);}
-  if(event.code==='Space'){event.preventDefault();if(!event.repeat&&!input.draw){input.mode='hold';input.draw=true;input.power=0;if(phase==='play')sound('draw');}}
+  if(event.code==='Space'){event.preventDefault();if(!event.repeat&&!input.draw){input.mode='hold';input.draw=true;input.power=0;input.pointer='key';if(phase==='play')sound('draw');}}
  }
  function keyup(event){
   const key=event.key.length===1?event.key.toLowerCase():event.key;input.keys.delete(key);
-  if(event.code==='Space'&&input.draw&&input.mode==='hold'){event.preventDefault();shoot();}
+  if(event.code==='Space'&&input.draw&&input.pointer==='key'){event.preventDefault();input.pointer=null;shoot();}
  }
  layer.addEventListener('pointerdown',down);layer.addEventListener('pointermove',move);layer.addEventListener('pointerup',up);layer.addEventListener('pointercancel',up);
  document.addEventListener('keydown',keydown);document.addEventListener('keyup',keyup);
@@ -290,13 +321,15 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
   const now=performance.now(),dt=frozen?0:Math.min(.25,(now-wall)/1000);wall=now;
   if(cut?.kind==='intro')playIntro(dt);else if(cut)playOutro(dt);else advance(dt);
   if(cut)moveTargets(dt),flyArrows(dt);
-  reticle.style.translate=`${aim.x}px ${aim.y}px`;reticle.style.setProperty('--power',input.power.toFixed(3));reticle.dataset.drawing=String(input.draw);
+  const at=landing(),drawing=String(input.draw&&running);
+  reticle.style.translate=`${at.x}px ${at.y}px`;reticle.style.setProperty('--power',input.power.toFixed(3));reticle.dataset.drawing=drawing;
+  goal.style.translate=`${aim.x}px ${aim.y}px`;goal.dataset.drawing=drawing;goal.dataset.full=String(input.power>=1);
  }
  function advance(dt){
   if(running){
    clock+=dt;
    for(const key of input.keys){const [x,y]=AIM_KEYS[key];aim.x=T.MathUtils.clamp(aim.x+x*dt*Math.min(width,height)*.55,0,width);aim.y=T.MathUtils.clamp(aim.y+y*dt*Math.min(width,height)*.55,0,height);aim.set=true;}
-   if(input.draw&&input.mode==='hold')input.power=Math.min(1,input.power+dt/.75);
+   if(input.draw)input.power=Math.min(1,input.power+dt/DRAW_SECONDS);
    if(phase==='countdown'&&clock>=COUNTDOWN){phase='play';clock=0;spawnIn=.4;sound('start');}
    if(phase==='play'){
     const progress=clock/ROUND_SECONDS;spawnIn-=dt;if(spawnIn<=0){spawn(progress);spawnIn=1.15-.5*progress;}
@@ -304,7 +337,7 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
    }
    hud();
   }
-  worldAim();poseRobot();moveTargets(dt);flyArrows(dt);
+  worldAim();poseRobot();drawPath();moveTargets(dt);flyArrows(dt);
  }
  function finish(){
   if(phase==='over')return;phase='over';running=false;input.draw=false;input.power=0;hud();
@@ -320,13 +353,13 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
  function dispose(){
   if(disposed)return;disposed=true;running=false;if(fog?.isFogExp2)fog.density=fogDensity;
   layer.removeEventListener('pointerdown',down);layer.removeEventListener('pointermove',move);layer.removeEventListener('pointerup',up);layer.removeEventListener('pointercancel',up);
-  document.removeEventListener('keydown',keydown);document.removeEventListener('keyup',keyup);reticle.remove();
+  document.removeEventListener('keydown',keydown);document.removeEventListener('keyup',keyup);reticle.remove();goal.remove();
   bow.removeFromParent();group.removeFromParent();if(bowRest)bowRest.visible=restVisible;delete layer.dataset.cutscene;
   for(const root of [bow,group])root.traverse(o=>o.geometry?.dispose());
-  for(const material of [wood,dark,shaftMaterial,fletch,face,rim,string.material])material.dispose();ringMap.dispose();
+  for(const material of [wood,dark,shaftMaterial,fletch,face,rim,string.material,pathMaterial])material.dispose();ringMap.dispose();
   rig.gesture('sides');
  }
  return {start,update,frame,dispose,finish,leave,drive,get intro(){return cut?.kind==='intro'?cut.duration-cut.time:0;},get phase(){return phase;},get stats(){return {...stats};},
   // For tests: aim at a world point, and hold the draw for a given power.
-  qa:{targets,arrows,aimAt(point){const p=point.clone().project(camera);aim.x=(p.x+1)*width/2;aim.y=(1-p.y)*height/2;aim.set=true;},draw(power){input.mode='hold';input.draw=true;input.power=power;},release:shoot,skip(seconds){clock+=seconds;},freeze(value){frozen=value;wall=performance.now();},step(seconds,dt=1/60){for(let left=seconds;left>1e-9&&!disposed;left-=dt)advance(Math.min(dt,left));}}};
+  qa:{targets,arrows,aimAt(point){const p=point.clone().project(camera);aim.x=(p.x+1)*width/2;aim.y=(1-p.y)*height/2;aim.set=true;},draw(power){input.mode='hold';input.draw=true;input.power=power;},get power(){return input.draw?input.power:0;},landing,release:shoot,skip(seconds){clock+=seconds;},freeze(value){frozen=value;wall=performance.now();},step(seconds,dt=1/60){for(let left=seconds;left>1e-9&&!disposed;left-=dt)advance(Math.min(dt,left));}}};
 }

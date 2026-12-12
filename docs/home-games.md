@@ -46,10 +46,12 @@ Cada cenário da home ganha um minigame, com ranking público
   saem de trás de um tronco (`peek`). Até 2, 3 e depois 4 ao mesmo tempo, cada vez mais rápidos.
 - Pontos por anel (10/7/5/3 × 10), × 1,5 para `peek`, × 2 para `move`, e +25% por acerto seguido
   até +100%. Errar zera a sequência.
-- Controles: mouse (mira no ponteiro, segura e solta), teclado (setas/WASD e Espaço), toque
-  (arrasta para trás como estilingue e solta). Puxada mínima de 15%.
-- A flecha vai para o ponto sob a mira: o ângulo de lançamento compensa a gravidade quando a puxada
-  alcança; puxada fraca cai antes.
+- Controles: mouse e toque iguais. Segura no ponto onde quer acertar: enquanto o robô puxa a corda
+  (0,9 s até a puxada cheia), a mira e o trajeto pontilhado da flecha sobem de um pouco abaixo até
+  esse ponto; soltar atira. Mexer o ponteiro segurando só move o ponto, nunca muda a puxada.
+  Teclado: setas/WASD movem a mira, Espaço segura e solta. Puxada mínima de 15%.
+- A flecha cai exatamente onde a mira está ao soltar: o ângulo de lançamento compensa a gravidade, e
+  a puxada só deixa o voo mais rápido e reto.
 - Durante o jogo a neblina da floresta fica mais leve para os alvos distantes serem legíveis.
 
 ## Teste de combate
