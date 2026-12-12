@@ -27,7 +27,7 @@ async function resumeSeeded(page){await page.locator('#home-history-toggle').cli
 
 test('root starts empty with one robot, real chat protocol and a glass history',async({page},testInfo)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);
- await ready(page);await expect(page.locator('#home-scene canvas')).toHaveCount(1);await expect(page.locator('#home-speech')).toBeHidden();await expect(page.locator('#home-progress')).toHaveAttribute('value','100');
+ await ready(page);await expect(page.locator('#home-scene canvas')).toHaveCount(1);await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent');await expect(page.locator('#home-speech')).toContainText('Léo Sato');await expect(page.locator('#last-question')).toBeHidden();await expect(page.locator('#home-progress')).toHaveAttribute('value','100');
  expect(await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(17, 27, 33)');
 
  await page.locator('#home-input').fill('O que a VM sabe sobre MCP?');await page.locator('#home-send').click();
@@ -191,7 +191,7 @@ test('tube arrival lands, says ouch, rises and dance makes complete turns @scene
   await chatRoutes(page);await instrumentScene(page);await page.addInitScript(()=>{window.__companionFrames=[];});await page.goto('/');
   await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','tube',{timeout:10000});await expect(page.locator('#home-loading')).toBeHidden();await page.waitForTimeout(1100);
   await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','fall',{timeout:10000});
-  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','ouch',{timeout:10000});await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:15000});await expect(page.locator('#home-speech')).toBeHidden();
+  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','ouch',{timeout:10000});await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:15000});await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent',{timeout:10000});
   const stages=await page.evaluate(()=>[...new Set(__companionFrames.map(f=>f.stage))]);expect(stages).toEqual(expect.arrayContaining(['tube','fall','ouch','rise','settled']));
   const cameraRange=await page.evaluate(()=>{const frames=__companionFrames.filter(f=>['tube','fall','ouch','rise'].includes(f.stage));return Math.max(...frames.map(f=>f.cameraY))-Math.min(...frames.map(f=>f.cameraY));});expect(cameraRange).toBeLessThan(.001);
   const radius=await page.evaluate(()=>Math.max(...__companionFrames.map(f=>f.tubeArmRadius)));expect(radius).toBeGreaterThan(.5);expect(radius).toBeLessThan(1.08*.93);
@@ -434,12 +434,12 @@ test('failed sends restore the draft and reuse the message ID on retry',async({p
 });
 
 test('sessions start empty, resume independently and keep their title after a reload',async({page},testInfo)=>{
- const chat=await chatRoutes(page);await ready(page);await expect(page.locator('#last-question')).toBeHidden();await expect(page.locator('#home-speech')).toBeHidden();
+ const chat=await chatRoutes(page);await ready(page);await expect(page.locator('#last-question')).toBeHidden();await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent');
  await page.locator('#home-input').fill('Planejamento da floresta');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();const first=chat.jobs[0].conversation_id;
  await page.locator('#home-history-toggle').click();await expect(page.locator('#history-thread')).toHaveJSProperty('hidden',false);await expect(page.locator('#home-messages')).toBeVisible();await expect(page.locator('#home-sessions')).toBeHidden();await expect(page.locator('#history-new')).toBeHidden();await expect(page.locator('#history-sessions')).toHaveText('Lista de sessões');await page.locator('#history-close').click();await expect(page.locator('#home-history')).toBeHidden();await page.locator('#home-history-toggle').click();await expect(page.locator('#history-title')).toHaveText('Planejamento da floresta');await page.locator('#history-sessions').click();await expect(page.locator('#home-sessions')).toBeVisible();await expect(page.locator('#history-sessions')).toBeHidden();await page.locator('#history-new').click();await expect(page.locator('#home-speech')).toBeHidden();await expect(page.locator('#last-question')).toBeHidden();
  await page.locator('#home-input').fill('Equipamentos do laboratório');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();const second=chat.jobs[1].conversation_id;expect(first).not.toBe(second);
  chat.jobs[0].status='done';chat.jobs[0].answer='Resposta sobre a floresta.';await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await expect(page.locator('#last-question')).toContainText('Equipamentos');await expect(page.locator('#home-speech')).not.toContainText('Resposta sobre a floresta');
- await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await expect(page.locator('#home-speech')).toBeHidden();await expect(page.locator('#last-question')).toBeHidden();await page.locator('#home-history-toggle').click();await expect(page.locator('.session-card')).toHaveCount(2);
+ await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent');await expect(page.locator('#last-question')).toBeHidden();await page.locator('#home-history-toggle').click();await expect(page.locator('.session-card')).toHaveCount(2);
  await page.locator(`[data-conversation="${first}"]`).click();await expect(page.locator('#history-title')).toHaveText('Planejamento da floresta');await expect(page.locator('#home-messages')).toContainText('Resposta sobre a floresta');await expect(page.locator('#home-messages')).not.toContainText('Equipamentos');
  await page.locator('#home-input').fill('Continue o plano');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();expect(chat.jobs[2].conversation_id).toBe(first);await expect(page.locator('#history-title')).toHaveText('Planejamento da floresta');
  await page.setViewportSize({width:393,height:852});
