@@ -10,7 +10,7 @@ module.exports = defineConfig({
   testDir: './tests/browser', timeout: 90000, workers: 1,
   expect:{timeout:10000},
   forbidOnly:!!process.env.CI,
-  maxFailures:process.env.CI?1:undefined,
+  maxFailures:undefined, // TEMP: run every scene test for the review (back to CI?1 before merge)
   reporter:process.env.CI?'list':'line',
   use: {baseURL: process.env.SITE_TEST_URL || 'http://127.0.0.1:8080', locale:'pt-BR', colorScheme:'dark', viewport: {width: 1440, height: 1100}, reducedMotion:'reduce',trace:{mode:'retain-on-failure',screenshots:false},screenshot:'only-on-failure',...localGpu},
   projects:[
