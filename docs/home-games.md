@@ -24,6 +24,15 @@ Cada cenário da home ganha um minigame, com ranking público
 - **Cena** (`home-scene.js`): `startGame(kind, hooks)` cria o jogo, que assume o robô, a câmera e uma
   camada de entrada (`#game-layer`); `stopGame()` devolve tudo. Portal, exploração, imitação e
   reações ficam bloqueados durante o jogo.
+- **Cutscenes em plano sequência** (`game-cutscene.js`): a entrada e a saída de cada jogo são um só
+  movimento de câmera, sem corte. `startGame` passa ao jogo a vista e a posição do robô de onde o
+  visitante estava (`entry`); o jogo anima a partir dali (`intro`, em segundos) e, ao sair, `leave()`
+  devolve quanto dura a volta. Enquanto isso `#game-layer[data-cutscene]` esconde HUD e controles e
+  `#home[data-game-leaving]` mantém a página em modo jogo. Arco: o robô vai até o toco, pega o arco,
+  encaixa a flecha e caminha até a marca; na saída devolve o arco ao toco. Combate: o robô ergue o
+  braço e a espada cresce juntando faíscas até um clarão; na saída ela se recolhe. Código-Fonte: o
+  robô aperta o botão vermelho e a câmera passa por cima do ombro até a tela; na saída o CRT desliga
+  (linha, ponto) e a câmera recua. Com `prefers-reduced-motion` nada disso roda e o jogo abre direto.
 - **Página** (`home-games.js`): diálogo com nome e ranking, HUD de cada jogo (`data-for`), contagem
   regressiva, faixa de onda e pontos que saltam. Nome e token ficam em `localStorage` (`sato-games-player`).
 - **Servidor** (`hermes_dashboard/games.py`): `POST /api/games/player`, `POST /api/games/<jogo>/runs`,
@@ -93,6 +102,8 @@ Cada cenário da home ganha um minigame, com ranking público
 - `tests/test_games.py`: dono do nome, partida única, tempos e pontuações impossíveis, limite por IP.
 - `tests/browser/home-archery.spec.cjs`: entrada pelo toco (seta some no jogo), acerto real com pontuação,
   envio ao ranking, mouse/teclado/toque e saída.
+- `tests/game-cutscene.test.mjs`: trilha de câmera sem saltos, fim exato na vista do jogo, view offset
+  do palco e deslize do robô. `home-archery.spec.cjs` também roda a entrada e a saída com movimento.
 - `tests/game-combat.test.mjs`: regras das ondas e pontuação.
 - `tests/browser/home-combat.spec.cjs`: espada e combo derrubando robôs (boneco de pano até o chão),
   dano, derrota e ranking, esquiva atravessando soco, analógico de ataque (mira e giro carregado),

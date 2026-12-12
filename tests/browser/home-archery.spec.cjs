@@ -118,4 +118,23 @@ test('exploring to the stump offers the game',async({page})=>{
  const interact=page.locator('#home-interact');await expect(interact).toBeVisible();await expect(interact).toContainText('Jogar tiro ao alvo');
  await page.keyboard.press('e');await expect(page.locator('#game-layer')).toBeVisible();
 });
+test.describe('with motion on',()=>{
+ test.use({reducedMotion:'no-preference'});
+ test('the robot picks up the bow in one shot, and lays it back when the visitor leaves',async({page})=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));await setup(page);
+  await open(page,-2.7,2.8);
+  // The cutscene hides the HUD while the camera flies from the visit to the range.
+  await expect(page.locator('#game-layer')).toHaveAttribute('data-cutscene','true');
+  await expect(page.locator('#game-time')).toBeHidden();
+  await expect(page.locator('#game-layer')).not.toHaveAttribute('data-cutscene',/./,{timeout:30000});
+  await expect.poll(()=>page.evaluate(()=>__gameQA.game?.phase),{timeout:30000}).toMatch(/countdown|playing/);
+  expect(await page.evaluate(()=>__gameQA.bow)).toBe(true);
+  // Leaving plays the way back before the visit resumes.
+  await page.keyboard.press('Escape');await expect(page.locator('#game-layer')).toBeHidden();
+  await expect(page.locator('#home')).toHaveAttribute('data-game-leaving','true');
+  await expect(page.locator('#home')).not.toHaveAttribute('data-game-leaving',/./,{timeout:30000});
+  expect(await page.evaluate(()=>__gameQA.bow)).toBe(false);
+  expect(errors).toEqual([]);
+ });
+});
 });

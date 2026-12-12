@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import {createCompanionBot,poseCompanion} from './companion-bot.js';
 import {COMBAT} from './home-laboratory.js';
 import {t} from './i18n.js';
+import {applyTrack,beat,glide,smooth,snapshot,viewFrom} from './game-cutscene.js';
 
 // Lab combat test: the robot's right arm turns into a white sword and black
 // test robots with red LED eyes come in waves, more and faster each time.
@@ -54,7 +55,7 @@ function placeArm(arm,dir,axis,reach){
 }
 const v3=(x,y,z)=>new T.Vector3(x,y,z).normalize();
 
-export function createCombatGame({world,camera,rig,art,area,layer,reduced=()=>false,sound=()=>{},onHud=()=>{},onHit=()=>{},onBanner=()=>{},onEnd=()=>{}}){
+export function createCombatGame({world,camera,rig,art,area,layer,entry=null,reduced=()=>false,sound=()=>{},onHud=()=>{},onHit=()=>{},onBanner=()=>{},onEnd=()=>{}}){
  const group=new T.Group();group.name='combat-game';world.add(group);
  const bounds={minX:area.minX+.7,maxX:area.maxX-.7,minZ:area.minZ+.7,maxZ:area.maxZ-.7},obstacles=area.obstacles.filter(o=>o.radius);
  function keepInside(p,radius=.6){
@@ -102,8 +103,18 @@ export function createCombatGame({world,camera,rig,art,area,layer,reduced=()=>fa
  function burst(at,color,count=10,force=5){
   tint.set(color);
   for(let n=0;n<count;n++){
-   const i=sparkNext++%SPARKS,s=sparks[i];s.life=.35+Math.random()*.3;s.position.copy(at);
+   const i=sparkNext++%SPARKS,s=sparks[i];s.life=.35+Math.random()*.3;s.position.copy(at);s.float=false;
    s.velocity.set(Math.random()*2-1,Math.random()*1.4-.2,Math.random()*2-1).normalize().multiplyScalar(force*(.4+Math.random()*.8));
+   sparkColor.set([tint.r,tint.g,tint.b],i*3);
+  }
+  sparkGeometry.attributes.color.needsUpdate=true;
+ }
+ // Sparks drawn in from around a point, the way the blade gathers its light.
+ function gather(at,color,count=4,radius=1.4,life=.45){
+  tint.set(color);
+  for(let n=0;n<count;n++){
+   const i=sparkNext++%SPARKS,s=sparks[i],dir=new T.Vector3(Math.random()*2-1,Math.random()*1.6-.6,Math.random()*2-1).normalize(),r=radius*(.6+Math.random()*.4);
+   s.life=life;s.float=true;s.position.copy(at).addScaledVector(dir,r);s.velocity.copy(dir).multiplyScalar(-r/life);
    sparkColor.set([tint.r,tint.g,tint.b],i*3);
   }
   sparkGeometry.attributes.color.needsUpdate=true;
@@ -122,7 +133,7 @@ export function createCombatGame({world,camera,rig,art,area,layer,reduced=()=>fa
  const alive=e=>e.state==='chase'||e.state==='windup'||e.state==='punch'||e.state==='recover'||e.state==='stagger';
 
  // ---- state ----
- let width=1,height=1,running=false,phase='countdown',clock=0,time=0,disposed=false,freeze=0,shake=0,wave=0,waveState='intro',waveTimer=0,spawned=0,spawnIn=0,flawless=true,rules=waveRules(1),overAt=0,manual=false;
+ let width=1,height=1,running=false,phase=entry&&!reduced()?'intro':'countdown',cut=null,startQueued=false,introArm=null,introGlow=0,clock=0,time=0,disposed=false,freeze=0,shake=0,wave=0,waveState='intro',waveTimer=0,spawned=0,spawnIn=0,flawless=true,rules=waveRules(1),overAt=0,manual=false;
  const stats={score:0,kills:0,hits:0,best_combo:0};
  const player={pos:new T.Vector3(),vel:new T.Vector3(),yaw:Math.PI,hp:MAX_HP,swing:null,step:0,comboUntil:0,queued:false,dash:null,dashReady:0,guard:0,stun:0,dead:false,
   combo:0,comboAt:-9,tilt:new T.Vector2(),spin:new T.Vector2(),lean:new T.Vector2(),y:0,vy:0,ghostIn:0,charge:null};
@@ -140,6 +151,7 @@ export function createCombatGame({world,camera,rig,art,area,layer,reduced=()=>fa
   // About 82 degrees across, whatever the screen shape.
   camera.fov=T.MathUtils.clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(T.MathUtils.degToRad(41))/camera.aspect)),46,84);
   camera.updateProjectionMatrix();placeCamera(1,true);
+  size.width=w;size.height=h;if(cut?.kind==='intro')cut.keys.at(-1)[1]=startView();
  }
  function placeCamera(dt,snap=false){
   camTarget.lerp(player.pos,snap?1:damp(7,dt));
@@ -379,13 +391,14 @@ export function createCombatGame({world,camera,rig,art,area,layer,reduced=()=>fa
   placeArm(guardArm,armDir.set(-.85,-.15,.5).normalize(),armAxis.set(-.3,-.6,.75).normalize(),1);
   if(p.swing)placeArm(swordArm,swordDir.set(Math.sin(p.swing.angle),-.05,Math.cos(p.swing.angle)).normalize(),swordAxis.copy(swordDir),SWORD.reach);
   else if(p.dead)placeArm(swordArm,swordDir.set(.9,-.4,.1).normalize(),swordAxis.set(.2,-1,.1).normalize(),1);
+  else if(introArm)placeArm(swordArm,introArm.dir,introArm.axis,introArm.reach);
   else if(p.charge)placeArm(swordArm,swordDir.set(.75,.2,-.62).normalize(),swordAxis.set(.45,.25,-1).normalize(),1.75);
   else placeArm(swordArm,swordDir.set(.9,-.3,.3).normalize(),swordAxis.set(.3,.35,1).normalize(),1.85);
   // The hilt follows the blade's base as the arm stretches into it.
   const mesh=swordArm.mesh;hilt.visible=mesh.scale.y>2;hilt.position.copy(mesh.position);hilt.quaternion.copy(mesh.quaternion);hilt.translateY(SWORD.hilt*mesh.scale.y);
   aura.morphTargetInfluences[0]=mesh.morphTargetInfluences[0];
   const level=p.charge?(p.charge.full?.55+(reduced()?0:.25*Math.sin(time*22)):.35*p.charge.age/CHARGE):p.swing?.spin?.5:0;
-  auraMaterial.opacity=level;aura.visible=level>.01;gemMaterial.color.set(p.charge?.full||p.swing?.spin?'#e8fbff':'#3fb6ff');
+  auraMaterial.opacity=Math.max(level,introGlow);aura.visible=Math.max(level,introGlow)>.01;gemMaterial.color.set(p.charge?.full||p.swing?.spin?'#e8fbff':'#3fb6ff');
   attackButton?.style.setProperty('--charge',p.charge?Math.min(1,p.charge.age/CHARGE).toFixed(3):'0');if(attackButton)attackButton.dataset.full=String(!!p.charge?.full);
   // The blade's edge leaves a short blue ribbon while it swings.
   rig.root.updateMatrixWorld(true);
@@ -400,7 +413,7 @@ export function createCombatGame({world,camera,rig,art,area,layer,reduced=()=>fa
  function updateFx(dt){
   for(const ghost of ghosts){if(ghost.age>=1)continue;ghost.age+=dt/.3;ghost.material.opacity=Math.max(0,.45*(1-ghost.age));if(ghost.age>=1)ghost.ball.visible=ghost.blade.visible=false;}
   let moved=false;
-  sparks.forEach((s,i)=>{if(s.life<=0)return;s.life-=dt;s.velocity.y-=9*dt;s.position.addScaledVector(s.velocity,dt);if(s.life<=0)s.position.set(0,-100,0);sparkPosition.set([s.position.x,s.position.y,s.position.z],i*3);moved=true;});
+  sparks.forEach((s,i)=>{if(s.life<=0)return;s.life-=dt;if(!s.float)s.velocity.y-=9*dt;s.position.addScaledVector(s.velocity,dt);if(s.life<=0)s.position.set(0,-100,0);sparkPosition.set([s.position.x,s.position.y,s.position.z],i*3);moved=true;});
   if(moved)sparkGeometry.attributes.position.needsUpdate=true;
   shake=Math.max(0,shake-dt*2.2);
  }
@@ -466,12 +479,65 @@ export function createCombatGame({world,camera,rig,art,area,layer,reduced=()=>fa
  document.addEventListener('keydown',keydown);document.addEventListener('keyup',keyup);
  const blur=()=>{input.keys.clear();player.charge=null;up({pointerId:input.stick?.id});};window.addEventListener('blur',blur);
 
+
+ // ---- cutscenes: one shot from the visitor's view into the test and back ----
+ // In: the robot floats to its mark, raises its arm and the blade grows out of
+ // it, gathering light until it flashes; then it drops into guard as the
+ // camera rises behind it. Out: the test robots blink away and the blade
+ // folds back into an arm. The scene owns the way home.
+ const drive={speed:0},size={width:1,height:1},home=new T.Vector3(COMBAT.start.x,0,COMBAT.start.z),bladeMid=new T.Vector3();
+ const GUARD={dir:v3(.9,-.3,.3),axis:v3(.3,.35,1),reach:1.85},RAISED={dir:v3(.5,.85,.15),axis:v3(.08,1,.18),reach:1.55};
+ function startView(){
+  const keep=player.pos.clone(),aim=camTarget.clone(),wobble=shake;shake=0;player.pos.copy(home);placeCamera(1,true);
+  const view=snapshot(camera);player.pos.copy(keep);camTarget.copy(aim);shake=wobble;return view;
+ }
+ if(phase==='intro'){
+  cut={kind:'intro',time:0,duration:3.6,from:new T.Vector3(entry.robot.x,0,entry.robot.z),yaw:entry.robot.yaw,flashed:false,next:0,
+   keys:[[0,{...entry.view}],[1.1,viewFrom(new T.Vector3(home.x-1.5,1.15,home.z-3.5),new T.Vector3(home.x,1.45,home.z),55)],[2.5,viewFrom(new T.Vector3(home.x-.95,.72,home.z-2.6),new T.Vector3(home.x+.2,2.05,home.z),58)],[2.95,viewFrom(new T.Vector3(home.x-3.1,1.7,home.z+.3),new T.Vector3(home.x,1.25,home.z),56)],[3.5,null]]};
+  player.pos.copy(cut.from);player.yaw=cut.yaw;rig.setArms('right',{shape:1,length:1,width:1});layer.dataset.cutscene='true';
+ }
+ function armBetween(a,b,k){return {dir:a.dir.clone().lerp(b.dir,k).normalize(),axis:a.axis.clone().lerp(b.axis,k).normalize(),reach:a.reach+(b.reach-a.reach)*k};}
+ function playIntro(dt){
+  const c=cut;if(!c.keys.at(-1)[1])return;const t=c.time+=dt,p=player;
+  if(t<1.1){drive.speed=glide(rig,c.from,home,beat(t,0,1.1),{startYaw:c.yaw,endYaw:Math.PI,duration:1.1});p.pos.set(rig.root.position.x,0,rig.root.position.z);p.yaw=rig.root.rotation.y;}
+  else{drive.speed=0;p.pos.copy(home);p.yaw=Math.PI;}
+  const raise=smooth(beat(t,.9,1.35)),lower=smooth(beat(t,2.6,3.05)),grow=smooth(beat(t,1.35,2.45));
+  introArm=lower>=1?null:lower>0?armBetween(RAISED,GUARD,lower):armBetween(GUARD,RAISED,raise);
+  rig.setArms('right',{shape:1,length:1+(SWORD.length-1)*grow,width:1+(SWORD.width-1)*grow});
+  rig.root.updateMatrixWorld(true);swordArm.mesh.localToWorld(bladeMid.set(0,-.12,0));
+  if(t>1.3&&t<2.45&&t>=c.next){c.next=t+.06;gather(bladeMid,Math.random()<.5?'#8fe6ff':'#3fb6ff',3,1.5);if(Math.random()<.35)sound('charge',{pitch:.6+grow});}
+  introGlow=c.flashed?Math.max(0,1-(t-2.5)/.6)*.9:.35*grow;
+  if(!c.flashed&&t>=2.5){c.flashed=true;burst(bladeMid,'#e8fbff',24,6);burst(bladeMid,'#3fb6ff',14,3);shake=.35;sound('slash',{pitch:1.4});rig.face.mood('happy',1.2);}
+  applyTrack(camera,c.keys,t,size);
+  if(t>=c.duration){cut=null;introArm=null;introGlow=0;drive.speed=0;delete layer.dataset.cutscene;if(startQueued){startQueued=false;start();}}
+ }
+ function leave(){
+  if(disposed||reduced())return 0;
+  running=false;phase='leaving';Object.assign(player,{swing:null,charge:null,dash:null,dead:false,stun:0});player.vel.set(0,0,0);input.keys.clear();
+  for(const e of enemies){if(e.rig.root.visible)burst(e.pos.clone().setY(1),'#ff3030',10,4);e.state='idle';e.token=false;e.rig.root.visible=false;e.ring.visible=false;}
+  cut={kind:'outro',time:0,duration:1.6};sound('enemyDown');
+  return cut.duration;
+ }
+ const look=new T.Vector3(),close=new T.Vector3();
+ function playOutro(dt){
+  const c=cut,t=c.time+=dt,p=player,shrink=smooth(beat(t,.25,1.05));
+  p.y=Math.max(0,p.y-dt*2);p.tilt.multiplyScalar(Math.exp(-dt*7));p.lean.multiplyScalar(Math.exp(-dt*7));
+  rig.setArms('right',{shape:1-shrink,length:SWORD.length+(1-SWORD.length)*shrink,width:SWORD.width+(1-SWORD.width)*shrink});
+  if(t>.25&&t<1&&Math.random()<.5){rig.root.updateMatrixWorld(true);swordArm.mesh.localToWorld(bladeMid.set(0,-.12,0));burst(bladeMid,'#8fe6ff',2,1.5);}
+  introGlow=.4*(1-shrink);
+  // The camera keeps following and drifts in toward the robot.
+  placeCamera(dt);const k=.38*smooth(t/c.duration);
+  close.set(p.pos.x,1.4,p.pos.z+2.6);camera.position.lerp(close,k);
+  look.set(camTarget.x,.9,camTarget.z-(camera.aspect<1?.6:1.3)).lerp(close.set(p.pos.x,1,p.pos.z),k);camera.lookAt(look);camera.updateMatrixWorld(true);
+ }
+
  // The round runs on the wall clock; a hit freezes the action for a beat.
  let wall=performance.now();
  function update(){
   if(disposed)return;
   const now=performance.now(),real=Math.min(.1,(now-wall)/1000);wall=now;time+=real;
   let dt=real;if(freeze>0){freeze-=real;dt=real*.08;}
+  if(cut){if(cut.kind==='intro')playIntro(real);else playOutro(real);posePlayer(real);updateFx(real);return;}
   if(running){
    clock+=dt;
    if(phase==='countdown'&&clock>=COUNTDOWN){phase='play';clock=0;sound('start');nextWave();}
@@ -486,6 +552,7 @@ export function createCombatGame({world,camera,rig,art,area,layer,reduced=()=>fa
   onEnd({score:stats.score,detail:{kills:stats.kills,wave:Math.max(1,wave),hits:stats.hits,best_combo:stats.best_combo}});
  }
  function start(){
+  if(cut?.kind==='intro'){startQueued=true;return;}
   for(const e of enemies){e.state='idle';e.token=false;e.rig.root.visible=false;e.ring.visible=false;}
   Object.assign(stats,{score:0,kills:0,hits:0,best_combo:0});
   Object.assign(player,{hp:MAX_HP,swing:null,step:0,comboUntil:0,queued:false,queuedAim:null,charge:null,dash:null,dashReady:0,guard:0,stun:0,dead:false,combo:0,comboAt:-9,y:0,vy:0,yaw:Math.PI});
@@ -503,14 +570,14 @@ export function createCombatGame({world,camera,rig,art,area,layer,reduced=()=>fa
   if(attackButton){attackButton.style.removeProperty('--charge');attackButton.dataset.pressed=attackButton.dataset.full='false';}if(padKnob)padKnob.style.transform='';
   aura.removeFromParent();hilt.removeFromParent();for(const m of [auraMaterial,metal,wrapMaterial,gemMaterial])m.dispose();for(const [geometry] of hiltParts)geometry.dispose();
   document.removeEventListener('keydown',keydown);document.removeEventListener('keyup',keyup);window.removeEventListener('blur',blur);
-  stick.remove();hurt.remove();group.removeFromParent();
+  stick.remove();hurt.remove();group.removeFromParent();delete layer.dataset.cutscene;
   // The robots share the companion's geometry; only their own materials go.
   for(const e of enemies){e.rig.face.dispose();e.rig.root.traverse(o=>{if(o.material&&o.material!==swordArm.mesh.material){o.material.map?.dispose();o.material.dispose();}});e.ring.material.dispose();}
   for(const ghost of ghosts)ghost.material.dispose();
   for(const item of [trailGeometry,trailMaterial,sparkGeometry,sparkMaterial,ringGeometry])item.dispose();
   rig.hips.rotation.set(0,0,0);rig.spine.rotation.set(0,0,0);rig.spine.position.y=SPINE;rig.face.mood('normal');rig.gesture('sides');
  }
- return {start,update,frame,dispose,finish,get phase(){return phase;},get stats(){return {...stats,wave,hp:player.hp};},
+ return {start,update,frame,dispose,finish,leave,drive,get intro(){return cut?.kind==='intro'?cut.duration-cut.time:0;},get phase(){return phase;},get stats(){return {...stats,wave,hp:player.hp};},
   // For tests: robots placed by hand, peaceful ones that never punch, time skips.
   qa:{player,enemies,attack,dash,charge,release,get hilt(){return hilt.visible;},get wave(){return wave;},get afterimages(){return ghosts.filter(g=>g.ball.visible).length;},get trail(){return trailPoints.length;},get waveState(){return waveState;},
    spawnAt(x,z,{hp=rules.hp,peaceful=false}={}){const e=spawn(new T.Vector3(x,0,z),{warn:0});if(!e)return -1;e.hp=hp;e.state='chase';e.pos.y=0;e.ring.visible=false;e.rig.root.visible=true;e.cool=peaceful?1e9:0;spawned++;return enemies.indexOf(e);},

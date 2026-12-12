@@ -84,7 +84,7 @@ export function createHomeGames({home,scene,audio,defend=()=>{},onLeave=()=>{}})
   }
   run=player.offline?null:await api(`/api/games/${kind}/runs`,{}).then(data=>data.run).catch(()=>null);
   game.player=player;game.running=true;dialog.close();layer.focus({preventScroll:true});
-  $('game-hint').textContent=t(matchMedia('(pointer:coarse)').matches?GAMES[kind].touch:GAMES[kind].hint);$('game-hint').hidden=false;clearTimeout(hintTimer);hintTimer=setTimeout(()=>{$('game-hint').hidden=true;},6000);
+  $('game-hint').textContent=t(matchMedia('(pointer:coarse)').matches?GAMES[kind].touch:GAMES[kind].hint);$('game-hint').hidden=false;clearTimeout(hintTimer);hintTimer=setTimeout(()=>{$('game-hint').hidden=true;},6000+(game.controller.intro||0)*1000);
   game.controller.start();
  }
  function hud({phase,score,streak,time,countdown,hp,maxHp,wave,combo}){
