@@ -6,7 +6,7 @@ import {t} from './i18n.js';
 const STORE='sato-games-player';
 // Each scenario's game: its title, the button that opens it and the hints.
 export const GAMES={
- archery:{title:'Tiro ao alvo',play:'Jogar tiro ao alvo',hint:'Mire e segure para puxar a flecha · solte para atirar',touch:'Arraste para trás e solte para atirar'},
+ archery:{title:'Tiro ao alvo',play:'Jogar tiro ao alvo',hint:'Segure onde quer acertar · solte para atirar',touch:'Toque e segure onde quer acertar · solte para atirar'},
  combat:{title:'Teste de combate',play:'Entrar no teste de combate',hint:'WASD para andar · J ou clique para atacar, segure para girar · Shift ou K para esquivar',touch:'Arraste à esquerda para andar · arraste a espada para mirar, segure para girar'},
  story:{title:'Código-Fonte',play:'Ligar o computador',hint:'Botão vermelho ou azul para escolher · ou setas e Enter',touch:'Toque no botão vermelho ou azul para escolher'},
 };
@@ -84,7 +84,7 @@ export function createHomeGames({home,scene,audio,defend=()=>{},onLeave=()=>{}})
   }
   run=player.offline?null:await api(`/api/games/${kind}/runs`,{}).then(data=>data.run).catch(()=>null);
   game.player=player;game.running=true;dialog.close();layer.focus({preventScroll:true});
-  $('game-hint').textContent=t(matchMedia('(pointer:coarse)').matches?GAMES[kind].touch:GAMES[kind].hint);$('game-hint').hidden=false;clearTimeout(hintTimer);hintTimer=setTimeout(()=>{$('game-hint').hidden=true;},6000);
+  $('game-hint').textContent=t(matchMedia('(pointer:coarse)').matches?GAMES[kind].touch:GAMES[kind].hint);$('game-hint').hidden=false;clearTimeout(hintTimer);hintTimer=setTimeout(()=>{$('game-hint').hidden=true;},6000+(game.controller.intro||0)*1000);
   game.controller.start();
  }
  function hud({phase,score,streak,time,countdown,hp,maxHp,wave,combo}){

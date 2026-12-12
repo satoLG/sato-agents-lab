@@ -1,7 +1,9 @@
 import * as T from '../vendor/three.module.min.js';
 
-// The default scenario: a small bedroom. A window right behind the robot, a
-// desk with an old computer, and the visitor's own sky outside. The robot stands on the rug at the origin; the
+// The default scenario: a small, lived-in bedroom. A window with curtains
+// right behind the robot, a desk with an old computer, wood-panelled walls with
+// posters and prints, plants, books left around and a bean bag on the rug, and
+// the visitor's own sky outside. The robot stands on the rug at the origin; the
 // camera's front view looks at the back wall from inside the room.
 function plankTexture(){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=32;const ctx=canvas.getContext('2d');let seed=7;
@@ -11,6 +13,44 @@ function plankTexture(){
   ctx.fillStyle='#3a3a3a';ctx.fillRect(0,row*8,32,1);ctx.fillRect(Math.floor(random()*28)+2,row*8,1,8);
  }
  const map=new T.CanvasTexture(canvas);map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(6,6);map.magFilter=T.NearestFilter;return map;
+}
+
+// A pixel-art poster for the wall above the desk: the lab's robot under its name.
+function posterTexture(){
+ const canvas=document.createElement('canvas');canvas.width=96;canvas.height=128;const ctx=canvas.getContext('2d');
+ const sky=ctx.createLinearGradient(0,0,0,128);sky.addColorStop(0,'#1d2b5a');sky.addColorStop(1,'#e2694a');ctx.fillStyle=sky;ctx.fillRect(0,0,96,128);
+ ctx.fillStyle='#ffd45a';ctx.beginPath();ctx.arc(48,78,22,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#2a1d3a';ctx.fillRect(0,96,96,32);
+ // 12x12 robot sprite, 4 px per cell.
+ const robot=['....aaaa....','...a....a...','..aaaaaaaa..','..abbaabba..','..abbaabba..','..aaaaaaaa..','...accca....','..aaaaaaaa..','.aa.aaaa.aa.','.a..aaaa..a.','....a..a....','...aa..aa...'];
+ robot.forEach((row,y)=>[...row].forEach((c,x)=>{if(c==='.')return;ctx.fillStyle=c==='a'?'#d8e4f0':c==='b'?'#3fb6ff':'#ff6b5a';ctx.fillRect(24+x*4,52+y*4,4,4);}));
+ ctx.fillStyle='#fff6d8';ctx.font='bold 13px monospace';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText('SATO',48,8);ctx.font='bold 9px monospace';ctx.fillText('AGENTS LAB',48,24);
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;return map;
+}
+// More wall art, drawn small and blown up with crisp pixels.
+function wallArt(kind){
+ const canvas=document.createElement('canvas');canvas.width=58;canvas.height=80;const ctx=canvas.getContext('2d');
+ if(kind==='rocket'){
+  ctx.fillStyle='#24305e';ctx.fillRect(0,0,58,80);ctx.fillStyle='#fff6d8';for(let i=0;i<18;i++)ctx.fillRect((i*37)%58,(i*53)%80,1,1);
+  ctx.fillStyle='#e04a3a';ctx.fillRect(25,22,8,30);ctx.fillStyle='#e9e3d6';ctx.fillRect(25,18,8,6);ctx.fillRect(27,14,4,4);ctx.fillStyle='#3fb6ff';ctx.fillRect(27,28,4,4);
+  ctx.fillStyle='#ffd45a';ctx.fillRect(20,46,5,8);ctx.fillRect(33,46,5,8);ctx.fillStyle='#ff9a3c';ctx.fillRect(26,52,6,8);ctx.fillStyle='#ffd45a';ctx.fillRect(27,58,4,6);
+ }else if(kind==='wave'){
+  ctx.fillStyle='#f3e6c8';ctx.fillRect(0,0,58,80);ctx.fillStyle='#e04a3a';ctx.beginPath();ctx.arc(40,22,8,0,Math.PI*2);ctx.fill();
+  for(const [y,c] of [[50,'#2f7fa6'],[58,'#3f9bc0'],[66,'#1f5f86']]){ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(0,80);for(let x=0;x<=58;x+=2)ctx.lineTo(x,y-4*Math.sin(x*.2+y));ctx.lineTo(58,80);ctx.fill();}
+ }else{
+  ctx.fillStyle='#14161c';ctx.fillRect(0,0,58,80);const rows=[['#c678dd',6,16],['#61afef',10,22],['#98c379',10,18],['#e5c07b',14,20],['#61afef',10,12],['#c678dd',6,10],['#98c379',6,24],['#e06c75',10,16]];
+  rows.forEach(([c,x,w],i)=>{ctx.fillStyle=c;ctx.fillRect(x,8+i*8,w,3);});ctx.fillStyle='#fff6d8';ctx.fillRect(6,74,8,2);
+ }
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;return map;
+}
+// Two small framed prints above the bed: hills at dusk and a sea at noon.
+function printTexture(){
+ const canvas=document.createElement('canvas');canvas.width=128;canvas.height=64;const ctx=canvas.getContext('2d');
+ const paint=(x,top,bottom,hills)=>{const g=ctx.createLinearGradient(0,0,0,64);g.addColorStop(0,top);g.addColorStop(1,bottom);ctx.fillStyle=g;ctx.fillRect(x,0,64,64);
+  hills.forEach(([color,base,amp,freq])=>{ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,64);for(let i=0;i<=64;i+=4)ctx.lineTo(x+i,base-amp*Math.sin(i*freq+base));ctx.lineTo(x+64,64);ctx.fill();});};
+ paint(0,'#f2b26b','#f6e1b0',[['#6c8f5b',40,6,.09],['#3f6249',50,5,.13]]);
+ paint(64,'#8fcbe8','#d9f0f5',[['#2f7fa6',44,1.5,.3],['#e8d9a8',56,2,.08]]);
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;return map;
 }
 
 // The sky behind the window follows the page's theme: sun and clouds by day;
@@ -103,16 +143,30 @@ function finishes(){
  const cache=new Map();
  return ({color='#777',emissive='#000',map=null,emissiveMap=null,flat=false}={})=>{
   const key=`${color}:${emissive}:${map?.uuid||''}:${emissiveMap?.uuid||''}:${flat}`;
-  if(!cache.has(key))cache.set(key,new T.MeshLambertMaterial({color,emissive,map,emissiveMap,flatShading:flat}));
+  if(!cache.has(key)){const material=new T.MeshLambertMaterial({color,emissive,map,emissiveMap,flatShading:flat});material.userData.plain=!map&&!emissiveMap&&!flat&&new T.Color(emissive).getHex()===0;cache.set(key,material);}
   return cache.get(key);
  };
 }
 
+// Plain-colour finishes become one material with the colour baked into the
+// vertices, so the furniture, books and plants batch into a few draws (a
+// phone draws the cosy room as cheaply as the bare one). Named meshes keep
+// their own finish: the scene and the games change those.
+function bakeFinishes(root){
+ const painted=new T.MeshLambertMaterial({vertexColors:true});
+ root.traverse(mesh=>{
+  if(!mesh.isMesh||mesh.isInstancedMesh||mesh.name||mesh.userData.dynamic||Array.isArray(mesh.material)||!mesh.material.userData.plain||mesh.material.transparent)return;
+  const geometry=mesh.geometry.clone(),count=geometry.attributes.position.count,colors=new Float32Array(count*3),{r,g,b}=mesh.material.color;
+  for(let i=0;i<count;i++){colors[i*3]=r;colors[i*3+1]=g;colors[i*3+2]=b;}
+  geometry.setAttribute('color',new T.BufferAttribute(colors,3));mesh.geometry=geometry;mesh.material=painted;
+ });
+}
+
 export function createHomeRoom(root,art){
  const M=finishes(),{box,cylinder}=art;
- const wall=M({color:'#b9ab95'}),trim=M({color:'#e9e3d6'}),floor=M({color:'#b98a5c',map:plankTexture()});
+ const wall=M({color:'#d6bf9b'}),trim=M({color:'#e9e3d6'}),floor=M({color:'#b98a5c',map:plankTexture()});
  const ceiling=M({color:'#d9d2c4',emissive:'#5e584c'});
- const wood=M({color:'#8d5b3b'}),dark=M({color:'#3d2b21'}),cloth=M({color:'#3f6ea6'}),sheet=M({color:'#f1ede4'}),rug=M({color:'#b4553f'});
+ const wood=M({color:'#a06a42'}),dark=M({color:'#3d2b21'}),cloth=M({color:'#3f6ea6'}),sheet=M({color:'#f1ede4'}),rug=M({color:'#b4553f'});
  const metal=M({color:'#33383d'}),lampGlow=M({color:'#fff1c4',emissive:'#b8913f'});
  const {minX,maxX,minZ,maxZ,height}=ROOM,w=maxX-minX,d=maxZ-minZ,cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;
 
@@ -143,6 +197,10 @@ export function createHomeRoom(root,art){
  box(root,bed.x1-bed.x0,.36,bed.z1-bed.z0,wood,bx,.26,bz);
  box(root,bed.x1-bed.x0-.08,.24,bed.z1-bed.z0-.12,sheet,bx,.56,bz+.04);
  box(root,bed.x1-bed.x0+.04,.2,1.75,cloth,bx,.66,bed.z1-.88);
+ // Two pale bands across the quilt, a folded throw and a second pillow.
+ for(const z of [bed.z1-.5,bed.z1-.72])box(root,bed.x1-bed.x0+.06,.205,.1,M({color:'#e7d3a6'}),bx,.66,z);
+ box(root,bed.x1-bed.x0+.06,.1,.4,M({color:'#e9b44c'}),bx,.81,bed.z1-.3);
+ box(root,.6,.14,.36,M({color:'#e9b44c'}),bx+.45,.86,bed.z0+.55).rotation.y=-.15;
  box(root,bed.x1-bed.x0-.4,.16,.5,sheet,bx,.74,bed.z0+.45);
  box(root,bed.x1-bed.x0,1.15,.1,wood,bx,.58,bed.z0+.05);
  for(const x of [bed.x0+.06,bed.x1-.06])box(root,.1,.18,.1,dark,x,.06,bed.z1-.05);
@@ -162,10 +220,15 @@ export function createHomeRoom(root,art){
  // as its only peripheral, a box with two giant buttons, red and blue.
  const desk={x0:1.75,x1:4.65,z0:minZ,z1:minZ+1.4,top:.92};
  const dx=(desk.x0+desk.x1)/2,dz=(desk.z0+desk.z1)/2,top=desk.top+.035;
- box(root,desk.x1-desk.x0,.07,desk.z1-desk.z0,wood,dx,desk.top,dz);
- for(const x of [desk.x0+.06,desk.x1-.06])for(const z of [desk.z0+.06,desk.z1-.06])box(root,.07,desk.top,.07,dark,x,desk.top/2,z);
- box(root,.7,.45,desk.z1-desk.z0-.1,wood,desk.x1-.4,desk.top-.27,dz);box(root,.24,.03,.03,trim,desk.x1-.4,desk.top-.22,desk.z1-.02);
- const beige=M({color:'#d9cfb4'}),plastic=M({color:'#2b2d31'});
+ // A warm top on a light panel leg and a pedestal with two drawers.
+ const deskTop=M({color:'#c08a5a'}),drawer=M({color:'#6b4430'}),under=desk.top-.035;
+ box(root,desk.x1-desk.x0,.07,desk.z1-desk.z0,deskTop,dx,desk.top,dz);
+ box(root,desk.x1-desk.x0,.025,.02,dark,dx,desk.top-.02,desk.z1+.005);
+ box(root,.06,under,desk.z1-desk.z0-.12,trim,desk.x0+.08,under/2,dz);
+ const ped={x:desk.x1-.43,w:.8};
+ box(root,ped.w,under,desk.z1-desk.z0-.08,trim,ped.x,under/2,dz-.02);
+ for(const [y,h] of [[.27,.4],[.68,.34]]){box(root,ped.w-.1,h,.02,drawer,ped.x,y,desk.z1-.09);box(root,.24,.025,.03,metal,ped.x,y+h/2-.08,desk.z1-.065);}
+ const beige=M({color:'#d9cfb4'}),plastic=M({color:'#2b2d31'}),plasticDark=plastic;
  box(root,.5,.05,.45,beige,CRT.x,top+.025,-3.05);
  box(root,.92,.8,.62,beige,CRT.x,top+.45,-3.05);box(root,.6,.56,.42,beige,CRT.x,top+.42,-3.55);
  box(root,.76,.59,.012,plastic,CRT.x,CRT.y,CRT.z-.008);
@@ -187,18 +250,30 @@ export function createHomeRoom(root,art){
  }
  // Chair pushed aside, out of the way of the screen.
  const chair=new T.Group();chair.position.set(4.35,0,-1.55);chair.rotation.y=-.55;root.add(chair);
- box(chair,.62,.07,.6,wood,0,.5,0);box(chair,.62,.72,.07,wood,0,.88,.29);
- for(const x of [-.27,.27])for(const z of [-.26,.26])box(chair,.06,.5,.06,dark,x,.25,z);
+ // A swivel chair: cushioned seat and back on a column and a five-arm base.
+ const shell=M({color:'#eeeae2'}),cushion=M({color:'#c9d65a'});
+ cylinder(chair,.3,.07,shell,0,.47,0);cylinder(chair,.27,.06,cushion,0,.53,0);
+ box(chair,.54,.46,.06,shell,0,.86,.27).rotation.x=-.12;box(chair,.46,.36,.03,cushion,0,.86,.235).rotation.x=-.12;
+ art.rod(chair,[0,.5,.24],[0,.64,.27],.025,metal);
+ art.rod(chair,[0,.1,0],[0,.45,0],.03,metal);
+ for(let i=0;i<5;i++){const a=i*Math.PI*2/5,x=Math.sin(a)*.3,z=Math.cos(a)*.3;art.rod(chair,[0,.1,0],[x,.06,z],.018,metal);art.sphere(chair,.035,plasticDark,x,.035,z);}
 
  // Shelf with books, a wardrobe and a door on the right wall; a rug.
  box(root,.32,.05,2.6,wood,maxX-.16,1.6,1.3);box(root,.32,.05,2.6,wood,maxX-.16,2.3,1.3);
  const spines=[M({color:'#a8473b'}),M({color:'#3f6f8f'}),M({color:'#c9a74a'}),M({color:'#5e8a4f'})];
  for(let i=0;i<14;i++){const h=.38+((i*37)%11)/40;box(root,.24,h,.1,spines[i%4],maxX-.18,1.62+h/2,.15+i*.17);}
  box(root,1.1,3.1,2.1,wood,maxX-.55,1.55,4.6);box(root,.02,2.9,.02,dark,maxX-1.11,1.55,4.6);
- box(root,.06,2.3,1.1,trim,maxX-.02,1.15,6.9);box(root,.04,.04,.14,metal,maxX-.08,1.1,6.5);
+ box(root,1.18,.08,2.2,dark,maxX-.57,3.14,4.6);box(root,1.12,.12,2.12,dark,maxX-.55,.06,4.6);
+ for(const z of [4.45,4.75])box(root,.03,.34,.03,metal,maxX-1.13,1.6,z);
+ box(root,.06,2.3,1.1,M({color:'#b98a5c'}),maxX-.02,1.15,6.9);art.sphere(root,.045,metal,maxX-.09,1.1,6.5);
+ for(const z of [6.32,7.48])box(root,.06,2.42,.08,trim,maxX-.04,1.21,z);box(root,.06,.08,1.24,trim,maxX-.04,2.38,6.9);
  box(root,4.2,.03,3.2,rug,0,.015,.9);
  // Ceiling light.
- cylinder(root,.28,.05,lampGlow,0,height-.03,2.6);
+ // A dome pendant over the rug.
+ art.rod(root,[0,height,2.6],[0,height-.7,2.6],.008,metal);cylinder(root,.07,.05,metal,0,height-.02,2.6);
+ const dome=new T.Mesh(new T.CylinderGeometry(.06,.38,.3,24,1,true),M({color:'#2f4a3a'}));dome.position.set(0,height-.84,2.6);root.add(dome);
+ const domeIn=new T.Mesh(new T.CylinderGeometry(.059,.375,.29,24,1,true),new T.MeshLambertMaterial({color:'#f3e6c8',emissive:'#7a6a48',side:T.BackSide}));domeIn.position.copy(dome.position);root.add(domeIn);
+ art.sphere(root,.08,lampGlow,0,height-.95,2.6);
  // Sunlight through the window (day only).
  // No light volume in the air (it cut through the robot): a soft warm patch
  // on the floor and a glow on the wall around the window.
@@ -207,7 +282,106 @@ export function createHomeRoom(root,art){
  const glowFinish=new T.MeshBasicMaterial({map:softPatch({inset:.3,blur:14}),color:'#fff0d0',transparent:true,opacity:.45,blending:T.AdditiveBlending,depthWrite:false,fog:false});glowFinish.userData.keepsLight=true;
  const glowMesh=new T.Mesh(new T.PlaneGeometry((win.x1-win.x0)*1.9,(win.y1-win.y0)*1.9),glowFinish);glowMesh.position.set((win.x0+win.x1)/2,(win.y0+win.y1)/2,minZ+.02);glowMesh.name='room-sun-glow';glowMesh.renderOrder=1;root.add(glowMesh);
 
- let near=false;
+ // ---- Details that make it someone's room ----
+ // Two-tone walls: dark wood wainscot with a rail below, warm boards with
+ // battens above.
+ const panel=M({color:'#5e4130'}),batten=M({color:'#c4a67d'}),upper=1.05;
+ box(root,w,1,.03,panel,cx,.5,minZ+.015);box(root,w,.05,.06,trim,cx,1.02,minZ+.03);
+ box(root,.03,1,d,panel,minX+.015,.5,cz);box(root,.06,.05,d,trim,minX+.03,1.02,cz);
+ box(root,.03,1,d,panel,maxX-.015,.5,cz);box(root,.06,.05,d,trim,maxX-.03,1.02,cz);
+ for(let x=minX+.45;x<maxX-.2;x+=.6)if(x<win.x0-.85||x>win.x1+.85)box(root,.05,height-upper,.025,batten,x,(upper+height)/2,minZ+.0125);
+ for(let z=minZ+.45;z<maxZ-.2;z+=.6){box(root,.025,height-upper,.05,batten,minX+.0125,(upper+height)/2,z);if(z<6.2||z>7.6)box(root,.025,height-upper,.05,batten,maxX-.0125,(upper+height)/2,z);}
+ // Curtains on a rod, gathered at each side of the window.
+ const curtain=M({color:'#d79b52'}),curtainShade=M({color:'#b97a3a'});
+ art.rod(root,[win.x0-.75,win.y1+.32,minZ+.16],[win.x1+.75,win.y1+.32,minZ+.16],.02,metal);
+ for(const sign of [-1,1]){
+  const edge=sign<0?win.x0:win.x1;
+  for(let i=0;i<4;i++){const x=edge+sign*(.06+i*.13),drop=win.y1+.3-(win.y0-.2);box(root,.13,drop,.05,i%2?curtainShade:curtain,x,win.y0-.2+drop/2,minZ+.14+(i%2)*.04);}
+  cylinder(root,.035,.06,metal,edge+sign*.72,win.y1+.32,minZ+.16);
+ }
+ // A pot of herbs on the sill and a tall plant in the corner.
+ const pot=M({color:'#b9653f'}),leaf=M({color:'#4f8a4a',flat:true}),leafDark=M({color:'#3a6b3b',flat:true});
+ cylinder(root,.08,.14,pot,win.x1-.32,win.y0+.05,minZ+.16,.1);
+ for(const [x,z,r] of [[0,0,.09],[.06,.03,.07],[-.05,.02,.07]])art.sphere(root,r,leaf,win.x1-.32+x,win.y0+.2,minZ+.16+z,[1,1.3,1]);
+ const corner={x:-2.15,z:minZ+.45};
+ cylinder(root,.2,.46,pot,corner.x,.23,corner.z,.26);
+ art.rod(root,[corner.x,.4,corner.z],[corner.x+.05,1.25,corner.z+.04],.025,dark);
+ for(const [x,y,z,r,f] of [[0,1.35,0,.32,leaf],[.22,1.05,.1,.26,leafDark],[-.2,1.15,-.05,.25,leafDark],[.05,1.6,.05,.22,leaf],[-.1,.85,.12,.2,leaf]])art.sphere(root,r,f,corner.x+x,y,corner.z+z,[1,.8,1]);
+ // A poster above the desk and two framed prints above the bed.
+ const frame=M({color:'#2c2420'});
+ box(root,.98,1.28,.04,frame,CRT.x,2.85,minZ+.02);
+ const poster=new T.Mesh(new T.PlaneGeometry(.9,1.2),M({map:posterTexture()}));poster.position.set(CRT.x,2.85,minZ+.045);poster.name='room-poster';root.add(poster);
+ const prints=printTexture();
+ for(const [i,x] of [[0,bx-.5],[1,bx+.5]]){
+  box(root,.7,.42,.04,frame,x,2.05,minZ+.02);
+  const geometry=new T.PlaneGeometry(.6,.32),uv=geometry.attributes.uv;for(let k=0;k<uv.count;k++)uv.setX(k,(uv.getX(k)+i)/2);
+  const picture=new T.Mesh(geometry,M({map:prints}));picture.position.set(x,2.05,minZ+.045);root.add(picture);
+ }
+ // On the desk: a stack of books and a mug; on the high shelf, a plant and a globe.
+ for(const [h,i,color] of [[.07,0,'#3f6f8f'],[.06,1,'#c9a74a'],[.08,2,'#a8473b']])box(root,.36-i*.03,h,.26-i*.02,M({color}),desk.x0+.32,top+.03+[0,.07,.13][i]+h/2-.03,minZ+.35).rotation.y=i*.18;
+ const mug=M({color:'#e9e3d6'});cylinder(root,.05,.11,mug,desk.x0+.4,top+.055,desk.z1-.3);box(root,.02,.06,.04,mug,desk.x0+.46,top+.06,desk.z1-.3);
+ cylinder(root,.07,.12,pot,maxX-.18,2.385,.45,.08);art.sphere(root,.12,leaf,maxX-.18,2.53,.45,[1,1.2,1]);
+ cylinder(root,.05,.04,dark,maxX-.18,2.345,1.6);art.rod(root,[maxX-.18,2.36,1.6],[maxX-.18,2.48,1.6],.008,metal);art.sphere(root,.13,M({color:'#4f8fc0'}),maxX-.18,2.6,1.6);
+ // A rug with a light border and two stripes.
+ box(root,4.6,.02,3.6,M({color:'#e7d3a6'}),0,.01,.9);
+ for(const z of [-.2,2])box(root,4.2,.006,.12,M({color:'#e9b44c'}),0,.033,z);
+  // A low chest of drawers on the left wall, with a shelf and two posters above.
+ const chest={x:minX+.29,z:1.7,len:2.2,h:.72};
+ box(root,.56,chest.h,chest.len,drawer,chest.x,chest.h/2,chest.z);box(root,.62,.045,chest.len+.06,deskTop,chest.x+.02,chest.h+.02,chest.z);
+ for(const z of [-.73,0,.73]){box(root,.02,.5,.66,M({color:'#87593c'}),chest.x+.29,.38,chest.z+z);box(root,.03,.025,.2,metal,chest.x+.31,.52,chest.z+z);}
+ const chestTop=chest.h+.045;
+ cylinder(root,.1,.18,pot,chest.x,chestTop+.09,chest.z+.85,.12);for(const [y,z,r] of [[.3,0,.13],[.26,.08,.1],[.34,-.06,.09]])art.sphere(root,r,leafDark,chest.x,chestTop+y,chest.z+.85+z,[1,1.2,1]);
+ // A record player and a few records leaning.
+ box(root,.42,.1,.36,M({color:'#2c2420'}),chest.x,chestTop+.05,chest.z+.15);cylinder(root,.15,.012,dark,chest.x,chestTop+.106,chest.z+.15);cylinder(root,.04,.014,M({color:'#e04a3a'}),chest.x,chestTop+.11,chest.z+.15);
+ box(root,.34,.03,.3,M({color:'#3f6f8f'}),chest.x,chestTop+.015,chest.z-.55).rotation.y=.2;box(root,.3,.03,.26,M({color:'#e9b44c'}),chest.x,chestTop+.045,chest.z-.55).rotation.y=-.1;
+ box(root,.28,.04,1.7,wood,minX+.14,1.78,chest.z);
+ const spineColors=['#a8473b','#3f6f8f','#c9a74a','#5e8a4f','#7a5a9a','#d07a4a'];
+ for(let i=0;i<9;i++){const h=.22+((i*29)%7)/40;box(root,.2,h,.07,M({color:spineColors[i%6]}),minX+.13,1.8+h/2,chest.z-.75+i*.085);}
+ box(root,.2,.2,.03,frame,minX+.13,1.9,chest.z+.35).rotation.x=-.15;
+ // Posters: a rocket over the chest, the code poster by the door.
+ for(const [kind,x,z,rot] of [['rocket',minX+.03,chest.z-.5,Math.PI/2],['wave',minX+.03,chest.z+.55,Math.PI/2],['code',maxX-.03,3.08,-Math.PI/2]]){
+  const art2=new T.Group();art2.position.set(x,2.65,z);art2.rotation.y=rot;root.add(art2);
+  box(art2,.66,.88,.03,frame,0,0,0);const face=new T.Mesh(new T.PlaneGeometry(.58,.8),M({map:wallArt(kind)}));face.position.z=.02;art2.add(face);
+ }
+ // A bean bag at the edge of the rug, with books dropped beside it.
+ const bean={x:-2.45,z:1.75};
+ art.sphere(root,.55,M({color:'#e57a5a'}),bean.x,.32,bean.z,[1,.6,1]);art.sphere(root,.4,M({color:'#ec8c6c'}),bean.x+.05,.52,bean.z-.05,[1,.45,1]);
+ box(root,.3,.05,.22,M({color:'#3f6f8f'}),bean.x+.75,.025,bean.z+.4).rotation.y=.5;box(root,.26,.04,.2,M({color:'#a8473b'}),bean.x+.78,.07,bean.z+.42).rotation.y=.2;
+ // An open book on the floor.
+ for(const sign of [-1,1]){const page=box(root,.17,.02,.24,sheet,bean.x+.55+sign*.085,.02,bean.z-.6);page.rotation.z=sign*.1;}
+ box(root,.36,.012,.26,M({color:'#5e8a4f'}),bean.x+.55,.006,bean.z-.6);
+ // A pile of books by the foot of the bed.
+ for(let i=0;i<4;i++)box(root,.34-i*.03,.07,.25,M({color:spineColors[(i+2)%6]}),bed.x1+.3,.035+i*.07,bed.z1+.25).rotation.y=i*.25-.3;
+ // A desk lamp and a bin by the desk.
+ const lampBase=new T.Vector3(desk.x0+.28,top,minZ+.8);
+ cylinder(root,.08,.03,metal,lampBase.x,top+.015,lampBase.z);
+ art.rod(root,[lampBase.x,top+.03,lampBase.z],[lampBase.x+.02,top+.42,lampBase.z-.14],.012,metal);
+ art.rod(root,[lampBase.x+.02,top+.42,lampBase.z-.14],[lampBase.x+.24,top+.5,lampBase.z+.1],.012,metal);
+ const head=new T.Mesh(new T.CylinderGeometry(.03,.075,.12,16),M({color:'#e9e3d6'}));head.position.set(lampBase.x+.28,top+.46,lampBase.z+.14);head.rotation.x=.5;root.add(head);
+ cylinder(root,.14,.34,M({color:'#4f9a4a'}),desk.x0-.2,.17,minZ+.35,.16);
+ // A plant trailing over the top of the wardrobe.
+ cylinder(root,.12,.16,pot,maxX-.55,3.26,4.2,.14);
+ for(const [i,[x,y,z]] of [[.55,3.36,0],[.75,3.3,.12],[.95,3.24,-.08],[1.16,3.08,.05],[1.18,2.88,-.04],[1.18,2.68,.08],[1.18,2.5,-.02]].entries())art.sphere(root,.08,i%2?leaf:leafDark,maxX-x,y,4.2+z);
+ // A snake plant by the door.
+ cylinder(root,.15,.3,pot,maxX-.35,.15,7.95,.17);
+ for(let i=0;i<5;i++){const a=i*1.26,blade=new T.Mesh(new T.ConeGeometry(.05,.75-(i%2)*.15,4),leafDark);blade.position.set(maxX-.35+Math.sin(a)*.05,.62,7.95+Math.cos(a)*.05);blade.rotation.set(Math.cos(a)*.12,a,Math.sin(a)*.12);root.add(blade);}
+
+ // A string of warm bulbs along the top of the back and left walls: faint by
+ // day, the room's glow by night.
+ const bulbs=[],hang=(a,b,count,sag)=>{for(let i=0;i<count;i++){const t=(i+.5)/count;bulbs.push(new T.Vector3().lerpVectors(a,b,t).setY(a.y-sag*Math.sin(Math.PI*t)));}};
+ const topY=height-.35;
+ hang(new T.Vector3(minX+.15,topY,minZ+.12),new T.Vector3(-.2,topY,minZ+.12),14,.32);
+ hang(new T.Vector3(-.2,topY,minZ+.12),new T.Vector3(maxX-.15,topY,minZ+.12),14,.32);
+ hang(new T.Vector3(minX+.12,topY,minZ+.15),new T.Vector3(minX+.12,topY,maxZ-.6),18,.38);
+ const bulbFinish=new T.MeshBasicMaterial({color:'#ffffff',fog:false});bulbFinish.userData.keepsLight=true;
+ const string=new T.InstancedMesh(new T.SphereGeometry(.045,10,8),bulbFinish,bulbs.length);string.name='room-string-lights';string.userData.dynamic=true;
+ const palette=['#ffd27a','#ffb36b','#ff8fa3','#9fe0ff','#fff1c4'].map(c=>new T.Color(c)),place=new T.Matrix4();
+ bulbs.forEach((p,i)=>{place.makeTranslation(p.x,p.y,p.z);string.setMatrixAt(i,place);string.setColorAt(i,palette[i%palette.length]);});
+ root.add(string);
+ for(let i=0;i<bulbs.length-1;i++){if(i===13||i===27)continue;art.rod(root,bulbs[i].toArray(),bulbs[i+1].toArray(),.006,dark);}
+
+ bakeFinishes(root);
+ let near=false,lights=0;
  return {
   navigation:{minX:minX+.15,maxX:maxX-.15,minZ:minZ+.15,maxZ:maxZ-.15,ceiling:height-.35,obstacles:[
    {minX:bed.x0,maxX:bed.x1+.05,minZ:bed.z0,maxZ:bed.z1+.05},
@@ -216,6 +390,12 @@ export function createHomeRoom(root,art){
    {x:4.35,z:-1.55,radius:.42},
    {minX:maxX-1.1,maxX,minZ:3.55,maxZ:5.65},
    {minX:maxX-.34,maxX,minZ:0,maxZ:2.6},
+   {x:corner.x,z:corner.z,radius:.42},
+   {minX,maxX:minX+.62,minZ:chest.z-chest.len/2,maxZ:chest.z+chest.len/2},
+   {x:bean.x,z:bean.z,radius:.6,low:true},
+   {x:bed.x1+.3,z:bed.z1+.25,radius:.25,low:true},
+   {x:desk.x0-.2,z:minZ+.35,radius:.2,low:true},
+   {x:maxX-.35,z:7.95,radius:.25,low:true},
   ]},
   groundHeight:()=>0,
   interactions:[{id:'story',position:COMPUTER,radius:2.05,marker:{y:2.25,size:.75}}],game:'story',
@@ -239,7 +419,8 @@ export function createHomeRoom(root,art){
    if(shade)shade.material.emissiveIntensity=.08+n*2.2;
    for(const [mesh,peak] of [[glow,.45],[print,.7]])if(mesh){mesh.material.opacity=peak*(1-n);mesh.visible=n<.995;}
    if(backlight){backlight.material.opacity=.55*n;backlight.visible=n>.005;}
+   lights=n;bulbFinish.color.setScalar(.55+.9*n);
   },
-  tick(time){crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;},
+  tick(time){crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;if(lights>0&&time)bulbFinish.color.setScalar(.55+lights*(.8+.1*Math.sin(time*1.7)));},
  };
 }

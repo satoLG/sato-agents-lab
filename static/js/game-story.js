@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import {CRT,PADS} from './home-room.js';
 import {getLang} from './i18n.js';
 import {STORY,ENDINGS,START,wrap} from './story-script.js';
+import {applyTrack,beat,glide,smooth,snapshot,viewFrom} from './game-cutscene.js';
 
 // The old computer on the room's desk runs an 8-bit story: 256x192 pixels
 // with a coloured border and a 15-colour palette, all drawn in code (no image
@@ -58,7 +59,7 @@ function sentence(text){const lower=text.toLocaleLowerCase(getLang()==='en'?'en'
 export function textOf(node,lang=getLang()){return (lang==='en'?node.en:node.pt).normalize('NFC');}
 export function loadFound(){try{const list=JSON.parse(localStorage.getItem(STORE)||'[]');return Array.isArray(list)?[...new Set(list.filter(id=>Number.isInteger(id)&&id>=0&&id<ENDINGS.length))]:[];}catch{return [];}}
 
-export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=()=>{},onEnding=()=>{},onDefend=()=>{}}){
+export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>false,sound=()=>{},onEnding=()=>{},onDefend=()=>{}}){
  const crt=world.getObjectByName('room-crt-screen'),pads=['red','blue'].map(side=>world.getObjectByName(`room-button-${side}`));
  const L=(pt,en)=>getLang()==='en'?en:pt;
  // DOM: monitor border, the canvas, buttons over the menu rows, a live region.
@@ -132,7 +133,7 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
  function select(i,beep=true){if(!menu||i===menu.index||i<0||i>=menu.items.length)return;menu.index=i;mark();if(beep)sound('cursor');if(inMenu(document.activeElement))box().children[i]?.focus({preventScroll:true});}
  function confirm(){if(!menu)return;const item=menu.items[menu.index];if(menu.kind==='choice')pressed[menu.index]=.22;else pressed[1]=.22;sound('choose');item.action();}
  // The desk's buttons: red moves through a menu, blue confirms; both skip the typing.
- function pad(i){if(phase==='idle'||phase==='boot')return;if(typing()){pressed[i]=.22;finishTyping();return;}if(endingAt>=0){pressed[i]=.22;ending();return;}if(!menu)return;if(menu.kind==='choice'){select(i,false);confirm();return;}if(i===0){pressed[0]=.22;select((menu.index+1)%menu.items.length);}else confirm();}
+ function pad(i){if(phase==='idle'||phase==='boot'||phase==='leaving')return;if(typing()){pressed[i]=.22;finishTyping();return;}if(endingAt>=0){pressed[i]=.22;ending();return;}if(!menu)return;if(menu.kind==='choice'){select(i,false);confirm();return;}if(i===0){pressed[0]=.22;select((menu.index+1)%menu.items.length);}else confirm();}
 
  // Screens.
  function titleMenu(){
@@ -312,7 +313,7 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
  // Input.
  const KEYS={ArrowUp:-1,ArrowLeft:-1,w:-1,a:-1,ArrowDown:1,ArrowRight:1,s:1,d:1};
  function key(event){
-  if(phase==='idle'||phase==='boot'||layer.hidden||event.ctrlKey||event.metaKey||event.altKey||document.querySelector('dialog[open]'))return;
+  if(phase==='idle'||phase==='boot'||phase==='leaving'||layer.hidden||event.ctrlKey||event.metaKey||event.altKey||document.querySelector('dialog[open]'))return;
   const k=event.key.length===1?event.key.toLowerCase():event.key;
   if(k==='Enter'||k===' '){event.preventDefault();if(typing())finishTyping();else if(endingAt>=0)ending();else confirm();return;}
   if(KEYS[k]&&menu){event.preventDefault();select((menu.index+KEYS[k]+menu.items.length)%menu.items.length);return;}
@@ -332,9 +333,12 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
   size={w,h};const aspect=w/h,wide=aspect>1.2;camera.clearViewOffset();camera.fov=wide?40:56;camera.aspect=aspect;camera.updateProjectionMatrix();
   // Wide screens fit the whole computer; tall ones fit the screen across.
   const half=Math.tan(T.MathUtils.degToRad(camera.fov/2)),distance=Math.max(.6/half,(aspect>=1?.63:.44)/(half*aspect));
-  cameraAt.set(0,.2,1).normalize().multiplyScalar(distance).add(lookAt);place();
+  cameraAt.set(0,.2,1).normalize().multiplyScalar(distance).add(lookAt);
+  cutSize.width=w;cutSize.height=h;gameView=viewFrom(cameraAt,lookAt,camera.fov);if(cut?.kind==='intro')cut.keys.at(-1)[1]=gameView;
+  place();
  }
  function place(){
+  if(cut){if(cut.keys.at(-1)[1])applyTrack(camera,cut.keys,cut.time,cutSize);return;}
   const t=reduced()?1:T.MathUtils.smoothstep(zoom,0,1);
   camera.position.lerpVectors(fromAt,cameraAt,t);view.lerpVectors(fromLook,lookAt,t);
   if(time<shakeUntil){camera.position.x+=(Math.random()-.5)*.03;camera.position.y+=(Math.random()-.5)*.03;}
@@ -351,8 +355,51 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
   [...choices.children].forEach((button,i)=>Object.assign(button.style,spots[i]||{}));padButtons.forEach((button,i)=>Object.assign(button.style,spots[i]));
   keys.hidden=menu?.kind==='choice';
  }
+
+ // ---- cutscenes: one shot from the visitor's view into the computer and out ----
+ // In: the robot walks to the desk, presses the red button and the camera
+ // dives over its shoulder into the screen as the program boots. Out: the
+ // picture collapses into a line and a dot, as old tubes did, and the camera
+ // pulls back while the robot turns round. The scene owns the way home.
+ const drive={speed:0},cutSize={width:1,height:1},toScreen=new T.Vector3(CRT.x-STAND.x,0,CRT.z-STAND.z).normalize(),across=new T.Vector3(-toScreen.z,0,toScreen.x);
+ let gameView=null,cut=null,startQueued=false;
+ function shoulderShot(back,up,side){const position=STAND.clone().addScaledVector(toScreen,-back).addScaledVector(across,side);position.y=up;return viewFrom(position,new T.Vector3(CRT.x,1.15,CRT.z),50);}
+ if(entry&&!reduced()){
+  cut={kind:'intro',time:0,duration:3,from:new T.Vector3(entry.robot.x,0,entry.robot.z),yaw:entry.robot.yaw,pressed:false,
+   keys:[[0,{...entry.view}],[1.2,shoulderShot(1.75,1.75,-.5)],[1.65,shoulderShot(1.4,1.6,-.42)],[3,null]]};
+  layer.dataset.cutscene='true';
+ }
+ function playIntro(dt){
+  const c=cut;if(!c.keys.at(-1)[1])return;const t=c.time+=dt;
+  if(t<1.2){drive.speed=glide(rig,c.from,STAND,beat(t,0,1.2),{startYaw:c.yaw,endYaw:DESK_YAW,duration:1.2});yaw=rig.root.rotation.y;}
+  else{drive.speed=0;rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;}
+  if(t>=1.15&&t<1.75)rig.setArms('right',{spot:new T.Vector3(.2,-.2,1),shape:.2,aim:'out',reach:1.15+.25*smooth(beat(t,1.15,1.45))});
+  if(!c.pressed&&t>=1.45){c.pressed=true;pressed[0]=.22;sound('click');if(startQueued){startQueued=false;boot();}}
+  if(c.pressed&&t>=1.75&&t-dt<1.75)rig.gesture('sides');
+  if(t>=c.duration){cut=null;zoom=1;drive.speed=0;delete layer.dataset.cutscene;if(startQueued){startQueued=false;boot();}}
+ }
+ function leave(){
+  if(reduced()||phase==='idle')return 0;
+  clearMenu();setPhase('leaving');live.textContent='';
+  const end=shoulderShot(2.4,1.9,-.7);cut={kind:'outro',time:0,duration:1.8,turnTo:Math.atan2(end.position.x-STAND.x,end.position.z-STAND.z),keys:[[0,snapshot(camera)],[.35,snapshot(camera)],[1.7,end]]};
+  sound('out');return cut.duration;
+ }
+ function powerOff(t){
+  const w=FRAME.w,h=FRAME.h,squash=smooth(beat(t,0,.28)),thin=smooth(beat(t,.28,.5)),fade=1-smooth(beat(t,.5,.85));
+  tvx.fillStyle='#000';tvx.fillRect(0,0,w,h);
+  if(fade>0){const bh=Math.max(1.5,h*(1-squash)),bw=Math.max(2,w*(1-thin*.985));tvx.globalAlpha=fade;tvx.fillStyle='#eaf7ff';tvx.fillRect((w-bw)/2,(h-bh)/2,bw,bh);tvx.globalAlpha=1;}
+  texture.needsUpdate=true;
+ }
+ function playOutro(dt){
+  const c=cut,t=c.time+=dt;
+  rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;
+  const turn=smooth(beat(t,.55,1.4));rig.root.rotation.y=yaw+Math.atan2(Math.sin(c.turnTo-yaw),Math.cos(c.turnTo-yaw))*turn;
+  if(t>=1.1&&t-dt<1.1)rig.face.mood('happy',1.2);
+  powerOff(t);place();
+ }
  function update(dt){
   dt=Math.min(dt,.1);time+=dt;
+  if(cut?.kind==='outro'){playOutro(dt);return;}
   rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;
   const faceCamera=phase==='node'&&node.look,target=faceCamera?Math.atan2(cameraAt.x-STAND.x,cameraAt.z-STAND.z):DESK_YAW;
   yaw+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*Math.min(1,dt*4);rig.root.rotation.y=yaw;
@@ -369,17 +416,19 @@ export function createStoryGame({world,camera,rig,layer,reduced=()=>false,sound=
    const goal=node.walk??128,step=40*dt;bot.dir=Math.abs(goal-bot.x)<1?0:Math.sign(goal-bot.x);bot.x+=T.MathUtils.clamp(goal-bot.x,-step,step);
    if(node.scene==='glitch'&&!reduced())setBorder(Math.floor(time*10)%7+1);
   }
+  if(cut?.kind==='intro')playIntro(dt);
   zoom=Math.min(1,zoom+dt/1.3);place();overlay();
   pressed=pressed.map((left,i)=>{const pad=pads[i];if(pad){pad.position.y=pad.userData.rest-(left>0?.035:0);pad.material.emissiveIntensity=(menu?.kind==='choice'&&menu.index===i)||left>0?2.4:1.2;}return Math.max(0,left-dt);});
   draw();
  }
- function start(){if(phase!=='idle')return;loadingAt=time;setPhase('boot');sound('loading');setBorder(K);rig.face.mood('wide',2);draw();}
+ function start(){if(phase!=='idle')return;if(cut?.kind==='intro'&&!cut.pressed){startQueued=true;return;}boot();}
+ function boot(){if(phase!=='idle')return;loadingAt=time;setPhase('boot');sound('loading');setBorder(K);rig.face.mood('wide',2);draw();}
  function dispose(){
   document.removeEventListener('keydown',key);screen.remove();patterns.clear();rig.face.reset?.();
   if(crt)crt.material.map=idle;texture.dispose();pads.forEach(pad=>{if(pad)pad.position.y=pad.userData.rest;});
-  camera.clearViewOffset();camera.updateProjectionMatrix();phase='idle';
+  camera.clearViewOffset();camera.updateProjectionMatrix();phase='idle';delete layer.dataset.cutscene;
  }
- return {start,update,frame,dispose,finish(){},get phase(){return phase;},get stats(){return {found:[...found],node:nodeId};},
+ return {start,update,frame,dispose,finish(){},leave,drive,get intro(){return cut?.kind==='intro'?cut.duration-cut.time:0;},get phase(){return phase;},get stats(){return {found:[...found],node:nodeId};},
   qa:{get phase(){return phase;},get node(){return nodeId;},get menu(){return menu?menu.items.map(item=>item.label):[];},get index(){return menu?.index??-1;},
    get found(){return [...found];},get typing(){return typing();},get timer(){return timerOn;},get timeLeft(){return choiceLeft;},
    skip(){if(phase==='boot')title();else if(typing())finishTyping();else if(endingAt>=0)ending();},go,choose(i){if(!menu)return false;select(i,false);confirm();return true;}}};

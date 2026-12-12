@@ -77,7 +77,7 @@ test('play from the forest: aim, draw, hit, then the score shows and the playabl
  expect(errors).toEqual([]);
 });
 
-test('mouse hold, keyboard Space and a touch slingshot each shoot an arrow',async({page})=>{
+test('mouse hold, keyboard Space and a touch hold each shoot an arrow',async({page})=>{
  await setup(page);await begin(page);
  // The round is frozen; holding the draw and the reload are stepped by hand.
  const step=seconds=>page.evaluate(seconds=>__gameQA.game.qa.step(seconds),seconds);
@@ -88,12 +88,21 @@ test('mouse hold, keyboard Space and a touch slingshot each shoot an arrow',asyn
  await step(.35);await page.keyboard.press('ArrowLeft');await page.keyboard.down('Space');await step(.45);await page.keyboard.up('Space');
  await expect.poll(shots).toBe(2);
  await step(.35);
- await page.locator('#game-layer').evaluate(layer=>{
-  const fire=(type,x,y)=>layer.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:7,button:0,clientX:x,clientY:y,bubbles:true}));
-  fire('pointerdown',700,600);fire('pointermove',680,720);fire('pointermove',660,800);fire('pointerup',660,800);
- });
+ // Touch: press where the arrow should land and hold. The shot starts short
+ // of that point (lower on screen) and climbs to it as the draw fills; moving
+ // the finger only moves the point, never the draw.
+ const fire=(type,x,y)=>page.locator('#game-layer').evaluate((layer,[type,x,y])=>{const r=layer.getBoundingClientRect();layer.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:7,button:0,clientX:r.left+x,clientY:r.top+y,bubbles:true}));},[type,x,y]);
+ const state=()=>page.evaluate(()=>{const qa=__gameQA.game.qa;return {power:qa.power,...qa.landing()};});
+ await fire('pointerdown',700,500);
+ const pressed=await state();expect(pressed.power).toBe(0);expect(pressed.y).toBeGreaterThan(560);
+ await step(.45);const half=await state();
+ expect(half.power).toBeGreaterThan(.4);expect(half.y).toBeLessThan(pressed.y);expect(half.y).toBeGreaterThan(500);
+ await fire('pointermove',760,500);const moved=await state();
+ expect(moved.power).toBeCloseTo(half.power,5);expect(moved.x).toBeCloseTo(760,0);
+ await step(.6);const full=await state();expect(full.power).toBe(1);expect(full.y).toBeCloseTo(500,0);
+ await fire('pointerup',760,500);
  await expect.poll(shots).toBe(3);
- // A tap that barely moves does not shoot.
+ // A tap that is not held does not shoot.
  await step(.35);
  await page.locator('#game-layer').evaluate(layer=>{const fire=type=>layer.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:8,button:0,clientX:500,clientY:500,bubbles:true}));fire('pointerdown');fire('pointerup');});
  await page.waitForTimeout(200);expect(await shots()).toBe(3);
@@ -117,5 +126,24 @@ test('exploring to the stump offers the game',async({page})=>{
  await page.evaluate(()=>__gameQA.place(-2.7,2.8));
  const interact=page.locator('#home-interact');await expect(interact).toBeVisible();await expect(interact).toContainText('Jogar tiro ao alvo');
  await page.keyboard.press('e');await expect(page.locator('#game-layer')).toBeVisible();
+});
+test.describe('with motion on',()=>{
+ test.use({reducedMotion:'no-preference'});
+ test('the robot picks up the bow in one shot, and lays it back when the visitor leaves',async({page})=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));await setup(page);
+  await open(page,-2.7,2.8);
+  // The cutscene hides the HUD while the camera flies from the visit to the range.
+  await expect(page.locator('#game-layer')).toHaveAttribute('data-cutscene','true');
+  await expect(page.locator('#game-time')).toBeHidden();
+  await expect(page.locator('#game-layer')).not.toHaveAttribute('data-cutscene',/./,{timeout:30000});
+  await expect.poll(()=>page.evaluate(()=>__gameQA.game?.phase),{timeout:30000}).toMatch(/countdown|playing/);
+  expect(await page.evaluate(()=>__gameQA.bow)).toBe(true);
+  // Leaving plays the way back before the visit resumes.
+  await page.keyboard.press('Escape');await expect(page.locator('#game-layer')).toBeHidden();
+  await expect(page.locator('#home')).toHaveAttribute('data-game-leaving','true');
+  await expect(page.locator('#home')).not.toHaveAttribute('data-game-leaving',/./,{timeout:30000});
+  expect(await page.evaluate(()=>__gameQA.bow)).toBe(false);
+  expect(errors).toEqual([]);
+ });
 });
 });

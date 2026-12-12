@@ -8,6 +8,7 @@ const EN={
  // page and composer
  'Converse com o Sato Agent':'Chat with Sato Agent',
  'Pergunte algo…':'Ask something…',
+ 'Oi! Eu sou o Sato Agent, o robô assistente do Léo Sato. Ele é desenvolvedor de software e me montou aqui no lab dele pra te contar sobre o trabalho dele. Pode perguntar o que quiser, eu não mordo… só faço bip.':"Hi! I'm Sato Agent, Léo Sato's robot assistant. He's a software developer and built me here in his lab to tell you about his work. Ask me anything, I don't bite… I just beep.",
  'Sua mensagem para Sato Agent. Digite / para ver os comandos.':'Your message to Sato Agent. Type / to see the commands.',
  'Enviar mensagem':'Send message',
  'Abrir histórico da conversa':'Open conversation history',
@@ -23,8 +24,8 @@ const EN={
  'Pontos':'Score',
  'Tempo':'Time',
  'Sequência':'Streak',
- 'Mire e segure para puxar a flecha · solte para atirar':'Aim and hold to draw the arrow · release to shoot',
- 'Arraste para trás e solte para atirar':'Drag back and let go to shoot',
+ 'Segure onde quer acertar · solte para atirar':'Hold where you want to hit · let go to shoot',
+ 'Toque e segure onde quer acertar · solte para atirar':'Touch and hold where you want to hit · let go to shoot',
  'Sair do jogo':'Leave the game',
  'Jogar tiro ao alvo':'Play archery',
  'Teste de combate':'Combat test',

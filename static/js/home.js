@@ -25,6 +25,10 @@ let conversations=[],conversationId=null,conversationTitle='',conversationRevisi
 const awaitingAnswers=new Set(),animatedAnswers=new Set(),playedMimics=new Set(),mimicReports=new Map();
 const loadingBot=createLoadingBot($('home-loading').querySelector('.loading-core'));
 const PLACEHOLDER='Pergunte algo…';
+// The robot opens every visit by introducing itself and Léo; the greeting stays
+// over its head until the first question replaces it.
+const GREETING='Oi! Eu sou o Sato Agent, o robô assistente do Léo Sato. Ele é desenvolvedor de software e me montou aqui no lab dele pra te contar sobre o trabalho dele. Pode perguntar o que quiser, eu não mordo… só faço bip.';
+let greeting='';
 applyI18n();
 const suggestedAnswers=new Map([
  ['about',{question:'Quem é Sato?',answer:'Léo Sato é desenvolvedor de software. Conheça sua trajetória no portfólio: https://leosato.dev.br.'}],
@@ -230,7 +234,7 @@ function renderHistory(){
  if(atEnd)log.scrollTop=log.scrollHeight;else{const retained=historyEntries.get(anchor?.dataset.job);log.scrollTop=retained?retained.offsetTop+offset:scrollTop;}historyScroll();
 }
 function showLatest(){
- const latest=jobs.at(-1);if(!latest){setPreviewCollapsed(false);showQuestion('');$('home-speech').hidden=true;renderHistory();return;}
+ const latest=jobs.at(-1);if(!latest){setPreviewCollapsed(false);showQuestion('');if(!greeting||lastSpoken!==greeting)$('home-speech').hidden=true;renderHistory();return;}
  for(const job of jobs){if(['queued','running'].includes(job.status))awaitingAnswers.add(job.id);else if(awaitingAnswers.delete(job.id)&&job.status==='done')animatedAnswers.add(job.id);}
  const incoming=animatedAnswers.has(latest.id);
  if(incoming&&latest.mimic_plan&&!playedMimics.has(latest.id)&&(!latest.mimic_result||latest.mimic_result.status==='planned')){
@@ -468,6 +472,7 @@ addEventListener('sato-langchange',()=>{
  loadSuggestions();updateComposerHints();setHistoryView(historyView);renderConversations();
  // History bubbles carry translated labels; rebuild them with the new ones.
  typing.finishAll();historyEntries.clear();historyDays.clear();renderHistory();
+ if(greeting&&lastSpoken===greeting&&!jobs.length){greeting=t(GREETING);say(greeting,{sound:false});}
  const open=!$('home-history').hidden;$('home-history-toggle').setAttribute('aria-label',open?t('Fechar histórico da conversa'):t('Abrir histórico da conversa'));
  $('home-sound').setAttribute('aria-label',$('home-sound').getAttribute('aria-pressed')==='true'?t('Silenciar robô'):t('Ativar som do robô'));
  explorationChanged($('home-explore').getAttribute('aria-pressed')==='true');
@@ -614,7 +619,10 @@ async function start(){
  updateComposerHints();$('home-chat').hidden=false;layoutComposer();const intro=juice.reveal($('home-chat'));
  await chatReady;if(disposed)return;document.body.dataset.ready='true';audio.cue('hello');juice.endIntro();
  // The chips arrive last, after the composer's own controls have popped in.
- await intro;await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:650));if(disposed)return;introDone=true;updateSuggestions();
+ await intro;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(!jobs.length&&!requesting&&!lastSpoken){greeting=t(GREETING);say(greeting,{reaction:'hello',sound:false,animate:!reduced});}
+ await new Promise(resolve=>setTimeout(resolve,reduced?0:650));if(disposed)return;introDone=true;updateSuggestions();
 }
 window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);clearTimeout(previewTimer);typing.dispose();loadingBot.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
 window.addEventListener('pageshow',event=>{if(event.persisted){inputState();layoutViewport();refresh();}});

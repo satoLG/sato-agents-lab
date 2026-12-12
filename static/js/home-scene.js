@@ -3,7 +3,7 @@ import {createCompanionBot,poseCompanion} from './companion-bot.js';
 import {createDeliveryChute} from './lab-chute.js';
 import {updateNature} from './nature-motion.js';
 import {createSceneArt} from './scene-art.js';
-import {createHomeNavigation} from './home-navigation.js';
+import {createHomeNavigation,allowedPosition} from './home-navigation.js';
 import {createPortal,riftRadii} from './home-portal.js';
 import {aimSeeThrough} from './see-through.js';
 import {sceneNight} from './scene-night.js';
@@ -53,7 +53,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const chute=createDeliveryChute(world,art,{height:8,radius:1.08});chute.visible=false;
  const reduced=reducedMotion,sets=new Map(),pendingSets=new Map();
  let width=1,height=1,frame=0,last=0,time=0,speakingUntil=0,reaction=null,disposed=false,lookYaw=0,body,resizePending=true;
- let bufferWidth=0,bufferHeight=0,lookPitch=0,frontFov=42,transition=null,pixelScale=1,near=null,game=null;
+ let bufferWidth=0,bufferHeight=0,lookPitch=0,frontFov=42,transition=null,pixelScale=1,near=null,game=null,leaving=null,homing=null,exploreAfter=false;
  // Once the rift covers the whole screen, a plane sweeps from it to the camera
  // and cuts away what is left of the world being left in front of it, so
  // nothing of it remains once the rift is gone. Before that, the next world
@@ -180,14 +180,14 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // last one shown and the view glides to the new framing. The view offset is
  // a virtual canvas height (stage height in front view, the viewport while
  // exploring), so it interpolates with position, orientation and fov.
- const CAMERA_BLEND=.8,shot=()=>({position:new T.Vector3(),quaternion:new T.Quaternion(),fov:42,full:1});
- const shown=shot(),goal=shot(),blend={from:shot(),at:-1,restore:false};
+ const CAMERA_BLEND=.8,EXIT_BLEND=1.5,shot=()=>({position:new T.Vector3(),quaternion:new T.Quaternion(),fov:42,full:1});
+ const shown=shot(),goal=shot(),blend={from:shot(),at:-1,restore:false,seconds:CAMERA_BLEND};
  function project3(fov,full){camera.fov=fov;camera.aspect=width/full;if(Math.abs(full-height)<.5)camera.clearViewOffset();else camera.setViewOffset(width,full,0,0,width,height);camera.updateProjectionMatrix();}
  function capture(view){view.position.copy(camera.position);view.quaternion.copy(camera.quaternion);view.fov=camera.fov;view.full=camera.view?.enabled?camera.view.fullHeight:height;return view;}
  function apply(view){camera.position.copy(view.position);camera.quaternion.copy(view.quaternion);project3(view.fov,view.full);camera.updateMatrixWorld(true);}
  function blendCamera(){
-  capture(goal);const p=blend.at<0||transition?1:smooth((time-blend.at)/CAMERA_BLEND);
-  if(p>=1){blend.at=-1;capture(shown);return false;}
+  capture(goal);const p=blend.at<0||transition?1:smooth((time-blend.at)/blend.seconds);
+  if(p>=1){blend.at=-1;blend.seconds=CAMERA_BLEND;capture(shown);return false;}
   const from=blend.from;
   camera.position.lerpVectors(from.position,goal.position,p);camera.quaternion.slerpQuaternions(from.quaternion,goal.quaternion,p);
   project3(from.fov+(goal.fov-from.fov)*p,from.full+(goal.full-from.full)*p);camera.updateMatrixWorld(true);capture(shown);return true;
@@ -209,7 +209,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   frontFov=camera.fov;
   camera.setViewOffset(width,stageHeight,0,0,width,height);
   frontPosition.set(.45,aim+.6,7);frontTarget.set(0,aim,0);
-  if(game)game.frame(width,height);
+  const owner=game||leaving?.game;
+  if(owner)owner.frame(width,height);
   else if(navigation.active){camera.clearViewOffset();camera.fov=55;camera.aspect=width/height;}else navigation.frameFront(frontPosition,frontTarget,.033,frontFov);
   camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
   // At most 2 device pixels per CSS pixel and about 2.4 million pixels in
@@ -255,8 +256,11 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // While exploring, the LED eyes lead into the travel direction.
   const travel=navigation.active?{x:-Math.sin(navigation.travelAngle)*Math.min(1,navigation.speed/2.2),y:0}:null;
   const imitation=performer.update(time,{reduced:reduced.matches});
-  poseCompanion(rig,reduced.matches?0:time,dt,{speed:navigation.speed,travelAngle:navigation.travelAngle,talk:time<speakingUntil,reduced:reduced.matches,travel});
+  // A game's cutscene or the walk back after it sets the robot's speed itself.
+  const drive=homing?homing.speed:(game||leaving?.game)?.drive?.speed;
+  poseCompanion(rig,reduced.matches?0:time,dt,{speed:drive??navigation.speed,travelAngle:drive===undefined?navigation.travelAngle:0,talk:time<speakingUntil,reduced:reduced.matches,travel});
   if(!navigation.active&&!navigation.returning)rig.root.rotation.y=navigation.facingYaw;
+  if(homing)walkHome();
   rig.root.rotation.x=rig.root.rotation.z=0;rig.root.scale.setScalar(1);rig.head.rotation.z=0;
   if(arrival){arrivalPose();return;}
   const floor=sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0;
@@ -425,7 +429,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  }
  async function setScenario(kind,{immediate=false}={}){
   if(!['black','room','lab','forest'].includes(kind))throw new Error('Cenário inválido.');
-  stopMimic();stopGame();
+  stopMimic();stopGame();settleExit();
   const revision=++scenarioRevision;
   // The playable mode carries on into the next scenario; the robot gathers
   // the portal's energy while it loads.
@@ -440,11 +444,11 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(disposed)return;frame=requestAnimationFrame(render);if(document.hidden){last=stamp;return;}
   // 30 frames a second at rest; 60 while something moves on its own (the
   // tube, a portal, the playable mode, a game).
-  const fps=arrival||transition||charge||navigation.active||game?60:30;
+  const fps=arrival||transition||charge||navigation.active||game||leaving||homing?60:30;
   if(stamp-last<1000/fps-2&&!resizePending)return;const dt=Math.min(.06,(stamp-last)/1000||.033);last=stamp;time+=dt;
   // Navigation keeps steering its own camera; only the drawn frame blended.
   if(blend.restore){apply(goal);blend.restore=false;}
-  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);updateNight(dt);updateCharge(dt);updateScenario(dt);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);updateNature(time,reduced.matches);sets.get(currentScenario)?.tick(reduced.matches?0:time);
+  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);if(leaving){leaving.game.update(dt);if(time>=leaving.until)finishLeaving();}updateNight(dt);updateCharge(dt);updateScenario(dt);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game&&!leaving)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);updateNature(time,reduced.matches);sets.get(currentScenario)?.tick(reduced.matches?0:time);
   // Adapt fill resolution to sustained speed, never the CSS size. The loop
   // targets 30 fps. Each window of 30 frames is judged by its median, so a
   // page hiccup (loading, a theme switch) never costs sharpness. Two slow
@@ -459,7 +463,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
    else if(median<35){slowWindows=0;if(++fastWindows>=8&&coarseness>0&&downgrades<3){coarseness--;fastWindows=0;resizePending=true;}}
    else slowWindows=fastWindows=0;
   }
-  if(!game)blend.restore=blendCamera();
+  if(!game&&!leaving)blend.restore=blendCamera();
   aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0});
   warmStep();drawPortal();
   renderer.render(world,camera);report();
@@ -469,33 +473,73 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  async function startGame(kind,hooks){
   const set=sets.get(currentScenario);
   if(disposed||game||transition||arrival||set?.game!==kind||currentScenario!==desiredScenario)return null;
+  settleExit();
   const module=kind==='combat'?await import('./game-combat.js'):kind==='story'?await import('./game-story.js'):await import('./game-archery.js');if(disposed||game)return null;
-  gameReturn={x:rig.root.position.x,y:rig.root.position.y,z:rig.root.position.z,yaw:rig.root.rotation.y};stopMimic();navigation.setActive(false);reaction=null;nearby(null);
+  settleExit();
+  // The cutscene starts from the frame on screen and from where the robot stands.
+  const entry=reduced.matches?null:{view:{position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov,full:camera.view?.enabled?camera.view.fullHeight:0},robot:{x:rig.root.position.x,y:rig.root.position.y,z:rig.root.position.z,yaw:rig.root.rotation.y}};
+  gameReturn={x:rig.root.position.x,y:rig.root.position.y,z:rig.root.position.z,yaw:rig.root.rotation.y};stopMimic();navigation.setActive(false);reaction=null;nearby(null);blend.at=-1;blend.restore=false;
   const create=kind==='combat'?module.createCombatGame:kind==='story'?module.createStoryGame:module.createArcheryGame;
-  game=create({world,camera,rig,art,area:set.navigation,groundHeight:set.groundHeight,reduced:()=>reduced.matches,...hooks});
+  game=create({world,camera,rig,art,area:set.navigation,groundHeight:set.groundHeight,reduced:()=>reduced.matches,entry,...hooks});
   for(const each of sets.values())each.showMarkers?.(false);container.dataset.game=kind;resizePending=true;return game;
  }
- // Leaving a game back into the playable mode puts the robot where it stood.
+ // Leaving a game is one shot too: the game plays its own way out (the bow
+ // goes back on the stump, the blade folds away, the screen switches off),
+ // then the camera glides from the game's last frame back to the robot. Back
+ // in the playable mode the robot stays where the game left it when it can
+ // move from there; otherwise it walks back to where it stood.
  let gameReturn=null;
  function stopGame({keepPlace=false}={}){
-  if(!game)return;game.dispose();game=null;delete container.dataset.game;for(const set of sets.values())set.showMarkers?.(true);
-  if(keepPlace&&gameReturn){rig.root.position.set(gameReturn.x,gameReturn.y,gameReturn.z);rig.root.rotation.set(0,gameReturn.yaw,0);}else{rig.root.position.set(0,0,0);rig.root.rotation.set(0,.12,0);}rig.hips.rotation.set(0,0,0);navigation.resetFront();resizePending=true;
+  if(!game)return;const ending=game;game=null;delete container.dataset.game;for(const set of sets.values())set.showMarkers?.(true);
+  const target=keepPlace&&gameReturn?{...gameReturn,explore:true}:{x:0,y:0,z:0,yaw:.12,explore:false};
+  const seconds=reduced.matches||disposed?0:ending.leave?.()||0;
+  if(seconds>0){leaving={game:ending,until:time+seconds,target};home.dataset.gameLeaving='true';return;}
+  ending.dispose();returnFrom(target);
+ }
+ function finishLeaving(){if(!leaving)return;const {game:ending,target}=leaving;leaving=null;ending.dispose();returnFrom(target);}
+ function returnFrom(target){
+  rig.hips.rotation.set(0,0,0);navigation.resetFront();resizePending=true;
+  const place=()=>{rig.root.position.set(target.x,target.y,target.z);rig.root.rotation.set(0,target.yaw,0);};
+  if(reduced.matches||disposed){place();homing=null;delete home.dataset.gameLeaving;return;}
+  // The camera starts from the game's last frame.
+  capture(blend.from);capture(shown);blend.at=time;blend.seconds=EXIT_BLEND;blend.restore=false;
+  const area=sets.get(currentScenario)?.navigation,{x,z}=rig.root.position;
+  if(target.explore&&area&&allowedPosition(x,z,area,.9)){homing=null;delete home.dataset.gameLeaving;if(exploreAfter){exploreAfter=false;navigation.setActive(true);}return;}
+  const distance=Math.hypot(target.x-x,target.z-z);
+  if(distance<.05){place();homing=null;delete home.dataset.gameLeaving;if(exploreAfter){exploreAfter=false;navigation.setActive(true);}return;}
+  if(target.explore)home.dataset.gameLeaving='true';else delete home.dataset.gameLeaving;
+  homing={from:{x,z,yaw:rig.root.rotation.y},target,at:time,duration:Math.min(1.8,Math.max(.9,.5+distance*.3)),speed:0};
+  rig.root.rotation.x=rig.root.rotation.z=0;
+ }
+ function walkHome(){
+  const {from,target,at,duration}=homing,p=Math.min(1,(time-at)/duration),e=smooth(p),dx=target.x-from.x,dz=target.z-from.z;
+  rig.root.position.x=from.x+dx*e;rig.root.position.z=from.z+dz*e;
+  const heading=Math.atan2(dx,dz),turn=(a,b,k)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k;
+  rig.root.rotation.y=turn(turn(from.yaw,heading,smooth(p/.25)),target.yaw,smooth((p-.7)/.3));
+  homing.speed=p<1?6*p*(1-p)*Math.hypot(dx,dz)/duration:0;
+  if(p>=1){homing=null;delete home.dataset.gameLeaving;if(exploreAfter&&target.explore){exploreAfter=false;navigation.setActive(true);}exploreAfter=false;}
+ }
+ // A new game, a new scenario or the page going away skip what is left of the way out.
+ function settleExit(){
+  if(leaving)finishLeaving();
+  if(homing){const {target}=homing;homing=null;rig.root.position.set(target.x,target.y,target.z);rig.root.rotation.set(0,target.yaw,0);}
+  exploreAfter=false;delete home.dataset.gameLeaving;blend.at=-1;blend.seconds=CAMERA_BLEND;
  }
  const reactionFaces={wave:['happy',1.6],hello:['happy',2.2],boop:['ouch',.45],dance:['happy',4.2],shy:['happy',1.8]};
  function stopMimic(){const wasActive=performer.active;performer.stop();if(container.dataset.mimic==='playing'){container.dataset.mimic='idle';container.dataset.reaction='idle';}return wasActive;}
  function mimic(plan,options={}){
-  if(disposed||arrival||transition||game)return {ok:false,answer:'Só um instante, estou terminando meu movimento. Tente de novo já já!'};
+  if(disposed||arrival||transition||game||leaving||homing)return {ok:false,answer:'Só um instante, estou terminando meu movimento. Tente de novo já já!'};
   if(!validMimicPlan(plan))return {ok:false,answer:'Não consegui interpretar os movimentos dessa imitação.'};
   navigation.setActive(false);reaction=null;performer.start(plan,time,options);speakingUntil=0;
   container.dataset.mimic='playing';container.dataset.reaction=plan.id;return {ok:true};
  }
- function react(kind='wave'){if(transition||game)return;stopMimic();const [face,duration]=reactionFaces[kind]||['happy',1.4];rig.face.mood(face,duration);if(kind==='boop')setTimeout(()=>{if(!disposed)rig.face.mood('wide',.7);},450);reaction={kind,at:time,duration:kind==='dance'?4.2:kind==='hello'?2.6:1.8};rig.gesture({wave:'wave',hello:'wave',boop:'front',dance:'dance',shy:'shy'}[kind]||'wave',reaction.duration);container.dataset.reaction=kind;}
+ function react(kind='wave'){if(transition||game||leaving||homing)return;stopMimic();const [face,duration]=reactionFaces[kind]||['happy',1.4];rig.face.mood(face,duration);if(kind==='boop')setTimeout(()=>{if(!disposed)rig.face.mood('wide',.7);},450);reaction={kind,at:time,duration:kind==='dance'?4.2:kind==='hello'?2.6:1.8};rig.gesture({wave:'wave',hello:'wave',boop:'front',dance:'dance',shy:'shy'}[kind]||'wave',reaction.duration);container.dataset.reaction=kind;}
  function look(event){if(navigation.active||event.target.closest('dialog'))return;const bounds=container.getBoundingClientRect(),head=project(0,1.2,.4);lookYaw=T.MathUtils.clamp((event.clientX-bounds.left-head.x)/Math.max(100,bounds.width*.4),-.3,.3);lookPitch=T.MathUtils.clamp((head.y-event.clientY+bounds.top)/Math.max(100,bounds.height*.4),-.3,.3);rig.face.look(lookYaw/.3,lookPitch/.3);}
  function disposeSet(set){for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
  onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,chute,portal.group,revealFloor,orb),world.fog);rig.root.visible=false;chute.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
- return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get near(){return near;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
-  stopMimic();stopGame();rig.face.dispose();disposed=true;arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
+ return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get leaving(){return !!(leaving||homing);},get near(){return near;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;if(leaving||homing){exploreAfter=!!value;return !!value;}return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
+  stopMimic();disposed=true;stopGame();settleExit();rig.face.dispose();arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
   geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer.dispose();renderer.domElement.remove();
  }};
