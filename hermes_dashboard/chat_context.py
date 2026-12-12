@@ -259,6 +259,12 @@ def _previous_repository(docs, previous):
     return None
 
 
+def _names_repository(scope, question):
+    """Nome literal de um repositório indexado basta (catálogo em cache)."""
+    vector, _ = CACHE.get(('rag', scope), _rag_version(), 30, _rag_catalog)
+    return bool(repository_names(vector.get('docs', []), question))
+
+
 def collect(snapshot, question, previous=()):
     context = {}
     words = _words(question)
@@ -283,11 +289,11 @@ def collect(snapshot, question, previous=()):
     named_project = bool(re.search(r"\b(?:e o|e a|fala d[oa]|sobre [oa])\s+\S+", plain)
                          and not words & {'sato', 'leonardo', 'leo', 'dono'})
     pattern_question = wants_patterns(question)
+    scope = (str(config.HERMES_HOME), str(config.RAG_PATH), str(Path.cwd()))
     if snapshot is None and not (repository_question or follow_up or repo_details or project_question or named_project
-                                 or pattern_question):
+                                 or pattern_question or _names_repository(scope, question)):
         return context
 
-    scope = (str(config.HERMES_HOME), str(config.RAG_PATH), str(Path.cwd()))
     if snapshot is not None:
         context.update(_collect_telemetry(snapshot, words, scope))
     vector, rag_freshness = CACHE.get(('rag', scope), _rag_version(), 30, _rag_catalog)

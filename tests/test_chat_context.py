@@ -265,3 +265,15 @@ def test_pattern_search_survives_catalog_failure_and_reports_missing_hits(vm, mo
     monkeypatch.setattr(chat_context.rag, 'search', offline)
     search = chat_context.collect(None, 'Quais design patterns o Léo usa?')['rag']['pattern_search']
     assert search['error'] and search['hits'] == []
+
+
+def test_bare_repository_name_loads_its_evidence(vm, monkeypatch):
+    docs = [{'type': 'readme', 'repo': 'satoLG/biscoidino', 'title': 'biscoidino README',
+             'preview': 'Site de biscoitos com jogo do dino', 'url': 'https://github.com/satoLG/biscoidino'},
+            {'type': 'readme', 'repo': 'satoLG/portfolio', 'title': 'portfolio README', 'preview': 'Ilha 3D'}]
+    monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'docs': docs})
+    for question in ('Me conta mais do biscoidino', 'Biscoidino !!!!!'):
+        data = chat_context.collect(None, question)['rag']
+        assert data['target_repositories'] == ['satoLG/biscoidino']
+        assert {doc['repo'] for doc in data['documents']} == {'satoLG/biscoidino'}
+    assert 'rag' not in chat_context.collect(None, 'Oi, tudo bem?')

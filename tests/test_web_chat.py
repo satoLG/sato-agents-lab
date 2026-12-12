@@ -453,3 +453,21 @@ def test_home_job_prompt_carries_design_pattern_sources(private_chat, monkeypatc
     prompt = payloads[-1]['prompt']
     assert hit['url'] in prompt
     assert 'cite como fonte ao menos um link público do GitHub' in prompt
+
+
+def test_history_travels_inside_the_prompt(private_chat, monkeypatch):
+    # O gateway do Hermes descarta conversation_history: o modelo só vê o prompt.
+    payloads = []
+    monkeypatch.setattr(web_chat.RUNNER, 'run', lambda payload, _: payloads.append(payload) or 'ok')
+    headers = authorize(private_chat)
+    for question, answer in (('Quais os projetos?', 'Tem o biscoidino e a ilha 3D.'), ('Me conta mais desse primeiro', None)):
+        private_chat.post('/api/lab/hermes-chat/jobs', headers=headers, json={
+            'robot_id': 'guide:hermes', 'question': question, 'conversation_id': 'e' * 32})
+        row = web_chat._claim()
+        web_chat._answer(row)
+        web_chat._finish(row, answer=answer or 'ok')
+    assert 'Histórico desta conversa' not in payloads[0]['prompt']
+    prompt = payloads[1]['prompt']
+    history = prompt.split('JSON:\n', 1)[1].split('\nContexto JSON:')[0]
+    assert 'Tem o biscoidino e a ilha 3D.' in history and 'Quais os projetos?' in history
+    assert prompt.index('Histórico desta conversa') < prompt.index('Contexto JSON:') < prompt.index('Pergunta JSON:')
