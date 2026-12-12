@@ -143,9 +143,23 @@ function finishes(){
  const cache=new Map();
  return ({color='#777',emissive='#000',map=null,emissiveMap=null,flat=false}={})=>{
   const key=`${color}:${emissive}:${map?.uuid||''}:${emissiveMap?.uuid||''}:${flat}`;
-  if(!cache.has(key))cache.set(key,new T.MeshLambertMaterial({color,emissive,map,emissiveMap,flatShading:flat}));
+  if(!cache.has(key)){const material=new T.MeshLambertMaterial({color,emissive,map,emissiveMap,flatShading:flat});material.userData.plain=!map&&!emissiveMap&&!flat&&new T.Color(emissive).getHex()===0;cache.set(key,material);}
   return cache.get(key);
  };
+}
+
+// Plain-colour finishes become one material with the colour baked into the
+// vertices, so the furniture, books and plants batch into a few draws (a
+// phone draws the cosy room as cheaply as the bare one). Named meshes keep
+// their own finish: the scene and the games change those.
+function bakeFinishes(root){
+ const painted=new T.MeshLambertMaterial({vertexColors:true});
+ root.traverse(mesh=>{
+  if(!mesh.isMesh||mesh.isInstancedMesh||mesh.name||mesh.userData.dynamic||Array.isArray(mesh.material)||!mesh.material.userData.plain||mesh.material.transparent)return;
+  const geometry=mesh.geometry.clone(),count=geometry.attributes.position.count,colors=new Float32Array(count*3),{r,g,b}=mesh.material.color;
+  for(let i=0;i<count;i++){colors[i*3]=r;colors[i*3+1]=g;colors[i*3+2]=b;}
+  geometry.setAttribute('color',new T.BufferAttribute(colors,3));mesh.geometry=geometry;mesh.material=painted;
+ });
 }
 
 export function createHomeRoom(root,art){
@@ -366,6 +380,7 @@ export function createHomeRoom(root,art){
  root.add(string);
  for(let i=0;i<bulbs.length-1;i++){if(i===13||i===27)continue;art.rod(root,bulbs[i].toArray(),bulbs[i+1].toArray(),.006,dark);}
 
+ bakeFinishes(root);
  let near=false,lights=0;
  return {
   navigation:{minX:minX+.15,maxX:maxX-.15,minZ:minZ+.15,maxZ:maxZ-.15,ceiling:height-.35,obstacles:[
