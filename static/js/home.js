@@ -29,7 +29,7 @@ const PLACEHOLDER='Pergunte algo…';
 // The robot opens every visit by presenting Léo, whose head pops into the
 // balloon; the head shrinks away and the robot introduces itself. That greeting
 // stays over its head until the first question replaces it.
-const INTRO_OWNER='Oi! Esse site é desse cara aqui:\nLeonardo\u00a0Sato\u00a0[[img:sato-head]]';
+const INTRO_OWNER='Oi! Esse site é desse cara aqui:\nLeonardo Sato[[img:sato-head big]]';
 const GREETING='Eu sou o Sato Agent, o robô assistente do Léo Sato. Ele é desenvolvedor de software e me montou aqui no lab dele pra te contar sobre o trabalho dele. Pode perguntar o que quiser, eu não mordo… só faço bip.';
 let greeting='';
 applyI18n();
@@ -632,7 +632,7 @@ async function start(){
 async function introduce(reduced){
  const owner=t(INTRO_OWNER);greeting=owner;
  await new Promise(resolve=>say(owner,{reaction:'hello',sound:false,animate:!reduced,onFinish:resolve}));
- await new Promise(resolve=>setTimeout(resolve,reduced?1200:2200));
+ await new Promise(resolve=>setTimeout(resolve,reduced?1200:3200));
  if(disposed||lastSpoken!==owner)return;
  await dismissInline(bubble.body);
  if(disposed||lastSpoken!==owner)return;

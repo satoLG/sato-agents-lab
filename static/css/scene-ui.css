@@ -9,6 +9,9 @@
 .speech-text{font-size:16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin;margin-top:0;color:#e5f2f7}
 /* Registered inline images ([[img:name]] in chat-media.js) sit in the line like a big emoji. */
 .inline-media{display:inline-block;height:2.8em;width:auto;aspect-ratio:1;vertical-align:middle;margin:0 .1em;object-fit:contain;filter:drop-shadow(0 4px 8px #0006);user-select:none;-webkit-user-select:none;pointer-events:none}
+.inline-media.big{display:block;height:auto;width:min(150px,46%);margin:.5em auto .15em;transform-origin:50% 88%;filter:drop-shadow(0 8px 14px #0008)}
+/* The big image needs the whole balloon: no clamp, no max-height. */
+#home .speech-text:has(.inline-media.big),.speech-text:has(.inline-media.big){display:block;max-height:none;-webkit-line-clamp:unset;overflow:visible}
 .speech-anchor.user .speech-card{background:#18302d70;border-color:#c2f0d582}
 .speech-anchor.user .speech-card strong{color:#c2f0d5}
 .speech-anchor.user .speech-card:after{background:#18302d70;border-color:#c2f0d582}

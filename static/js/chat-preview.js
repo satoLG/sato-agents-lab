@@ -1,6 +1,8 @@
-import {hasInlineMedia,inlineUnits,joinUnits,renderInline} from './chat-media.js';
+import {hasInlineMedia,hasBigMedia,inlineUnits,joinUnits,renderInline} from './chat-media.js';
 // Measure the real wrapping before animating: clipped letters must never type.
 export function fitChatPreview(body,text){
+ // A big image lifts the line clamp (CSS), so its short text is shown whole.
+ if(hasBigMedia(text))return text;
  const width=body.clientWidth,style=getComputedStyle(body);
  const lines=parseInt(style.webkitLineClamp),lineHeight=parseFloat(style.lineHeight);
  if(!width||!lines||!lineHeight)return text;

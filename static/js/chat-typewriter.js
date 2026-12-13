@@ -14,7 +14,7 @@ export function createChatTypewriter(audio,onLayout=()=>{}){
   const chars=inlineUnits(text);let index=0;
   body.replaceChildren();body.dataset.typing='true';
   const writer=new Typewriter(body,{delay:10,loop:false,cursor:'',skipAddStyles:true,
-   onCreateTextNode:()=>{onLayout();const unit=chars[index++]??'';return typeof unit==='string'?document.createTextNode(unit):inlineImage(unit.image,{pop:true});}});
+   onCreateTextNode:()=>{onLayout();const unit=chars[index++]??'';return typeof unit==='string'?document.createTextNode(unit):inlineImage(unit.image,{pop:true,big:unit.big});}});
   active.set(body,{writer,text,onFinish});audio.startTyping();
   writer.typeString('x'.repeat(chars.length)).callFunction(()=>finish(body)).start();
  }

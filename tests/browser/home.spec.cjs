@@ -30,7 +30,7 @@ test('robot presents Léo with his head inside the balloon, then itself',async({
  const text=page.locator('#home-speech .speech-text'),head=text.locator('img.inline-media');
  await expect(head).toHaveAttribute('alt','Léo Sato');await expect(text).toContainText('Leonardo');await expect(text).not.toContainText('[[img');
  expect(await head.evaluate(img=>img.decode().then(()=>img.naturalWidth))).toBeGreaterThan(0);
- const box=await head.boundingBox(),line=await text.evaluate(el=>parseFloat(getComputedStyle(el).lineHeight));expect(box.height).toBeGreaterThan(line);
+ const box=await head.boundingBox(),robot=await page.locator('#home-scene').boundingBox();expect(box.height).toBeGreaterThan(110);expect(box.height).toBeLessThan(robot.height);await expect(head).toHaveClass(/big/);
  await expect(head).toHaveCount(0,{timeout:10000});await expect(text).toContainText('Eu sou o Sato Agent');expect(errors).toEqual([]);
 });
 
