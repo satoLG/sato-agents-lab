@@ -25,6 +25,17 @@ async function selectScene(page,kind){await openSettings(page);const input=page.
 async function chooseSession(page){await expect(page.locator('#home-history')).toBeVisible();if(await page.locator('#home-sessions').isVisible()){await expect(page.locator('.session-card').first()).toBeVisible();await page.locator('.session-card').first().click();}await expect(page.locator('.history-turn').first()).toBeVisible();}
 async function resumeSeeded(page){await page.locator('#home-history-toggle').click();await chooseSession(page);await page.keyboard.press('Escape');}
 
+test('robot presents Léo with his head inside the balloon, then itself',async({page})=>{
+ // The head stays 1.2 s under reduced motion; an observer records it so a slow runner cannot miss it.
+ await page.addInitScript(()=>{window.__heads=[];new MutationObserver(()=>{const img=document.querySelector('#home-speech img.inline-media');if(!img||window.__heads.some(entry=>entry.node===img))return;const box=img.getBoundingClientRect(),robot=document.getElementById('home-scene').getBoundingClientRect(),entry={node:img,alt:img.alt,big:img.classList.contains('big'),natural:0,height:box.height,robot:robot.height,text:img.parentElement.textContent};window.__heads.push(entry);img.decode().then(()=>{entry.natural=img.naturalWidth;},()=>{});}).observe(document,{subtree:true,childList:true});});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));await chatRoutes(page);await ready(page);
+ await page.waitForFunction(()=>window.__heads[0]?.natural>0,null,{timeout:20000});
+ const head=await page.evaluate(()=>{const {node,...rest}=window.__heads[0];return rest;});
+ expect(head).toMatchObject({alt:'Léo Sato',big:true});expect(head.natural).toBeGreaterThan(0);expect(head.text).toContain('Leonardo Sato');expect(head.text).not.toContain('[[img');
+ expect(head.height).toBeGreaterThan(110);expect(head.height).toBeLessThan(head.robot);
+ const text=page.locator('#home-speech .speech-text');await expect(text.locator('img.inline-media')).toHaveCount(0,{timeout:15000});await expect(text).toContainText('Eu sou o Sato Agent');expect(errors).toEqual([]);
+});
+
 test('root starts empty with one robot, real chat protocol and a glass history',async({page},testInfo)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);
  await ready(page);await expect(page.locator('#home-scene canvas')).toHaveCount(1);await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent');await expect(page.locator('#home-speech')).toContainText('Léo Sato');await expect(page.locator('#last-question')).toBeHidden();await expect(page.locator('#home-progress')).toHaveAttribute('value','100');

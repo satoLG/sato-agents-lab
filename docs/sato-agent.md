@@ -6,7 +6,16 @@ Especificação da página `/` e do worker do chat. Visão geral no [README](../
 
 `/` apresenta um robô do laboratório próximo ao campo de mensagem. Após o
 carregamento, o tubo da recepção desce, entrega o robô e recolhe; ele cai e
-volta a flutuar. A conversa começa vazia, sem balões de saudação. Ele pisca,
+volta a flutuar. Sem conversa ativa, ele se apresenta em dois tempos: primeiro
+diz de quem é o site, "Leonardo Sato", e a foto recortada da cabeça do Léo, do
+tamanho do robô, entra no balão balançando de um lado pro outro; depois encolhe e
+some, e o robô se apresenta.
+Uma pergunta feita no meio da sequência a interrompe. Balões aceitam imagens no
+texto como `[[img:nome]]` (do tamanho de um emoji grande) ou
+`[[img:nome big]]` (linha própria, balançando, sem limite de linhas); só nomes registrados em `static/js/chat-media.js`
+renderizam (texto do modelo ou do visitante nunca aponta para URL arbitrária),
+a máquina de escrever trata cada imagem como um passo e ela entra com um pop
+(sem animação em `prefers-reduced-motion`). Ele pisca,
 acompanha o ponteiro e alterna entre aceno, cócegas, dança e timidez ao receber
 toques. A dança dá uma volta completa no corpo e duas voltas nos braços.
 Navegadores que bloqueiam autoplay liberam os bips sintetizados no primeiro
