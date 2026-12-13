@@ -203,7 +203,7 @@ SITES = (
     '(1) este site, onde está este chat (satoagents.dev.br, repositório satoLG/sato-agents-lab), tem backend: '
     'app Python com Flask, SQLite, SSE e um RAG próprio (LanceDB e fastembed) que indexa os repositórios do Léo '
     'no GitHub; front com Three.js, HTMX e ES modules; publicado na internet por Cloudflare Tunnel. '
-    '(2) O portfólio em leosato.dev.br (repositório satoLG/portfolio, a ilha 3D) é um site estático: '
+    '(2) O portfólio em leosato.dev.br (repositório satoLG/the_island, a ilha 3D) é um site estático: '
     'Three.js, TypeScript e Vite, PWA, hospedado na Vercel, sem backend próprio. '
 )
 

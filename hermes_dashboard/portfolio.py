@@ -53,7 +53,7 @@ EXPERIMENTOS = (
      'pt': 'animação e áudio gerados por código', 'en': 'animation and audio generated in code'},
     {'name': 'Walking Trainer', 'repo': 'satoLG/trystero_walking_pkmn_trainer',
      'pt': 'multiplayer P2P com WebRTC', 'en': 'P2P multiplayer with WebRTC'},
-    {'name': 'Portfólio leosato.dev.br', 'repo': 'satoLG/portfolio',
+    {'name': 'Portfólio leosato.dev.br', 'repo': 'satoLG/the_island',
      'pt': 'cena 3D com shaders próprios', 'en': '3D scene with custom shaders'},
     {'name': 'City of God Flight', 'repo': 'satoLG/city_of_god_flight',
      'pt': 'Unity exportado para WebGL', 'en': 'Unity exported to WebGL'},

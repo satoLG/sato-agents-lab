@@ -8,7 +8,7 @@ Interface web do **Sato Agent**, o nome do agente [Hermes](https://github.com/No
 
 Tudo roda na mesma máquina do Hermes e lê os arquivos reais dele. O site é publicado em [satoagents.dev.br](https://satoagents.dev.br) por um Cloudflare Tunnel; fora isso, não há CDN nem serviço externo além do provedor de modelo que o próprio Hermes usa.
 
-> Não confundir com o portfólio [leosato.dev.br](https://leosato.dev.br) ([satoLG/portfolio](https://github.com/satoLG/portfolio)): aquele é um site estático (Three.js, TypeScript, Vite) hospedado na Vercel, sem backend. Este aqui tem backend (Flask).
+> Não confundir com o portfólio [leosato.dev.br](https://leosato.dev.br) ([satoLG/the_island](https://github.com/satoLG/the_island)): aquele é um site estático (Three.js, TypeScript, Vite) hospedado na Vercel, sem backend. Este aqui tem backend (Flask).
 
 ## Sato Agent (`/`)
 
