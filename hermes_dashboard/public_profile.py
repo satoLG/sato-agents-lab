@@ -10,7 +10,7 @@ Mesmos campos que `sato_agent.context` entrega ao chat público, menos `ressalva
 nem data de nascimento. De cada frente de trabalho saem só o nome e o que o Léo fez: o
 problema e a solução descrevem sistemas do empregador por dentro e não são indexados.
 """
-from . import knowledge
+from . import knowledge, portfolio
 
 SITE = 'https://satoagents.dev.br'
 FIELDS = ('name', 'website', 'linkedin', 'github', 'location', 'objective', 'languages', 'bio', 'skills',
@@ -116,6 +116,9 @@ def llms_full_txt(p=None):
         lines += ['', '## Certificados', '']
         lines += [f"- {c['title']}, {c['issuer']}" + (f" ({c['issued']})" if c.get('issued') else '')
                   for c in p['certificates']]
+    lines += ['', '## Entregas', '', portfolio.entregas_markdown(),
+              '', '## Experimentos de tecnologia', '']
+    lines += [f"- {item['name']}: {item['pt']}" for item in portfolio.EXPERIMENTOS]
     if p.get('projects'):
         lines += ['', '## Projetos', '']
         for project in p['projects']:

@@ -187,7 +187,7 @@ def test_repository_question_uses_oldest_indexed_commit_without_vm_telemetry(pri
     context = web_chat._context('guide:hermes', question='Olhando o repositório mais antigo do sato, quais melhorias faria?')
     assert set(context) == {'vm_context'}
     rag = context['vm_context']['rag']
-    assert set(context['vm_context']) == {'rag', 'freshness', 'limits'}
+    assert set(context['vm_context']) == {'rag', 'freshness', 'limits', 'portfolio'}
     assert rag['commit_summary']['earliest_indexed_commit']['repo'] == 'satoLG/older'
     assert {d['repo'] for d in rag['documents']} == {'satoLG/older'}
     assert web_chat._context('guide:hermes', question='Oi, tudo bem?') == {'vm_context': {}}
