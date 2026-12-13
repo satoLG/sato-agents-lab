@@ -5,6 +5,7 @@ import {chatIcon,copyMessageButton,thinkingPhrase,updateThinkingIndicator,forget
 import {formatChatAnswer} from './chat-markdown.js';
 import {createChatTypewriter} from './chat-typewriter.js';
 import {fitChatPreview} from './chat-preview.js';
+import {plainText,dismissInline} from './chat-media.js';
 import {createHomeWallpaper} from './home-wallpaper.js';
 import {createHomeJuice} from './home-juice.js';
 import {planMimic} from './robot-mimic.js';
@@ -25,9 +26,11 @@ let conversations=[],conversationId=null,conversationTitle='',conversationRevisi
 const awaitingAnswers=new Set(),animatedAnswers=new Set(),playedMimics=new Set(),mimicReports=new Map();
 const loadingBot=createLoadingBot($('home-loading').querySelector('.loading-core'));
 const PLACEHOLDER='Pergunte algo…';
-// The robot opens every visit by introducing itself and Léo; the greeting stays
-// over its head until the first question replaces it.
-const GREETING='Oi! Eu sou o Sato Agent, o robô assistente do Léo Sato. Ele é desenvolvedor de software e me montou aqui no lab dele pra te contar sobre o trabalho dele. Pode perguntar o que quiser, eu não mordo… só faço bip.';
+// The robot opens every visit by presenting Léo, whose head pops into the
+// balloon; the head shrinks away and the robot introduces itself. That greeting
+// stays over its head until the first question replaces it.
+const INTRO_OWNER='Oi! Esse site é desse cara aqui:\nLeonardo\u00a0Sato\u00a0[[img:sato-head]]';
+const GREETING='Eu sou o Sato Agent, o robô assistente do Léo Sato. Ele é desenvolvedor de software e me montou aqui no lab dele pra te contar sobre o trabalho dele. Pode perguntar o que quiser, eu não mordo… só faço bip.';
 let greeting='';
 applyI18n();
 const suggestedAnswers=new Map([
@@ -105,22 +108,22 @@ function placeSpeech(){
  speech.style.setProperty('--collapse-y',`${peekY-top-speech.offsetHeight/2}px`);
  const question=$('last-question'),chat=$('home-chat').getBoundingClientRect();question.style.setProperty('--collapse-y',`${peekY-(chat.top-root.top+question.offsetTop)-question.offsetHeight/2}px`);question.style.setProperty('--collapse-x',`${head.x-(chat.left-root.left+question.offsetLeft)-question.offsetWidth/2}px`);
 }
-function say(text,{reaction,sound=true,pending=false,animate=false,timestamp,formatted}={}){
+function say(text,{reaction,sound=true,pending=false,animate=false,timestamp,formatted,onFinish}={}){
  if(disposed||!text)return;const wasHidden=$('home-speech').hidden,indicator=pending&&speechPending?bubble.body.querySelector('.thinking-indicator'):null;lastSpoken=text;speechPending=pending;$('home-speech').hidden=false;setPreviewCollapsed(false);
  if(indicator)updateThinkingIndicator(bubble.body,text);
  else{
   const summary=answerPreview(formatted?.preview||text);
   typing.finish(bubble.body);
-  bubble.setText(animate?'':summary,'SATO AGENT',text,{animate:false});
+  bubble.setText(animate?'':summary,'SATO AGENT',plainText(text).trim(),{animate:false});
   if(pending)updateThinkingIndicator(bubble.body,text);
-  else typing.set(bubble.body,fitChatPreview(bubble.body,summary),{animate});
+  else typing.set(bubble.body,fitChatPreview(bubble.body,summary),{animate,onFinish});
  }
  bubble.copy.hidden=pending;
  setClock(speechTime,timestamp);
  $('home-speech').hidden=false;measurePreviews();placeSpeech();schedulePreviewCollapse();if(!pending)scene?.speak(Math.min(6,Math.max(2,text.length/35)));if(reaction)scene?.react(reaction);if(sound)audio.cue(reaction||'hello');
  if(!indicator)juice.pop($('home-speech'),{sound:pending?'pop':'message',fade:wasHidden});
 }
-function measurePreviews(){speechMore.hidden=speechPending||!(lastSpoken!==bubble.body.textContent);const q=$('last-question-text');$('question-more').hidden=!(currentQuestion!==q.textContent);}
+function measurePreviews(){speechMore.hidden=speechPending||!(plainText(lastSpoken)!==bubble.body.textContent);const q=$('last-question-text');$('question-more').hidden=!(currentQuestion!==q.textContent);}
 async function api(path,options={}){
  try{
   const response=await fetch(`${API}/${path}`,{...options,credentials:'same-origin',signal:AbortSignal.timeout(12000),headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
@@ -621,8 +624,19 @@ async function start(){
  // The chips arrive last, after the composer's own controls have popped in.
  await intro;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
- if(!jobs.length&&!requesting&&!lastSpoken){greeting=t(GREETING);say(greeting,{reaction:'hello',sound:false,animate:!reduced});}
+ if(!jobs.length&&!requesting&&!lastSpoken)introduce(reduced);
  await new Promise(resolve=>setTimeout(resolve,reduced?0:650));if(disposed)return;introDone=true;updateSuggestions();
+}
+// Two beats: Léo with his head popping in, then the robot itself. A question
+// asked meanwhile takes the balloon and ends the sequence.
+async function introduce(reduced){
+ const owner=t(INTRO_OWNER);greeting=owner;
+ await new Promise(resolve=>say(owner,{reaction:'hello',sound:false,animate:!reduced,onFinish:resolve}));
+ await new Promise(resolve=>setTimeout(resolve,reduced?1200:2200));
+ if(disposed||lastSpoken!==owner)return;
+ await dismissInline(bubble.body);
+ if(disposed||lastSpoken!==owner)return;
+ greeting=t(GREETING);say(greeting,{sound:false,animate:!reduced});
 }
 window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);clearTimeout(previewTimer);typing.dispose();loadingBot.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
 window.addEventListener('pageshow',event=>{if(event.persisted){inputState();layoutViewport();refresh();}});

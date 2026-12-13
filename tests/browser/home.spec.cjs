@@ -25,6 +25,15 @@ async function selectScene(page,kind){await openSettings(page);const input=page.
 async function chooseSession(page){await expect(page.locator('#home-history')).toBeVisible();if(await page.locator('#home-sessions').isVisible()){await expect(page.locator('.session-card').first()).toBeVisible();await page.locator('.session-card').first().click();}await expect(page.locator('.history-turn').first()).toBeVisible();}
 async function resumeSeeded(page){await page.locator('#home-history-toggle').click();await chooseSession(page);await page.keyboard.press('Escape');}
 
+test('robot presents Léo with his head inside the balloon, then itself',async({page})=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));await chatRoutes(page);await ready(page);
+ const text=page.locator('#home-speech .speech-text'),head=text.locator('img.inline-media');
+ await expect(head).toHaveAttribute('alt','Léo Sato');await expect(text).toContainText('Leonardo');await expect(text).not.toContainText('[[img');
+ expect(await head.evaluate(img=>img.decode().then(()=>img.naturalWidth))).toBeGreaterThan(0);
+ const box=await head.boundingBox(),line=await text.evaluate(el=>parseFloat(getComputedStyle(el).lineHeight));expect(box.height).toBeGreaterThan(line);
+ await expect(head).toHaveCount(0,{timeout:10000});await expect(text).toContainText('Eu sou o Sato Agent');expect(errors).toEqual([]);
+});
+
 test('root starts empty with one robot, real chat protocol and a glass history',async({page},testInfo)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);
  await ready(page);await expect(page.locator('#home-scene canvas')).toHaveCount(1);await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent');await expect(page.locator('#home-speech')).toContainText('Léo Sato');await expect(page.locator('#last-question')).toBeHidden();await expect(page.locator('#home-progress')).toHaveAttribute('value','100');

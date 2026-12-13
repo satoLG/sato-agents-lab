@@ -8,7 +8,8 @@ const EN={
  // page and composer
  'Converse com o Sato Agent':'Chat with Sato Agent',
  'Pergunte algo…':'Ask something…',
- 'Oi! Eu sou o Sato Agent, o robô assistente do Léo Sato. Ele é desenvolvedor de software e me montou aqui no lab dele pra te contar sobre o trabalho dele. Pode perguntar o que quiser, eu não mordo… só faço bip.':"Hi! I'm Sato Agent, Léo Sato's robot assistant. He's a software developer and built me here in his lab to tell you about his work. Ask me anything, I don't bite… I just beep.",
+ 'Oi! Esse site é desse cara aqui:\nLeonardo\u00a0Sato\u00a0[[img:sato-head]]':'Hi! This site belongs to this guy right here:\nLeonardo\u00a0Sato\u00a0[[img:sato-head]]',
+ 'Eu sou o Sato Agent, o robô assistente do Léo Sato. Ele é desenvolvedor de software e me montou aqui no lab dele pra te contar sobre o trabalho dele. Pode perguntar o que quiser, eu não mordo… só faço bip.':"I'm Sato Agent, Léo Sato's robot assistant. He's a software developer and built me here in his lab to tell you about his work. Ask me anything, I don't bite… I just beep.",
  'Sua mensagem para Sato Agent. Digite / para ver os comandos.':'Your message to Sato Agent. Type / to see the commands.',
  'Enviar mensagem':'Send message',
  'Abrir histórico da conversa':'Open conversation history',
