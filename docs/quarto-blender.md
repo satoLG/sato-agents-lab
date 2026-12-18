@@ -1,0 +1,100 @@
+# Modelando o quarto no Blender
+
+O quarto da home (`static/js/home-room.js`) carrega `static/models/room/room.glb` quando ele
+existe. Cada objeto de topo do arquivo com o nome de uma parte do quarto substitui o que o código
+monta para ela; o resto do quarto continua como está. Dá para trocar um móvel por vez. A decisão
+e os limites estão no [ADR 0030](adr/0030-quarto-modelado-no-blender.md).
+
+## Passo a passo
+
+1. Abra o Blender (4.x) com o repositório na branch do quarto.
+2. Na aba Scripting (ou pelo MCP do Blender), rode o gabarito:
+
+   ```python
+   ROOM_REPO = r"C:\caminho\para\sato-agents-lab"
+   exec(open(ROOM_REPO + "/tools/blender/room_layout.py", encoding="utf-8").read())
+   ```
+
+   Ele cria a coleção `referencia-site`, com uma caixa em arame no lugar e no tamanho de cada
+   parte de hoje, uma câmera perto da vista de frente do site (`camera-site`), e a coleção
+   `quarto`, vazia.
+3. Modele dentro de `quarto`. Cada móvel é um objeto de topo com o nome exato da parte (tabela
+   abaixo); peças filhas podem ter qualquer nome. Objetos de topo com nomes novos (um gato, um
+   chinelo) entram como enfeites.
+4. Exporte:
+
+   ```python
+   exec(open(ROOM_REPO + "/tools/blender/export_room.py", encoding="utf-8").read())
+   ```
+
+   O script grava `static/models/room/room.glb`, lista o que substitui e o que é extra, e avisa
+   o que passar do orçamento.
+5. Rode `python3 app.py`, abra `http://127.0.0.1:8080`, escolha o Quarto nas configurações e
+   confira de dia, de noite e no celular (Ferramentas do desenvolvedor, modo dispositivo, ou o
+   próprio celular na mesma rede).
+
+## Coordenadas
+
+Metros. No site, x vai para a direita, y para cima e z para a câmera; o robô fica na origem, em
+cima do tapete, e a parede do fundo (com a janela) em z = -3.6. No Blender, z é para cima e o
+fundo do quarto fica em y = +3.6; o exportador converte sozinho. O gabarito já está convertido:
+modele em cima das caixas.
+
+## O que fica no código
+
+A tela do computador, os dois botões grandes, a cúpula acesa do abajur, o céu da janela, a luz do
+sol no chão e as lâmpadas do varal são comandados pelos jogos e pelo dia e a noite. Eles continuam
+no código, nos mesmos lugares; o modelo só precisa deixar o espaço:
+
+- tela: centro (3.2, 1.44, -2.728) no site, 0.66 x 0.495 m, virada para a câmera;
+- botões: x 3.01 e 3.39, y 1.08, z -2.42, raio 0.12 m;
+- cúpula do abajur: (-3.35, 0.98, -3.26);
+- janela: vão de x -1.3 a 1.3 e y 1.35 a 3.45 na parede do fundo.
+
+As colisões do robô (`navigation.obstacles` em `home-room.js`) seguem as caixas do gabarito. Se um
+móvel mudar de tamanho ou de lugar, ajuste ali também.
+
+## Orçamento para o celular
+
+| | Limite |
+|---|---|
+| Triângulos (o quarto inteiro) | 60 mil |
+| Arquivo | 3 MB |
+| Texturas | até 1024 px, de preferência um atlas por grupo de móveis |
+| Materiais | até 24 (móveis com o mesmo material viram um só desenho) |
+
+Não há sombras em tempo real no site. A sombra macia embaixo dos móveis e nos cantos vem da
+textura: asse a oclusão de ambiente (Cycles, Bake > Ambient Occlusion) e multiplique na cor base.
+Isso é o que mais aproxima do clima das referências. Use um só mapa UV (o carregador junta peças do
+mesmo material e descarta UVs extras). Sem Draco; meshopt (gltfpack ou gltf-transform) é aceito
+se precisar encolher o arquivo.
+
+## Estilo
+
+Das referências (cabana de troncos com luz quente e quarto praiano), sem copiar itens de jogo:
+
+- **Formas**: tudo com quinas arredondadas. Bevel de 1 a 3 cm com 2 ou 3 segmentos, aplicado, e
+  Shade Auto Smooth. Troncos e pés roliços, almofadas e colchão fofos.
+- **Madeira**: tons de mel e caramelo, veio suave e largo; piso claro em espinha de peixe.
+- **Tecidos**: xadrez bege, caramelo e marrom na cama e nas almofadas; linho cru nas cortinas;
+  tapete felpudo creme.
+- **Cor**: paleta quente e pouco saturada, com verde-sálvia nas plantas e um toque de azul-petróleo.
+- **Material**: Principled BSDF, metálico 0, rugosidade 0.6 a 0.9. Nada emissivo além de lâmpadas.
+
+## Partes, por ordem de impacto na vista de frente
+
+| Parte | Hoje | Sugestão |
+|---|---|---|
+| `bed` | caixa azul | cama de troncos roliços, colchão grosso, edredom e dois travesseiros xadrez |
+| `rug` | retângulo vermelho | tapete felpudo creme, cantos arredondados, bem no meio da vista |
+| `shell` e `wall-panels` | paredes lisas e ripas | paredes de troncos horizontais ou lambri arredondado, piso em espinha de peixe |
+| `window` e `curtains` | moldura fina, faixas laranja | moldura grossa de madeira, cortina de linho com dobras |
+| `desk`, `computer`, `chair` | caixas | mesa maciça arredondada, computador bege de cantos suaves, cadeira de madeira com almofada |
+| `nightstand` | caixa | toco de árvore como criado-mudo, abajur de base de cerâmica |
+| `beanbag` | duas esferas | almofadão xadrez fofo |
+| `pendant` | cone verde | luminária de madeira ou vime, geométrica |
+| `chest`, `wardrobe`, `shelf-left`, `shelf-right` | caixas | madeira clara com puxadores redondos, livros com lombadas arredondadas |
+| `plant-*` | esferas | vasos de cerâmica com folhas modeladas |
+| demais | | `clock`, `door`, `wall-art`, `desk-items`, `chest-items`, `floor-books`, `desk-lamp`, `bin`, `string-lights` |
+
+A lista completa, com o centro e o tamanho de cada parte, está em `tools/blender/room_parts.json`.

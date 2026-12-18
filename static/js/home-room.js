@@ -132,6 +132,37 @@ function idleScreen(){
   map.needsUpdate=true;};
  map.userData.paint(true,false);return map;
 }
+// Models made in Blender (docs/quarto-blender.md). One binary glTF holds the
+// room: each top-level object named after a part (`bed`, `desk`, `rug`…)
+// replaces the pieces built here for that part; objects with other names are
+// added as they are. What the games and the day/night drive stays built here
+// (the screen, its buttons, the lamp shade, the sky, the sunlight and the
+// string of lights), so a model only has to leave room for them. Without the
+// file, or if it fails to load, the room is the one built here.
+export const ROOM_MODEL=new URL('../models/room/room.glb',import.meta.url).href;
+const KEEP=new Set(['room-crt-screen','room-crt-backlight','room-button-red','room-button-blue','room-lamp-shade','room-rain','room-sun-print','room-sun-glow','room-string-lights']);
+async function fetchModel(url){
+ try{
+  const response=await fetch(url,{method:'HEAD'});if(!response.ok)return null;
+  const {GLTFLoader,MeshoptDecoder}=await import('../vendor/gltf-loader.module.js');
+  return await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+ }catch(error){console.warn('room model',error);return null;}
+}
+export function placeModels(base,scene){
+ const placed=[];
+ for(const node of [...scene.children]){
+  const group=base.getObjectByName(`room-part-${node.name}`);
+  if(group){const old=[];group.traverse(o=>{if(o.isMesh&&!KEEP.has(o.name)&&!o.userData.dynamic)old.push(o);});for(const mesh of old)mesh.removeFromParent();}
+  node.traverse(o=>{
+   if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;
+   // Blender's textures keep their detail: the retro shrink skips them.
+   for(const material of [o.material].flat())for(const value of Object.values(material))if(value?.isTexture)value.userData.keepDetail=true;
+  });
+  (group||base).add(node);placed.push(node.name);
+ }
+ return placed;
+}
+async function loadModels(base,url=ROOM_MODEL){const gltf=await fetchModel(url);if(!gltf)return [];const placed=placeModels(base,gltf.scene);base.userData.models=placed;return placed;}
 export const ROOM={minX:-6,maxX:6,minZ:-3.6,maxZ:8.6,height:4.6};
 // The old computer on the desk: its screen (4:3) and the two big buttons.
 export const CRT={x:3.2,y:1.44,z:-2.728,width:.66,height:.495};
@@ -162,8 +193,11 @@ function bakeFinishes(root){
  });
 }
 
-export function createHomeRoom(root,art){
+export async function createHomeRoom(base,art){
  const M=finishes(),{box,cylinder}=art;
+ // Every piece of furniture is built into its own group, `room-part-<name>`,
+ // so a model made in Blender can take its place (see loadModels below).
+ let root=base;const part=name=>{if(!name){root=base;return;}let group=base.getObjectByName(`room-part-${name}`);if(!group){group=new T.Group();group.name=`room-part-${name}`;base.add(group);}root=group;};
  const wall=M({color:'#d6bf9b'}),trim=M({color:'#e9e3d6'}),floor=M({color:'#b98a5c',map:plankTexture()});
  const ceiling=M({color:'#d9d2c4',emissive:'#5e584c'});
  const wood=M({color:'#a06a42'}),dark=M({color:'#3d2b21'}),cloth=M({color:'#3f6ea6'}),sheet=M({color:'#f1ede4'}),rug=M({color:'#b4553f'});
@@ -172,6 +206,7 @@ export function createHomeRoom(root,art){
 
  // Shell, with a window opening in the back wall behind the robot, so the
 // opening view frames it.
+ part('shell');
  box(root,w,.1,d,floor,cx,-.05,cz).name='room-floor';
  box(root,w,.1,d,ceiling,cx,height+.05,cz).name='room-ceiling';
  const win={x0:-1.3,x1:1.3,y0:1.35,y1:3.45};
@@ -184,6 +219,7 @@ export function createHomeRoom(root,art){
  box(root,.2,height,d,wall,maxX+.1,height/2,cz);
  // Skirting boards trace where walls meet the floor.
  box(root,w,.16,.06,trim,cx,.08,minZ+.03);box(root,.06,.16,d,trim,minX+.03,.08,cz);box(root,.06,.16,d,trim,maxX-.03,.08,cz);
+ part('window');
  // Window frame, cross bars and sill; the sky is a plane outside.
  const wx=(win.x0+win.x1)/2,wy=(win.y0+win.y1)/2;
  for(const [x,y,bw,bh] of [[wx,win.y0,win.x1-win.x0+.2,.1],[wx,win.y1,win.x1-win.x0+.2,.1],[win.x0,wy,.1,win.y1-win.y0],[win.x1,wy,.1,win.y1-win.y0],[wx,wy,.06,win.y1-win.y0],[wx,wy,win.x1-win.x0,.06]])box(root,bw,bh,.14,trim,x,y,minZ-.04);
@@ -191,6 +227,7 @@ export function createHomeRoom(root,art){
  const sky=skyTexture(),skyFinish=new T.MeshLambertMaterial({color:'#000',emissive:'#ffffff',emissiveMap:sky});skyFinish.userData.keepsLight=true;
  const rain=new T.Mesh(new T.PlaneGeometry(9,6),skyFinish);rain.position.set(wx,wy,minZ-1.4);rain.name='room-rain';root.add(rain);
 
+ part('bed');
  // Bed in the back left corner, head against the wall.
  const bed={x0:minX,x1:minX+2.25,z0:minZ,z1:minZ+3};
  const bx=(bed.x0+bed.x1)/2,bz=(bed.z0+bed.z1)/2;
@@ -204,6 +241,7 @@ export function createHomeRoom(root,art){
  box(root,bed.x1-bed.x0-.4,.16,.5,sheet,bx,.74,bed.z0+.45);
  box(root,bed.x1-bed.x0,1.15,.1,wood,bx,.58,bed.z0+.05);
  for(const x of [bed.x0+.06,bed.x1-.06])box(root,.1,.18,.1,dark,x,.06,bed.z1-.05);
+ part('nightstand');
  // A night stand by the bed with a small lamp: by night, with the monitor,
  // the room's only light.
  const stand={x:bed.x1+.4,z:minZ+.34};
@@ -212,10 +250,12 @@ export function createHomeRoom(root,art){
  const shadeFinish=new T.MeshLambertMaterial({color:'#f3dfb4',emissive:'#ffc46b',emissiveIntensity:.08,side:T.DoubleSide});shadeFinish.userData.keepsLight=true;
  const shade=new T.Mesh(new T.CylinderGeometry(.11,.18,.22,16,1,true),shadeFinish);shade.position.set(stand.x,.98,stand.z);shade.name='room-lamp-shade';shade.userData.dynamic=true;root.add(shade);
  const LAMP=new T.Vector3(stand.x,1.02,stand.z+.12);
+ part('clock');
  // A clock above the bed on the left wall.
  const clock=cylinder(root,.32,.06,trim,minX+.04,2.75,bz+.4);clock.rotation.z=Math.PI/2;
  box(root,.03,.22,.03,dark,minX+.1,2.82,bz+.4);box(root,.03,.03,.16,dark,minX+.1,2.75,bz+.47);
 
+ part('desk');
  // Desk against the back wall, right of the robot: an old beige computer and,
  // as its only peripheral, a box with two giant buttons, red and blue.
  const desk={x0:1.75,x1:4.65,z0:minZ,z1:minZ+1.4,top:.92};
@@ -233,6 +273,7 @@ export function createHomeRoom(root,art){
  box(root,.92,.8,.62,beige,CRT.x,top+.45,-3.05);box(root,.6,.56,.42,beige,CRT.x,top+.42,-3.55);
  box(root,.76,.59,.012,plastic,CRT.x,CRT.y,CRT.z-.008);
  box(root,.05,.03,.01,M({color:'#3dff7a',emissive:'#1fbf4f',flat:true}),CRT.x+.36,top+.14,CRT.z);
+ part('computer');
  // The screen keeps its own plain material: it glows the same with or
  // and the story game draws on it.
  // It shines by itself by night too (no night tint), with a soft blue halo
@@ -248,6 +289,7 @@ export function createHomeRoom(root,art){
   const pad=cylinder(root,PADS.radius,.07,M({color,emissive:glow}),PADS[side],PADS.y,PADS.z);
   pad.name=`room-button-${side}`;pad.userData.dynamic=true;pad.userData.rest=PADS.y;pads[side]=pad;
  }
+ part('chair');
  // Chair pushed aside, out of the way of the screen.
  const chair=new T.Group();chair.position.set(4.35,0,-1.55);chair.rotation.y=-.55;root.add(chair);
  // A swivel chair: cushioned seat and back on a column and a five-arm base.
@@ -259,21 +301,27 @@ export function createHomeRoom(root,art){
  for(let i=0;i<5;i++){const a=i*Math.PI*2/5,x=Math.sin(a)*.3,z=Math.cos(a)*.3;art.rod(chair,[0,.1,0],[x,.06,z],.018,metal);art.sphere(chair,.035,plasticDark,x,.035,z);}
 
  // Shelf with books, a wardrobe and a door on the right wall; a rug.
+ part('shelf-right');
  box(root,.32,.05,2.6,wood,maxX-.16,1.6,1.3);box(root,.32,.05,2.6,wood,maxX-.16,2.3,1.3);
  const spines=[M({color:'#a8473b'}),M({color:'#3f6f8f'}),M({color:'#c9a74a'}),M({color:'#5e8a4f'})];
  for(let i=0;i<14;i++){const h=.38+((i*37)%11)/40;box(root,.24,h,.1,spines[i%4],maxX-.18,1.62+h/2,.15+i*.17);}
+ part('wardrobe');
  box(root,1.1,3.1,2.1,wood,maxX-.55,1.55,4.6);box(root,.02,2.9,.02,dark,maxX-1.11,1.55,4.6);
  box(root,1.18,.08,2.2,dark,maxX-.57,3.14,4.6);box(root,1.12,.12,2.12,dark,maxX-.55,.06,4.6);
  for(const z of [4.45,4.75])box(root,.03,.34,.03,metal,maxX-1.13,1.6,z);
+ part('door');
  box(root,.06,2.3,1.1,M({color:'#b98a5c'}),maxX-.02,1.15,6.9);art.sphere(root,.045,metal,maxX-.09,1.1,6.5);
  for(const z of [6.32,7.48])box(root,.06,2.42,.08,trim,maxX-.04,1.21,z);box(root,.06,.08,1.24,trim,maxX-.04,2.38,6.9);
+ part('rug');
  box(root,4.2,.03,3.2,rug,0,.015,.9);
+ part('pendant');
  // Ceiling light.
  // A dome pendant over the rug.
  art.rod(root,[0,height,2.6],[0,height-.7,2.6],.008,metal);cylinder(root,.07,.05,metal,0,height-.02,2.6);
  const dome=new T.Mesh(new T.CylinderGeometry(.06,.38,.3,24,1,true),M({color:'#2f4a3a'}));dome.position.set(0,height-.84,2.6);root.add(dome);
  const domeIn=new T.Mesh(new T.CylinderGeometry(.059,.375,.29,24,1,true),new T.MeshLambertMaterial({color:'#f3e6c8',emissive:'#7a6a48',side:T.BackSide}));domeIn.position.copy(dome.position);root.add(domeIn);
  art.sphere(root,.08,lampGlow,0,height-.95,2.6);
+ part(null);
  // Sunlight through the window (day only).
  // No light volume in the air (it cut through the robot): a soft warm patch
  // on the floor and a glow on the wall around the window.
@@ -282,6 +330,7 @@ export function createHomeRoom(root,art){
  const glowFinish=new T.MeshBasicMaterial({map:softPatch({inset:.3,blur:14}),color:'#fff0d0',transparent:true,opacity:.45,blending:T.AdditiveBlending,depthWrite:false,fog:false});glowFinish.userData.keepsLight=true;
  const glowMesh=new T.Mesh(new T.PlaneGeometry((win.x1-win.x0)*1.9,(win.y1-win.y0)*1.9),glowFinish);glowMesh.position.set((win.x0+win.x1)/2,(win.y0+win.y1)/2,minZ+.02);glowMesh.name='room-sun-glow';glowMesh.renderOrder=1;root.add(glowMesh);
 
+ part('wall-panels');
  // ---- Details that make it someone's room ----
  // Two-tone walls: dark wood wainscot with a rail below, warm boards with
  // battens above.
@@ -291,6 +340,7 @@ export function createHomeRoom(root,art){
  box(root,.03,1,d,panel,maxX-.015,.5,cz);box(root,.06,.05,d,trim,maxX-.03,1.02,cz);
  for(let x=minX+.45;x<maxX-.2;x+=.6)if(x<win.x0-.85||x>win.x1+.85)box(root,.05,height-upper,.025,batten,x,(upper+height)/2,minZ+.0125);
  for(let z=minZ+.45;z<maxZ-.2;z+=.6){box(root,.025,height-upper,.05,batten,minX+.0125,(upper+height)/2,z);if(z<6.2||z>7.6)box(root,.025,height-upper,.05,batten,maxX-.0125,(upper+height)/2,z);}
+ part('curtains');
  // Curtains on a rod, gathered at each side of the window.
  const curtain=M({color:'#d79b52'}),curtainShade=M({color:'#b97a3a'});
  art.rod(root,[win.x0-.75,win.y1+.32,minZ+.16],[win.x1+.75,win.y1+.32,minZ+.16],.02,metal);
@@ -299,14 +349,17 @@ export function createHomeRoom(root,art){
   for(let i=0;i<4;i++){const x=edge+sign*(.06+i*.13),drop=win.y1+.3-(win.y0-.2);box(root,.13,drop,.05,i%2?curtainShade:curtain,x,win.y0-.2+drop/2,minZ+.14+(i%2)*.04);}
   cylinder(root,.035,.06,metal,edge+sign*.72,win.y1+.32,minZ+.16);
  }
+ part('plant-sill');
  // A pot of herbs on the sill and a tall plant in the corner.
  const pot=M({color:'#b9653f'}),leaf=M({color:'#4f8a4a',flat:true}),leafDark=M({color:'#3a6b3b',flat:true});
  cylinder(root,.08,.14,pot,win.x1-.32,win.y0+.05,minZ+.16,.1);
  for(const [x,z,r] of [[0,0,.09],[.06,.03,.07],[-.05,.02,.07]])art.sphere(root,r,leaf,win.x1-.32+x,win.y0+.2,minZ+.16+z,[1,1.3,1]);
+ part('plant-corner');
  const corner={x:-2.15,z:minZ+.45};
  cylinder(root,.2,.46,pot,corner.x,.23,corner.z,.26);
  art.rod(root,[corner.x,.4,corner.z],[corner.x+.05,1.25,corner.z+.04],.025,dark);
  for(const [x,y,z,r,f] of [[0,1.35,0,.32,leaf],[.22,1.05,.1,.26,leafDark],[-.2,1.15,-.05,.25,leafDark],[.05,1.6,.05,.22,leaf],[-.1,.85,.12,.2,leaf]])art.sphere(root,r,f,corner.x+x,y,corner.z+z,[1,.8,1]);
+ part('wall-art');
  // A poster above the desk and two framed prints above the bed.
  const frame=M({color:'#2c2420'});
  box(root,.98,1.28,.04,frame,CRT.x,2.85,minZ+.02);
@@ -317,55 +370,69 @@ export function createHomeRoom(root,art){
   const geometry=new T.PlaneGeometry(.6,.32),uv=geometry.attributes.uv;for(let k=0;k<uv.count;k++)uv.setX(k,(uv.getX(k)+i)/2);
   const picture=new T.Mesh(geometry,M({map:prints}));picture.position.set(x,2.05,minZ+.045);root.add(picture);
  }
+ part('desk-items');
  // On the desk: a stack of books and a mug; on the high shelf, a plant and a globe.
  for(const [h,i,color] of [[.07,0,'#3f6f8f'],[.06,1,'#c9a74a'],[.08,2,'#a8473b']])box(root,.36-i*.03,h,.26-i*.02,M({color}),desk.x0+.32,top+.03+[0,.07,.13][i]+h/2-.03,minZ+.35).rotation.y=i*.18;
  const mug=M({color:'#e9e3d6'});cylinder(root,.05,.11,mug,desk.x0+.4,top+.055,desk.z1-.3);box(root,.02,.06,.04,mug,desk.x0+.46,top+.06,desk.z1-.3);
+ part('shelf-right');
  cylinder(root,.07,.12,pot,maxX-.18,2.385,.45,.08);art.sphere(root,.12,leaf,maxX-.18,2.53,.45,[1,1.2,1]);
  cylinder(root,.05,.04,dark,maxX-.18,2.345,1.6);art.rod(root,[maxX-.18,2.36,1.6],[maxX-.18,2.48,1.6],.008,metal);art.sphere(root,.13,M({color:'#4f8fc0'}),maxX-.18,2.6,1.6);
+ part('rug');
  // A rug with a light border and two stripes.
  box(root,4.6,.02,3.6,M({color:'#e7d3a6'}),0,.01,.9);
  for(const z of [-.2,2])box(root,4.2,.006,.12,M({color:'#e9b44c'}),0,.033,z);
+ part('chest');
   // A low chest of drawers on the left wall, with a shelf and two posters above.
  const chest={x:minX+.29,z:1.7,len:2.2,h:.72};
  box(root,.56,chest.h,chest.len,drawer,chest.x,chest.h/2,chest.z);box(root,.62,.045,chest.len+.06,deskTop,chest.x+.02,chest.h+.02,chest.z);
  for(const z of [-.73,0,.73]){box(root,.02,.5,.66,M({color:'#87593c'}),chest.x+.29,.38,chest.z+z);box(root,.03,.025,.2,metal,chest.x+.31,.52,chest.z+z);}
  const chestTop=chest.h+.045;
  cylinder(root,.1,.18,pot,chest.x,chestTop+.09,chest.z+.85,.12);for(const [y,z,r] of [[.3,0,.13],[.26,.08,.1],[.34,-.06,.09]])art.sphere(root,r,leafDark,chest.x,chestTop+y,chest.z+.85+z,[1,1.2,1]);
+ part('chest-items');
  // A record player and a few records leaning.
  box(root,.42,.1,.36,M({color:'#2c2420'}),chest.x,chestTop+.05,chest.z+.15);cylinder(root,.15,.012,dark,chest.x,chestTop+.106,chest.z+.15);cylinder(root,.04,.014,M({color:'#e04a3a'}),chest.x,chestTop+.11,chest.z+.15);
  box(root,.34,.03,.3,M({color:'#3f6f8f'}),chest.x,chestTop+.015,chest.z-.55).rotation.y=.2;box(root,.3,.03,.26,M({color:'#e9b44c'}),chest.x,chestTop+.045,chest.z-.55).rotation.y=-.1;
+ part('shelf-left');
  box(root,.28,.04,1.7,wood,minX+.14,1.78,chest.z);
  const spineColors=['#a8473b','#3f6f8f','#c9a74a','#5e8a4f','#7a5a9a','#d07a4a'];
  for(let i=0;i<9;i++){const h=.22+((i*29)%7)/40;box(root,.2,h,.07,M({color:spineColors[i%6]}),minX+.13,1.8+h/2,chest.z-.75+i*.085);}
  box(root,.2,.2,.03,frame,minX+.13,1.9,chest.z+.35).rotation.x=-.15;
+ part('wall-art');
  // Posters: a rocket over the chest, the code poster by the door.
  for(const [kind,x,z,rot] of [['rocket',minX+.03,chest.z-.5,Math.PI/2],['wave',minX+.03,chest.z+.55,Math.PI/2],['code',maxX-.03,3.08,-Math.PI/2]]){
   const art2=new T.Group();art2.position.set(x,2.65,z);art2.rotation.y=rot;root.add(art2);
   box(art2,.66,.88,.03,frame,0,0,0);const face=new T.Mesh(new T.PlaneGeometry(.58,.8),M({map:wallArt(kind)}));face.position.z=.02;art2.add(face);
  }
+ part('beanbag');
  // A bean bag at the edge of the rug, with books dropped beside it.
  const bean={x:-2.45,z:1.75};
  art.sphere(root,.55,M({color:'#e57a5a'}),bean.x,.32,bean.z,[1,.6,1]);art.sphere(root,.4,M({color:'#ec8c6c'}),bean.x+.05,.52,bean.z-.05,[1,.45,1]);
  box(root,.3,.05,.22,M({color:'#3f6f8f'}),bean.x+.75,.025,bean.z+.4).rotation.y=.5;box(root,.26,.04,.2,M({color:'#a8473b'}),bean.x+.78,.07,bean.z+.42).rotation.y=.2;
+ part('floor-books');
  // An open book on the floor.
  for(const sign of [-1,1]){const page=box(root,.17,.02,.24,sheet,bean.x+.55+sign*.085,.02,bean.z-.6);page.rotation.z=sign*.1;}
  box(root,.36,.012,.26,M({color:'#5e8a4f'}),bean.x+.55,.006,bean.z-.6);
  // A pile of books by the foot of the bed.
  for(let i=0;i<4;i++)box(root,.34-i*.03,.07,.25,M({color:spineColors[(i+2)%6]}),bed.x1+.3,.035+i*.07,bed.z1+.25).rotation.y=i*.25-.3;
+ part('desk-lamp');
  // A desk lamp and a bin by the desk.
  const lampBase=new T.Vector3(desk.x0+.28,top,minZ+.8);
  cylinder(root,.08,.03,metal,lampBase.x,top+.015,lampBase.z);
  art.rod(root,[lampBase.x,top+.03,lampBase.z],[lampBase.x+.02,top+.42,lampBase.z-.14],.012,metal);
  art.rod(root,[lampBase.x+.02,top+.42,lampBase.z-.14],[lampBase.x+.24,top+.5,lampBase.z+.1],.012,metal);
  const head=new T.Mesh(new T.CylinderGeometry(.03,.075,.12,16),M({color:'#e9e3d6'}));head.position.set(lampBase.x+.28,top+.46,lampBase.z+.14);head.rotation.x=.5;root.add(head);
+ part('bin');
  cylinder(root,.14,.34,M({color:'#4f9a4a'}),desk.x0-.2,.17,minZ+.35,.16);
+ part('plant-wardrobe');
  // A plant trailing over the top of the wardrobe.
  cylinder(root,.12,.16,pot,maxX-.55,3.26,4.2,.14);
  for(const [i,[x,y,z]] of [[.55,3.36,0],[.75,3.3,.12],[.95,3.24,-.08],[1.16,3.08,.05],[1.18,2.88,-.04],[1.18,2.68,.08],[1.18,2.5,-.02]].entries())art.sphere(root,.08,i%2?leaf:leafDark,maxX-x,y,4.2+z);
+ part('plant-snake');
  // A snake plant by the door.
  cylinder(root,.15,.3,pot,maxX-.35,.15,7.95,.17);
  for(let i=0;i<5;i++){const a=i*1.26,blade=new T.Mesh(new T.ConeGeometry(.05,.75-(i%2)*.15,4),leafDark);blade.position.set(maxX-.35+Math.sin(a)*.05,.62,7.95+Math.cos(a)*.05);blade.rotation.set(Math.cos(a)*.12,a,Math.sin(a)*.12);root.add(blade);}
 
+ part('string-lights');
  // A string of warm bulbs along the top of the back and left walls: faint by
  // day, the room's glow by night.
  const bulbs=[],hang=(a,b,count,sag)=>{for(let i=0;i<count;i++){const t=(i+.5)/count;bulbs.push(new T.Vector3().lerpVectors(a,b,t).setY(a.y-sag*Math.sin(Math.PI*t)));}};
@@ -380,6 +447,8 @@ export function createHomeRoom(root,art){
  root.add(string);
  for(let i=0;i<bulbs.length-1;i++){if(i===13||i===27)continue;art.rod(root,bulbs[i].toArray(),bulbs[i+1].toArray(),.006,dark);}
 
+ root=base;
+ await loadModels(base);
  bakeFinishes(root);
  let near=false,lights=0;
  return {

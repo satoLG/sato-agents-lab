@@ -48,7 +48,7 @@ export async function createMiniEnvironment(kind,art){
  }else if(kind==='forest'){
   const {createHomeForest}=await import('./home-forest.js');nature=await createHomeForest(root,art);
  }else if(kind==='room'){
-  const {createHomeRoom}=await import('./home-room.js');nature=createHomeRoom(root,art);
+  const {createHomeRoom}=await import('./home-room.js');nature=await createHomeRoom(root,art);
  }
  const markers=(nature?.interactions||[]).filter(item=>item.marker).map(item=>{const m=createMarker({x:item.position.x,y:item.marker.y,z:item.position.z},item.marker.size||1,nature.markerMaterial);root.add(m);return m;});
  batchStatic(root);

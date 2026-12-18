@@ -81,6 +81,7 @@ Responda no PR (ou na issue, em "Requisitos não funcionais") quando se aplicar:
 | Login do chat | 12 tentativas por 15 min |
 | `subprocess` do dashboard | 5–8 s por chamada (`du`, `ps`, `crontab`) |
 | Cena 3D | 30 fps, DPR ≤ 1,75 |
+| Modelo do quarto (`room.glb`) | 60 mil triângulos, 3 MB, texturas ≤ 1024 px, até 24 materiais |
 | Histórico do chat | páginas de 40 mensagens |
 
 Mudou um desses números? Atualize esta tabela no mesmo PR.
