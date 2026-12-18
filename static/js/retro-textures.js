@@ -6,6 +6,8 @@ import * as T from '../vendor/three.module.min.js';
 // textures are shrunk once.
 const shrunk=new WeakSet();
 export function pixelTexture(texture,size=64){
+ // Models made in Blender keep their own texture detail and filtering.
+ if(texture.userData.keepDetail)return texture;
  const image=texture.image,longest=image?Math.max(image.width||0,image.height||0):0;
  if(longest>size&&!shrunk.has(texture.source)){
   const canvas=document.createElement('canvas'),scale=size/longest;canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
