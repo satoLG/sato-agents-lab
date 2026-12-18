@@ -165,7 +165,9 @@ export function placeModels(base,scene){
 async function loadModels(base,url=ROOM_MODEL){const gltf=await fetchModel(url);if(!gltf)return [];const placed=placeModels(base,gltf.scene);base.userData.models=placed;return placed;}
 export const ROOM={minX:-6,maxX:6,minZ:-3.6,maxZ:8.6,height:4.6};
 // The old computer on the desk: its screen (4:3) and the two big buttons.
-export const CRT={x:3.2,y:1.44,z:-2.728,width:.66,height:.495};
+// The screen sits just proud of the model's dark bezel (its face is at
+// z -2.726), so the bezel frames it instead of covering it.
+export const CRT={x:3.2,y:1.44,z:-2.716,width:.66,height:.495};
 export const PADS={y:1.08,z:-2.42,red:3.01,blue:3.39,radius:.12};
 export const COMPUTER=new T.Vector3(CRT.x,1.4,-2.75);
 

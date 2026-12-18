@@ -50,3 +50,35 @@ test('the Blender parts list matches the parts the room builds',async()=>{
  const listed=JSON.parse(await readFile(new URL('../tools/blender/room_parts.json',import.meta.url),'utf8')).parts.map(p=>p.name).sort();
  assert.deepEqual(listed,built);
 });
+
+// The Blender computer frames the screen the page draws; nothing of it may sit
+// in front of the screen, or the screen goes dark behind it.
+test('nothing of the Blender computer covers its screen',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {MeshoptDecoder}=await import('../static/vendor/gltf-loader.module.js');
+ const {CRT}=await import('../static/js/home-room.js');
+ await MeshoptDecoder.ready;
+ const glb=await readFile(new URL('../static/models/room/room.glb',import.meta.url));
+ const jsonLength=glb.readUInt32LE(12),gltf=JSON.parse(glb.subarray(20,20+jsonLength).toString('utf8'));
+ const binStart=20+jsonLength+8,bin=glb.subarray(binStart,binStart+glb.readUInt32LE(20+jsonLength));
+ const node=gltf.nodes.find(n=>n.name==='computer');assert.ok(node,'the model has a computer');
+ const [tx,ty,tz]=node.translation||[0,0,0],[sx,sy,sz]=node.scale||[1,1,1];
+ const scale={5120:127,5121:255,5122:32767,5123:65535,5126:1};
+ for(const primitive of gltf.meshes[node.mesh].primitives){
+  const accessor=gltf.accessors[primitive.attributes.POSITION],view=gltf.bufferViews[accessor.bufferView];
+  const packed=view.extensions?.EXT_meshopt_compression;
+  let bytes;
+  if(packed){
+   bytes=new Uint8Array(packed.count*packed.byteStride);
+   MeshoptDecoder.decodeGltfBuffer(bytes,packed.count,packed.byteStride,new Uint8Array(bin.buffer,bin.byteOffset+(packed.byteOffset||0),packed.byteLength),packed.mode,packed.filter||'NONE');
+  }else bytes=new Uint8Array(bin.buffer,bin.byteOffset+(view.byteOffset||0),view.byteLength);
+  const data=new DataView(bytes.buffer,bytes.byteOffset),stride=view.byteStride||12,size={5120:1,5121:1,5122:2,5123:2,5126:4}[accessor.componentType];
+  const read={5120:'getInt8',5121:'getUint8',5122:'getInt16',5123:'getUint16',5126:'getFloat32'}[accessor.componentType];
+  const div=accessor.normalized?scale[accessor.componentType]:1;
+  for(let i=0;i<accessor.count;i++){
+   const at=(accessor.byteOffset||0)+i*stride,v=k=>data[read](at+k*size,true)/div;
+   const x=tx+sx*v(0),y=ty+sy*v(1),z=tz+sz*v(2);
+   if(Math.abs(x-CRT.x)<CRT.width/2&&Math.abs(y-CRT.y)<CRT.height/2)assert.ok(z<CRT.z-.004,`a vertex at z ${z.toFixed(4)} covers the screen`);
+  }
+ }
+});
