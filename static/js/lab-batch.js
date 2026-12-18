@@ -1,5 +1,20 @@
 import * as T from '../vendor/three.module.min.js';
 
+// Compressed models (glTF with quantized attributes: normalized integers,
+// sometimes interleaved) are turned into plain floats before merging, so the
+// batch neither copies raw integers nor clips them when moved.
+const readers = ['getX','getY','getZ','getW'];
+function floatAttributes(geometry) {
+  for (const name of ['position','normal','uv','color']) {
+    const source = geometry.getAttribute(name);
+    if (!source || (source.array instanceof Float32Array && !source.normalized && !source.isInterleavedBufferAttribute)) continue;
+    const size = source.itemSize, count = source.count, array = new Float32Array(count * size);
+    for (let i = 0; i < count; i++) for (let c = 0; c < size; c++) array[i * size + c] = source[readers[c]](i);
+    geometry.setAttribute(name, new T.BufferAttribute(array, size));
+  }
+  return geometry;
+}
+
 // Collapse the stationary chamber by material. Bones, screens with moving parts,
 // status rings and interactive signs are kept separate by their caller.
 export function batchStatic(scene) {
@@ -14,7 +29,7 @@ export function batchStatic(scene) {
   });
   for (const objects of buckets.values()) {
     if (objects.length < 2) continue;
-    const parts = objects.map(m => { const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); return g.applyMatrix4(toLocal.clone().multiply(m.matrixWorld)); });
+    const parts = objects.map(m => { const g = floatAttributes(m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()); return g.applyMatrix4(toLocal.clone().multiply(m.matrixWorld)); });
     const geometry = new T.BufferGeometry();
     for (const attribute of ['position','normal','uv','color']) {
       if (!parts.every(g => g.hasAttribute(attribute))) continue;
