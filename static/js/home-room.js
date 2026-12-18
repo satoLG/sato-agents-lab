@@ -90,32 +90,17 @@ function skyTexture(){
  let step=0;map.userData.setNight=night=>{const next=Math.round(night*24);if(next===step)return;step=next;paintSky(ctx,themeSky(step/24));map.needsUpdate=true;};
  return map;
 }
-// The sun through the window by day: a soft shaft from the opening to the
-// floor and the window's bright print on it, crossed by the frame's bars.
-// Light as a soft patch, never a hard-edged volume: the window's print on
-// the floor and its glow on the wall are blurred gradients.
-function softPatch({bars=false,size=128,inset=.22,blur=10,hole=null}={}){
+// Daylight by the window is a soft patch, never a shaft or a hard-edged
+// volume: blurred gradients on the wall around the opening and on the floor
+// just below it.
+function softPatch({size=128,inset=.22,blur=10,hole=null}={}){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');
  const draw=document.createElement('canvas');draw.width=draw.height=size;const d=draw.getContext('2d');
  const edge=size*inset;d.fillStyle='#fff';d.fillRect(edge,edge,size-2*edge,size-2*edge);
- if(bars){d.globalCompositeOperation='destination-out';d.fillRect(size/2-size*.025,0,size*.05,size);d.fillRect(0,size/2-size*.025,size,size*.05);}
  ctx.filter=`blur(${blur}px)`;ctx.drawImage(draw,0,0);
  // A sharp hole keeps whatever lies under the middle untouched (a screen).
  if(hole){ctx.filter='none';ctx.globalCompositeOperation='destination-out';ctx.fillRect(size*(1-hole[0])/2,size*(1-hole[1])/2,size*hole[0],size*hole[1]);}
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;return map;
-}
-function sunPrintGeometry(win,minZ,direction){
- const t0=win.y0/-direction.y,t1=win.y1/-direction.y,grow=.45;
- // Just above the rug (its top is at .03), so the patch lies on it too.
- const floor=(x,t)=>[x+direction.x*t,.034,minZ+direction.z*t];
- const far=[floor(win.x0,t1),floor(win.x1,t1)],near=[floor(win.x0,t0),floor(win.x1,t0)];
- // Widened so the texture's blurred margin lands around the bright patch.
- const cx=(near[0][0]+far[1][0])/2,cz=(near[0][2]+far[0][2])/2,wide=p=>[cx+(p[0]-cx)*(1+grow),p[1],cz+(p[2]-cz)*(1+grow)];
- const [a,b,c,d]=[near[0],near[1],far[1],far[0]].map(wide);
- const print=new T.BufferGeometry();
- print.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...c,...a,...c,...d],3));
- print.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,0,1,1,0,1],2));
- return print;
 }
 
 // The old computer's screen between games: a blue BASIC prompt with a
@@ -140,7 +125,7 @@ function idleScreen(){
 // string of lights), so a model only has to leave room for them. Without the
 // file, or if it fails to load, the room is the one built here.
 export const ROOM_MODEL=new URL('../models/room/room.glb',import.meta.url).href;
-const KEEP=new Set(['room-crt-screen','room-crt-backlight','room-button-red','room-button-blue','room-lamp-shade','room-rain','room-sun-print','room-sun-glow','room-string-lights']);
+const KEEP=new Set(['room-crt-screen','room-crt-backlight','room-button-red','room-button-blue','room-lamp-shade','room-rain','room-daylight','room-daylight-floor','room-string-lights']);
 async function fetchModel(url){
  try{
   const response=await fetch(url,{method:'HEAD'});if(!response.ok)return null;
@@ -322,13 +307,19 @@ export async function createHomeRoom(base,art){
  const domeIn=new T.Mesh(new T.CylinderGeometry(.059,.375,.29,24,1,true),new T.MeshLambertMaterial({color:'#f3e6c8',emissive:'#7a6a48',side:T.BackSide}));domeIn.position.copy(dome.position);root.add(domeIn);
  art.sphere(root,.08,lampGlow,0,height-.95,2.6);
  part(null);
- // Sunlight through the window (day only).
- // No light volume in the air (it cut through the robot): a soft warm patch
- // on the floor and a glow on the wall around the window.
- const printFinish=new T.MeshBasicMaterial({map:softPatch({bars:true}),color:'#ffd49a',transparent:true,opacity:.7,side:T.DoubleSide,blending:T.AdditiveBlending,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2});printFinish.userData.keepsLight=true;
- const printMesh=new T.Mesh(sunPrintGeometry(win,minZ,new T.Vector3(.2,-.6,1)),printFinish);printMesh.name='room-sun-print';printMesh.renderOrder=1;root.add(printMesh);
- const glowFinish=new T.MeshBasicMaterial({map:softPatch({inset:.3,blur:14}),color:'#fff0d0',transparent:true,opacity:.45,blending:T.AdditiveBlending,depthWrite:false,fog:false});glowFinish.userData.keepsLight=true;
- const glowMesh=new T.Mesh(new T.PlaneGeometry((win.x1-win.x0)*1.9,(win.y1-win.y0)*1.9),glowFinish);glowMesh.position.set((win.x0+win.x1)/2,(win.y0+win.y1)/2,minZ+.02);glowMesh.name='room-sun-glow';glowMesh.renderOrder=1;root.add(glowMesh);
+ // Daylight by the window (day only): a faint glow on the wall around the
+ // opening and a faint brightening of the floor just below it. Nothing
+ // crosses the room: no shaft, no print of the window on the rug.
+ const daylight=(name,width,depth,opacity)=>{
+  const finish=new T.MeshBasicMaterial({map:softPatch({inset:.3,blur:16}),color:'#fff3e0',transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,fog:false});
+  finish.userData.keepsLight=true;finish.userData.peak=opacity;
+  const mesh=new T.Mesh(new T.PlaneGeometry(width,depth),finish);mesh.name=name;mesh.renderOrder=1;root.add(mesh);return mesh;
+ };
+ const winX=(win.x0+win.x1)/2,winW=win.x1-win.x0,winH=win.y1-win.y0;
+ daylight('room-daylight',winW*2.1,winH*1.9,.26).position.set(winX,(win.y0+win.y1)/2,minZ+.02);
+ // Centred on the wall's foot: the half behind the wall is hidden, so the
+ // floor is brightest by the wall and fades towards the room.
+ const floorGlow=daylight('room-daylight-floor',winW*1.4,2.6,.2);floorGlow.rotation.x=-Math.PI/2;floorGlow.position.set(winX,.034,minZ);
 
  part('wall-panels');
  // ---- Details that make it someone's room ----
@@ -473,7 +464,7 @@ export async function createHomeRoom(base,art){
   // While the robot is close the buttons breathe and the cursor blinks faster.
   highlight(id){near=id==='story';},
   // Night: only the bedside lamp and the monitor light the room; the window
-  // shows the night sky. Day: the sun pours in through the window.
+  // shows the night sky. Day: a soft daylight by the window.
   night:{
    look:{sky:.1,skyColor:'#51608f',ground:'#07080d',sun:'#7f97ff',key:.28,fill:.1,rim:.55,exposure:1.25},
    tint:'#141a2c',emissive:.03,
@@ -484,9 +475,9 @@ export async function createHomeRoom(base,art){
   },
   setNight(n){
    sky.userData.setNight(n);
-   const shade=root.getObjectByName('room-lamp-shade'),glow=root.getObjectByName('room-sun-glow'),print=root.getObjectByName('room-sun-print'),backlight=root.getObjectByName('room-crt-backlight');
+   const shade=root.getObjectByName('room-lamp-shade'),backlight=root.getObjectByName('room-crt-backlight');
    if(shade)shade.material.emissiveIntensity=.08+n*2.2;
-   for(const [mesh,peak] of [[glow,.45],[print,.7]])if(mesh){mesh.material.opacity=peak*(1-n);mesh.visible=n<.995;}
+   for(const name of ['room-daylight','room-daylight-floor']){const mesh=root.getObjectByName(name);if(mesh){mesh.material.opacity=mesh.material.userData.peak*(1-n);mesh.visible=n<.995;}}
    if(backlight){backlight.material.opacity=.55*n;backlight.visible=n>.005;}
    lights=n;bulbFinish.color.setScalar(.55+.9*n);
   },
