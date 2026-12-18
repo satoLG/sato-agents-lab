@@ -11,15 +11,18 @@ static/js/home-room.js: x to the right, y up, z towards the camera, the robot
 at the origin). Each top-level object is named after a part of
 tools/blender/room_parts.json, so the page swaps the pieces it builds for
 that part with this model (docs/quarto-blender.md). Parts left out here
-(the wall art, the string lights) stay as the page builds them, and the
-footprints match the page's, so the robot's obstacles still fit.
+(the wall art, the string lights) stay as the page builds them. Furniture is
+a little over life size so the 12 m room doesn't look empty; the robot's
+obstacles in home-room.js follow these footprints, so change both together.
 
 Style, after life-sim cabin bedrooms: walls of thick round logs, a
 herringbone floor, a plank ceiling on round beams, log furniture with domed
 post tops, puffy plaid bedding, a soft rug with a teal floral border, plants
 with real leaves, a geometric wooden pendant and honey-coloured wood
-everywhere. Soft shapes come from subdivision, not tiny bevels. For a phone,
-the whole room shares nine small textures; each piece's colour and a baked
+everywhere. Soft shapes come from subdivision, not tiny bevels. Wood and
+cloth carry normal maps baked from the same height fields that paint them
+(grain, knots, cracks, weave, rug pile), so light catches the relief. For a
+phone, the whole room shares ten materials; each piece's colour and a baked
 ambient occlusion live in the vertex colours, so the page batches it into a
 handful of draws.
 """
@@ -100,21 +103,88 @@ def rgb(hex_color):
     return np.array([int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)])
 
 
+def normal_map(height, strength):
+    """Tangent-space normals (glTF: +u, +v, out) from a tiling height field;
+    strength is how many pixels of rise a full step of height means."""
+    du = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * 0.5 * strength
+    dv = -(np.roll(height, -1, 0) - np.roll(height, 1, 0)) * 0.5 * strength
+    n = np.stack([-du, -dv, np.ones_like(height)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    return n * 0.5 + 0.5
+
+
+def wrapped(d, size):
+    """Shortest distance on a tiling texture."""
+    return (d + size / 2) % size - size / 2
+
+
+def knots(size, count, seed, rx=(10, 22), stretch=3.2):
+    """Knots for a tiling wood grain along u: a dark eye, swirled rings, and
+    how far the grain bends around each (returned as a row offset)."""
+    r = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:size, 0:size].astype(float)
+    eye = np.zeros((size, size))
+    bend = np.zeros((size, size))
+    for _ in range(count):
+        cx, cy, k = r.uniform(0, size), r.uniform(0, size), r.uniform(*rx) * size / 512
+        dx, dy = wrapped(xx - cx, size) / stretch, wrapped(yy - cy, size)
+        d = np.hypot(dx, dy) / k
+        eye = np.maximum(eye, np.maximum(np.exp(-d ** 2 * 2.2), 0.45 * np.exp(-((d - 1.25) / 0.3) ** 2)))
+        bend += np.sign(dy + 1e-6) * k * 1.4 * np.exp(-(d / 2.6) ** 2)
+    return eye, bend
+
+
+def grain_field(size, seed, lines=40, wave=0.06, knot_count=3, knot_size=(10, 22)):
+    """Shared grain: the row coordinate bent by low noise and by knots, then
+    early and late wood as bands across it."""
+    yy, _ = np.mgrid[0:size, 0:size].astype(float)
+    eye, bend = knots(size, knot_count, seed + 100, knot_size)
+    warp = (tile_noise(size, 2, seed) - 0.5) * size * wave + (tile_noise(size, 6, seed + 1) - 0.5) * size * 0.015
+    row = (yy + warp + bend) % size
+    phase = row / size * lines
+    band = np.mod(phase + 0.35 * tile_noise(size, 4, seed + 2), 1.0)
+    late = np.clip(1 - np.abs(band - 0.5) * 3, 0, 1)
+    streak = tile_noise(size, lines, seed + 3, octaves=2)[:, 0][row.astype(int) % size]
+    return late, streak, eye
+
+
 def tex_wood(size=512):
-    """Long, calm grain along u, bent by a low noise, a few darker rings."""
-    yy, _ = np.mgrid[0:size, 0:size]
-    bend = (tile_noise(size, 2, 1) - 0.5) * size * 0.06 + (tile_noise(size, 5, 2) - 0.5) * size * 0.015
-    row = ((yy + bend).astype(int)) % size
-    streak = tile_noise(size, 40, 3, octaves=2)[:, 0][row]
-    rings = tile_noise(size, 9, 4, octaves=1)[:, 0][row]
-    v = 0.92 + 0.07 * (streak - 0.5) - 0.06 * np.clip((rings - 0.6) * 5, 0, 1)
-    v += 0.04 * (tile_noise(size, 3, 5) - 0.5)
-    return np.clip(np.stack([v, v * 0.98, v * 0.95], -1), 0, 1)
+    """Furniture wood: long, calm grain along u, a knot or two, fine pores."""
+    late, streak, eye = grain_field(size, 1, lines=34, knot_count=2, knot_size=(8, 14))
+    pores = tile_noise(size, 96, 6, octaves=1)
+    v = 0.93 + 0.05 * (streak - 0.5) - 0.07 * late + 0.04 * (tile_noise(size, 3, 5) - 0.5) - 0.35 * eye
+    col = np.clip(np.stack([v, v * 0.97, v * 0.93], -1), 0, 1)
+    height = 0.6 * (1 - late) + 0.25 * streak + 0.15 * pores - 0.8 * eye
+    return col, normal_map(height, 2.2)
+
+
+def tex_logs(size=1024):
+    """Peeled logs: wide, wavy grain, knots, long drying cracks, the shallow
+    scallops of the drawknife and a rough surface. Grain runs along u."""
+    late, streak, eye = grain_field(size, 31, lines=26, wave=0.1, knot_count=3, knot_size=(7, 13))
+    yy, xx = np.mgrid[0:size, 0:size].astype(float)
+    r = np.random.default_rng(37)
+    crack = np.zeros((size, size))
+    for _ in range(7):
+        cy, x0, length = r.uniform(0, size), r.uniform(0, size), r.uniform(0.25, 0.6) * size
+        t = wrapped(xx - x0, size) / length
+        along = np.clip(1 - np.abs(t) * 2, 0, 1)
+        y = cy + 6 * np.sin(t * 5 + r.uniform(0, 6)) * size / 1024
+        width = (0.6 + 2.2 * along ** 0.7) * size / 1024
+        crack = np.maximum(crack, np.exp(-(wrapped(yy - y, size) / width) ** 2) * (along > 0))
+    scallop = np.abs(np.sin((xx / size * 9 + 0.6 * tile_noise(size, 3, 41)) * math.pi))
+    rough = tile_noise(size, 128, 43, octaves=2)
+    tone = tile_noise(size, 3, 44)
+    v = 0.9 + 0.06 * (streak - 0.5) - 0.09 * late + 0.1 * (tone - 0.5) - 0.22 * eye - 0.45 * crack
+    col = np.clip(np.stack([v, v * 0.965, v * 0.91], -1), 0, 1)
+    height = 0.55 * (1 - late) + 0.2 * streak + 0.35 * scallop + 0.25 * rough - 0.9 * eye - 2.2 * crack
+    return col, normal_map(height, 2.6)
 
 
 def tex_herringbone(size=1024, k=4, n=8):
-    """Planks at 45 degrees in a herringbone, each its own tone, with soft
-    rounded edges and thin dark gaps. Seamless: n is a multiple of k."""
+    """Planks at 45 degrees in a herringbone, each its own tone and grain,
+    with eased edges, deep gaps, a few knots and fine scratches. Seamless: n
+    is a multiple of k."""
     span = math.sqrt(2) * n
     xs = (np.arange(size) + 0.5) / size * span
     X, Y = np.meshgrid(xs, xs)
@@ -127,37 +197,64 @@ def tex_herringbone(size=1024, k=4, n=8):
     u = np.where(horiz, (px - i0) / k, (py - j0) / k)
     v = np.where(horiz, py - np.floor(py), px - np.floor(px))
     h = (np.mod(i0, n) * 73856093) ^ (np.mod(j0, n) * 19349663) ^ (horiz.astype(np.int64) * 83492791)
-    tone = 0.84 + 0.14 * ((h % 1000) / 1000.0)
-    grain = 0.035 * np.sin(2 * math.pi * (v * 3 + 0.4 * np.sin(u * 7 + (h % 17))))
-    grain += 0.025 * (tile_noise(size, 64, 61, octaves=2) - 0.5)
-    val = tone + grain
+    h = np.abs(h)
+    tone = 0.82 + 0.16 * ((h % 1000) / 1000.0)
+    # Grain along each plank: wavy bands, offset per plank.
+    ph = (h % 97) / 97.0
+    wav = v * (5 + (h % 5)) + 0.5 * np.sin(u * (5 + h % 7) + ph * 6.28) + 0.25 * np.sin(u * 23 + ph * 3)
+    band = np.mod(wav + ph, 1.0)
+    late = np.clip(1 - np.abs(band - 0.5) * 5, 0, 1) ** 1.5
+    # A knot on one plank in five.
+    kx, ky = 0.2 + 0.6 * ((h // 7) % 100) / 100.0, 0.25 + 0.5 * ((h // 13) % 100) / 100.0
+    kd = np.hypot((u - kx) * k / 0.9, (v - ky) / 0.5)
+    eye = np.where(h % 5 == 0, np.exp(-(kd / 0.18) ** 2 * 1.6), 0.0)
+    fine = tile_noise(size, 96, 61, octaves=2)
+    scratch = np.clip(1 - np.abs(np.mod(X * 3.1 + Y * 0.7 + 7 * tile_noise(size, 4, 62), 1) - 0.5) * 60, 0, 1) * (tile_noise(size, 8, 63) > 0.7)
+    val = tone - 0.08 * late + 0.03 * (fine - 0.5) - 0.3 * eye
     ev = np.minimum(v, 1 - v)
     eu = np.minimum(u * k, (1 - u) * k)
     edge = np.minimum(ev, eu)
-    val *= 1 - 0.35 * np.exp(-(edge / 0.06) ** 2)
-    val = np.where(edge < 0.02, 0.5, val)
-    return np.clip(np.stack([val, val * 0.97, val * 0.92], -1), 0, 1)
+    val *= 1 - 0.3 * np.exp(-(edge / 0.06) ** 2)
+    gap = edge < 0.02
+    val = np.where(gap, 0.45, val)
+    col = np.clip(np.stack([val, val * 0.965, val * 0.9], -1), 0, 1)
+    # Each plank a little cupped, its edges eased, the gaps sunk.
+    height = 1.0 - 0.9 * np.exp(-(edge / 0.07) ** 2) + 0.12 * (1 - late) + 0.1 * fine - 0.4 * eye - 0.15 * scratch
+    height = np.where(gap, -0.4, height)
+    return col, normal_map(height, 3.0)
 
 
-def tex_fabric(size=256):
-    x = np.arange(size)[None, :]
-    y = np.arange(size)[:, None]
-    weave = (np.sin(x * 2 * math.pi / 4) * np.sin(y * 2 * math.pi / 4)) * 0.035
-    v = 0.92 + weave + 0.08 * (tile_noise(size, 6, 11) - 0.5) + 0.05 * (tile_noise(size, 48, 12) - 0.5)
-    return np.clip(np.stack([v, v, v * 0.98], -1), 0, 1)
+def tex_fabric(size=512):
+    """Linen: a plain weave of slightly uneven threads, with slubs."""
+    x = np.arange(size)[None, :].astype(float)
+    y = np.arange(size)[:, None].astype(float)
+    p = 5.0
+    warp = np.abs(np.sin(x * math.pi / p)) ** 0.7
+    weft = np.abs(np.sin(y * math.pi / p)) ** 0.7
+    over = (np.floor(x / p) + np.floor(y / p)) % 2
+    slub_x = tile_noise(size, 64, 13, octaves=1)[0][None, :] * np.ones((size, 1))
+    slub_y = tile_noise(size, 64, 14, octaves=1)[:, 0][:, None] * np.ones((1, size))
+    height = np.where(over > 0, warp * (0.8 + 0.4 * slub_x), weft * (0.8 + 0.4 * slub_y))
+    v = 0.9 + 0.06 * (height - 0.5) + 0.06 * (tile_noise(size, 6, 11) - 0.5) + 0.04 * (tile_noise(size, 48, 12) - 0.5)
+    col = np.clip(np.stack([v, v, v * 0.98], -1), 0, 1)
+    return col, normal_map(height, 1.6)
 
 
-def tex_plaid(size=256):
-    """A soft tartan: wide light and dark bands both ways, thin lines, twill."""
+def tex_plaid(size=512):
+    """A soft tartan: wide light and dark bands both ways, thin lines, in a
+    twill weave you can feel."""
     t = np.arange(size) / size
     f = np.mod(t * 4, 1)
     wide = (f < 0.5).astype(float)
     thin = ((f > 0.72) & (f < 0.77)).astype(float)
     v = 1.0 - 0.16 * (wide[None, :] + wide[:, None]) - 0.12 * np.maximum(thin[None, :], thin[:, None])
     yy, xx = np.mgrid[0:size, 0:size]
-    v += 0.03 * np.sin((xx + yy) * 2 * math.pi / 6)
+    rib = 0.5 + 0.5 * np.sin((xx + yy) * 2 * math.pi / 6)
+    v += 0.04 * (rib - 0.5)
+    fuzz = tile_noise(size, 96, 72, octaves=2)
     v += 0.05 * (tile_noise(size, 16, 71) - 0.5)
-    return np.clip(np.stack([v, v * 0.97, v * 0.93], -1), 0, 1)
+    col = np.clip(np.stack([v, v * 0.97, v * 0.93], -1), 0, 1)
+    return col, normal_map(rib + 0.4 * fuzz, 1.4)
 
 
 def tex_smooth(size=128):
@@ -191,30 +288,32 @@ def tex_rings(size=256):
     img[crack] *= 0.6
     img[r > 0.86] = rgb("#8a5a35")
     img[(r > 0.82) & (r <= 0.86)] = rgb("#c99560")
-    return np.clip(img, 0, 1)
+    height = 0.3 * rings - 1.5 * crack + 0.8 * (r > 0.86) * tile_noise(size, 40, 92, octaves=1)
+    return np.clip(img, 0, 1), normal_map(height, 2.0)
 
 
-def tex_rug(size=512):
+def tex_rug(size=1024):
     """A cream rug with a teal border and teal flowers and leaves, like a
-    Hawaiian quilt; fitted once over the whole rug."""
+    Hawaiian quilt; fitted once over the whole rug. Knitted: rows of little
+    V stitches run through the colours, so the pattern reads as yarn."""
     yy, xx = np.mgrid[0:size, 0:size] / size
-    img = np.tile(rgb("#f6efe2"), (size, size, 1)).astype(float)
+    img = np.tile(rgb("#efe6d4"), (size, size, 1)).astype(float)
     edge = np.minimum(np.minimum(xx, 1 - xx), np.minimum(yy, 1 - yy))
-    teal, light = rgb("#3f9aa6"), rgb("#8acfd0")
+    teal, light = rgb("#3f9aa6"), rgb("#86c6c6")
     img[edge < 0.06] = teal
     img[(edge >= 0.075) & (edge < 0.085)] = light
     inside = edge > 0.09
 
     def flower(cx, cy, s, color):
-        d = np.hypot((xx - cx) * 1.28, yy - cy)
-        a = np.arctan2(yy - cy, (xx - cx) * 1.28)
+        d = np.hypot((xx - cx) * 1.3, yy - cy)
+        a = np.arctan2(yy - cy, (xx - cx) * 1.3)
         img[(d < s * (0.62 + 0.38 * np.abs(np.cos(2.5 * a)))) & inside] = color
-        img[(d < s * 0.22) & inside] = rgb("#f6efe2")
+        img[(d < s * 0.22) & inside] = rgb("#efe6d4")
 
     def leaf(cx, cy, s, ang):
         c, sn = math.cos(ang), math.sin(ang)
-        lx = (xx - cx) * 1.28 * c + (yy - cy) * sn
-        ly = -(xx - cx) * 1.28 * sn + (yy - cy) * c
+        lx = (xx - cx) * 1.3 * c + (yy - cy) * sn
+        ly = -(xx - cx) * 1.3 * sn + (yy - cy) * c
         shape = ((lx / s) ** 2 + (ly / (s * 0.5)) ** 2 < 1) & inside
         img[shape] = teal
         img[shape & (np.abs(ly) < s * 0.04)] = light
@@ -222,23 +321,61 @@ def tex_rug(size=512):
     for cx, cy in ((0.18, 0.2), (0.82, 0.2), (0.18, 0.8), (0.82, 0.8)):
         for k in range(4):
             a = k * math.pi / 2 + 0.4
-            leaf(cx + 0.085 * math.cos(a) / 1.28, cy + 0.085 * math.sin(a), 0.06, a)
+            leaf(cx + 0.085 * math.cos(a) / 1.3, cy + 0.085 * math.sin(a), 0.06, a)
         flower(cx, cy, 0.06, teal)
     for k in range(8):
         a = k * math.pi / 4
-        leaf(0.5 + 0.16 * math.cos(a) / 1.28, 0.5 + 0.16 * math.sin(a), 0.075, a)
+        leaf(0.5 + 0.16 * math.cos(a) / 1.3, 0.5 + 0.16 * math.sin(a), 0.075, a)
     flower(0.5, 0.5, 0.09, teal)
     flower(0.5, 0.5, 0.045, light)
     for cx in (0.34, 0.66):
         flower(cx, 0.17, 0.035, light)
         flower(cx, 0.83, 0.035, light)
+    # Knit stitches, about 2.5 cm, as light and shade in the yarn.
+    py, px = np.mgrid[0:size, 0:size].astype(float)
+    row = np.mod(py, 5) / 5
+    col = np.mod(px, 6) / 6
+    vee = np.abs(np.abs(col - 0.5) * 2 - row)
+    stitch = 0.5 + 0.5 * np.cos(np.clip(vee * 2.2, 0, 1) * math.pi)
+    img *= (0.93 + 0.09 * stitch)[..., None]
     img *= (0.95 + 0.07 * (tile_noise(size, 64, 52, octaves=2) - 0.5))[..., None]
     return np.clip(img, 0, 1)
 
 
-def make_image(name, pixels):
+def tex_pile(size=512):
+    """The rug's feel, tiled small: rows of soft yarn loops of uneven height,
+    with stray fibres over them."""
+    r = np.random.default_rng(53)
+    pu, pv = 16, 13
+    nu, nv = size // pu, size // pv + 1
+    lift = r.uniform(0.5, 1.0, (nv + 2, nu + 2))
+    jit = r.uniform(-0.15, 0.15, (nv + 2, nu + 2, 2))
+    y, x = np.mgrid[0:size, 0:size].astype(float)
+    best = np.zeros((size, size))
+    cv0 = np.floor(y / pv).astype(int)
+    for dv in (-1, 0, 1):
+        cv = cv0 + dv
+        shift = (cv % 2) * 0.5
+        cu0 = np.floor(x / pu - shift).astype(int)
+        for du in (-1, 0, 1):
+            cu = cu0 + du
+            iv, iu = cv % nv, cu % nu
+            cx = (cu + 0.5 + shift + jit[iv, iu, 0]) * pu
+            cy = (cv + 0.5 + jit[iv, iu, 1]) * pv
+            d = np.hypot(wrapped(x - cx, size) / (pu * 0.55), (y - cy) / (pv * 0.6))
+            best = np.maximum(best, np.clip(1 - d * d, 0, 1) ** 0.6 * lift[iv, iu])
+    fibre = tile_noise(size, 128, 54, octaves=2)
+    tufts = tile_noise(size, 24, 55, octaves=2)
+    height = best * (0.75 + 0.5 * tufts) + 0.45 * fibre
+    return normal_map(height, 3.2)
+
+
+def make_image(name, pixels, data=False):
     h, w, _ = pixels.shape
-    img = bpy.data.images.new(name, w, h, alpha=False)
+    img = bpy.data.images.new(name, w, h, alpha=False, is_data=data)
+    if data:
+        # Set before the pixels: changing it afterwards wipes them.
+        img.colorspace_settings.name = "Non-Color"
     rgba = np.concatenate([pixels, np.ones((h, w, 1))], -1)
     img.pixels.foreach_set(rgba[::-1].astype(np.float32).ravel())
     img.file_format = "PNG"
@@ -246,7 +383,9 @@ def make_image(name, pixels):
     return img
 
 
-def make_material(name, image, rough=0.85, emission=None, double=False):
+def make_material(name, image, rough=0.85, emission=None, double=False, normal=None, bump=1.0, normal_repeat=None):
+    """Texture times vertex colour into the base colour; an optional normal
+    map, which may repeat more often than the colour (normal_repeat)."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     m.use_backface_culling = not double
@@ -265,6 +404,19 @@ def make_material(name, image, rough=0.85, emission=None, double=False):
     nt.links.new(tex.outputs["Color"], mul.inputs[6])
     nt.links.new(vc.outputs["Color"], mul.inputs[7])
     nt.links.new(mul.outputs[2], bsdf.inputs["Base Color"])
+    if normal is not None:
+        ntex = nt.nodes.new("ShaderNodeTexImage")
+        ntex.image = normal
+        nmap = nt.nodes.new("ShaderNodeNormalMap")
+        nmap.inputs["Strength"].default_value = bump
+        nt.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
+        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+        if normal_repeat:
+            coords = nt.nodes.new("ShaderNodeUVMap")
+            mapping = nt.nodes.new("ShaderNodeMapping")
+            mapping.inputs["Scale"].default_value = (normal_repeat[0], normal_repeat[1], 1.0)
+            nt.links.new(coords.outputs["UV"], mapping.inputs["Vector"])
+            nt.links.new(mapping.outputs["Vector"], ntex.inputs["Vector"])
     if emission:
         bsdf.inputs["Emission Color"].default_value = (*emission, 1.0)
         bsdf.inputs["Emission Strength"].default_value = 1.0
@@ -272,20 +424,29 @@ def make_material(name, image, rough=0.85, emission=None, double=False):
 
 
 # World size of one texture repeat, per material (None: the piece's own UVs).
-TILE = {"wood": 0.9, "floor": 2.036, "fabric": 0.35, "plaid": 0.42, "smooth": 1.0, "glow": 1.0,
+TILE = {"wood": 0.9, "logs": 1.6, "floor": 2.036, "fabric": 0.35, "plaid": 0.42, "smooth": 1.0, "glow": 1.0,
         "rug": None, "leaf": None, "rings": None}
 MATS = {}
+RUG = dict(w=5.2, d=4.0, z=0.9)
+PILE_TILE = 0.3
 
 
 def build_materials():
-    MATS["wood"] = make_material("room-wood", make_image("wood", tex_wood()), 0.7)
-    MATS["floor"] = make_material("room-floor", make_image("floor", tex_herringbone()), 0.6)
-    MATS["fabric"] = make_material("room-fabric", make_image("fabric", tex_fabric()), 0.95)
-    MATS["plaid"] = make_material("room-plaid", make_image("plaid", tex_plaid()), 0.95)
+    def textured(key, name, maker, rough, bump):
+        color, normal = maker()
+        MATS[key] = make_material(name, make_image(key, color), rough,
+                                  normal=make_image(key + "-normal", normal, data=True), bump=bump)
+    textured("wood", "room-wood", tex_wood, 0.7, 0.8)
+    textured("logs", "room-logs", tex_logs, 0.8, 1.0)
+    textured("floor", "room-floor", tex_herringbone, 0.6, 0.9)
+    textured("fabric", "room-fabric", tex_fabric, 0.95, 0.7)
+    textured("plaid", "room-plaid", tex_plaid, 0.95, 0.6)
+    textured("rings", "room-rings", tex_rings, 0.8, 0.8)
     MATS["smooth"] = make_material("room-smooth", make_image("smooth", tex_smooth()), 0.6)
     MATS["leaf"] = make_material("room-leaf", make_image("leafcard", tex_leafcard()), 0.7, double=True)
-    MATS["rings"] = make_material("room-rings", make_image("rings", tex_rings()), 0.8)
-    MATS["rug"] = make_material("room-rug", make_image("rug", tex_rug()), 0.95)
+    MATS["rug"] = make_material("room-rug", make_image("rug", tex_rug()), 1.0,
+                                normal=make_image("rug-pile", tex_pile(), data=True), bump=1.0,
+                                normal_repeat=(RUG["w"] / PILE_TILE, RUG["d"] / PILE_TILE))
     MATS["glow"] = make_material("room-glow", make_image("glow", np.ones((8, 8, 3))), 0.5, emission=(1.0, 0.86, 0.6))
 
 
@@ -513,13 +674,13 @@ def shell():
     for x in np.arange(minX + 0.3, maxX, 0.6):
         rbox(0.025, 0.012, maxZ - minZ, float(x), H - 0.006, (minZ + maxZ) / 2, "wood", "#b98757", r=0.0)
     for z in (-0.6, 2.6, 5.8):
-        log((minX, H - 0.16, z), (maxX, H - 0.16, z), 0.14, jitter(HONEY), verts=14)
+        log((minX, H - 0.16, z), (maxX, H - 0.16, z), 0.14, jitter(HONEY), mat="logs", verts=14)
     for x, z in ((minX + 0.04, minZ + 0.04), (maxX - 0.04, minZ + 0.04), (minX + 0.04, maxZ - 0.04), (maxX - 0.04, maxZ - 0.04)):
-        log((x, 0, z), (x, H, z), 0.2, HONEY, verts=14, cap=0.2)
+        log((x, 0, z), (x, H, z), 0.2, HONEY, mat="logs", verts=14, cap=0.2)
 
 
 def wlog(a, b, color):
-    log(a, b, LOG_R, color, verts=10, cap=0.5, cap_seg=1)
+    log(a, b, LOG_R, color, mat="logs", verts=10, cap=0.5, cap_seg=1)
 
 
 def wall_panels():
@@ -578,60 +739,69 @@ def door():
     log((maxX - 0.04, top + 0.1, z0 - 0.18), (maxX - 0.04, top + 0.1, z1 + 0.18), 0.11, PINE)
 
 
+# Sizes are a little over life size: the robot stands 1.8 m and the room is
+# 12 m across, so furniture at true size looked lost in it.
+BED = dict(x0=minX, x1=minX + 2.8, z0=minZ, z1=minZ + 3.6)
+STAND = dict(x=BED["x1"] + 0.4, z=minZ + 0.4, top=0.72)
+WARDROBE = dict(x=maxX - 0.66, z=4.6, w=1.26, h=3.5, d=2.5)
+CHEST = dict(x=minX + 0.37, z=1.7, len=2.6, h=0.88, d=0.68)
+BEAN = dict(x=-2.65, z=1.85, r=0.74)
+
+
 def bed():
     part("bed")
-    x0, x1, z0, z1 = minX, minX + 2.25, minZ, minZ + 3.0
+    x0, x1, z0, z1 = BED["x0"], BED["x1"], BED["z0"], BED["z1"]
     bx = (x0 + x1) / 2
-    px0, px1 = x0 + 0.14, x1 - 0.14
-    hz, fz = z0 + 0.14, z1 - 0.12
+    px0, px1 = x0 + 0.17, x1 - 0.17
+    hz, fz = z0 + 0.17, z1 - 0.15
     # Four thick posts with domed tops: tall at the head, lower at the foot.
     for x in (px0, px1):
-        post(x, hz, 0, 1.25, 0.1, PINE_LIGHT)
-        post(x, fz, 0, 0.9, 0.1, PINE_LIGHT)
+        post(x, hz, 0, 1.55, 0.125, PINE_LIGHT)
+        post(x, fz, 0, 1.1, 0.125, PINE_LIGHT)
     # Head and foot: two round rails with spindles between them.
-    for z, low, high in ((hz, 0.5, 1.05), (fz, 0.42, 0.76)):
+    for z, low, high in ((hz, 0.62, 1.3), (fz, 0.52, 0.95)):
         for y in (low, high):
-            log((px0, y, z), (px1, y, z), 0.06, jitter(PINE), cap=0.4)
+            log((px0, y, z), (px1, y, z), 0.075, jitter(PINE), cap=0.4)
         for k in range(1, 7):
             x = px0 + (px1 - px0) * k / 7
-            log((x, low, z), (x, high, z), 0.032, jitter(PINE_LIGHT, 0.03), verts=8, cap=0.3, cap_seg=1)
+            log((x, low, z), (x, high, z), 0.04, jitter(PINE_LIGHT, 0.03), verts=8, cap=0.3, cap_seg=1)
     for x in (px0, px1):
-        log((x, 0.3, hz), (x, 0.3, fz), 0.075, jitter(PINE), cap=0.4)
+        log((x, 0.37, hz), (x, 0.37, fz), 0.09, jitter(PINE), cap=0.4)
     # A deep mattress, a puffy plaid duvet folded back, plaid pillows.
-    soft(x1 - x0 - 0.34, 0.24, fz - hz - 0.12, bx, 0.47, (hz + fz) / 2, "fabric", CREAM, r=0.1, puff=0.03)
-    soft(x1 - x0 - 0.16, 0.16, 1.9, bx, 0.63, fz - 1.02, "plaid", PLAID_BEIGE, r=0.08, puff=0.07)
-    soft(x1 - x0 - 0.12, 0.2, 0.34, bx, 0.69, fz - 2.0, "plaid", PLAID_BEIGE, r=0.1, puff=0.03)
-    for x, ry in ((bx - 0.45, 0.05), (bx + 0.45, -0.06)):
-        soft(0.8, 0.16, 0.5, x, 0.74, hz + 0.4, "plaid", "#efe2cf", r=0.08, puff=0.09, level=2, rot=(0.25, ry, 0))
-    soft(0.44, 0.13, 0.4, bx + 0.25, 0.82, hz + 0.74, "plaid", PLAID_RUST, r=0.06, puff=0.08, rot=(0.35, -0.3, 0))
-    soft(x1 - x0 - 0.3, 0.06, 0.5, bx, 0.73, fz - 0.4, "fabric", PLAID_RUST, r=0.03, puff=0.02)
+    soft(x1 - x0 - 0.42, 0.3, fz - hz - 0.15, bx, 0.58, (hz + fz) / 2, "fabric", CREAM, r=0.12, puff=0.04)
+    soft(x1 - x0 - 0.2, 0.2, 2.3, bx, 0.78, fz - 1.25, "plaid", PLAID_BEIGE, r=0.1, puff=0.09)
+    soft(x1 - x0 - 0.15, 0.25, 0.42, bx, 0.86, fz - 2.45, "plaid", PLAID_BEIGE, r=0.12, puff=0.04)
+    for x, ry in ((bx - 0.56, 0.05), (bx + 0.56, -0.06)):
+        soft(1.0, 0.2, 0.62, x, 0.92, hz + 0.5, "plaid", "#efe2cf", r=0.1, puff=0.11, level=2, rot=(0.25, ry, 0))
+    soft(0.55, 0.16, 0.5, bx + 0.31, 1.02, hz + 0.92, "plaid", PLAID_RUST, r=0.07, puff=0.1, rot=(0.35, -0.3, 0))
+    soft(x1 - x0 - 0.36, 0.07, 0.62, bx, 0.9, fz - 0.5, "fabric", PLAID_RUST, r=0.035, puff=0.025)
 
 
 def nightstand():
     part("nightstand")
-    x, z = minX + 2.65, minZ + 0.34
+    x, z, top = STAND["x"], STAND["z"], STAND["top"]
     # A tree stump: bark sides, a ringed top.
-    cyl(0.26, 0.58, x, 0.29, z, "wood", "#9a6a43", top=0.24, verts=18, cap=0.15)
-    disc(0.235, x, 0.582, z)
+    cyl(0.32, top, x, top / 2, z, "logs", "#9a6a43", top=0.3, verts=18, cap=0.15)
+    disc(0.29, x, top + 0.002, z)
     # The lamp's brass base and stem; the shade glows on the page.
-    cyl(0.1, 0.05, x, 0.61, z, "smooth", BRASS, top=0.08, cap=0.4)
-    ball(0.05, x, 0.66, z, "smooth", BRASS)
-    rod((x, 0.66, z), (x, 0.9, z), 0.014, BRASS)
-    cyl(0.04, 0.085, x + 0.15, 0.625, z + 0.08, "smooth", "#c95c45", cap=0.3)
-    book(0.16, 0.035, 0.22, x - 0.12, 0.6, z + 0.06, "#4f7f8f", rot=(0, 0.35, 0))
+    cyl(0.12, 0.06, x, top + 0.03, z, "smooth", BRASS, top=0.1, cap=0.4)
+    ball(0.06, x, top + 0.09, z, "smooth", BRASS)
+    rod((x, top + 0.09, z), (x, top + 0.4, z), 0.017, BRASS)
+    cyl(0.05, 0.1, x + 0.18, top + 0.05, z + 0.1, "smooth", "#c95c45", cap=0.3)
+    book(0.2, 0.045, 0.27, x - 0.15, top + 0.023, z + 0.08, "#4f7f8f", rot=(0, 0.35, 0))
 
 
 def desk():
     part("desk")
-    x0, x1, z0, z1, top = 1.75, 4.65, minZ, minZ + 1.4, 0.92
+    x0, x1, z0, z1, top = 1.45, 5.05, minZ, minZ + 1.7, 0.92
     dx, dz = (x0 + x1) / 2, (z0 + z1) / 2
     # A thick slab on four round legs with low stretchers.
-    soft(x1 - x0, 0.1, z1 - z0, dx, top - 0.02, dz, "wood", HONEY, r=0.045)
-    for x in (x0 + 0.16, x1 - 0.16):
-        for z in (z0 + 0.22, z1 - 0.16):
-            log((x, 0, z), (x, top - 0.06, z), 0.07, jitter(PINE), cap=0.3)
-        log((x, 0.22, z0 + 0.22), (x, 0.22, z1 - 0.16), 0.04, PINE, cap=0.3)
-    log((x0 + 0.16, 0.22, dz), (x1 - 0.16, 0.22, dz), 0.045, PINE, cap=0.3)
+    soft(x1 - x0, 0.12, z1 - z0, dx, top - 0.03, dz, "wood", HONEY, r=0.05)
+    for x in (x0 + 0.2, x1 - 0.2):
+        for z in (z0 + 0.26, z1 - 0.2):
+            log((x, 0, z), (x, top - 0.08, z), 0.085, jitter(PINE), cap=0.3)
+        log((x, 0.26, z0 + 0.26), (x, 0.26, z1 - 0.2), 0.05, PINE, cap=0.3)
+    log((x0 + 0.2, 0.26, dz), (x1 - 0.2, 0.26, dz), 0.055, PINE, cap=0.3)
     t = top + 0.03
     rbox(0.05, 0.03, 0.012, CRT["x"] + 0.36, t + 0.14, CRT["z"], "glow", "#3dff7a", r=0.004)
     part("computer")
@@ -646,111 +816,117 @@ def desk():
         cyl(0.145, 0.025, px, t + 0.1, -2.42, "smooth", "#4a4d52", cap=0.4)
     rod((cx, t + 0.03, -2.57), (cx, t + 0.02, -2.76), 0.012, "#3a3c40")
     part("desk-items")
-    for i, (h, color) in enumerate(((0.07, "#4f7f8f"), (0.06, "#d8b450"), (0.08, "#b8574a"))):
-        book(0.36 - i * 0.03, h, 0.26 - i * 0.02, x0 + 0.34, t + (0, 0.07, 0.13)[i] + h / 2, minZ + 0.38, color, rot=(0, i * 0.18, 0))
-    mx, mz = x0 + 0.45, z1 - 0.3
-    cyl(0.055, 0.12, mx, t + 0.06, mz, "smooth", CREAM, cap=0.3)
-    cyl(0.045, 0.01, mx, t + 0.115, mz, "fabric", "#6b4430", cap=0)
-    pot(x0 + 0.75, t, minZ + 0.3, 0.06, 0.08, "#c96a43")
-    ball(0.05, x0 + 0.75, t + 0.14, minZ + 0.3, "smooth", "#6e9a5c", scale=(1, 1.4, 1))
+    for i, (h, color) in enumerate(((0.085, "#4f7f8f"), (0.07, "#d8b450"), (0.095, "#b8574a"))):
+        book(0.44 - i * 0.04, h, 0.32 - i * 0.025, x0 + 0.42, t + (0, 0.085, 0.155)[i] + h / 2, minZ + 0.42, color, rot=(0, i * 0.18, 0))
+    mx, mz = x0 + 0.55, z1 - 0.35
+    cyl(0.068, 0.15, mx, t + 0.075, mz, "smooth", CREAM, cap=0.3)
+    cyl(0.056, 0.01, mx, t + 0.145, mz, "fabric", "#6b4430", cap=0)
+    pot(x0 + 0.92, t, minZ + 0.32, 0.075, 0.1, "#c96a43")
+    ball(0.062, x0 + 0.92, t + 0.17, minZ + 0.32, "smooth", "#6e9a5c", scale=(1, 1.4, 1))
     part("desk-lamp")
-    lx, lz = x0 + 0.28, minZ + 0.85
-    cyl(0.09, 0.035, lx, t + 0.018, lz, "smooth", BRASS, cap=0.5)
-    rod((lx, t + 0.03, lz), (lx + 0.02, t + 0.42, lz - 0.14), 0.014, BRASS)
-    ball(0.028, lx + 0.02, t + 0.42, lz - 0.14, "smooth", BRASS)
-    rod((lx + 0.02, t + 0.42, lz - 0.14), (lx + 0.24, t + 0.5, lz + 0.1), 0.014, BRASS)
-    cyl(0.04, 0.13, lx + 0.28, t + 0.46, lz + 0.14, "smooth", CREAM, top=0.09, cap=0.3, rot=(0.5, 0, 0))
+    lx, lz = x0 + 0.34, minZ + 1.05
+    cyl(0.11, 0.042, lx, t + 0.021, lz, "smooth", BRASS, cap=0.5)
+    rod((lx, t + 0.035, lz), (lx + 0.025, t + 0.52, lz - 0.17), 0.017, BRASS)
+    ball(0.034, lx + 0.025, t + 0.52, lz - 0.17, "smooth", BRASS)
+    rod((lx + 0.025, t + 0.52, lz - 0.17), (lx + 0.3, t + 0.62, lz + 0.12), 0.017, BRASS)
+    cyl(0.05, 0.16, lx + 0.35, t + 0.57, lz + 0.17, "smooth", CREAM, top=0.11, cap=0.3, rot=(0.5, 0, 0))
     part("bin")
-    cyl(0.14, 0.32, x0 - 0.2, 0.16, minZ + 0.36, "fabric", "#c99a5f", top=0.16, cap=0.2)
-    cyl(0.165, 0.04, x0 - 0.2, 0.32, minZ + 0.36, "fabric", "#a87842", cap=0.5)
+    cyl(0.17, 0.4, x0 - 0.25, 0.2, minZ + 0.42, "fabric", "#c99a5f", top=0.2, cap=0.2)
+    cyl(0.205, 0.05, x0 - 0.25, 0.4, minZ + 0.42, "fabric", "#a87842", cap=0.5)
 
 
 def chair():
     part("chair")
-    cx, cz, a = 4.35, -1.55, -0.55
+    cx, cz, a, s = 4.45, -1.2, -0.55, 1.2
     ca, sa = math.cos(a), math.sin(a)
 
     def at(x, y, z):
+        x, z = x * s, z * s
         return (cx + x * ca + z * sa, y, cz - x * sa + z * ca)
 
     # A log chair with a puffy teal cushion and a spindle back.
-    soft(0.56, 0.07, 0.52, *at(0, 0.46, 0), "wood", HONEY, r=0.03, rot=(0, a, 0))
-    soft(0.5, 0.09, 0.46, *at(0, 0.53, -0.02), "plaid", TEAL, r=0.04, puff=0.04, rot=(0, a, 0))
+    soft(0.56 * s, 0.08, 0.52 * s, *at(0, 0.5, 0), "wood", HONEY, r=0.035, rot=(0, a, 0))
+    soft(0.5 * s, 0.1, 0.46 * s, *at(0, 0.58, -0.02), "plaid", TEAL, r=0.045, puff=0.05, rot=(0, a, 0))
     for sx in (-0.22, 0.22):
-        log(at(sx, 0, -0.2), at(sx, 0.44, -0.2), 0.035, jitter(PINE), cap=0.4)
+        log(at(sx, 0, -0.2), at(sx, 0.48, -0.2), 0.042, jitter(PINE), cap=0.4)
         X, _, Z = at(sx, 0, 0.22)
-        post(X, Z, 0, 0.98, 0.038, PINE_LIGHT)
-    log(at(-0.22, 0.9, 0.22), at(0.22, 0.9, 0.22), 0.035, PINE, cap=0.4)
+        post(X, Z, 0, 1.12, 0.045, PINE_LIGHT)
+    log(at(-0.22, 1.02, 0.22), at(0.22, 1.02, 0.22), 0.042, PINE, cap=0.4)
     for k in range(1, 4):
         sx = -0.22 + 0.44 * k / 4
-        log(at(sx, 0.5, 0.22), at(sx, 0.9, 0.22), 0.018, PINE_LIGHT, verts=8, cap=0.3, cap_seg=1)
+        log(at(sx, 0.55, 0.22), at(sx, 1.02, 0.22), 0.022, PINE_LIGHT, verts=8, cap=0.3, cap_seg=1)
 
 
 def shelves_right():
     part("shelf-right")
     for y in (1.6, 2.3):
-        soft(0.32, 0.06, 2.6, maxX - 0.16, y, 1.3, "wood", HONEY, r=0.025)
+        soft(0.34, 0.07, 2.6, maxX - 0.17, y, 1.3, "wood", HONEY, r=0.028)
         for z in (0.2, 2.4):
-            soft(0.24, 0.16, 0.05, maxX - 0.13, y - 0.1, z, "wood", HONEY_DARK, r=0.03)
-    for i in range(14):
-        h = 0.36 + ((i * 37) % 11) / 45
-        book(0.22, h, 0.1, maxX - 0.18, 1.63 + h / 2, 0.15 + i * 0.17, SPINES[i % 6])
-    rbox(0.03, 0.26, 0.2, maxX - 0.2, 2.47, 1.0, "wood", HONEY_DARK, r=0.012, rot=(0, 0, 0.12))
-    pot(maxX - 0.18, 2.33, 0.45, 0.075, 0.13, CREAM)
-    bush(maxX - 0.18, 2.42, 0.45, 9, 0.12, 0.2, 0.15, 0.08, ["#5e9b4f", "#4f8a44"], 3, droop=0.4)
-    pot(maxX - 0.18, 2.33, 1.7, 0.06, 0.09, "#c96a43")
-    ball(0.055, maxX - 0.18, 2.48, 1.7, "smooth", "#6e9a5c", scale=(1, 1.3, 1))
+            soft(0.26, 0.18, 0.06, maxX - 0.13, y - 0.11, z, "wood", HONEY_DARK, r=0.03)
+    z = 0.12
+    for i in range(12):
+        h = 0.4 + ((i * 37) % 11) / 40
+        w = 0.1 + ((i * 13) % 5) / 100
+        book(0.25, h, w, maxX - 0.18, 1.635 + h / 2, z + w / 2, SPINES[i % 6])
+        z += w + 0.01
+    rbox(0.035, 0.3, 0.24, maxX - 0.2, 2.49, 1.2, "wood", HONEY_DARK, r=0.012, rot=(0, 0, 0.12))
+    pot(maxX - 0.18, 2.335, 0.45, 0.095, 0.16, CREAM)
+    bush(maxX - 0.18, 2.46, 0.45, 9, 0.15, 0.24, 0.19, 0.1, ["#5e9b4f", "#4f8a44"], 3, droop=0.4)
+    pot(maxX - 0.18, 2.335, 1.8, 0.075, 0.11, "#c96a43")
+    ball(0.07, maxX - 0.18, 2.51, 1.8, "smooth", "#6e9a5c", scale=(1, 1.3, 1))
 
 
 def wardrobe():
     part("wardrobe")
-    x, z = maxX - 0.55, 4.6
-    soft(1.06, 2.96, 2.06, x, 1.6, z, "wood", HONEY, r=0.1)
-    soft(1.18, 0.14, 2.22, x - 0.02, 3.14, z, "wood", HONEY_DARK, r=0.06)
-    soft(1.12, 0.14, 2.12, x, 0.07, z, "wood", HONEY_DARK, r=0.05)
-    for sz in (-0.5, 0.5):
-        soft(0.05, 2.7, 0.96, x - 0.54, 1.62, z + sz, "wood", PINE, r=0.04)
-        for py, ph in ((2.3, 1.0), (0.98, 1.3)):
-            soft(0.04, ph, 0.7, x - 0.575, py, z + sz, "wood", HONEY, r=0.05)
-        ball(0.05, x - 0.62, 1.6, z + sz * 0.15, "wood", HONEY_DARK)
-    for zz in (z - 1.03, z + 1.03):
-        post(x - 0.53, zz, 0, 3.2, 0.07, PINE_LIGHT)
+    x, z, w, h, d = WARDROBE["x"], WARDROBE["z"], WARDROBE["w"], WARDROBE["h"], WARDROBE["d"]
+    front = x - w / 2
+    soft(w, h, d, x, h / 2 + 0.12, z, "wood", HONEY, r=0.12)
+    soft(w + 0.14, 0.17, d + 0.18, x - 0.02, h + 0.2, z, "wood", HONEY_DARK, r=0.07)
+    soft(w + 0.06, 0.16, d + 0.08, x, 0.08, z, "wood", HONEY_DARK, r=0.06)
+    for sz in (-0.6, 0.6):
+        soft(0.06, h - 0.3, 1.16, front - 0.01, h / 2 + 0.14, z + sz, "wood", PINE, r=0.045)
+        for py, ph in ((h * 0.74, h * 0.34), (h * 0.3, h * 0.44)):
+            soft(0.05, ph, 0.86, front - 0.045, py, z + sz, "wood", HONEY, r=0.06)
+        ball(0.06, front - 0.1, h * 0.52, z + sz * 0.15, "wood", HONEY_DARK)
+    for zz in (z - d / 2, z + d / 2):
+        post(front + 0.02, zz, 0, h + 0.22, 0.085, PINE_LIGHT)
     part("plant-wardrobe")
     # A pothos trailing over the top and down the front.
-    pot(maxX - 0.55, 3.21, 4.2, 0.12, 0.17, CREAM)
+    top = h + 0.29
+    pot(x, top, z - 0.45, 0.15, 0.2, CREAM)
     r = random.Random(5)
-    vine = [(maxX - 0.55 - 0.6 * t, 3.42 - max(0.0, t - 0.25) * 1.6, 4.2 + 0.08 * math.sin(t * 9)) for t in np.linspace(0, 0.85, 12)]
+    vine = [(x - 0.75 * t, top + 0.24 - max(0.0, t - 0.25) * 2.0, z - 0.45 + 0.1 * math.sin(t * 9)) for t in np.linspace(0, 0.85, 12)]
     for k in range(len(vine) - 1):
-        rod(vine[k], vine[k + 1], 0.008, "#4f7a3a")
+        rod(vine[k], vine[k + 1], 0.009, "#4f7a3a")
     for p in vine:
-        leaf(p, r.uniform(0, 6.28), r.uniform(-0.4, 0.3), 0.13, 0.11, r.choice(["#5e9b4f", "#7bb35e"]), droop=0.2)
-    bush(maxX - 0.55, 3.3, 4.2, 8, 0.1, 0.3, 0.16, 0.13, ["#5e9b4f", "#7bb35e"], 6, droop=0.5, pitch=(-0.1, 0.4))
+        leaf(p, r.uniform(0, 6.28), r.uniform(-0.4, 0.3), 0.16, 0.13, r.choice(["#5e9b4f", "#7bb35e"]), droop=0.2)
+    bush(x, top + 0.11, z - 0.45, 8, 0.12, 0.36, 0.2, 0.16, ["#5e9b4f", "#7bb35e"], 6, droop=0.5, pitch=(-0.1, 0.4))
 
 
 def chest():
     part("chest")
-    x, z, length, h = minX + 0.31, 1.7, 2.2, 0.72
-    soft(0.56, h - 0.08, length, x, (h - 0.08) / 2 + 0.08, z, "wood", HONEY, r=0.08)
-    soft(0.64, 0.06, length + 0.08, x + 0.02, h + 0.01, z, "wood", PINE, r=0.03)
-    for sz in (-0.95, 0.95):
-        for sx in (-0.18, 0.18):
-            ball(0.05, x + sx, 0.05, z + sz, "wood", HONEY_DARK, scale=(1, 0.9, 1))
-    for dz in (-0.73, 0, 0.73):
-        soft(0.05, 0.5, 0.66, x + 0.28, 0.4, z + dz, "wood", PINE_LIGHT, r=0.05)
-        for kz in (-0.18, 0.18):
-            ball(0.035, x + 0.32, 0.45, z + dz + kz, "wood", HONEY_DARK)
-    top = h + 0.04
+    x, z, length, h, dd = CHEST["x"], CHEST["z"], CHEST["len"], CHEST["h"], CHEST["d"]
+    soft(dd, h - 0.1, length, x, (h - 0.1) / 2 + 0.1, z, "wood", HONEY, r=0.09)
+    soft(dd + 0.08, 0.07, length + 0.1, x + 0.02, h + 0.01, z, "wood", PINE, r=0.035)
+    for sz in (-1.12, 1.12):
+        for sx in (-0.22, 0.22):
+            ball(0.06, x + sx, 0.06, z + sz, "wood", HONEY_DARK, scale=(1, 0.9, 1))
+    for dz in (-0.86, 0, 0.86):
+        soft(0.06, 0.62, 0.78, x + dd / 2, 0.49, z + dz, "wood", PINE_LIGHT, r=0.06)
+        for kz in (-0.21, 0.21):
+            ball(0.042, x + dd / 2 + 0.05, 0.55, z + dz + kz, "wood", HONEY_DARK)
+    top = h + 0.045
     part("chest-items")
     # A record player, two records, and a little autumn tree in a pot.
-    soft(0.44, 0.11, 0.38, x, top + 0.055, z + 0.15, "wood", HONEY_DARK, r=0.035)
-    cyl(0.155, 0.014, x, top + 0.118, z + 0.15, "smooth", "#26282c", verts=24, cap=0.2)
-    cyl(0.045, 0.016, x, top + 0.12, z + 0.15, "smooth", "#c95c45", verts=14, cap=0)
-    rod((x + 0.15, top + 0.13, z + 0.3), (x + 0.04, top + 0.13, z + 0.06), 0.008, "#c9ccd1")
-    rbox(0.34, 0.03, 0.3, x, top + 0.015, z - 0.55, "smooth", "#4f7f8f", r=0.008, rot=(0, 0.2, 0))
-    rbox(0.3, 0.03, 0.26, x, top + 0.045, z - 0.55, "smooth", "#d8b450", r=0.008, rot=(0, -0.1, 0))
-    pot(x, top, z + 0.85, 0.1, 0.16, TEAL)
-    rod((x, top + 0.14, z + 0.85), (x + 0.03, top + 0.42, z + 0.86), 0.012, "#6b4a32", mat="wood")
-    bush(x, top + 0.2, z + 0.85, 16, 0.32, 0.4, 0.1, 0.06, ["#e08a3c", "#d96f35", "#e9a84e"], 9, droop=0.2)
+    soft(0.53, 0.13, 0.46, x, top + 0.065, z + 0.18, "wood", HONEY_DARK, r=0.04)
+    cyl(0.19, 0.016, x, top + 0.138, z + 0.18, "smooth", "#26282c", verts=24, cap=0.2)
+    cyl(0.055, 0.018, x, top + 0.141, z + 0.18, "smooth", "#c95c45", verts=14, cap=0)
+    rod((x + 0.18, top + 0.15, z + 0.36), (x + 0.05, top + 0.15, z + 0.07), 0.009, "#c9ccd1")
+    rbox(0.4, 0.035, 0.36, x, top + 0.018, z - 0.66, "smooth", "#4f7f8f", r=0.009, rot=(0, 0.2, 0))
+    rbox(0.36, 0.035, 0.31, x, top + 0.053, z - 0.66, "smooth", "#d8b450", r=0.009, rot=(0, -0.1, 0))
+    pot(x, top, z + 1.0, 0.12, 0.19, TEAL)
+    rod((x, top + 0.17, z + 1.0), (x + 0.035, top + 0.5, z + 1.01), 0.014, "#6b4a32", mat="wood")
+    bush(x, top + 0.24, z + 1.0, 16, 0.36, 0.46, 0.12, 0.07, ["#e08a3c", "#d96f35", "#e9a84e"], 9, droop=0.2)
     part("shelf-left")
     # The plank and its brackets; its books and frame are the page's wall art.
     soft(0.28, 0.05, 1.7, minX + 0.15, 1.775, z, "wood", HONEY, r=0.02)
@@ -760,49 +936,65 @@ def chest():
 
 def beanbag():
     part("beanbag")
-    x, z = -2.45, 1.75
+    x, z, br = BEAN["x"], BEAN["z"], BEAN["r"]
     # A big round floor cushion, tufted in the middle, and a plaid pillow.
-    obj = cyl_mesh(0.55, 0.28, 24, 0.9, cap_seg=4)
+    obj = cyl_mesh(br, 0.38, 24, 0.9, cap_seg=4)
     for v in obj.data.vertices:
-        rr = math.hypot(v.co.x, v.co.y) / 0.55
+        rr = math.hypot(v.co.x, v.co.y) / br
         if v.co.z > 0:
-            v.co.z -= 0.06 * math.exp(-(rr / 0.25) ** 2)
-    place(obj, x, 0.15, z)
+            v.co.z -= 0.08 * math.exp(-(rr / 0.25) ** 2)
+    place(obj, x, 0.2, z)
     finish(obj, "fabric", "#d9a77a")
-    ball(0.035, x, 0.25, z, "fabric", "#b98257")
-    soft(0.42, 0.14, 0.42, x + 0.12, 0.38, z - 0.12, "plaid", PLAID_RUST, r=0.07, puff=0.07, rot=(0.6, 0.4, 0))
+    ball(0.045, x, 0.33, z, "fabric", "#b98257")
+    soft(0.54, 0.18, 0.54, x + 0.16, 0.5, z - 0.16, "plaid", PLAID_RUST, r=0.09, puff=0.09, rot=(0.6, 0.4, 0))
     part("floor-books")
     for i in range(4):
-        book(0.34 - i * 0.03, 0.07, 0.25, minX + 2.55, 0.035 + i * 0.07, minZ + 3.25, SPINES[(i + 2) % 6], rot=(0, i * 0.25 - 0.3, 0))
-    rbox(0.36, 0.012, 0.26, x + 0.55, 0.006, z - 0.65, "smooth", "#6e8a5c", r=0.004)
+        book(0.4 - i * 0.035, 0.08, 0.3, BED["x1"] + 0.3, 0.04 + i * 0.08, BED["z1"] + 0.25, SPINES[(i + 2) % 6], rot=(0, i * 0.25 - 0.3, 0))
+    rbox(0.42, 0.014, 0.3, x + 0.7, 0.007, z - 0.85, "smooth", "#6e8a5c", r=0.005)
     for s in (-1, 1):
-        rbox(0.17, 0.02, 0.24, x + 0.55 + s * 0.085, 0.022, z - 0.65, "fabric", "#faf4e8", r=0.006, rot=(0, 0, s * 0.1))
+        rbox(0.2, 0.024, 0.28, x + 0.7 + s * 0.1, 0.026, z - 0.85, "fabric", "#faf4e8", r=0.007, rot=(0, 0, s * 0.1))
     # Fluffy slippers by the bed.
-    for k, dz in enumerate((0, 0.15)):
-        soft(0.11, 0.07, 0.24, minX + 2.5 + k * 0.04, 0.035, minZ + 2.7 + dz, "fabric", CREAM, r=0.035, puff=0.02, rot=(0, 0.3 + k * 0.15, 0))
+    for k, dz in enumerate((0, 0.18)):
+        soft(0.13, 0.085, 0.29, BED["x1"] + 0.28 + k * 0.05, 0.042, BED["z1"] - 0.7 + dz, "fabric", CREAM, r=0.04, puff=0.025, rot=(0, 0.3 + k * 0.15, 0))
 
 
 def rug():
     part("rug")
-    obj = soft(4.6, 0.04, 3.6, 0, 0.02, 0.9, "rug", "#ffffff", r=0.018)
+    w, d, z = RUG["w"], RUG["d"], RUG["z"]
+    obj = soft(w, 0.045, d, 0, 0.0225, z, "rug", "#ffffff", r=0.02)
     obj["uv"] = "fit"
+    # Yarn fringe on the two short ends: little tassels lying on the floor.
+    bm = bmesh.new()
+    for side in (-1, 1):
+        for k in range(44):
+            zz = z - d / 2 + 0.08 + (d - 0.16) * k / 43
+            x0 = side * (w / 2 - 0.01)
+            sway = math.sin(k * 1.7) * 0.012
+            length = 0.11 + 0.025 * math.sin(k * 2.3)
+            pts = [P(x0, 0.012, zz - 0.012), P(x0, 0.012, zz + 0.012),
+                   P(x0 + side * length, 0.006, zz + 0.016 + sway), P(x0 + side * length, 0.006, zz - 0.016 + sway)]
+            f = bm.faces.new([bm.verts.new(p) for p in pts])
+            f.normal_update()
+            if f.normal.z < 0:
+                f.normal_flip()
+    finish(new_obj("fringe", bm), "fabric", "#efe6d4", smooth=False)
 
 
 def plants():
     part("plant-corner")
     # A fiddle-leaf fig: a slim trunk and big, droopy leaves up the stem.
-    cx, cz = -2.15, minZ + 0.45
-    pot(cx, 0, cz, 0.24, 0.48, TEAL)
-    rod((cx, 0.4, cz), (cx + 0.04, 1.45, cz + 0.03), 0.028, "#7a5634", mat="wood", verts=8)
-    bush(cx + 0.02, 0.55, cz, 22, 1.0, 0.5, 0.36, 0.22, ["#5e9b4f", "#4f8a44", "#6faa58"], 11, droop=0.3, pitch=(0.0, 0.8))
+    cx, cz = -2.0, minZ + 0.5
+    pot(cx, 0, cz, 0.3, 0.6, TEAL)
+    rod((cx, 0.5, cz), (cx + 0.05, 1.85, cz + 0.04), 0.034, "#7a5634", mat="wood", verts=8)
+    bush(cx + 0.02, 0.7, cz, 26, 1.3, 0.62, 0.44, 0.27, ["#5e9b4f", "#4f8a44", "#6faa58"], 11, droop=0.3, pitch=(0.0, 0.8))
     part("plant-snake")
-    sx, sz = maxX - 0.35, 7.95
-    pot(sx, 0, sz, 0.16, 0.3, CREAM)
+    sx, sz = maxX - 0.38, 7.95
+    pot(sx, 0, sz, 0.2, 0.38, CREAM)
     r = random.Random(13)
     for k in range(9):
         yaw = k * 2.4
-        base = (sx + math.cos(yaw) * 0.05, 0.28, sz - math.sin(yaw) * 0.05)
-        leaf(base, yaw, 1.25 + r.uniform(-0.15, 0.15), 0.6 + r.uniform(-0.15, 0.1), 0.09, r.choice(["#4f7a3a", "#6b8f3e"]), droop=-0.05, fold=0.3)
+        base = (sx + math.cos(yaw) * 0.06, 0.36, sz - math.sin(yaw) * 0.06)
+        leaf(base, yaw, 1.25 + r.uniform(-0.15, 0.15), 0.8 + r.uniform(-0.18, 0.12), 0.11, r.choice(["#4f7a3a", "#6b8f3e"]), droop=-0.05, fold=0.3)
     part("plant-sill")
     hx, hy, hz = WIN["x1"] - 0.32, WIN["y0"] - 0.07, minZ + 0.12
     pot(hx, hy, hz, 0.08, 0.13, "#c96a43")
@@ -812,10 +1004,10 @@ def plants():
 def wall_bits():
     part("clock")
     cz = -1.7
-    cyl(0.32, 0.08, minX + 0.05, 2.75, cz, "wood", HONEY, verts=28, cap=0.5, rot=(0, 0, math.pi / 2))
-    cyl(0.26, 0.02, minX + 0.1, 2.75, cz, "smooth", CREAM, verts=28, cap=0, rot=(0, 0, math.pi / 2))
-    rbox(0.02, 0.18, 0.025, minX + 0.12, 2.82, cz, "smooth", "#4a3326", r=0.006)
-    rbox(0.02, 0.025, 0.14, minX + 0.12, 2.75, cz + 0.06, "smooth", "#4a3326", r=0.006)
+    cyl(0.4, 0.1, minX + 0.06, 2.85, cz, "wood", HONEY, verts=28, cap=0.5, rot=(0, 0, math.pi / 2))
+    cyl(0.33, 0.02, minX + 0.12, 2.85, cz, "smooth", CREAM, verts=28, cap=0, rot=(0, 0, math.pi / 2))
+    rbox(0.02, 0.23, 0.03, minX + 0.14, 2.94, cz, "smooth", "#4a3326", r=0.006)
+    rbox(0.02, 0.03, 0.18, minX + 0.14, 2.85, cz + 0.075, "smooth", "#4a3326", r=0.006)
     part("curtains")
     ry = WIN["y1"] + 0.36
     log((WIN["x0"] - 0.8, ry, minZ + 0.2), (WIN["x1"] + 0.8, ry, minZ + 0.2), 0.025, HONEY_DARK, cap=0)
@@ -846,16 +1038,16 @@ def wall_bits():
         finish(new_obj("curtain", bm), "fabric", "#f1e6d2")
     part("pendant")
     # A geometric wooden pendant: an icosahedron of thin rods around a bulb.
-    cy, pz = H - 0.95, 2.6
-    rod((0, H - 0.3, pz), (0, cy + 0.27, pz), 0.008, "#3a2b20")
-    cyl(0.08, 0.05, 0, H - 0.33, pz, "wood", HONEY_DARK, cap=0.5)
+    cy, pz = H - 1.1, 2.6
+    rod((0, H - 0.3, pz), (0, cy + 0.35, pz), 0.009, "#3a2b20")
+    cyl(0.1, 0.06, 0, H - 0.33, pz, "wood", HONEY_DARK, cap=0.5)
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.27)
+    bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.35)
     edges = [(e.verts[0].co.copy(), e.verts[1].co.copy()) for e in bm.edges]
     bm.free()
     for a, b in edges:
-        rod((a.x, cy + a.z, pz - a.y), (b.x, cy + b.z, pz - b.y), 0.011, PINE_LIGHT, mat="wood")
-    ball(0.085, 0, cy, pz, "glow", "#fff1c4")
+        rod((a.x, cy + a.z, pz - a.y), (b.x, cy + b.z, pz - b.y), 0.014, PINE_LIGHT, mat="wood")
+    ball(0.11, 0, cy, pz, "glow", "#fff1c4")
 
 
 # --------------------------------------------------------------------------
