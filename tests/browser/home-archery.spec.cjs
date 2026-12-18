@@ -12,7 +12,7 @@ async function setup(page,{claim}={}){
  await page.route('**/api/games/archery/leaderboard*',route=>route.fulfill({json:{game:'archery',entries:api.scores.length?[{rank:1,name:'Robô Azul',score:api.scores[0].score}]:[]}}));
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
-  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig.root.position.toArray();},place(x,z){rig.root.position.set(x,0,z);},get marker(){return sets.get(currentScenario).root.getObjectByName('game-marker')?.visible;},get bow(){return !!rig.root.getObjectByName('archery-bow');}};`;
+  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig.root.position.toArray();},place(x,z){rig.root.position.set(x,0,z);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},get bow(){return !!rig.root.getObjectByName('archery-bow');}};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="forest"]').check();
@@ -42,11 +42,10 @@ async function standingTarget(page){
 
 test('play from the forest: aim, draw, hit, then the score shows and the playable mode comes back',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);
- await expect(page.locator('#home-play')).toHaveCount(0);expect(await page.evaluate(()=>__gameQA.marker)).toBe(true);
+ await expect(page.locator('#home-play')).toHaveCount(0);expect(await page.evaluate(()=>__gameQA.marker)).toBe(false);
  // The countdown lasts 3 s; record what it shows, so a slow runner cannot miss it.
  await page.evaluate(()=>{window.__countdown=[];const el=document.getElementById('game-countdown');new MutationObserver(()=>window.__countdown.push(el.textContent)).observe(el,{childList:true,characterData:true,subtree:true});});
  await begin(page);
- expect(await page.evaluate(()=>__gameQA.marker)).toBe(false);
  // The chat steps aside and the HUD counts down.
  await expect(page.locator('#home-chat')).toBeHidden();await expect(page.locator('#game-time')).toHaveText('60',{timeout:30000});
  await expect.poll(()=>page.evaluate(()=>window.__countdown.some(text=>/[123]/.test(text))),{timeout:30000}).toBe(true);

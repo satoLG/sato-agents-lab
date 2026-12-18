@@ -141,7 +141,7 @@ export async function createHomeForest(root,art){
  obstacles.push({x:fire.x,z:fire.z,radius:.75,low:true});
  const FIRE=new T.Vector3(fire.x,fireY+.6,fire.z);
  return {navigation:{minX:-11,maxX:7,minZ:-8.5,maxZ:8.5,obstacles},groundHeight:forestGroundHeight,
-  interactions:[{id:'archery',position:new T.Vector3(stump.x,stumpY+.5,stump.z),radius:1.9,marker:{y:stumpY+1.35,size:1.1}}],game:'archery',
+  interactions:[{id:'archery',position:new T.Vector3(stump.x,stumpY+.5,stump.z),radius:1.9}],game:'archery',
   // Night: moonlit blue, the sky deepens and the campfire lights the clearing.
   night:{
    look:{sky:.2,skyColor:'#3d4c78',ground:'#0b100e',sun:'#8ea6ff',key:.5,fill:.06,rim:.35,exposure:1.15,fog:'#0a1220'},
