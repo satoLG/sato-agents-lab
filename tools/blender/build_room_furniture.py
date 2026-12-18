@@ -44,7 +44,7 @@ rng = random.Random(7)
 minX, maxX, minZ, maxZ, H = -6.0, 6.0, -3.6, 8.6, 4.6
 WIN = dict(x0=-1.3, x1=1.3, y0=1.35, y1=3.45)
 DOOR = dict(z0=6.32, z1=7.48, top=2.42)
-CRT = dict(x=3.2, y=1.44, z=-2.728)
+CRT = dict(x=3.2, y=1.44, z=-2.716)  # the screen, drawn by the page
 
 PINE = "#e8bf86"
 PINE_LIGHT = "#f2d3a2"
@@ -803,17 +803,19 @@ def desk():
         log((x, 0.26, z0 + 0.26), (x, 0.26, z1 - 0.2), 0.05, PINE, cap=0.3)
     log((x0 + 0.2, 0.26, dz), (x1 - 0.2, 0.26, dz), 0.055, PINE, cap=0.3)
     t = top + 0.03
-    rbox(0.05, 0.03, 0.012, CRT["x"] + 0.36, t + 0.14, CRT["z"], "glow", "#3dff7a", r=0.004)
+    rbox(0.05, 0.03, 0.012, CRT["x"] + 0.36, t + 0.14, -2.728, "glow", "#3dff7a", r=0.004)
     part("computer")
     cx = CRT["x"]
     # The old beige computer, soft and round (screen and pads stay on the page).
     soft(0.5, 0.07, 0.45, cx, t + 0.035, -3.05, "smooth", "#d9cfb4", r=0.03)
     soft(0.94, 0.82, 0.62, cx, t + 0.46, -3.05, "smooth", "#e8dfc6", r=0.12)
     soft(0.64, 0.6, 0.46, cx, t + 0.43, -3.5, "smooth", "#ddd2b6", r=0.16)
+    # The dark bezel: its face (z -2.726) stays behind the screen, or it hides it.
     soft(0.82, 0.64, 0.04, cx, CRT["y"], -2.746, "smooth", "#3a3c40", r=0.02)
-    soft(0.8, 0.09, 0.3, cx, t + 0.045, -2.42, "smooth", "#3a3c40", r=0.04)
+    # The box under the two big buttons, white like the computer itself.
+    soft(0.8, 0.09, 0.3, cx, t + 0.045, -2.42, "smooth", "#e8dfc6", r=0.04)
     for px in (3.01, 3.39):
-        cyl(0.145, 0.025, px, t + 0.1, -2.42, "smooth", "#4a4d52", cap=0.4)
+        cyl(0.145, 0.025, px, t + 0.1, -2.42, "smooth", "#d9cfb4", cap=0.4)
     rod((cx, t + 0.03, -2.57), (cx, t + 0.02, -2.76), 0.012, "#3a3c40")
     part("desk-items")
     for i, (h, color) in enumerate(((0.085, "#4f7f8f"), (0.07, "#d8b450"), (0.095, "#b8574a"))):

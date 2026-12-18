@@ -11,9 +11,9 @@ Cada cenário da home ganha um minigame, com ranking público
 
 ## Como funciona
 
-- **Entrada**: só dentro da cena. A barra do chat tem apenas o botão de explorar; uma seta 3D grande
-  gira sobre o objeto que abre o jogo (toco com o arco, console vermelho do lab, livro do quarto) e,
-  perto dele, `E`/toque abre o diálogo. A seta some durante o jogo (`showMarkers`).
+- **Entrada**: só dentro da cena. A barra do chat tem apenas o botão de explorar; o objeto que abre
+  o jogo (toco com o arco, console vermelho do lab, computador do quarto) não tem seta nem marcador
+  em cima, e perto dele `E`/toque abre o diálogo.
 - **Diálogo**: duas linhas de resumo, de propósito misteriosas, nome e ranking. Os controles aparecem
   como dica durante o jogo.
 - **Modo jogo**: explorando ou jogando, `#home` não deixa selecionar texto nem abrir menus de toque,

@@ -334,6 +334,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   const floorFrom=sets.get(currentScenario)?.groundHeight?.(start.x,start.z)||0,floorTo=next?.groundHeight?.(0,0)||0;
   transition={to,at:time,yaw,start,back,floorFrom,floorTo,camera:camera.position.clone(),stage:'',inNext:false,inFrom:true,coverAt:null,exploring,face:yaw+.12,turnFrom:rig.root.rotation.y,orbFrom:orb.visible?orb.position.clone():null,orbScale:orb.scale.x};
   charge=null;
+  // The rift is drawn this very frame, before crossPortal sizes it: closed,
+  // not still swallowing the view at the size the last crossing left it.
+  portal.set({open:0,time,tear:0});
   portal.place(start.x+back.x*GAP,floorFrom+PORTAL_Y,start.z+back.z*GAP,yaw,floorFrom);
   if(next){next.root.position.copy(start).addScaledVector(back,DEPTH);next.root.rotation.y=next.skybox.rotation.y=yaw;}
   reaction=null;container.dataset.reaction='idle';home.dataset.portal=to;rig.face.mood('wide',ENTER+.2);rig.gesture('up',ENTER);portalStage('open');
@@ -481,7 +484,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   gameReturn={x:rig.root.position.x,y:rig.root.position.y,z:rig.root.position.z,yaw:rig.root.rotation.y};stopMimic();navigation.setActive(false);reaction=null;nearby(null);blend.at=-1;blend.restore=false;
   const create=kind==='combat'?module.createCombatGame:kind==='story'?module.createStoryGame:module.createArcheryGame;
   game=create({world,camera,rig,art,area:set.navigation,groundHeight:set.groundHeight,reduced:()=>reduced.matches,entry,...hooks});
-  for(const each of sets.values())each.showMarkers?.(false);container.dataset.game=kind;resizePending=true;return game;
+  container.dataset.game=kind;resizePending=true;return game;
  }
  // Leaving a game is one shot too: the game plays its own way out (the bow
  // goes back on the stump, the blade folds away, the screen switches off),
@@ -490,7 +493,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // move from there; otherwise it walks back to where it stood.
  let gameReturn=null;
  function stopGame({keepPlace=false}={}){
-  if(!game)return;const ending=game;game=null;delete container.dataset.game;for(const set of sets.values())set.showMarkers?.(true);
+  if(!game)return;const ending=game;game=null;delete container.dataset.game;
   const target=keepPlace&&gameReturn?{...gameReturn,explore:true}:{x:0,y:0,z:0,yaw:.12,explore:false};
   const seconds=reduced.matches||disposed?0:ending.leave?.()||0;
   if(seconds>0){leaving={game:ending,until:time+seconds,target};home.dataset.gameLeaving='true';return;}

@@ -79,11 +79,12 @@ modele em cima das caixas.
 
 ## O que fica no código
 
-A tela do computador, os dois botões grandes, a cúpula acesa do abajur, o céu da janela, a luz do
-sol no chão e as lâmpadas do varal são comandados pelos jogos e pelo dia e a noite. Eles continuam
+A tela do computador, os dois botões grandes, a cúpula acesa do abajur, o céu da janela, a claridade
+do dia perto da janela e as lâmpadas do varal são comandados pelos jogos e pelo dia e a noite. Eles continuam
 no código, nos mesmos lugares; o modelo só precisa deixar o espaço:
 
-- tela: centro (3.2, 1.44, -2.728) no site, 0.66 x 0.495 m, virada para a câmera;
+- tela: centro (3.2, 1.44, -2.716) no site, 0.66 x 0.495 m, virada para a câmera; a moldura e o
+  gabinete ficam atrás dela (z menor que -2.716), senão tampam a tela;
 - botões: x 3.01 e 3.39, y 1.08, z -2.42, raio 0.12 m;
 - cúpula do abajur: (-2.8, 1.18, -3.2);
 - janela: vão de x -1.3 a 1.3 e y 1.35 a 3.45 na parede do fundo.

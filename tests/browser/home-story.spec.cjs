@@ -12,7 +12,7 @@ async function setup(page){
  await page.route('**/api/games/*/leaderboard*',route=>route.fulfill({json:{entries:[]}}));
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
-  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x,0,z);},get marker(){return sets.get(currentScenario).root.getObjectByName('game-marker')?.visible;},};`;
+  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x,0,z);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
@@ -43,7 +43,7 @@ async function choices(page,skip=true){
 test('the 8-bit screen boots, types the story and branches to a ranked ending',async({page})=>{
  // With motion allowed the text types letter by letter.
  await page.emulateMedia({reducedMotion:'no-preference'});
- const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);await begin(page);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);expect(await page.evaluate(()=>__gameQA.marker)).toBe(false);await begin(page);
  const options=page.locator('.story-option');
  await expect(options).toHaveCount(3);await expect(options.first()).toHaveText('Começar');
  await page.keyboard.press('Enter');
