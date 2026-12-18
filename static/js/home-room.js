@@ -467,9 +467,7 @@ export async function createHomeRoom(base,art){
    {x:maxX-.35,z:7.95,radius:.25,low:true},
   ]},
   groundHeight:()=>0,
-  interactions:[{id:'story',position:COMPUTER,radius:2.05,marker:{y:2.25,size:.75}}],game:'story',
-  // The arrow over the computer prints with the room, so it switches with it.
-  markerMaterial:M({color:'#ffc928',emissive:'#7a5200',flat:true}),
+  interactions:[{id:'story',position:COMPUTER,radius:2.05}],game:'story',
   // While the robot is close the buttons breathe and the cursor blinks faster.
   highlight(id){near=id==='story';},
   // Night: only the bedside lamp and the monitor light the room; the window

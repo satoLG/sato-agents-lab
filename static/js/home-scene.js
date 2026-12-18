@@ -481,7 +481,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   gameReturn={x:rig.root.position.x,y:rig.root.position.y,z:rig.root.position.z,yaw:rig.root.rotation.y};stopMimic();navigation.setActive(false);reaction=null;nearby(null);blend.at=-1;blend.restore=false;
   const create=kind==='combat'?module.createCombatGame:kind==='story'?module.createStoryGame:module.createArcheryGame;
   game=create({world,camera,rig,art,area:set.navigation,groundHeight:set.groundHeight,reduced:()=>reduced.matches,entry,...hooks});
-  for(const each of sets.values())each.showMarkers?.(false);container.dataset.game=kind;resizePending=true;return game;
+  container.dataset.game=kind;resizePending=true;return game;
  }
  // Leaving a game is one shot too: the game plays its own way out (the bow
  // goes back on the stump, the blade folds away, the screen switches off),
@@ -490,7 +490,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // move from there; otherwise it walks back to where it stood.
  let gameReturn=null;
  function stopGame({keepPlace=false}={}){
-  if(!game)return;const ending=game;game=null;delete container.dataset.game;for(const set of sets.values())set.showMarkers?.(true);
+  if(!game)return;const ending=game;game=null;delete container.dataset.game;
   const target=keepPlace&&gameReturn?{...gameReturn,explore:true}:{x:0,y:0,z:0,yaw:.12,explore:false};
   const seconds=reduced.matches||disposed?0:ending.leave?.()||0;
   if(seconds>0){leaving={game:ending,until:time+seconds,target};home.dataset.gameLeaving='true';return;}

@@ -12,7 +12,7 @@ async function setup(page){
  await page.route('**/api/games/combat/leaderboard*',route=>route.fulfill({json:{game:'combat',entries:api.scores.map((s,i)=>({rank:i+1,name:s.name,score:s.score}))}}));
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
-  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x,0,z);},get marker(){return sets.get(currentScenario).root.getObjectByName('game-marker')?.visible;},};`;
+  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x,0,z);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="lab"]').check();
@@ -40,9 +40,8 @@ async function arena(page){
 
 test('the sword cuts robots down, they fall like rag dolls, and a lost fight is ranked',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);
- expect(await page.evaluate(()=>__gameQA.marker)).toBe(true);
- await begin(page);
  expect(await page.evaluate(()=>__gameQA.marker)).toBe(false);
+ await begin(page);
  await expect(page.locator('#home-chat')).toBeHidden();await expect(page.locator('[data-for=combat].game-hud')).toBeVisible();await expect(page.locator('[data-for=archery].game-hud')).toBeHidden();
  await expect(page.locator('#game-hp')).toHaveAttribute('aria-valuenow','100');
  // The right arm stretches into a long blade.
