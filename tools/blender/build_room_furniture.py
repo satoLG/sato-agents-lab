@@ -642,9 +642,10 @@ def desk():
     soft(0.64, 0.6, 0.46, cx, t + 0.43, -3.5, "smooth", "#ddd2b6", r=0.16)
     # The dark bezel: its face (z -2.726) stays behind the screen, or it hides it.
     soft(0.82, 0.64, 0.04, cx, CRT["y"], -2.746, "smooth", "#3a3c40", r=0.02)
-    soft(0.8, 0.09, 0.3, cx, t + 0.045, -2.42, "smooth", "#3a3c40", r=0.04)
+    # The box under the two big buttons, white like the computer itself.
+    soft(0.8, 0.09, 0.3, cx, t + 0.045, -2.42, "smooth", "#e8dfc6", r=0.04)
     for px in (3.01, 3.39):
-        cyl(0.145, 0.025, px, t + 0.1, -2.42, "smooth", "#4a4d52", cap=0.4)
+        cyl(0.145, 0.025, px, t + 0.1, -2.42, "smooth", "#d9cfb4", cap=0.4)
     rod((cx, t + 0.03, -2.57), (cx, t + 0.02, -2.76), 0.012, "#3a3c40")
     part("desk-items")
     for i, (h, color) in enumerate(((0.07, "#4f7f8f"), (0.06, "#d8b450"), (0.08, "#b8574a"))):
