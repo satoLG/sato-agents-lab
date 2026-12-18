@@ -8,16 +8,24 @@ e os limites estão no [ADR 0030](adr/0030-quarto-modelado-no-blender.md).
 ## Os móveis de hoje: gerados por script
 
 O `room.glb` versionado vem de `tools/blender/build_room_furniture.py`, que modela no Blender,
-sem abrir a janela, 24 das partes da tabela abaixo (cama, criado-mudo, escrivaninha, computador,
-cadeira, prateleiras, guarda-roupa, porta, cômoda, pufe, tapete, plantas, cortinas, relógio,
-pendente e os objetos soltos). Peças com bevel (quinas arredondadas), texturas pintadas pelo
-próprio script (madeira, tecido, colcha, tapete, folhas, liso e um brilho para lâmpada e LED) e
-oclusão ambiente quente assada nas cores dos vértices. A cor de cada peça também vai nas cores
-dos vértices, então são só 7 materiais e o `batchStatic` junta tudo em poucos draws.
+sem abrir a janela, o quarto inteiro como uma cabana aconchegante, no estilo dos quartos de
+jogos de vida no campo: paredes de toras redondas que se cruzam nos cantos, piso de tacos em
+espinha de peixe, teto de tábuas com vigas roliças, cama e cadeira de tora com postes de ponta
+redonda, roupa de cama xadrez estufada, criado-mudo de toco, tapete creme com flores azul-petróleo,
+plantas com folhas de verdade (figueira, jiboia, espada-de-são-jorge) e um pendente geométrico de
+madeira. As formas macias vêm de subdivisão, não de bevel fino. Ficam de fora as artes de parede
+e o varal de luzes, que o código continua montando; as pegadas dos móveis são as mesmas, então os
+obstáculos do robô continuam valendo. A crista das toras fica no plano da parede, por isso os
+pôsteres do código continuam pendurados nelas.
+
+Texturas pintadas pelo próprio script (madeira, tacos, tecido, xadrez, liso, folha, anéis de
+tronco, tapete e um brilho para lâmpada e LED) e oclusão ambiente quente assada nas cores dos
+vértices. A cor de cada peça também vai nas cores dos vértices, então são 9 materiais e o
+`batchStatic` junta tudo em poucos draws.
 
 Para refazer: `npm run build:room-furniture` (Blender 5; `BLENDER` aponta outro executável;
 `-- --preview` grava renders em `tools/blender/out/`). Ele exporta o GLB cru e comprime com
-gltf-transform (meshopt, atributos quantizados): cerca de 0,6 MB e 29 mil triângulos.
+gltf-transform (meshopt, atributos quantizados): cerca de 0,97 MB e 57 mil triângulos.
 `tools/blender/install_mcp_addon.py` instala ou atualiza o addon do MCP do Blender.
 
 Para ajustar um móvel à mão, mude o script (cada parte começa com `part("<nome>")`) ou importe
