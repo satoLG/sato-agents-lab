@@ -1,0 +1,38 @@
+id: pr-120-custo-no-quadro
+source_pr: 120
+repo: satoLG/sato-agents-lab
+base_commit: 0266c73d3265d6dc68be3c936c337ea92142b7ff
+merge_commit: f20da9195ad3f6773ad7616f971e0a7861a43132
+split: ajuste
+titulo: "Custo no quadro e importação do custo dos logs antigos"
+proposta: |
+  **Problema** — O custo das chamadas do Claude (`card_runs`) só aparece dentro do card. No quadro não dá para
+  ver quanto cada card gastou, e os cards executados antes do custo ser gravado no banco ficam zerados,
+  embora o custo esteja no log antigo do executor.
+  **Tamanho:** médio
+  **O que fazer**
+  - `kanbagent.cards()` devolve também `custo` (soma de `card_runs.cost_usd` do card, 0 sem chamadas).
+  - Quadro (`/kanbagent`, `templates/kanbagent/board.html`): card com custo mostra um badge com a classe
+    `kb-badge-cost` e o valor `US$ 1.30` (duas casas); card sem custo não mostra badge. A barra do topo mostra
+    um chip com a classe `kb-boardbar-cost` com o total dos cards filtrados (descartados só contam quando
+    aparecem), e some quando o total é zero. Ícone `coins` do sprite Lucide.
+  - `kanbagent.record_run(...)` aceita `when=` (data ISO da chamada) e há `kanbagent.has_runs(card_id)`.
+  - `kanbagent_exec.parse_log(text)` lê o log antigo do executor: blocos que começam com
+    `== <ISO> <tipo> <modelo> rc=<N>` seguidos da saída da CLI (cortada em 4000 caracteres, então o JSON pode
+    vir incompleto). Devolve uma lista de tuplas `(quando, tipo, modelo, custo, turnos, ms)`, tirando
+    `total_cost_usd`, `num_turns` e `duration_ms` por regex do bloco (0 quando faltam).
+  - `tools/kanbagent_backfill_costs.py` usa `parse_log` para importar o custo dos logs
+    `~/.hermes/logs/kanbagent-exec/card-N.log` só nos cards que ainda não têm custo (`has_runs`).
+  **Critérios de aceite**
+  - C1: `parse_log` lê blocos inteiros e cortados, com custo, turnos e duração, e bloco sem JSON vira zeros
+    — verificar: teste
+  - C2: o quadro mostra o badge de custo só no card com gasto e o total na barra — verificar: teste
+  - C3: o script de importação não duplica custo de card que já tem chamadas gravadas — verificar: teste
+  **Decisão de arquitetura** — não
+  **Dúvidas** — nenhuma
+hidden_tests:
+  - tests/test_kanbagent_exec.py
+  - tests/test_kanbagent_web.py
+grade: >-
+  { [ -d .venv ] || uv venv -q .venv; } && uv pip install -q -p .venv flask pyyaml pytest &&
+  .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_kanbagent_exec.py tests/test_kanbagent_web.py

@@ -1,0 +1,35 @@
+id: pr-119-ver-mais
+source_pr: 119
+repo: satoLG/sato-agents-lab
+base_commit: c45728614cc36577d472fc1cbeb6d7a018a81bbb
+merge_commit: 0266c73d3265d6dc68be3c936c337ea92142b7ff
+split: ajuste
+titulo: "Prévia com Ver mais nos comentários da timeline do card"
+proposta: |
+  **Problema** — Na página do card do kanbagent (`templates/kanbagent/card.html`), comentários longos de
+  agente ocupam a timeline inteira. A home já resolve isso com uma prévia recolhida e um botão "Ver mais".
+  **Tamanho:** pequeno
+  **O que fazer**
+  - Novo módulo ES `static/js/clamp.js` que exporta `needsClamp(scrollHeight, clientHeight)`: devolve
+    `true` só quando o conteúdo passa da altura visível com folga de 1px para o arredondamento de subpixel
+    (`scrollHeight > clientHeight + 1`).
+  - Na timeline do card, só os eventos do tipo `comment` ganham o atributo `data-clamp` no bloco de texto,
+    que fica exatamente `<div class="kb-pre kb-box" data-rich data-clamp>…</div>`. Os textos de mudança de
+    etapa continuam `<div class="kb-pre kb-box" data-rich>…</div>`, sem prévia.
+  - `static/js/kanbagent.js` importa `needsClamp` e, para cada `[data-clamp]`, aplica a classe `kb-clamped`
+    (CSS: 5 linhas visíveis) e só cria o botão `Ver mais`/`Ver menos` (com `aria-expanded`) quando
+    `needsClamp` diz que precisa. Sem JS o texto aparece inteiro.
+  **Critérios de aceite**
+  - C1: `needsClamp` devolve true para conteúdo maior que a área visível e false quando cabe, inclusive
+    com 1px de diferença — verificar: teste
+  - C2: na página do card, comentário sai com `data-clamp` e texto de mudança de etapa não — verificar: teste
+  - C3: o botão alterna entre Ver mais e Ver menos — verificar: visual
+  **Decisão de arquitetura** — não
+  **Dúvidas** — nenhuma
+hidden_tests:
+  - tests/clamp.test.mjs
+  - tests/test_kanbagent_web.py
+grade: >-
+  node --test tests/clamp.test.mjs &&
+  { [ -d .venv ] || uv venv -q .venv; } && uv pip install -q -p .venv flask pyyaml pytest &&
+  .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_kanbagent_web.py

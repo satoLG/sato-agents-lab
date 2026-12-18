@@ -1,0 +1,54 @@
+id: pr-121-esforco-espera
+source_pr: 121
+repo: satoLG/sato-agents-lab
+base_commit: f20da9195ad3f6773ad7616f971e0a7861a43132
+merge_commit: e50c628e0b627cd48f5711ccbeb49796f953708b
+split: guardada
+titulo: "Esforço x espera: atenção do Sato e tempo do agente"
+proposta: |
+  **Problema** — O kanbagent trata o tempo corrido de uma etapa como se fosse trabalho. Um card parado
+  esperando o Sato abrir não gastou esforço nenhum. Queremos separar **esforço** (agente trabalhando +
+  Sato com o card aberto, visível e ativo) de **espera** (o resto do tempo corrido da etapa).
+  **Tamanho:** médio
+  **O que fazer**
+  - Domínio (`hermes_dashboard/kanbagent.py`), migração só aditiva: tabela `card_attention`
+    (card, etapa, segundos, último aviso).
+  - `add_attention(card_id, now=None)`: o Sato está com o card aberto agora, na etapa atual. Devolve os
+    segundos creditados. Primeiro aviso de uma sessão credita `PING_FIRST = 5`; avisos seguintes creditam o
+    tempo real desde o aviso anterior, no máximo `PING_MAX = 30`; silêncio maior que `PING_GAP = 60` começa
+    sessão nova (5 de novo). Card em etapa terminal (entregue/descartado) não credita nada (devolve 0.0).
+  - `effort(card_id, now=None)`: `{"por_etapa": {etapa: {"total", "agente", "atencao", "espera"}},
+    "total", "agente", "atencao", "espera", "esforco"}` em segundos, só etapas não terminais. `total` vem das
+    durações por etapa que já existem; `agente` é a soma dos pedidos (`agent_jobs`, de `started_at` até
+    `finished_at` ou agora) do tipo daquela etapa, limitada ao total; `atencao` é limitada ao que sobra;
+    `espera` = total − agente − atencao; `esforco` = agente + atencao.
+  - `card()` devolve também `esforco` (o resultado de `effort`).
+  - `metrics()`: cada etapa de `por_etapa` ganha `esforco_seconds` (esforço dos cards repartido pelas
+    passagens, nunca acima de `total_seconds`), `esforco_media_seconds` e `espera_media_seconds`; o gargalo
+    passa a ser a etapa com maior espera média.
+  - Web: `POST /kanbagent/card/<id>/presenca` (exige o CSRF de sempre no header `X-Chat-CSRF`) chama
+    `add_attention` e responde 204; card inexistente 404. A página do card (aberto) tem um elemento oculto com
+    `data-attention` (URL do aviso) que o JS usa para avisar a cada 15 s enquanto a aba está visível e houve
+    interação no último minuto; card entregue/descartado não tem esse elemento.
+  - Página do card: fatos "Esforço", "Espera" e "Decorrido"; barras por etapa com a classe `kb-bar-split`
+    (agente, você, espera) e o valor "<esforço> <em class="muted">+ <espera> esperando</em>".
+  - Quadro: nas etapas que esperam uma ação do Sato (`USER_STAGES` = ideia, revisao, aprovado,
+    revisao_codigo) e sem agente trabalhando, o badge de tempo vira ampulheta com a classe
+    `kb-badge-wait-you` em vez do cronômetro.
+  - Métricas: explicam esforço e espera, as barras separam os dois e "Parados há mais tempo" vira
+    "Esperando há mais tempo".
+  **Critérios de aceite**
+  - C1: avisar várias vezes não infla a atenção (5, depois o intervalo real até 30, sessão nova após 60 s)
+    — verificar: teste
+  - C2: `effort` separa agente, atenção e espera por etapa, atenção nunca passa do tempo da etapa e card
+    fechado não recebe atenção — verificar: teste
+  - C3: rota de presença responde 204, 404 para card inexistente e recusa sem CSRF — verificar: teste
+  - C4: página do card, quadro e métricas mostram esforço x espera como descrito — verificar: teste
+  **Decisão de arquitetura** — não
+  **Dúvidas** — nenhuma
+hidden_tests:
+  - tests/test_kanbagent.py
+  - tests/test_kanbagent_web.py
+grade: >-
+  { [ -d .venv ] || uv venv -q .venv; } && uv pip install -q -p .venv flask pyyaml pytest &&
+  .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_kanbagent.py tests/test_kanbagent_web.py

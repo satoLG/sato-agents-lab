@@ -7,3 +7,7 @@ venv/
 node_modules/
 test-results*/
 playwright-report/
+
+# Resultados dos evals do kanbagent (gastam e são por máquina); só o README entra
+evals/results/*
+!evals/results/README.md

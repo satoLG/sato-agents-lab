@@ -1,0 +1,50 @@
+id: pr-103-dominio-kanbagent
+source_pr: 103
+repo: satoLG/sato-agents-lab
+base_commit: 900ee4d736998946fe41a1ee3f3818875726182e
+merge_commit: b4d21b61be0fa36539436ed9690183748d863a6f
+split: ajuste
+titulo: "Módulo de domínio do kanbagent com banco próprio e regra de etapas"
+proposta: |
+  **Problema** — O kanbagent (`docs/kanbagent.md`, ADR 0009) ainda não tem código. O primeiro passo da
+  ordem de construção é o módulo de domínio com banco próprio.
+  **Tamanho:** médio
+  **O que fazer**
+  - Criar `hermes_dashboard/kanbagent.py` com banco SQLite próprio em `DB_PATH` (env `KANBAGENT_DB_PATH`,
+    padrão `~/.hermes/kanbagent.sqlite3`), as tabelas do modelo de dados do `docs/kanbagent.md`
+    (`projects`, `repos`, `project_repos`, `cards`, `card_links`, `events`). `_connection()` cria o schema
+    de forma idempotente (reabrir não muda nada).
+  - `STAGES` na ordem do ciclo (ideia, proposta, revisao, aprovado, execucao, revisao_codigo, entregue,
+    descartado). `can_transition(de, para)` é a única regra: o caminho principal em ordem, a volta
+    `revisao → proposta`, e `descartado` a partir de qualquer etapa antes de `entregue`. Nada mais vale
+    (nem etapa desconhecida, nem `None`, nem ficar na mesma etapa).
+  - `create_project(slug, nome)`, `add_repo_to_project(projeto, "owner/repo")` (repetir devolve o mesmo id),
+    `create_card(titulo, ideia_original, autor, project_id=None, repo_id=None, occurred_at=None)`: o card
+    nasce em `ideia` com um evento `stage_change` (de `None` para `ideia`); o repo precisa pertencer ao
+    projeto do card (senão `ValueError`, sem gravar nada).
+  - `change_stage(card, para, autor, text=None, occurred_at=None)`: valida com `can_transition`
+    (inválida levanta `InvalidTransition`), grava o evento e atualiza `etapa_atual` na mesma transação;
+    `revisao → proposta` exige texto não vazio; autor fora de `sato`/`hermes`/`github-sync` levanta
+    `ValueError` sem gravar nada; card inexistente levanta `NotFound`. `ideia_original` nunca muda.
+  - `add_comment(card, autor, texto)` grava um evento `comment` (texto vazio é `ValueError`) sem mudar a etapa.
+  - `stage_durations(card, now=None)`: segundos por etapa a partir dos eventos, somando as voltas.
+  - `events` só recebe INSERT: nenhum UPDATE/DELETE/REPLACE em `events` no código e triggers no banco que
+    recusam UPDATE e DELETE com a mensagem "só recebe INSERT".
+  - A regra de arquitetura que só deixa `web_chat.py` abrir banco para escrita passa a aceitar também
+    `kanbagent.py` (dono do próprio banco, ADR 0009).
+  **Critérios de aceite**
+  - C1: banco vazio cria as tabelas e reabrir é idempotente — verificar: teste
+  - C2: `can_transition` aceita exatamente as transições documentadas — verificar: teste
+  - C3: `change_stage` é atômico, valida autor, texto do ajuste e card inexistente — verificar: teste
+  - C4: repo do card pertence ao projeto; durações somam voltas de ajuste; comentário não muda etapa
+    — verificar: teste
+  - C5: eventos só aceitam INSERT, também por trigger — verificar: teste
+  - C6: os testes de arquitetura continuam passando com o novo dono de banco — verificar: teste
+  **Decisão de arquitetura** — não (já registrada no ADR 0009)
+  **Dúvidas** — nenhuma
+hidden_tests:
+  - tests/test_kanbagent.py
+  - tests/test_architecture.py
+grade: >-
+  { [ -d .venv ] || uv venv -q .venv; } && uv pip install -q -p .venv flask pyyaml pytest &&
+  .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_kanbagent.py tests/test_architecture.py
