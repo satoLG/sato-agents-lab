@@ -44,12 +44,12 @@ function loadSuggestions(){const lang=getLang();for(const [id,item] of fallbackA
 loadSuggestions();
 const questionCopy=copyMessageButton(()=>currentQuestion,t('Copiar pergunta'));questionCopy.id='question-copy';$('question-copy').replaceWith(questionCopy);
 const audio=createCompanionAudio(active=>{$('home-sound').setAttribute('aria-pressed',String(active));$('home-sound').setAttribute('aria-label',active?t('Silenciar robô'):t('Ativar som do robô'));});
-// Every hidden toggle on the home page pops in with a bounce or shrinks out;
-// only the loading screen leaves with particles. A thread's own messages are
+// Every hidden toggle on the home page pops in with a bounce or shrinks out,
+// with no particles. A thread's own messages are
 // revealed by revealThread, one by one, never by the containers' stagger; their
 // wrapper never scales, or it would become the log's containing block mid-reveal.
 const juice=createHomeJuice($('home'),audio);
-const juiceOptions={'home-loading':{shrink:'.loading-core',burst:'.loading-core',particles:true},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card'},'home-sessions':{stagger:'.session-card'},'home-speech':{sound:'message'},'last-question':{sound:'message'},'chat-peek':{fade:false},'home-suggestions':{fade:false},'home-commands':{fade:false}};
+const juiceOptions={'home-loading':{shrink:'.loading-core'},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card'},'home-sessions':{stagger:'.session-card'},'home-speech':{sound:'message'},'last-question':{sound:'message'},'chat-peek':{fade:false},'home-suggestions':{fade:false},'home-commands':{fade:false}};
 for(const el of document.querySelectorAll('#home [id]'))if(!['robot-touch','home-suggestions','home-commands','history-thread','home-explore','home-interact'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
 juice.watch(bubble.copy);
 createHomeWallpaper($('home'),$('home-art')).then(value=>{if(disposed)value.dispose();else{wallpaper=value;prepareBackgrounds();}}).catch(error=>console.warn('Wallpaper animation unavailable',error));

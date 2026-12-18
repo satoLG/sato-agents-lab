@@ -1,48 +1,14 @@
 // Home-page "juice": bouncy pop-ins, light shrink pop-outs, and crunchy UI
-// sounds. Particles are kept for a few big moments (the loading screen leaving,
-// a dialog closing) and only for elements watched with `particles: true`. Elements keep using `el.hidden`; watched elements get an
-// instance accessor so the logical state flips at once while the visual exit
-// can play out. Reduced motion skips every animation and particle.
+// sounds. No particles: things open and close with motion alone. Elements keep
+// using `el.hidden`; watched elements get an instance accessor so the logical
+// state flips at once while the visual exit can play out. Reduced motion skips
+// every animation.
 export function createHomeJuice(root,audio){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),still=()=>reduced.matches;
  const states=new WeakMap(),lastPop=new WeakMap(),batch=new Map();
  let intro=true,flushQueued=false,disposed=false;
  root.dataset.juiceIntro='pending';
  const introFallback=setTimeout(()=>reveal(),20000);
-
- // ---- particles -----------------------------------------------------------
- const canvas=document.createElement('canvas');canvas.className='juice-particles';canvas.setAttribute('aria-hidden','true');document.body.append(canvas);
- const ctx=canvas.getContext('2d');let particles=[],frame=0,last=0,dpr=1;
- function resize(){dpr=Math.min(2,devicePixelRatio||1);canvas.width=Math.round(innerWidth*dpr);canvas.height=Math.round(innerHeight*dpr);}
- resize();addEventListener('resize',resize);
- function palette(){const style=getComputedStyle(root);return [style.getPropertyValue('--accent').trim()||'#b1e9fb','#ffffff',style.getPropertyValue('--muted').trim()||'#bbd0db'];}
- function burst(rect,{count}={}){
-  if(still()||disposed||!rect?.width||!rect?.height)return;
-  const colors=palette(),area=rect.width*rect.height,large=area>140000,cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;
-  const total=count??Math.round(Math.min(28,Math.max(10,Math.sqrt(area)/6)));
-  for(let i=0;i<total;i++){
-   let x,y;
-   if(large){const t=Math.random()*2*(rect.width+rect.height);if(t<rect.width){x=rect.left+t;y=rect.top;}else if(t<rect.width*2){x=rect.left+t-rect.width;y=rect.bottom;}else if(t<rect.width*2+rect.height){x=rect.left;y=rect.top+t-rect.width*2;}else{x=rect.right;y=rect.top+t-rect.width*2-rect.height;}}
-   else{x=rect.left+rect.width*(.15+Math.random()*.7);y=rect.top+rect.height*(.15+Math.random()*.7);}
-   const angle=Math.atan2(y-cy||-1,x-cx)+(Math.random()-.5)*1.1,speed=110+Math.random()*230;
-   particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-120,age:0,ttl:.45+Math.random()*.4,size:2+Math.random()*3.6,rot:Math.random()*6.3,spin:(Math.random()-.5)*14,shape:i%3,color:colors[i%colors.length]});
-  }
-  if(particles.length>260)particles.splice(0,particles.length-260);
-  if(!frame){last=performance.now();frame=requestAnimationFrame(tick);}
- }
- function tick(now){
-  const dt=Math.min(.05,(now-last)/1000);last=now;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
-  particles=particles.filter(p=>(p.age+=dt)<p.ttl);
-  for(const p of particles){
-   const drag=Math.pow(.08,dt);p.vx*=drag;p.vy=p.vy*drag+620*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.spin*dt;
-   const life=p.age/p.ttl,size=p.size*(1-life*.55);ctx.globalAlpha=1-life*life;ctx.fillStyle=p.color;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.beginPath();
-   if(p.shape===0)ctx.arc(0,0,size,0,Math.PI*2);
-   else if(p.shape===1)ctx.roundRect?ctx.roundRect(-size,-size,size*2,size*2,size*.45):ctx.rect(-size,-size,size*2,size*2);
-   else{for(let k=0;k<8;k++){const r=k%2?size*.45:size*1.5,a=k*Math.PI/4;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);}ctx.closePath();}
-   ctx.fill();ctx.restore();
-  }
-  ctx.globalAlpha=1;frame=particles.length&&!disposed?requestAnimationFrame(tick):0;if(!frame)ctx.clearRect(0,0,canvas.width,canvas.height);
- }
 
  // ---- motion ---------------------------------------------------------------
  const visible=el=>el.isConnected&&(el.checkVisibility?el.checkVisibility({checkVisibilityCSS:true}):el.getClientRects().length>0);
@@ -69,10 +35,9 @@ export function createHomeJuice(root,audio){
  function press(el,kind='click'){if(still()||!el)return;el.getAnimations().forEach(animation=>{if(animation.id==='juice-press')animation.cancel();});const animation=el.animate([{transform:'scale(1)'},{transform:`scale(${depths[kind]})`}],{duration:90,easing:'ease-out',composite:'add',fill:'forwards'});animation.id='juice-press';}
  function release(el,kind='click'){if(!el)return;el.getAnimations().forEach(animation=>{if(animation.id==='juice-press')animation.cancel();});if(still())return;const depth=depths[kind],over=1+(1-depth)*.65;el.animate([{transform:`scale(${depth})`},{transform:`scale(${over})`,offset:.45},{transform:`scale(${2-over*.5-.5})`,offset:.75},{transform:'scale(1)'}],{duration:kind==='tap'?260:360,easing:'ease-out',composite:'add'});}
  // Light shrink: a small anticipation swell, then a quick ease-in collapse.
- function shrink(el,rect,{target=el,burstAt='middle',burstRect=rect}={}){
+ function shrink(el,rect,{target=el}={}){
   const big=isBig(rect),end=big?.95:.76,duration=big?240:210;
   const animations=[target.animate([{transform:'scale(1)'},{transform:'scale(1.045)',offset:.28},{transform:`scale(${end})`}],{duration,easing:'cubic-bezier(.5,0,.8,.3)',composite:'add',fill:'forwards'}),el.animate([{opacity:1},{opacity:1,offset:.28},{opacity:0}],{duration,easing:'ease-in',fill:'forwards'})];
-  if(burstAt==='middle')setTimeout(()=>burst(burstRect),duration*.55);
   return animations;
  }
 
@@ -86,8 +51,8 @@ export function createHomeJuice(root,audio){
  const exiting=new Map();
  function stopExit(el,state){if(!state.exit)return;const animations=state.exit;state.exit=null;exiting.delete(el);delete el.dataset.juiceOut;animations.forEach(animation=>animation.cancel());}
  function startExit(el,state,rect){
-  el.dataset.juiceOut='';const {shrink:selector,burst:burstSelector}=state.options,target=selector&&el.querySelector(selector)||el,burstNode=burstSelector&&el.querySelector(burstSelector);
-  const animations=shrink(el,rect,{target,burstAt:state.options.particles?'middle':'none',burstRect:burstNode?burstNode.getBoundingClientRect():rect});state.exit=animations;
+  el.dataset.juiceOut='';const {shrink:selector}=state.options,target=selector&&el.querySelector(selector)||el;
+  const animations=shrink(el,rect,{target});state.exit=animations;
   const done=Promise.all(animations.map(animation=>animation.finished)).then(()=>{if(state.exit!==animations)return;state.exit=null;exiting.delete(el);delete el.dataset.juiceOut;if(state.logical)el.setAttribute('hidden','');animations.forEach(animation=>animation.cancel());},()=>{});
   exiting.set(el,done);
  }
@@ -170,16 +135,16 @@ export function createHomeJuice(root,audio){
   observer.observe(container,{childList:true});return observer;
  }
 
- // Dialogs pop open and shrink closed; particles land once the top layer is gone.
+ // Dialogs pop open and shrink closed.
  function dialog(el){
   const nativeOpen=HTMLDialogElement.prototype.showModal,nativeClose=HTMLDialogElement.prototype.close;let closing=null;
   el.showModal=function(){if(closing){stopClosing();return;}nativeOpen.call(this);pop(this,{fade:false});if(!still())try{this.animate([{opacity:0},{opacity:1}],{duration:220,pseudoElement:'::backdrop'});}catch{}};
   function stopClosing(){const animations=closing;closing=null;delete el.dataset.juiceOut;animations?.forEach(animation=>animation.cancel());}
   el.close=function(value){
    if(!this.open||closing)return;if(still()){nativeClose.call(this,value);return;}
-   const rect=this.getBoundingClientRect();this.dataset.juiceOut='';const animations=shrink(this,rect,{burstAt:'end'});closing=animations;
+   const rect=this.getBoundingClientRect();this.dataset.juiceOut='';const animations=shrink(this,rect);closing=animations;
    try{animations.push(this.animate([{opacity:1},{opacity:0}],{duration:200,pseudoElement:'::backdrop',fill:'forwards'}));}catch{}
-   Promise.all(animations.map(animation=>animation.finished)).then(()=>{if(closing!==animations)return;closing=null;delete this.dataset.juiceOut;nativeClose.call(this,value);animations.forEach(animation=>animation.cancel());burst(rect);},()=>{});
+   Promise.all(animations.map(animation=>animation.finished)).then(()=>{if(closing!==animations)return;closing=null;delete this.dataset.juiceOut;nativeClose.call(this,value);animations.forEach(animation=>animation.cancel());},()=>{});
   };
   el.addEventListener('cancel',event=>{event.preventDefault();el.close();});
  }
@@ -224,8 +189,8 @@ export function createHomeJuice(root,audio){
   controls.forEach((el,index)=>pop(el,{sound:'pop',pitch:1.05+index*.08,delay:560+index*120,strength:'intro'}));
  }
 
- return {watch,pop,burst,list,dialog,stagger,cascade,reveal,text,settled,
+ return {watch,pop,list,dialog,stagger,cascade,reveal,text,settled,
   endIntro(){setTimeout(()=>{intro=false;},1500);},
   get intro(){return intro;},
-  dispose(){disposed=true;clearTimeout(introFallback);cancelAnimationFrame(frame);frame=0;particles=[];canvas.remove();removeEventListener('resize',resize);removeEventListener('pointerup',pointerUp);removeEventListener('pointercancel',pointerUp);}};
+  dispose(){disposed=true;clearTimeout(introFallback);removeEventListener('pointerup',pointerUp);removeEventListener('pointercancel',pointerUp);}};
 }
