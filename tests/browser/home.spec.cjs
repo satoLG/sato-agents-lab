@@ -351,6 +351,22 @@ test('a rift opens behind the robot, shows the next scenario and carries it acro
  }finally{await context.close();}
 });
 
+test('each new rift opens closed, never at the size the last crossing left it @scene',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:393,height:852},reducedMotion:'no-preference'}),page=await context.newPage();
+ try{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));await chatRoutes(page);await instrumentScene(page);await ready(page);
+  // The observer runs right after the frame that opened the rift, so the size
+  // it reads is the one that frame drew. A rift left wide would show the whole
+  // next scenario for that frame, before the crossing starts.
+  await page.evaluate(()=>{window.__opened=[];const scene=document.querySelector('#home-scene');new MutationObserver(()=>{if(scene.dataset.portal==='open')__opened.push(__companionQA.world.getObjectByName('portal-mask').material.uniforms.uOpen.value);}).observe(scene,{attributes:true,attributeFilter:['data-portal']});});
+  await selectScene(page,'lab');await expect(page.locator('#home-scene')).toHaveAttribute('data-portal','arrive',{timeout:30000});
+  await selectScene(page,'forest');await expect(page.locator('#home-scene')).toHaveAttribute('data-portal','arrive',{timeout:30000});
+  const opened=await page.evaluate(()=>__opened);expect(opened.length).toBe(2);
+  for(const open of opened)expect(open).toBeLessThan(.05);
+  expect(errors).toEqual([]);
+ }finally{await context.close();}
+});
+
 for(const [width,height] of [[393,852],[1440,1100]])test(`the next scenario only shows inside the rift until it fills the screen ${width} @scene`,async({browser})=>{
  const context=await browser.newContext({viewport:{width,height},reducedMotion:'no-preference'}),page=await context.newPage();
  try{
