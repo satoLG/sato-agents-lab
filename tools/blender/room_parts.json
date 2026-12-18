@@ -7,7 +7,7 @@
     {"name": "nightstand", "what": "criado-mudo com abajur (a cúpula acesa é do código, em y 0.98)", "center": [-3.35, 0.5, -3.26], "size": [0.56, 1.0, 0.5]},
     {"name": "clock", "what": "relógio redondo na parede esquerda", "center": [-5.96, 2.75, -1.7], "size": [0.06, 0.64, 0.64]},
     {"name": "desk", "what": "escrivaninha no fundo à direita, tampo em y 0.92, gaveteiro do lado direito", "center": [3.2, 0.46, -2.9], "size": [2.9, 0.95, 1.4]},
-    {"name": "computer", "what": "computador antigo bege; a tela (3.2, 1.44, -2.728, 0.66 x 0.495) e os dois botões grandes (x 3.01 e 3.39, y 1.08, z -2.42) são do código, deixe o vão", "center": [3.2, 1.35, -3.15], "size": [0.92, 0.85, 1.4]},
+    {"name": "computer", "what": "computador antigo bege; a tela (3.2, 1.44, -2.716, 0.66 x 0.495, nada do modelo na frente dela) e os dois botões grandes (x 3.01 e 3.39, y 1.08, z -2.42) são do código, deixe o vão", "center": [3.2, 1.35, -3.15], "size": [0.92, 0.85, 1.4]},
     {"name": "chair", "what": "cadeira giratória afastada da mesa, girada -0.55 rad", "center": [4.35, 0.55, -1.55], "size": [0.8, 1.1, 0.8]},
     {"name": "shelf-right", "what": "duas prateleiras com livros, planta e globo na parede direita", "center": [5.84, 2.1, 1.3], "size": [0.32, 1.2, 2.6]},
     {"name": "wardrobe", "what": "guarda-roupa na parede direita", "center": [5.43, 1.59, 4.6], "size": [1.18, 3.18, 2.2]},
