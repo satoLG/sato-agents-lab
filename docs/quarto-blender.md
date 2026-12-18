@@ -14,18 +14,29 @@ espinha de peixe, teto de tábuas com vigas roliças, cama e cadeira de tora com
 redonda, roupa de cama xadrez estufada, criado-mudo de toco, tapete creme com flores azul-petróleo,
 plantas com folhas de verdade (figueira, jiboia, espada-de-são-jorge) e um pendente geométrico de
 madeira. As formas macias vêm de subdivisão, não de bevel fino. Ficam de fora as artes de parede
-e o varal de luzes, que o código continua montando; as pegadas dos móveis são as mesmas, então os
-obstáculos do robô continuam valendo. A crista das toras fica no plano da parede, por isso os
-pôsteres do código continuam pendurados nelas.
+e o varal de luzes, que o código continua montando. Os móveis são um pouco maiores que o tamanho
+real (o robô tem 1,8 m e o quarto 12 m de largura, e no tamanho real ficavam perdidos); as
+medidas novas estão em `room_parts.json` e nos obstáculos do robô em `home-room.js`, então quem
+mudar o tamanho de um móvel ajusta os dois. A crista das toras fica no plano da parede, por isso
+os pôsteres do código continuam pendurados nelas.
 
-Texturas pintadas pelo próprio script (madeira, tacos, tecido, xadrez, liso, folha, anéis de
-tronco, tapete e um brilho para lâmpada e LED) e oclusão ambiente quente assada nas cores dos
-vértices. A cor de cada peça também vai nas cores dos vértices, então são 9 materiais e o
+Texturas pintadas pelo próprio script (madeira dos móveis, toras, tacos, tecido, xadrez, liso,
+folha, anéis de tronco, tapete e um brilho para lâmpada e LED) e oclusão ambiente quente assada nas
+cores dos vértices. A cor de cada peça também vai nas cores dos vértices, então são 10 materiais e o
 `batchStatic` junta tudo em poucos draws.
+
+Cada textura de madeira e de pano tem também um mapa de normais, tirado do mesmo campo de altura
+que pinta a cor, para a luz pegar o relevo: nas toras, veio ondulado, nós, rachaduras de secagem e
+as marcas rasas da plaina; nos tacos, veio por tábua, nós, riscos, tábuas levemente abauladas e
+frestas fundas; no linho, a trama; no xadrez, a sarja. O tapete tem trama de tricô na cor e um mapa
+de pelo em laçadas que se repete a cada 30 cm (no glTF, `KHR_texture_transform` só no mapa de
+normais, para o desenho do tapete continuar ocupando a peça toda). Mapas de normais vão como dados
+(Non-Color), sem tangentes no arquivo: o three.js calcula pelas derivadas.
 
 Para refazer: `npm run build:room-furniture` (Blender 5; `BLENDER` aponta outro executável;
 `-- --preview` grava renders em `tools/blender/out/`). Ele exporta o GLB cru e comprime com
-gltf-transform (meshopt, atributos quantizados): cerca de 0,97 MB e 57 mil triângulos.
+gltf-transform (meshopt, atributos quantizados): cerca de 57 mil triângulos; com os mapas de
+normais, as texturas passam de uns 90 KB para uns 870 KB.
 `tools/blender/install_mcp_addon.py` instala ou atualiza o addon do MCP do Blender.
 
 Para ajustar um móvel à mão, mude o script (cada parte começa com `part("<nome>")`) ou importe
@@ -75,7 +86,7 @@ no código, nos mesmos lugares; o modelo só precisa deixar o espaço:
 - tela: centro (3.2, 1.44, -2.716) no site, 0.66 x 0.495 m, virada para a câmera; a moldura e o
   gabinete ficam atrás dela (z menor que -2.716), senão tampam a tela;
 - botões: x 3.01 e 3.39, y 1.08, z -2.42, raio 0.12 m;
-- cúpula do abajur: (-3.35, 0.98, -3.26);
+- cúpula do abajur: (-2.8, 1.18, -3.2);
 - janela: vão de x -1.3 a 1.3 e y 1.35 a 3.45 na parede do fundo.
 
 As colisões do robô (`navigation.obstacles` em `home-room.js`) seguem as caixas do gabarito. Se um
