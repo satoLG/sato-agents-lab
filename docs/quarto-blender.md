@@ -5,6 +5,24 @@ existe. Cada objeto de topo do arquivo com o nome de uma parte do quarto substit
 monta para ela; o resto do quarto continua como está. Dá para trocar um móvel por vez. A decisão
 e os limites estão no [ADR 0030](adr/0030-quarto-modelado-no-blender.md).
 
+## Os móveis de hoje: gerados por script
+
+O `room.glb` versionado vem de `tools/blender/build_room_furniture.py`, que modela no Blender,
+sem abrir a janela, 24 das partes da tabela abaixo (cama, criado-mudo, escrivaninha, computador,
+cadeira, prateleiras, guarda-roupa, porta, cômoda, pufe, tapete, plantas, cortinas, relógio,
+pendente e os objetos soltos). Peças com bevel (quinas arredondadas), texturas pintadas pelo
+próprio script (madeira, tecido, colcha, tapete, folhas, liso e um brilho para lâmpada e LED) e
+oclusão ambiente quente assada nas cores dos vértices. A cor de cada peça também vai nas cores
+dos vértices, então são só 7 materiais e o `batchStatic` junta tudo em poucos draws.
+
+Para refazer: `npm run build:room-furniture` (Blender 5; `BLENDER` aponta outro executável;
+`-- --preview` grava renders em `tools/blender/out/`). Ele exporta o GLB cru e comprime com
+gltf-transform (meshopt, atributos quantizados): cerca de 0,6 MB e 29 mil triângulos.
+`tools/blender/install_mcp_addon.py` instala ou atualiza o addon do MCP do Blender.
+
+Para ajustar um móvel à mão, mude o script (cada parte começa com `part("<nome>")`) ou importe
+o GLB no Blender, edite e exporte com o passo a passo abaixo.
+
 ## Passo a passo
 
 1. Abra o Blender (4.x) com o repositório na branch do quarto.
