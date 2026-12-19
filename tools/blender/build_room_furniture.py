@@ -42,6 +42,10 @@ minX, maxX, minZ, maxZ, H = -6.0, 6.0, -3.6, 8.6, 4.6
 WIN = dict(x0=-1.3, x1=1.3, y0=1.35, y1=3.45)
 DOOR = dict(z0=6.32, z1=7.48, top=2.42)
 CRT = dict(x=3.2, y=1.44, z=-2.728)
+# The mug of coffee on the desk; home-room.js puts its steam here too.
+COFFEE = dict(x=2.2, z=-2.5)
+# Top of the rug: what lies on it stands on this.
+RUG = 0.04
 
 PINE = "#e8bf86"
 PINE_LIGHT = "#f2d3a2"
@@ -236,6 +240,58 @@ def tex_rug(size=512):
     return np.clip(img, 0, 1)
 
 
+
+def tex_pages(size=64):
+    """Page edges: fine lines across u, a little uneven."""
+    u = np.arange(size)
+    v = 0.93 + 0.05 * np.sin(u * 2 * math.pi / 4) + 0.03 * (tile_noise(size, 8, 31)[0] - 0.5)
+    img = np.tile(v[None, :], (size, 1))
+    return np.clip(np.stack([img, img * 0.97, img * 0.9], -1), 0, 1)
+
+
+def tex_cotton(size=256):
+    """Brushed cotton: a fine soft weave and long, faint wrinkles."""
+    yy, xx = np.mgrid[0:size, 0:size]
+    weave = 0.025 * np.sin(xx * 2 * math.pi / 3) * np.sin(yy * 2 * math.pi / 3)
+    wr = tile_noise(size, 3, 41)
+    wrinkles = 0.06 * np.abs(np.sin((xx * 0.6 + yy * 0.25 + wr * size * 0.5) * 2 * math.pi / size * 5)) ** 6
+    v = 0.95 + weave - wrinkles + 0.04 * (tile_noise(size, 24, 42) - 0.5)
+    return np.clip(np.stack([v, v * 0.99, v * 0.97], -1), 0, 1)
+
+
+def tex_quilt(size=256):
+    """The duvet: a soft plaid with stitched quilting lines and puffs."""
+    base = tex_plaid(size)
+    yy, xx = np.mgrid[0:size, 0:size] / size
+    cell = 0.5
+    sx, sy = np.mod(xx, cell) / cell, np.mod(yy, cell) / cell
+    puff = (np.sin(math.pi * sx) * np.sin(math.pi * sy)) ** 0.5
+    stitch = ((np.minimum(sx, 1 - sx) < 0.012) | (np.minimum(sy, 1 - sy) < 0.012)) & (np.mod((xx + yy) * size, 6) < 3.5)
+    base *= (0.86 + 0.14 * puff)[..., None]
+    base[stitch] *= 0.75
+    return np.clip(base, 0, 1)
+
+
+def tex_knit(size=256):
+    """Cable knit: columns of little V stitches and a twisted cable."""
+    yy, xx = np.mgrid[0:size, 0:size]
+    col = np.mod(xx, 16) / 16
+    row = np.mod(yy + np.abs(col - 0.5) * 16, 12) / 12
+    v = 0.82 + 0.16 * np.sin(math.pi * row) ** 0.6 * (0.6 + 0.4 * np.sin(math.pi * col))
+    cable = np.mod(xx, 64) < 20
+    twist = np.sin((yy / 24 + (np.mod(xx, 64) / 20)) * math.pi) ** 2
+    v = np.where(cable, 0.8 + 0.2 * twist, v)
+    v *= 1 - 0.18 * (np.mod(xx, 64) == 21)
+    return np.clip(np.stack([v, v, v], -1), 0, 1)
+
+
+def load_image(name):
+    path = os.path.join(ROOT, "tools", "blender", "textures", name)
+    img = bpy.data.images.load(path)
+    img.pack()
+    return img
+
+
 def make_image(name, pixels):
     h, w, _ = pixels.shape
     img = bpy.data.images.new(name, w, h, alpha=False)
@@ -273,7 +329,8 @@ def make_material(name, image, rough=0.85, emission=None, double=False):
 
 # World size of one texture repeat, per material (None: the piece's own UVs).
 TILE = {"wood": 0.9, "floor": 2.036, "fabric": 0.35, "plaid": 0.42, "smooth": 1.0, "glow": 1.0,
-        "rug": None, "leaf": None, "rings": None}
+        "rug": None, "leaf": None, "rings": None, "pages": None, "cotton": 0.35, "quilt": 0.5,
+        "knit": 0.3, "glaze": 1.0, "books": None, "posters": None, "coffee": None}
 MATS = {}
 
 
@@ -287,6 +344,14 @@ def build_materials():
     MATS["rings"] = make_material("room-rings", make_image("rings", tex_rings()), 0.8)
     MATS["rug"] = make_material("room-rug", make_image("rug", tex_rug()), 0.95)
     MATS["glow"] = make_material("room-glow", make_image("glow", np.ones((8, 8, 3))), 0.5, emission=(1.0, 0.86, 0.6))
+    MATS["pages"] = make_material("room-pages", make_image("pages", tex_pages()), 0.9)
+    MATS["cotton"] = make_material("room-cotton", make_image("cotton", tex_cotton()), 0.95)
+    MATS["quilt"] = make_material("room-quilt", make_image("quilt", tex_quilt()), 0.95)
+    MATS["knit"] = make_material("room-knit", make_image("knit", tex_knit()), 0.95)
+    MATS["glaze"] = make_material("room-glaze", make_image("glaze", tex_smooth()), 0.25)
+    MATS["books"] = make_material("room-books", load_image("books.png"), 0.7)
+    MATS["posters"] = make_material("room-posters", load_image("posters.png"), 0.6)
+    MATS["coffee"] = make_material("room-coffee", load_image("coffee.png"), 0.12)
 
 
 # --------------------------------------------------------------------------
@@ -347,7 +412,7 @@ def soft(w, h, d, x, y, z, mat="wood", color="#ffffff", r=0.08, level=1, puff=0.
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=Vector((w, d, h)), verts=bm.verts)
     r = min(r, 0.42 * min(w, h, d))
-    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=r, segments=2, profile=0.5, affect="EDGES", clamp_overlap=True)
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=r, segments=1, profile=0.5, affect="EDGES", clamp_overlap=True)
     obj = new_obj("soft", bm)
     apply_subsurf(obj, level)
     if puff:
@@ -439,10 +504,6 @@ def disc(radius, x, y, z, mat="rings", color="#ffffff", verts=20):
     return finish(obj, mat, color, uv="own")
 
 
-def book(w, h, d, x, y, z, color, rot=(0, 0, 0)):
-    rbox(w, h, d, x, y, z, "smooth", color, r=min(0.012, 0.25 * min(w, h, d)), rot=rot, seg=1)
-
-
 def pot(x, y0, z, radius, height, color=TEAL):
     """A round ceramic pot: swelling body, rolled rim, soil."""
     cyl(radius * 0.8, height * 0.85, x, y0 + height * 0.43, z, "smooth", color, top=radius, verts=16, cap=0.35)
@@ -489,6 +550,272 @@ def bush(cx, y0, cz, count, height, spread, length, width, colors, seed, droop=0
         base = (cx + math.cos(yaw) * off, y, cz - math.sin(yaw) * off)
         size = 1 - 0.35 * t
         leaf(base, yaw, r.uniform(*pitch), length * size, width * size, r.choice(colors), droop=droop)
+
+
+
+# --------------------------------------------------------------------------
+# Pieces with their own UVs: books, mug, cloth, pillows, pictures.
+# --------------------------------------------------------------------------
+def to_room(p, yaw=0.0, lying=False, roll=0.0):
+    """A local point (room axes) turned: lying puts its z axis up, roll
+    tips it around x, yaw turns it around the vertical (like three.js)."""
+    x, y, z = p
+    if lying:
+        y, z = z, -y
+    if roll:
+        c, s = math.cos(roll), math.sin(roll)
+        y, z = y * c - z * s, y * s + z * c
+    c, s = math.cos(yaw), math.sin(yaw)
+    return x * c + z * s, y, -x * s + z * c
+
+
+def uv_mesh(name, boxes, at, yaw=0.0, lying=False, roll=0.0):
+    """Closed boxes from local corners, each face's UVs from uvfun(axis, sign,
+    local point). Returns the object; the caller finishes it."""
+    bm = bmesh.new()
+    uvl = bm.loops.layers.uv.new("UVMap")
+    for lo, hi, uvfun in boxes:
+        corners = {}
+        for ix in (0, 1):
+            for iy in (0, 1):
+                for iz in (0, 1):
+                    local = (hi[0] if ix else lo[0], hi[1] if iy else lo[1], hi[2] if iz else lo[2])
+                    rx, ry, rz = to_room(local, yaw, lying, roll)
+                    corners[(ix, iy, iz)] = (bm.verts.new(P(at[0] + rx, at[1] + ry, at[2] + rz)), local)
+        faces = (
+            (0, 1, [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)]), (0, -1, [(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)]),
+            (1, 1, [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)]), (1, -1, [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)]),
+            (2, 1, [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]), (2, -1, [(0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)]),
+        )
+        for axis, sign, keys in faces:
+            f = bm.faces.new([corners[k][0] for k in keys])
+            for loop, k in zip(f.loops, keys):
+                loop[uvl].uv = uvfun(axis, sign, corners[k][1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return new_obj(name, bm)
+
+
+BOOK_COLS, BOOK_ROWS, BOOK_SPINE = 8, 5, 40 / 128
+NORMAL_BOOKS = list(range(16))
+SERIES = {"lamina": 16, "folha": 24, "maldicao": 32}
+
+
+def book(cell, T, Hh, D, x, y, z, yaw=0.0, lying=False, roll=0.0):
+    """A hardback: two cover boards and a spine that stand a little proud of
+    a cream page block (its lines show at the top and the fore-edge). The
+    covers and spine show one cell of the book atlas: title up the spine,
+    title and emblem on the front. Local axes: thickness T along z, height
+    Hh along y, depth D along x, the spine at -x. (x, y, z) is the centre."""
+    col, row = cell % BOOK_COLS, cell // BOOK_COLS
+    u0, v0 = col / BOOK_COLS, 1 - (row + 1) / BOOK_ROWS
+    cu, cv = 1 / BOOK_COLS, 1 / BOOK_ROWS
+    b = min(0.005, T * 0.14)
+    o = min(0.004, Hh * 0.03)
+
+    def cover(axis, sign, p):
+        lx, ly, lz = p
+        v = v0 + min(max((ly + Hh / 2) / Hh, 0.0), 1.0) * cv
+        if axis == 2:
+            t = (lx + D / 2) / D if sign > 0 else (D / 2 - lx) / D
+            return (u0 + (BOOK_SPINE + min(max(t, 0.0), 1.0) * (1 - BOOK_SPINE)) * cu, v)
+        if axis == 0 and sign < 0:
+            return (u0 + min(max((lz + T / 2) / T, 0.0), 1.0) * BOOK_SPINE * cu, v)
+        return (u0 + (BOOK_SPINE + 0.03) * cu, v0 + 0.03 * cv)
+
+    def pages(axis, sign, p):
+        lx, ly, lz = p
+        return (lz * 500, (ly if axis == 0 else lx) * 3)
+
+    yb = (-Hh / 2 - o, Hh / 2 + o)
+    obj = uv_mesh("book", [
+        ((-D / 2, yb[0], T / 2 - b), (D / 2 + o, yb[1], T / 2), cover),
+        ((-D / 2, yb[0], -T / 2), (D / 2 + o, yb[1], -T / 2 + b), cover),
+        ((-D / 2, yb[0], -T / 2 + b * 0.5), (-D / 2 + b, yb[1], T / 2 - b * 0.5), cover),
+    ], (x, y, z), yaw, lying, roll)
+    finish(obj, "books", "#ffffff", uv="own", smooth=False)
+    obj = uv_mesh("pages", [((-D / 2 + b, -Hh / 2, -T / 2 + b), (D / 2 - 0.001, Hh / 2, T / 2 - b), pages)], (x, y, z), yaw, lying, roll)
+    finish(obj, "pages", "#fbf3e2", uv="own", smooth=False)
+
+
+def book_row(cells, z0, y0, x, depth=0.2, yaw=0.0, direction=1, seed=0):
+    """Books standing in a row along z from z0, spines facing -x (yaw 0)
+    or +x (yaw pi). cells holds (cell, thickness, height) tuples."""
+    r = random.Random(seed)
+    z = z0
+    for cell, T, Hh in cells:
+        z += direction * (T / 2 + 0.002)
+        book(cell, T, Hh, depth * r.uniform(0.92, 1.0), x, y0 + Hh / 2 + 0.004, z, yaw=yaw)
+        z += direction * (T / 2 + 0.002)
+    return z
+
+
+def lathe(profile, x, y0, z, mat, color, steps=24):
+    """A turned shape: profile is (radius, height) points, spun about y."""
+    bm = bmesh.new()
+    verts = [bm.verts.new((r, 0, h)) for r, h in profile]
+    edges = [bm.edges.new((verts[i], verts[i + 1])) for i in range(len(verts) - 1)]
+    bmesh.ops.spin(bm, geom=verts + edges, cent=(0, 0, 0), axis=(0, 0, 1), angle=2 * math.pi, steps=steps, use_duplicate=False)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = new_obj("lathe", bm)
+    place(obj, x, y0, z)
+    return finish(obj, mat, color)
+
+
+def tube(points, radius, color, mat="smooth", sides=8):
+    """A tube swept along room points (a handle, a vine)."""
+    bm = bmesh.new()
+    rings = []
+    pts = [Vector(p) for p in points]
+    for i, p in enumerate(pts):
+        t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        a = t.cross(Vector((0, 1, 0)) if abs(t.y) < 0.9 else Vector((1, 0, 0))).normalized()
+        b2 = t.cross(a).normalized()
+        rings.append([bm.verts.new(P(*(p + (a * math.cos(2 * math.pi * k / sides) + b2 * math.sin(2 * math.pi * k / sides)) * radius))) for k in range(sides)])
+    for i in range(len(rings) - 1):
+        for k in range(sides):
+            bm.faces.new((rings[i][k], rings[i][(k + 1) % sides], rings[i + 1][(k + 1) % sides], rings[i + 1][k]))
+    for ring in (rings[0], rings[-1]):
+        bm.faces.new(ring)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return finish(new_obj("tube", bm), mat, color)
+
+
+MUG_R, MUG_H = 0.042, 0.1
+
+
+def mug(x, y0, z, yaw=0.0, color=CREAM, band=TEAL, saucer=True):
+    """A glazed mug of coffee on a saucer: turned walls with a real lip, a
+    loop handle and a glossy brew just under the rim (the page adds steam).
+    Nothing in it shares a plane, so nothing flickers."""
+    if saucer:
+        lathe([(0.0, 0.0), (0.05, 0.0), (0.066, 0.006), (0.078, 0.014), (0.074, 0.016), (0.05, 0.009), (0.0, 0.009)], x, y0, z, "glaze", color)
+        y0 += 0.009
+    R, H = MUG_R, MUG_H
+    lathe([(0.0, 0.0), (R * 0.82, 0.0), (R * 0.95, 0.004), (R, 0.02), (R * 1.03, H - 0.004), (R * 1.0, H), (R * 0.9, H),
+           (R * 0.88, H - 0.006), (R * 0.87, H - 0.016)], x, y0, z, "glaze", color)
+    lathe([(R * 1.012, H * 0.62), (R * 1.035, H * 0.63), (R * 1.04, H * 0.74), (R * 1.016, H * 0.75)], x, y0, z, "glaze", band)
+    disc(R * 0.875, x, y0 + H - 0.0155, z, "coffee", "#ffffff", verts=20)
+    c, s = math.cos(yaw), math.sin(yaw)
+    handle = []
+    for k in range(9):
+        a = -math.pi / 2 + math.pi * k / 8
+        lx, ly = R * 0.98 + 0.026 * math.cos(a), H * 0.52 + 0.03 * math.sin(a)
+        handle.append((x + lx * c, y0 + ly, z - lx * s))
+    tube(handle, 0.0075, color, "glaze")
+
+
+def drape(cx, z0, z1, top, half, hang, mat, color, thick=0.035, quilt=0.0, seed=1, cols=30, rows=22, round_r=0.09, foot=0.0):
+    """A cloth laid over a bed: flat on top, rounding over the edge and
+    hanging down both sides in soft folds, with a wavy hem. quilt puffs the
+    top in squares; foot rounds the far (z1) end down over the edge."""
+    r = random.Random(seed)
+    phase = [r.uniform(0, 6.28) for _ in range(4)]
+    arc = math.pi / 2 * round_r
+    span = half + arc + hang
+    bm = bmesh.new()
+    grid = []
+    for j in range(rows + 1):
+        v = j / rows
+        zz = z0 + (z1 - z0) * v
+        row = []
+        for i in range(cols + 1):
+            s = -span + 2 * span * i / cols
+            a = abs(s)
+            sign = 1 if s >= 0 else -1
+            if a <= half:
+                x, y = a, 0.0
+                if quilt:
+                    y += quilt * (abs(math.sin(math.pi * a / 0.22)) * abs(math.sin(math.pi * (zz - z0) / 0.22))) ** 0.5
+            elif a <= half + arc:
+                th = (a - half) / round_r
+                x, y = half + round_r * math.sin(th), -round_r * (1 - math.cos(th))
+            else:
+                k = (a - half - arc) / hang
+                fold = 0.022 * math.sin(zz * 22 + phase[0] + sign) + 0.012 * math.sin(zz * 47 + phase[1])
+                x = half + round_r + fold * k
+                y = -round_r - (a - half - arc) - 0.025 * k * (0.5 + 0.5 * math.sin(zz * 15 + phase[2] + sign))
+            if foot and zz > z1 - foot:
+                k = (zz - (z1 - foot)) / foot
+                y -= round_r * (1 - math.cos(k * math.pi / 2)) * 0.9
+            row.append(bm.verts.new(P(cx + sign * x, top + y, zz)))
+        grid.append(row)
+    for j in range(rows):
+        for i in range(cols):
+            bm.faces.new((grid[j][i], grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = new_obj("drape", bm)
+    mod = obj.modifiers.new("thick", "SOLIDIFY")
+    mod.thickness = thick
+    mod.offset = 1.0
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(obj.evaluated_get(dg))
+    obj.modifiers.clear()
+    old = obj.data
+    obj.data = me
+    bpy.data.meshes.remove(old)
+    # Face the cloth up: the solidified shell may come out inside-out.
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    return finish(obj, mat, color)
+
+
+def pillow(w, d, h, x, y, z, mat="cotton", color=CREAM, rot=(0, 0, 0), n=10, seed=2):
+    """A plump pillow: fat in the middle, thin at a seam all round, its
+    corners pulled out into soft ears, a few creases on top."""
+    r = random.Random(seed)
+    ph = [r.uniform(0, 6.28) for _ in range(3)]
+    bm = bmesh.new()
+    top, bottom = {}, {}
+    for i in range(n + 1):
+        for j in range(n + 1):
+            a, b = -1 + 2 * i / n, -1 + 2 * j / n
+            px = a * w / 2 * (1 + 0.07 * b * b)
+            pz = b * d / 2 * (1 + 0.07 * a * a)
+            f = max(0.0, (1 - a * a) * (1 - b * b)) ** 0.42
+            crease = 0.006 * math.sin(a * 5 + ph[0]) * math.sin(b * 4 + ph[1]) * f
+            edge = i in (0, n) or j in (0, n)
+            top[i, j] = bm.verts.new((px, -pz, h / 2 * f + crease))
+            bottom[i, j] = top[i, j] if edge else bm.verts.new((px, -pz, -h / 2 * f * 0.85))
+    for i in range(n):
+        for j in range(n):
+            bm.faces.new((top[i, j], top[i + 1, j], top[i + 1, j + 1], top[i, j + 1]))
+            bm.faces.new((bottom[i, j + 1], bottom[i + 1, j + 1], bottom[i + 1, j], bottom[i, j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = new_obj("pillow", bm)
+    apply_subsurf(obj, 1)
+    place(obj, x, y, z, rot)
+    return finish(obj, mat, color)
+
+
+def picture(cell, w, h, at, normal, frame=HONEY_DARK, depth=0.03):
+    """A framed poster on a wall: normal is the axis it faces ('+z', '+x' or
+    '-x'). The frame stands off the logs' crest, and the print stands off the
+    frame's back, so nothing shares a plane."""
+    col, row = cell % 4, cell // 4
+    u0, v0 = col / 4, 1 - (row + 1) / 2
+    yaw = {"+z": 0.0, "+x": math.pi / 2, "-x": -math.pi / 2}[normal]
+    border = 0.035
+    cx, cy, cz = at
+
+    def wood(axis, sign, p):
+        return (p[0] * 1.1, p[1] * 1.1)
+
+    def art(axis, sign, p):
+        if axis == 2 and sign > 0:
+            return (u0 + (p[0] / w + 0.5) / 4, v0 + (p[1] / h + 0.5) / 2)
+        return (u0 + 0.01, v0 + 0.01)
+
+    W, Hh = w / 2 + border, h / 2 + border
+    boxes = [((-W, -Hh, 0), (W, -h / 2, depth), wood), ((-W, h / 2, 0), (W, Hh, depth), wood),
+             ((-W, -h / 2, 0), (-w / 2, h / 2, depth), wood), ((w / 2, -h / 2, 0), (W, h / 2, depth), wood)]
+    obj = uv_mesh("frame", boxes, (cx, cy, cz), yaw)
+    finish(obj, "wood", frame, uv="own", smooth=False)
+    obj = uv_mesh("print", [((-w / 2, -h / 2, 0.004), (w / 2, h / 2, depth * 0.6), art)], (cx, cy, cz), yaw)
+    finish(obj, "posters", "#ffffff", uv="own", smooth=False)
 
 
 # --------------------------------------------------------------------------
@@ -553,7 +880,7 @@ def window():
     for x in (x0 - 0.07, x1 + 0.07):
         soft(0.16, y1 - y0 + 0.3, 0.4, x, cy, z, "wood", HONEY, r=0.05)
     for y in (y0 - 0.07, y1 + 0.08):
-        soft(x1 - x0 + 0.46, 0.16, 0.4, cx, y, z, "wood", HONEY, r=0.05)
+        soft(x1 - x0 + 0.46, 0.16, 0.37, cx, y, z - 0.01, "wood", HONEY, r=0.05)
     for k in (1, 2):
         rbox(0.05, y1 - y0, 0.06, x0 + (x1 - x0) * k / 3, cy, minZ - 0.2, "wood", PINE_LIGHT, r=0.02)
         rbox(x1 - x0, 0.05, 0.06, cx, y0 + (y1 - y0) * k / 3, minZ - 0.2, "wood", PINE_LIGHT, r=0.02)
@@ -571,7 +898,7 @@ def door():
     for y in (0.45, top - 0.5):
         rbox(0.05, 0.14, z1 - z0 - 0.2, x - 0.055, y, zc, "wood", HONEY_DARK, r=0.03)
     dy, dz = top - 0.95, z1 - z0 - 0.3
-    rbox(0.05, 0.13, math.hypot(dy, dz), x - 0.055, (top - 0.05) / 2, zc, "wood", HONEY_DARK, r=0.03, rot=(-math.atan2(dy, dz), 0, 0))
+    rbox(0.05, 0.13, math.hypot(dy, dz), x - 0.068, (top - 0.05) / 2, zc, "wood", HONEY_DARK, r=0.03, rot=(-math.atan2(dy, dz), 0, 0))
     ball(0.055, x - 0.12, 1.1, z0 + 0.2, "wood", HONEY_DARK)
     for zz in (z0 - 0.06, z1 + 0.06):
         log((maxX - 0.04, 0, zz), (maxX - 0.04, top + 0.12, zz), 0.1, PINE, cap=0.3)
@@ -597,14 +924,22 @@ def bed():
             log((x, low, z), (x, high, z), 0.032, jitter(PINE_LIGHT, 0.03), verts=8, cap=0.3, cap_seg=1)
     for x in (px0, px1):
         log((x, 0.3, hz), (x, 0.3, fz), 0.075, jitter(PINE), cap=0.4)
-    # A deep mattress, a puffy plaid duvet folded back, plaid pillows.
-    soft(x1 - x0 - 0.34, 0.24, fz - hz - 0.12, bx, 0.47, (hz + fz) / 2, "fabric", CREAM, r=0.1, puff=0.03)
-    soft(x1 - x0 - 0.16, 0.16, 1.9, bx, 0.63, fz - 1.02, "plaid", PLAID_BEIGE, r=0.08, puff=0.07)
-    soft(x1 - x0 - 0.12, 0.2, 0.34, bx, 0.69, fz - 2.0, "plaid", PLAID_BEIGE, r=0.1, puff=0.03)
-    for x, ry in ((bx - 0.45, 0.05), (bx + 0.45, -0.06)):
-        soft(0.8, 0.16, 0.5, x, 0.74, hz + 0.4, "plaid", "#efe2cf", r=0.08, puff=0.09, level=2, rot=(0.25, ry, 0))
-    soft(0.44, 0.13, 0.4, bx + 0.25, 0.82, hz + 0.74, "plaid", PLAID_RUST, r=0.06, puff=0.08, rot=(0.35, -0.3, 0))
-    soft(x1 - x0 - 0.3, 0.06, 0.5, bx, 0.73, fz - 0.4, "fabric", PLAID_RUST, r=0.03, puff=0.02)
+    # A deep mattress in a cream fitted sheet.
+    mw, mtop = px1 - px0 - 0.16, 0.6
+    soft(mw, 0.24, fz - hz - 0.12, bx, mtop - 0.12, (hz + fz) / 2, "cotton", CREAM, r=0.09, puff=0.02)
+    # A puffy quilted duvet: flat on top, rounding over the sides and hanging
+    # in soft folds, turned down at the head to show its cream lining.
+    dz0, dz1 = hz + 0.82, fz - 0.07
+    drape(bx, dz0, dz1, mtop + 0.03, mw / 2 - 0.06, 0.13, "quilt", PLAID_BEIGE, thick=0.05, quilt=0.025, seed=3, round_r=0.1, foot=0.16)
+    soft(mw + 0.16, 0.09, 0.22, bx, mtop + 0.09, dz0 + 0.02, "cotton", "#f6efe2", r=0.045, puff=0.03)
+    # Two big pillows leaning on the headboard, a small plaid cushion in front.
+    for x, ry, seed in ((bx - 0.43, 0.06, 4), (bx + 0.43, -0.05, 5)):
+        pillow(0.8, 0.52, 0.26, x, mtop + 0.22, hz + 0.22, "cotton", "#f7f1e6", rot=(1.15, ry, 0.02), seed=seed)
+    pillow(0.44, 0.4, 0.16, bx + 0.12, mtop + 0.2, hz + 0.5, "quilt", PLAID_RUST, rot=(0.9, -0.25, 0.08), seed=6)
+    # A chunky knitted throw across the foot, falling over the near side.
+    drape(bx, fz - 0.62, fz - 0.24, mtop + 0.12, mw / 2 - 0.04, 0.18, "knit", "#d99a5b", thick=0.025, seed=7, cols=26, rows=7, round_r=0.12)
+    # A manga left open-face down on the duvet.
+    book(SERIES["folha"] + 2, 0.03, 0.19, 0.13, bx - 0.3, mtop + 0.12, fz - 0.95, yaw=0.5, lying=True)
 
 
 def nightstand():
@@ -617,8 +952,8 @@ def nightstand():
     cyl(0.1, 0.05, x, 0.61, z, "smooth", BRASS, top=0.08, cap=0.4)
     ball(0.05, x, 0.66, z, "smooth", BRASS)
     rod((x, 0.66, z), (x, 0.9, z), 0.014, BRASS)
-    cyl(0.04, 0.085, x + 0.15, 0.625, z + 0.08, "smooth", "#c95c45", cap=0.3)
-    book(0.16, 0.035, 0.22, x - 0.12, 0.6, z + 0.06, "#4f7f8f", rot=(0, 0.35, 0))
+    mug(x + 0.15, 0.583, z + 0.09, yaw=2.2, color="#c95c45", band=CREAM, saucer=False)
+    book(SERIES["maldicao"] + 0, 0.028, 0.19, 0.13, x - 0.11, 0.583 + 0.015, z + 0.07, yaw=0.4, lying=True)
 
 
 def desk():
@@ -646,11 +981,10 @@ def desk():
         cyl(0.145, 0.025, px, t + 0.1, -2.42, "smooth", "#4a4d52", cap=0.4)
     rod((cx, t + 0.03, -2.57), (cx, t + 0.02, -2.76), 0.012, "#3a3c40")
     part("desk-items")
-    for i, (h, color) in enumerate(((0.07, "#4f7f8f"), (0.06, "#d8b450"), (0.08, "#b8574a"))):
-        book(0.36 - i * 0.03, h, 0.26 - i * 0.02, x0 + 0.34, t + (0, 0.07, 0.13)[i] + h / 2, minZ + 0.38, color, rot=(0, i * 0.18, 0))
-    mx, mz = x0 + 0.45, z1 - 0.3
-    cyl(0.055, 0.12, mx, t + 0.06, mz, "smooth", CREAM, cap=0.3)
-    cyl(0.045, 0.01, mx, t + 0.115, mz, "fabric", "#6b4430", cap=0)
+    for i, cell in enumerate((1, 9, 14)):
+        h = (0.05, 0.045, 0.06)[i]
+        book(cell, h, 0.32 - i * 0.03, 0.24 - i * 0.02, x0 + 0.34, t + (0, 0.05, 0.095)[i] + h / 2 + 0.001, minZ + 0.38, yaw=0.1 - i * 0.14, lying=True)
+    mug(COFFEE["x"], t, COFFEE["z"], yaw=-0.6)
     pot(x0 + 0.75, t, minZ + 0.3, 0.06, 0.08, "#c96a43")
     ball(0.05, x0 + 0.75, t + 0.14, minZ + 0.3, "smooth", "#6e9a5c", scale=(1, 1.4, 1))
     part("desk-lamp")
@@ -692,14 +1026,19 @@ def shelves_right():
         soft(0.32, 0.06, 2.6, maxX - 0.16, y, 1.3, "wood", HONEY, r=0.025)
         for z in (0.2, 2.4):
             soft(0.24, 0.16, 0.05, maxX - 0.13, y - 0.1, z, "wood", HONEY_DARK, r=0.03)
-    for i in range(14):
-        h = 0.36 + ((i * 37) % 11) / 45
-        book(0.22, h, 0.1, maxX - 0.18, 1.63 + h / 2, 0.15 + i * 0.17, SPINES[i % 6])
-    rbox(0.03, 0.26, 0.2, maxX - 0.2, 2.47, 1.0, "wood", HONEY_DARK, r=0.012, rot=(0, 0, 0.12))
+    r = random.Random(21)
+    normals = [(c, r.uniform(0.045, 0.075), r.uniform(0.27, 0.34)) for c in (0, 2, 4, 6, 8, 10)]
+    manga = [(SERIES["lamina"] + k, 0.034, 0.19) for k in range(8)] + [(SERIES["folha"] + k, 0.034, 0.19) for k in range(7)]
+    zend = book_row(normals, 0.06, 1.63, maxX - 0.18, depth=0.22, seed=1)
+    zend = book_row(manga, zend + 0.03, 1.63, maxX - 0.14, depth=0.13, seed=2)
+    # One more book leaning back on the end of the row.
+    book(12, 0.045, 0.27, 0.2, maxX - 0.18, 1.63 + 0.134 * math.cos(0.5) + 0.025, zend + 0.022 + 0.135 * math.sin(0.5), roll=-0.5)
+    book_row([(SERIES["maldicao"] + k, 0.034, 0.19) for k in range(6)], 1.9, 2.33, maxX - 0.14, depth=0.13, seed=3)
+    picture(0, 0.14, 0.2, (maxX - 0.14, 2.47, 1.0), "-x", depth=0.02)
     pot(maxX - 0.18, 2.33, 0.45, 0.075, 0.13, CREAM)
     bush(maxX - 0.18, 2.42, 0.45, 9, 0.12, 0.2, 0.15, 0.08, ["#5e9b4f", "#4f8a44"], 3, droop=0.4)
-    pot(maxX - 0.18, 2.33, 1.7, 0.06, 0.09, "#c96a43")
-    ball(0.055, maxX - 0.18, 2.48, 1.7, "smooth", "#6e9a5c", scale=(1, 1.3, 1))
+    pot(maxX - 0.18, 2.33, 1.55, 0.06, 0.09, "#c96a43")
+    ball(0.055, maxX - 0.18, 2.48, 1.55, "smooth", "#6e9a5c", scale=(1, 1.3, 1))
 
 
 def wardrobe():
@@ -748,14 +1087,19 @@ def chest():
     rod((x + 0.15, top + 0.13, z + 0.3), (x + 0.04, top + 0.13, z + 0.06), 0.008, "#c9ccd1")
     rbox(0.34, 0.03, 0.3, x, top + 0.015, z - 0.55, "smooth", "#4f7f8f", r=0.008, rot=(0, 0.2, 0))
     rbox(0.3, 0.03, 0.26, x, top + 0.045, z - 0.55, "smooth", "#d8b450", r=0.008, rot=(0, -0.1, 0))
+    for i in range(3):
+        book(SERIES["folha"] + 3 + i, 0.03, 0.19, 0.13, x - 0.02, top + 0.016 + i * 0.031, z - 0.15, yaw=1.6 + i * 0.2, lying=True)
     pot(x, top, z + 0.85, 0.1, 0.16, TEAL)
     rod((x, top + 0.14, z + 0.85), (x + 0.03, top + 0.42, z + 0.86), 0.012, "#6b4a32", mat="wood")
     bush(x, top + 0.2, z + 0.85, 16, 0.32, 0.4, 0.1, 0.06, ["#e08a3c", "#d96f35", "#e9a84e"], 9, droop=0.2)
     part("shelf-left")
-    # The plank and its brackets; its books and frame are the page's wall art.
     soft(0.28, 0.05, 1.7, minX + 0.15, 1.775, z, "wood", HONEY, r=0.02)
     for dz in (-0.7, 0.7):
         soft(0.2, 0.14, 0.05, minX + 0.11, 1.68, z + dz, "wood", HONEY_DARK, r=0.025)
+    r = random.Random(31)
+    row = [(c, r.uniform(0.04, 0.07), r.uniform(0.24, 0.3)) for c in (3, 5, 7, 11, 13, 15)]
+    zend = book_row(row, z - 0.8, 1.8, minX + 0.13, depth=0.19, yaw=math.pi, seed=4)
+    book_row([(SERIES["folha"] + 7, 0.034, 0.19), (SERIES["lamina"] + 0, 0.034, 0.19)], zend + 0.05, 1.8, minX + 0.11, depth=0.13, yaw=math.pi, seed=5)
 
 
 def beanbag():
@@ -772,11 +1116,17 @@ def beanbag():
     ball(0.035, x, 0.25, z, "fabric", "#b98257")
     soft(0.42, 0.14, 0.42, x + 0.12, 0.38, z - 0.12, "plaid", PLAID_RUST, r=0.07, puff=0.07, rot=(0.6, 0.4, 0))
     part("floor-books")
-    for i in range(4):
-        book(0.34 - i * 0.03, 0.07, 0.25, minX + 2.55, 0.035 + i * 0.07, minZ + 3.25, SPINES[(i + 2) % 6], rot=(0, i * 0.25 - 0.3, 0))
-    rbox(0.36, 0.012, 0.26, x + 0.55, 0.006, z - 0.65, "smooth", "#6e8a5c", r=0.004)
+    for i, cell in enumerate((5, 3, 12, 7)):
+        book(cell, 0.06, 0.32 - i * 0.03, 0.23, minX + 2.55, 0.031 + i * 0.061, minZ + 3.25, yaw=-0.3 + i * 0.2, lying=True)
+    # Manga spread by the cushion: one stack, two left where they were read.
+    for i in range(3):
+        book(SERIES["lamina"] + 3 + i, 0.03, 0.19, 0.13, x + 0.75, RUG + 0.016 + i * 0.031, z + 0.45, yaw=0.3 + i * 0.3, lying=True)
+    book(SERIES["maldicao"] + 2, 0.03, 0.19, 0.13, x + 0.35, RUG + 0.016, z + 0.75, yaw=2.4, lying=True)
+    book(SERIES["folha"] + 0, 0.03, 0.19, 0.13, x - 0.7, 0.016, z - 0.5, yaw=-0.7, lying=True)
+    # An open book face up on the rug.
+    rbox(0.36, 0.012, 0.26, x + 0.55, RUG + 0.007, z - 0.65, "smooth", "#6e8a5c", r=0.004)
     for s in (-1, 1):
-        rbox(0.17, 0.02, 0.24, x + 0.55 + s * 0.085, 0.022, z - 0.65, "fabric", "#faf4e8", r=0.006, rot=(0, 0, s * 0.1))
+        rbox(0.17, 0.02, 0.24, x + 0.55 + s * 0.085, RUG + 0.023, z - 0.65, "pages", "#faf4e8", r=0.006, rot=(0, 0, s * 0.1))
     # Fluffy slippers by the bed.
     for k, dz in enumerate((0, 0.15)):
         soft(0.11, 0.07, 0.24, minX + 2.5 + k * 0.04, 0.035, minZ + 2.7 + dz, "fabric", CREAM, r=0.035, puff=0.02, rot=(0, 0.3 + k * 0.15, 0))
@@ -856,6 +1206,22 @@ def wall_bits():
     for a, b in edges:
         rod((a.x, cy + a.z, pz - a.y), (b.x, cy + b.z, pz - b.y), 0.011, PINE_LIGHT, mat="wood")
     ball(0.085, 0, cy, pz, "glow", "#fff1c4")
+
+
+def wall_art():
+    """Framed posters: the lab's robot over the desk, and nods to favourite
+    games and anime around the room (see tools/blender/paint_textures.py)."""
+    part("wall-art")
+    off = 0.02
+    picture(0, 0.62, 0.93, (CRT["x"], 2.85, minZ + off), "+z")
+    bx = minX + 1.125
+    picture(1, 0.4, 0.6, (bx - 0.45, 2.15, minZ + off), "+z")
+    picture(2, 0.4, 0.6, (bx + 0.45, 2.15, minZ + off), "+z")
+    picture(3, 0.5, 0.75, (minX + off, 2.7, 1.15), "+x")
+    picture(4, 0.5, 0.75, (minX + off, 2.7, 2.25), "+x")
+    picture(6, 0.56, 0.84, (minX + off, 2.4, 4.1), "+x")
+    picture(7, 0.56, 0.84, (minX + off, 2.4, 5.6), "+x")
+    picture(5, 0.56, 0.84, (maxX - off, 2.35, 3.08), "-x")
 
 
 # --------------------------------------------------------------------------
@@ -951,7 +1317,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_materials()
     for build in (shell, wall_panels, window, door, bed, nightstand, desk, chair, shelves_right,
-                  wardrobe, chest, beanbag, rug, plants, wall_bits):
+                  wardrobe, chest, beanbag, rug, plants, wall_bits, wall_art):
         build()
     names = list(dict.fromkeys(obj["part"] for obj in PARTS))
     for obj in PARTS:
@@ -1015,7 +1381,9 @@ def render_preview():
         lamp.location = P(*pos)
         scene.collection.objects.link(lamp)
     scene.world.color = (0.5, 0.42, 0.34)
-    for name, eye, look in (("preview", (0, 2.6, 7.6), (0, 1.2, -1.0)), ("preview-left", (2.0, 2.4, 6.0), (-4.5, 0.9, -0.5)), ("preview-right", (-2.0, 2.4, 5.5), (4.5, 1.0, 2.5))):
+    for name, eye, look in (("preview", (0, 2.6, 7.6), (0, 1.2, -1.0)), ("preview-left", (2.0, 2.4, 6.0), (-4.5, 0.9, -0.5)), ("preview-right", (-2.0, 2.4, 5.5), (4.5, 1.0, 2.5)),
+            ("close-bed", (-3.2, 1.5, 0.6), (-4.9, 0.6, -2.0)), ("close-desk", (2.0, 1.35, -1.6), (2.5, 1.0, -2.7)),
+            ("close-shelf", (3.6, 2.0, 1.4), (6.0, 1.9, 1.2)), ("close-wardrobe", (3.0, 1.8, 3.4), (6.0, 1.6, 4.6))):
         cam = bpy.data.objects.new(name, bpy.data.cameras.new(name))
         cam.data.lens = 20
         scene.collection.objects.link(cam)

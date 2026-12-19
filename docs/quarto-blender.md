@@ -13,19 +13,30 @@ jogos de vida no campo: paredes de toras redondas que se cruzam nos cantos, piso
 espinha de peixe, teto de tábuas com vigas roliças, cama e cadeira de tora com postes de ponta
 redonda, roupa de cama xadrez estufada, criado-mudo de toco, tapete creme com flores azul-petróleo,
 plantas com folhas de verdade (figueira, jiboia, espada-de-são-jorge) e um pendente geométrico de
-madeira. As formas macias vêm de subdivisão, não de bevel fino. Ficam de fora as artes de parede
-e o varal de luzes, que o código continua montando; as pegadas dos móveis são as mesmas, então os
-obstáculos do robô continuam valendo. A crista das toras fica no plano da parede, por isso os
-pôsteres do código continuam pendurados nelas.
+madeira. A cama tem edredom acolchoado que cai pelas laterais em dobras, travesseiros estufados com
+quinas, a barra dobrada mostrando o forro e uma manta de tricô no pé. Livros e mangás têm capa,
+lombada com título e miolo de páginas; a caneca de café é torneada, com borda, alça e espuma. Os
+quadros fazem referência, só por símbolos, a jogos e animes (três triângulos dourados e uma espada,
+cogumelo e bloco de interrogação, fogueira com espada, elmo com chifres, espada gigante com marca,
+espiral da folha, olho amaldiçoado), além do pôster do robô do lab. As formas macias vêm de
+subdivisão, não de bevel fino. As pegadas dos móveis são as mesmas, então os obstáculos do robô
+continuam valendo. Nenhuma peça divide plano com outra (era o que fazia faces piscarem).
 
-Texturas pintadas pelo próprio script (madeira, tacos, tecido, xadrez, liso, folha, anéis de
-tronco, tapete e um brilho para lâmpada e LED) e oclusão ambiente quente assada nas cores dos
-vértices. A cor de cada peça também vai nas cores dos vértices, então são 9 materiais e o
-`batchStatic` junta tudo em poucos draws.
+A fumaça do café é do código (`coffeeSteam` em `home-room.js`, na posição `COFFEE`): duas fitas
+cruzadas com um shader de ruído subindo e balançando. Com movimento reduzido ela fica parada.
+
+As figuras (pôsteres, capas de livro e mangá, superfície do café) vêm de
+`tools/blender/paint_textures.py` (Pillow, fontes do Windows) e ficam versionadas em
+`tools/blender/textures/`; só é preciso rodar de novo se mudar uma figura.
+
+As outras texturas são pintadas pelo próprio script (madeira, tacos, tecido, algodão, xadrez,
+acolchoado, tricô, páginas, liso, esmalte, folha, anéis de tronco, tapete e um brilho para lâmpada
+e LED), com oclusão ambiente quente assada nas cores dos vértices. A cor de cada peça também vai
+nas cores dos vértices, então são 18 materiais e o `batchStatic` junta tudo em poucos draws.
 
 Para refazer: `npm run build:room-furniture` (Blender 5; `BLENDER` aponta outro executável;
 `-- --preview` grava renders em `tools/blender/out/`). Ele exporta o GLB cru e comprime com
-gltf-transform (meshopt, atributos quantizados): cerca de 0,97 MB e 57 mil triângulos.
+gltf-transform (meshopt, atributos quantizados): cerca de 1,2 MB e 53 mil triângulos.
 `tools/blender/install_mcp_addon.py` instala ou atualiza o addon do MCP do Blender.
 
 Para ajustar um móvel à mão, mude o script (cada parte começa com `part("<nome>")`) ou importe

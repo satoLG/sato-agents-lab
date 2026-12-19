@@ -137,10 +137,10 @@ function idleScreen(){
 // replaces the pieces built here for that part; objects with other names are
 // added as they are. What the games and the day/night drive stays built here
 // (the screen, its buttons, the lamp shade, the sky, the sunlight and the
-// string of lights), so a model only has to leave room for them. Without the
+// steam over the coffee), so a model only has to leave room for them. Without the
 // file, or if it fails to load, the room is the one built here.
 export const ROOM_MODEL=new URL('../models/room/room.glb',import.meta.url).href;
-const KEEP=new Set(['room-crt-screen','room-crt-backlight','room-button-red','room-button-blue','room-lamp-shade','room-rain','room-sun-print','room-sun-glow','room-string-lights']);
+const KEEP=new Set(['room-crt-screen','room-crt-backlight','room-button-red','room-button-blue','room-lamp-shade','room-rain','room-sun-print','room-sun-glow']);
 async function fetchModel(url){
  try{
   const response=await fetch(url,{method:'HEAD'});if(!response.ok)return null;
@@ -163,6 +163,36 @@ export function placeModels(base,scene){
  return placed;
 }
 async function loadModels(base,url=ROOM_MODEL){const gltf=await fetchModel(url);if(!gltf)return [];const placed=placeModels(base,gltf.scene);base.userData.models=placed;return placed;}
+// The mug of coffee on the desk (tools/blender/build_room_furniture.py puts it
+// there) and the steam rising from it: two crossed ribbons whose wisps are
+// value noise drifting up and swaying, thinning out as they rise. With
+// reduced motion the scene ticks at time 0, so the wisps hold still.
+export const COFFEE={x:2.2,y:1.05,z:-2.5};
+const steamVertex=`varying vec2 vUv;uniform float uTime;
+void main(){vUv=uv;vec3 p=position;p.x+=sin(uv.y*5.-uTime*1.3)*.018*uv.y+sin(uv.y*11.-uTime*2.1)*.006*uv.y;
+gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`;
+const steamFragment=`varying vec2 vUv;uniform float uTime;uniform float uStrength;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+void main(){vec2 q=vec2(vUv.x*2.2,vUv.y*2.6-uTime*.45);
+float n=noise(q*2.)*.6+noise(q*4.3+3.1)*.3+noise(q*9.+7.)*.1;
+float centre=vUv.x-.5-sin(vUv.y*4.-uTime*.9)*.12*vUv.y;
+float column=exp(-centre*centre*(26.-14.*vUv.y));
+float fade=smoothstep(0.,.12,vUv.y)*(1.-smoothstep(.45,1.,vUv.y));
+float a=smoothstep(.38,.78,n)*column*fade*uStrength;
+if(a<.004)discard;gl_FragColor=vec4(vec3(1.,.97,.92),a);}`;
+function coffeeSteam(){
+ const material=new T.ShaderMaterial({vertexShader:steamVertex,fragmentShader:steamFragment,uniforms:{uTime:{value:0},uStrength:{value:.8}},transparent:true,depthWrite:false,side:T.DoubleSide});
+ material.userData.keepsLight=true;
+ const geometry=new T.PlaneGeometry(.12,.32,1,12);geometry.translate(0,.15,0);
+ const steam=new T.Group();steam.name='room-coffee-steam';steam.position.set(COFFEE.x,COFFEE.y,COFFEE.z);
+ for(const angle of [0,Math.PI/2]){const ribbon=new T.Mesh(geometry,material);ribbon.rotation.y=angle;ribbon.renderOrder=2;ribbon.userData.dynamic=true;steam.add(ribbon);}
+ return steam;
+}
+// The fade gives every mesh its own copy of the material, so the steam is
+// driven through its meshes, never through a material kept aside.
+function setSteam(steam,time,strength){steam.traverse(o=>{const u=o.material?.uniforms;if(!u)return;u.uTime.value=time;if(strength!==undefined)u.uStrength.value=strength;});}
 export const ROOM={minX:-6,maxX:6,minZ:-3.6,maxZ:8.6,height:4.6};
 // The old computer on the desk: its screen (4:3) and the two big buttons.
 export const CRT={x:3.2,y:1.44,z:-2.728,width:.66,height:.495};
@@ -432,25 +462,11 @@ export async function createHomeRoom(base,art){
  cylinder(root,.15,.3,pot,maxX-.35,.15,7.95,.17);
  for(let i=0;i<5;i++){const a=i*1.26,blade=new T.Mesh(new T.ConeGeometry(.05,.75-(i%2)*.15,4),leafDark);blade.position.set(maxX-.35+Math.sin(a)*.05,.62,7.95+Math.cos(a)*.05);blade.rotation.set(Math.cos(a)*.12,a,Math.sin(a)*.12);root.add(blade);}
 
- part('string-lights');
- // A string of warm bulbs along the top of the back and left walls: faint by
- // day, the room's glow by night.
- const bulbs=[],hang=(a,b,count,sag)=>{for(let i=0;i<count;i++){const t=(i+.5)/count;bulbs.push(new T.Vector3().lerpVectors(a,b,t).setY(a.y-sag*Math.sin(Math.PI*t)));}};
- const topY=height-.35;
- hang(new T.Vector3(minX+.15,topY,minZ+.12),new T.Vector3(-.2,topY,minZ+.12),14,.32);
- hang(new T.Vector3(-.2,topY,minZ+.12),new T.Vector3(maxX-.15,topY,minZ+.12),14,.32);
- hang(new T.Vector3(minX+.12,topY,minZ+.15),new T.Vector3(minX+.12,topY,maxZ-.6),18,.38);
- const bulbFinish=new T.MeshBasicMaterial({color:'#ffffff',fog:false});bulbFinish.userData.keepsLight=true;
- const string=new T.InstancedMesh(new T.SphereGeometry(.045,10,8),bulbFinish,bulbs.length);string.name='room-string-lights';string.userData.dynamic=true;
- const palette=['#ffd27a','#ffb36b','#ff8fa3','#9fe0ff','#fff1c4'].map(c=>new T.Color(c)),place=new T.Matrix4();
- bulbs.forEach((p,i)=>{place.makeTranslation(p.x,p.y,p.z);string.setMatrixAt(i,place);string.setColorAt(i,palette[i%palette.length]);});
- root.add(string);
- for(let i=0;i<bulbs.length-1;i++){if(i===13||i===27)continue;art.rod(root,bulbs[i].toArray(),bulbs[i+1].toArray(),.006,dark);}
-
  root=base;
  await loadModels(base);
+ const steam=coffeeSteam();base.add(steam);
  bakeFinishes(root);
- let near=false,lights=0;
+ let near=false,steamTime=0;
  return {
   navigation:{minX:minX+.15,maxX:maxX-.15,minZ:minZ+.15,maxZ:maxZ-.15,ceiling:height-.35,obstacles:[
    {minX:bed.x0,maxX:bed.x1+.05,minZ:bed.z0,maxZ:bed.z1+.05},
@@ -488,8 +504,8 @@ export async function createHomeRoom(base,art){
    if(shade)shade.material.emissiveIntensity=.08+n*2.2;
    for(const [mesh,peak] of [[glow,.45],[print,.7]])if(mesh){mesh.material.opacity=peak*(1-n);mesh.visible=n<.995;}
    if(backlight){backlight.material.opacity=.55*n;backlight.visible=n>.005;}
-   lights=n;bulbFinish.color.setScalar(.55+.9*n);
+   setSteam(steam,steamTime,.8-.3*n);
   },
-  tick(time){crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;if(lights>0&&time)bulbFinish.color.setScalar(.55+lights*(.8+.1*Math.sin(time*1.7)));},
+  tick(time){crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;steamTime=time;setSteam(steam,time);},
  };
 }
