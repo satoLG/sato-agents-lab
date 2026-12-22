@@ -36,6 +36,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bake_lighting  # noqa: E402
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "tools", "blender", "out", "room.raw.glb")
 PREVIEW = "--preview" in sys.argv
@@ -45,6 +48,7 @@ minX, maxX, minZ, maxZ, H = -6.0, 6.0, -3.6, 8.6, 4.6
 WIN = dict(x0=-1.3, x1=1.3, y0=1.35, y1=3.45)
 DOOR = dict(z0=6.32, z1=7.48, top=2.42)
 CRT = dict(x=3.2, y=1.44, z=-2.716)  # the screen, drawn by the page
+PADS_Z = -2.42  # the two big buttons, drawn by the page
 
 PINE = "#e8bf86"
 PINE_LIGHT = "#f2d3a2"
@@ -425,6 +429,7 @@ def make_material(name, image, rough=0.85, emission=None, double=False, normal=N
 
 # World size of one texture repeat, per material (None: the piece's own UVs).
 TILE = {"wood": 0.9, "logs": 1.6, "floor": 2.036, "fabric": 0.35, "plaid": 0.42, "smooth": 1.0, "glow": 1.0,
+        "led-green": 1.0, "led-amber": 1.0,
         "rug": None, "leaf": None, "rings": None}
 MATS = {}
 RUG = dict(w=5.2, d=4.0, z=0.9)
@@ -448,6 +453,9 @@ def build_materials():
                                 normal=make_image("rug-pile", tex_pile(), data=True), bump=1.0,
                                 normal_repeat=(RUG["w"] / PILE_TILE, RUG["d"] / PILE_TILE))
     MATS["glow"] = make_material("room-glow", make_image("glow", np.ones((8, 8, 3))), 0.5, emission=(1.0, 0.86, 0.6))
+    # The computer's little lights: they glow in its baked texture.
+    MATS["led-green"] = make_material("room-led-green", make_image("led", np.ones((8, 8, 3))), 0.5, emission=(0.25, 1.6, 0.45))
+    MATS["led-amber"] = make_material("room-led-amber", MATS["led-green"].node_tree.nodes["Image Texture"].image, 0.5, emission=(1.6, 0.8, 0.15))
 
 
 # --------------------------------------------------------------------------
@@ -803,26 +811,11 @@ def desk():
         log((x, 0.26, z0 + 0.26), (x, 0.26, z1 - 0.2), 0.05, PINE, cap=0.3)
     log((x0 + 0.2, 0.26, dz), (x1 - 0.2, 0.26, dz), 0.055, PINE, cap=0.3)
     t = top + 0.03
-    rbox(0.05, 0.03, 0.012, CRT["x"] + 0.36, t + 0.14, -2.728, "glow", "#3dff7a", r=0.004)
-    part("computer")
-    cx = CRT["x"]
-    # The old beige computer, soft and round (screen and pads stay on the page).
-    soft(0.5, 0.07, 0.45, cx, t + 0.035, -3.05, "smooth", "#d9cfb4", r=0.03)
-    soft(0.94, 0.82, 0.62, cx, t + 0.46, -3.05, "smooth", "#e8dfc6", r=0.12)
-    soft(0.64, 0.6, 0.46, cx, t + 0.43, -3.5, "smooth", "#ddd2b6", r=0.16)
-    # The dark bezel: its face (z -2.726) stays behind the screen, or it hides it.
-    soft(0.82, 0.64, 0.04, cx, CRT["y"], -2.746, "smooth", "#3a3c40", r=0.02)
-    # The box under the two big buttons, white like the computer itself.
-    soft(0.8, 0.09, 0.3, cx, t + 0.045, -2.42, "smooth", "#e8dfc6", r=0.04)
-    for px in (3.01, 3.39):
-        cyl(0.145, 0.025, px, t + 0.1, -2.42, "smooth", "#d9cfb4", cap=0.4)
-    rod((cx, t + 0.03, -2.57), (cx, t + 0.02, -2.76), 0.012, "#3a3c40")
+    computer(t)
+    coffee(t)
     part("desk-items")
     for i, (h, color) in enumerate(((0.085, "#4f7f8f"), (0.07, "#d8b450"), (0.095, "#b8574a"))):
         book(0.44 - i * 0.04, h, 0.32 - i * 0.025, x0 + 0.42, t + (0, 0.085, 0.155)[i] + h / 2, minZ + 0.42, color, rot=(0, i * 0.18, 0))
-    mx, mz = x0 + 0.55, z1 - 0.35
-    cyl(0.068, 0.15, mx, t + 0.075, mz, "smooth", CREAM, cap=0.3)
-    cyl(0.056, 0.01, mx, t + 0.145, mz, "fabric", "#6b4430", cap=0)
     pot(x0 + 0.92, t, minZ + 0.32, 0.075, 0.1, "#c96a43")
     ball(0.062, x0 + 0.92, t + 0.17, minZ + 0.32, "smooth", "#6e9a5c", scale=(1, 1.4, 1))
     part("desk-lamp")
@@ -835,6 +828,190 @@ def desk():
     part("bin")
     cyl(0.17, 0.4, x0 - 0.25, 0.2, minZ + 0.42, "fabric", "#c99a5f", top=0.2, cap=0.2)
     cyl(0.205, 0.05, x0 - 0.25, 0.4, minZ + 0.42, "fabric", "#a87842", cap=0.5)
+
+
+# --------------------------------------------------------------------------
+# The desk corner, lit in Cycles and baked into textures (bake_lighting.py).
+# An old beige computer after the 90s desktops: a CRT whose screen sits in a
+# recess of its bezel, on a flat case with drive bays and lights; a cafezinho
+# on its saucer beside it. Light, shadow and bounce come from the bake, so
+# these shapes need clean silhouettes more than many polygons.
+# --------------------------------------------------------------------------
+BEIGE = "#e6dcc2"
+BEIGE_DARK = "#d3c7a8"
+BEIGE_SHADE = "#bfb293"
+CHARCOAL = "#34363b"
+FACE_Z = CRT["z"] + 0.026   # the monitor's front, in front of the screen
+COFFEE = dict(x=2.0, z=-2.25)  # home-room.js puts the steam here
+
+
+def revolve(profile, x, y, z, mat, color, segs=28, rot=(0, 0, 0)):
+    """A turned shape (cup, saucer) from a profile of (radius, height)
+    points, closed on the axis at both ends."""
+    bm = bmesh.new()
+    verts = [bm.verts.new((r, 0.0, h)) for r, h in profile]
+    edges = [bm.edges.new((verts[k], verts[k + 1])) for k in range(len(verts) - 1)]
+    bmesh.ops.spin(bm, geom=verts + edges, cent=(0, 0, 0), axis=(0, 0, 1), angle=2 * math.pi, steps=segs, use_duplicate=False)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = new_obj("turned", bm)
+    place(obj, x, y, z, rot)
+    return finish(obj, mat, color)
+
+
+def tube_arc(centre, radius, tube, a0, a1, yaw, mat, color, segs=10, sides=8):
+    """A bent tube (a cup's handle): an arc of radius `radius` in the
+    vertical plane turned by `yaw`, from angle a0 to a1 (0 is outwards)."""
+    bm = bmesh.new()
+    rings = []
+    for i in range(segs + 1):
+        a = a0 + (a1 - a0) * i / segs
+        c = Vector((math.cos(a) * radius, 0.0, math.sin(a) * radius))
+        out = Vector((math.cos(a), 0.0, math.sin(a)))
+        side = Vector((0.0, 1.0, 0.0))
+        rings.append([bm.verts.new(c + (out * math.cos(b) + side * math.sin(b)) * tube)
+                      for b in (2 * math.pi * k / sides for k in range(sides))])
+    for i in range(segs):
+        for k in range(sides):
+            bm.faces.new((rings[i][k], rings[i][(k + 1) % sides], rings[i + 1][(k + 1) % sides], rings[i + 1][k]))
+    for ring in (rings[0], rings[-1]):
+        bm.faces.new(ring)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = new_obj("handle", bm)
+    obj.data.transform(Matrix.Translation(P(*centre)) @ Matrix.Rotation(yaw, 4, "Z"))
+    return finish(obj, mat, color)
+
+
+def tapered(w0, h0, w1, h1, depth, x, y, z, mat, color, r=0.05, drop=0.0):
+    """A rounded box narrowing from w0 x h0 at its front (room +z) to
+    w1 x h1 at its back, its back dropped by `drop`: a CRT's rear shell."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=min(r, 0.2), segments=2, profile=0.5, affect="EDGES", clamp_overlap=True)
+    for v in bm.verts:
+        t = v.co.y + 0.5  # 0 at the front (Blender -y is room +z), 1 at the back
+        v.co.x *= w0 + (w1 - w0) * t
+        v.co.z = v.co.z * (h0 + (h1 - h0) * t) - drop * t
+        v.co.y *= depth
+    obj = new_obj("shell", bm)
+    apply_subsurf(obj, 1)
+    place(obj, x, y, z)
+    return finish(obj, mat, color)
+
+
+def cut(obj, cutter):
+    """Carve `cutter` out of `obj` and drop the cutter."""
+    mod = obj.modifiers.new("cut", "BOOLEAN")
+    mod.operation = "DIFFERENCE"
+    mod.solver = "EXACT"
+    mod.object = cutter
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(obj.evaluated_get(dg))
+    obj.modifiers.clear()
+    old = obj.data
+    obj.data = me
+    bpy.data.meshes.remove(old)
+    PARTS.remove(cutter)
+    bpy.data.objects.remove(cutter, do_unlink=True)
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+
+
+def label(text, size, x, y, z, color, mat="smooth"):
+    """Raised lettering facing the room (+z), centred on (x, y)."""
+    curve = bpy.data.curves.new("label", "FONT")
+    curve.body = text
+    curve.size = size
+    curve.resolution_u = 2
+    curve.align_x = "CENTER"
+    curve.align_y = "CENTER"
+    tmp = bpy.data.objects.new("label", curve)
+    bpy.context.collection.objects.link(tmp)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(dg))
+    bpy.data.objects.remove(tmp, do_unlink=True)
+    bpy.data.curves.remove(curve)
+    obj = bpy.data.objects.new("label", me)
+    bpy.context.collection.objects.link(obj)
+    # Text lies in Blender's xy plane; stand it up to face the room.
+    obj.data.transform(Matrix.Translation(P(x, y, z)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+    return finish(obj, mat, color, smooth=False)
+
+
+def computer(t):
+    part("computer")
+    cx, sy = CRT["x"], CRT["y"]
+    # The flat desktop case, the monitor standing on it.
+    case_y = t + 0.0625
+    soft(0.94, 0.125, 0.78, cx, case_y, -3.01, "smooth", BEIGE, r=0.025)
+    front = -2.62
+    rbox(0.9, 0.004, 0.006, cx, t + 0.105, front + 0.001, "smooth", BEIGE_SHADE, r=0.001, seg=1)
+    # Power switch and two lights on the left, a floppy drive on the right, a
+    # grille between them (the big buttons stand in front of the middle).
+    rbox(0.04, 0.036, 0.012, cx - 0.4, t + 0.055, front + 0.004, "smooth", BEIGE_DARK, r=0.006)
+    rbox(0.012, 0.006, 0.006, cx - 0.35, t + 0.068, front + 0.002, "led-green", "#ffffff", r=0.002, seg=1)
+    rbox(0.012, 0.006, 0.006, cx - 0.35, t + 0.048, front + 0.002, "led-amber", "#ffffff", r=0.002, seg=1)
+    rbox(0.18, 0.05, 0.006, cx + 0.33, t + 0.058, front + 0.001, "smooth", BEIGE_DARK, r=0.006)
+    rbox(0.12, 0.008, 0.008, cx + 0.32, t + 0.064, front + 0.003, "smooth", CHARCOAL, r=0.003, seg=1)
+    rbox(0.022, 0.012, 0.01, cx + 0.39, t + 0.046, front + 0.004, "smooth", BEIGE_SHADE, r=0.003, seg=1)
+    for k in range(6):
+        rbox(0.004, 0.05, 0.004, cx - 0.1 + k * 0.04, t + 0.058, front + 0.001, "smooth", BEIGE_SHADE, r=0.0015, seg=1)
+    rbox(0.2, 0.015, 0.3, cx, t + 0.132, -3.0, "smooth", BEIGE_DARK, r=0.007)  # swivel foot
+    # The monitor's face: a rounded block with a recess the screen sits in.
+    face_d = 0.24
+    face = soft(0.9, 0.72, face_d, cx, sy + 0.01, FACE_Z - face_d / 2, "smooth", BEIGE, r=0.05)
+    # The recess narrows a little inwards and stops just behind the screen.
+    hole = tapered(0.72, 0.555, 0.68, 0.515, 0.04, cx, sy, FACE_Z - 0.015, "smooth", BEIGE, r=0.015)
+    cut(face, hole)
+    # The dark glass around the screen, at the bottom of the recess.
+    rbox(0.69, 0.525, 0.004, cx, sy, FACE_Z - 0.0335, "smooth", CHARCOAL, r=0.002, seg=1)
+    # A badge and the maker's name on the chin, knobs on the right.
+    chin = sy - 0.2675 - 0.04
+    rbox(0.15, 0.03, 0.004, cx - 0.22, chin, FACE_Z + 0.001, "smooth", CHARCOAL, r=0.006, seg=1)
+    # The lettering is too fine for the atlas: it stays a piece of its own,
+    # shaded like the rest of the room.
+    part("computer-label")
+    label("SATO-80", 0.02, cx - 0.22, chin - 0.001, FACE_Z + 0.0032, CREAM)
+    part("computer")
+    for k, kx in enumerate((cx + 0.28, cx + 0.33)):
+        cyl(0.01, 0.01, kx, chin, FACE_Z + 0.004, "smooth", BEIGE_DARK, verts=10, cap=0.4, rot=(math.pi / 2, 0, 0))
+    rbox(0.034, 0.02, 0.008, cx + 0.385, chin, FACE_Z + 0.003, "smooth", BEIGE_DARK, r=0.004)
+    rbox(0.01, 0.006, 0.004, cx + 0.385, chin + 0.022, FACE_Z + 0.002, "led-green", "#ffffff", r=0.002, seg=1)
+    # The deep rear of the tube, and vents across its top.
+    tapered(0.86, 0.68, 0.52, 0.42, 0.52, cx, sy + 0.005, FACE_Z - face_d - 0.24, "smooth", BEIGE, r=0.08, drop=0.06)
+    for k in range(9):
+        rbox(0.05, 0.006, 0.012, cx - 0.2 + k * 0.05, sy + 0.371, FACE_Z - 0.15, "smooth", BEIGE_SHADE, r=0.002, seg=1)
+    # The box under the two big buttons, white like the computer; its cable
+    # runs back to the case. The buttons themselves are drawn by the page.
+    soft(0.8, 0.09, 0.3, cx, t + 0.045, PADS_Z, "smooth", BEIGE, r=0.04)
+    for px in (3.01, 3.39):
+        cyl(0.145, 0.025, px, t + 0.1, PADS_Z, "smooth", BEIGE_DARK, cap=0.3, verts=18)
+    rod((cx, t + 0.02, PADS_Z - 0.15), (cx, t + 0.02, front), 0.01, CHARCOAL)
+
+
+def coffee(t):
+    """A cafezinho: a small cup on a teal saucer, a spoon and a sugar cube."""
+    part("coffee")
+    x, z = COFFEE["x"], COFFEE["z"]
+    saucer = [(0.0, 0.004), (0.045, 0.004), (0.05, 0.0), (0.056, 0.0), (0.06, 0.004), (0.098, 0.012),
+              (0.112, 0.0175), (0.11, 0.02), (0.098, 0.016), (0.06, 0.0095), (0.048, 0.009), (0.0, 0.009)]
+    revolve(saucer, x, t, z, "smooth", TEAL, segs=24)
+    y0 = t + 0.009
+    cup = [(0.0, 0.0), (0.024, 0.0), (0.028, 0.004), (0.03, 0.008), (0.039, 0.022), (0.046, 0.045),
+           (0.05, 0.066), (0.052, 0.074), (0.0505, 0.0765), (0.048, 0.0745), (0.044, 0.05),
+           (0.036, 0.024), (0.028, 0.013), (0.0, 0.013)]
+    revolve(cup, x, y0, z, "smooth", CREAM, segs=24)
+    # Coffee to just under the rim, with a lighter edge where it meets the cup.
+    disc(0.0455, x, y0 + 0.063, z, "smooth", "#6b4228", verts=24)
+    disc(0.037, x, y0 + 0.0633, z, "smooth", "#3a2214", verts=24)
+    handle_yaw = math.radians(-35)  # towards the room, to the right
+    hx, hz = x + math.cos(handle_yaw) * 0.052, z - math.sin(handle_yaw) * 0.052
+    tube_arc((hx, y0 + 0.042, hz), 0.02, 0.0055, -2.3, 2.3, handle_yaw, "smooth", CREAM)
+    # A teaspoon resting on the saucer, and one sugar cube.
+    sx, sz = x - 0.03, z + 0.075
+    rod((sx - 0.035, y0 + 0.006, sz - 0.01), (sx + 0.045, y0 + 0.012, sz + 0.012), 0.0035, "#c9c3b6", mat="smooth", verts=6)
+    ball(0.013, sx - 0.048, y0 + 0.004, sz - 0.014, "smooth", "#c9c3b6", scale=(1.0, 0.35, 0.7))
+    rbox(0.018, 0.016, 0.018, x + 0.07, y0 + 0.008, z + 0.035, "smooth", "#fbf7ee", r=0.003, rot=(0, 0.4, 0))
 
 
 def chair():
@@ -1141,18 +1318,76 @@ def split_parts(room, names):
     return pieces
 
 
+# Parts lit in Cycles and baked into textures, and the atlas each goes to.
+BAKED = {"desk": "desk", "computer": "computer", "coffee": "computer"}
+# Texel density inside an atlas: the coffee is small and seen close.
+DENSITY = {"coffee": 1.7}
+ATLAS = 1024
+
+
+def string_bulbs():
+    """Where the page hangs its string of lights (home-room.js)."""
+    top, bulbs = H - 0.35, []
+    for a, b, count, sag in (((minX + 0.15, minZ + 0.12), (-0.2, minZ + 0.12), 14, 0.32),
+                             ((-0.2, minZ + 0.12), (maxX - 0.15, minZ + 0.12), 14, 0.32),
+                             ((minX + 0.12, minZ + 0.15), (minX + 0.12, maxZ - 0.6), 18, 0.38)):
+        for i in range(count):
+            t = (i + 0.5) / count
+            bulbs.append((a[0] + (b[0] - a[0]) * t, top - sag * math.sin(math.pi * t), a[1] + (b[1] - a[1]) * t))
+    return bulbs
+
+
+def bake_rigs():
+    """By day the page's lights and the window; by night its moonlight, the
+    bedside lamp, the monitor and the string of lights (home-room.js)."""
+    into_room = P(0, 0, -1)
+    day = [("AREA", "bake-window", 60.0, "#fff3e0", P(0, 2.4, minZ + 0.05), into_room, (2.6, 2.1))]
+    night = [("POINT", "bake-lamp", 4 * math.pi * 7, "#ffae5c", P(-2.8, 1.22, -3.06), None, 0.08),
+             ("AREA", "bake-screen", math.pi * 2.6 * 1.5, "#6c76ff", P(CRT["x"], CRT["y"], CRT["z"] + 0.003), into_room, (0.66, 0.495))]
+    palette = ["#ffd27a", "#ffb36b", "#ff8fa3", "#9fe0ff", "#fff1c4"]
+    for i, at in enumerate(string_bulbs()):
+        night.append(("POINT", f"bake-bulb-{i}", 1.2, palette[i % 5], P(*at), None, 0.045))
+    return (lambda: bake_lighting.rig(P, bake_lighting.DAY, day),
+            lambda: bake_lighting.rig(P, bake_lighting.NIGHT, night))
+
+
+def bake_parts():
+    """Join each baked part, bake its atlas with the whole room around it,
+    and take it out of PARTS (it skips the vertex occlusion)."""
+    baked = [obj for obj in PARTS if obj["part"] in BAKED]
+    rest = [obj for obj in PARTS if obj["part"] not in BAKED]
+    shell_objects = [obj for obj in rest if obj["part"] in bake_lighting.SHELL]
+    if os.environ.get("BAKE_DEBUG"):
+        for obj in baked:
+            print("PIECE", obj["part"], obj.name, sum(len(p.vertices) - 2 for p in obj.data.polygons))
+    groups = {}
+    for obj in baked:
+        groups.setdefault(obj["part"], []).append(obj)
+    joined = {name: bake_lighting.join(objects, name) for name, objects in groups.items()}
+    day, night = bake_rigs()
+    for atlas in dict.fromkeys(BAKED.values()):
+        objects = [joined[p] for p, a in BAKED.items() if a == atlas and p in joined]
+        bake_lighting.bake_atlas(atlas, objects, DENSITY, ATLAS, day, night, shell_objects, P)
+    PARTS[:] = rest
+    return list(joined.values())
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build_materials()
     for build in (shell, wall_panels, window, door, bed, nightstand, desk, chair, shelves_right,
                   wardrobe, chest, beanbag, rug, plants, wall_bits):
         build()
-    names = list(dict.fromkeys(obj["part"] for obj in PARTS))
     for obj in PARTS:
         project_uvs(obj)
         paint(obj)
         obj.data.materials.clear()
         obj.data.materials.append(MATS[obj["mat"]])
+    baked = bake_parts()
+    for o in baked:
+        print("ROOM_FURNITURE baked", o.name, sum(len(p.vertices) - 2 for p in o.data.polygons))
+    names = list(dict.fromkeys(obj["part"] for obj in PARTS))
+    for obj in PARTS:
         ids = obj.data.attributes.new("part_id", "INT", "FACE")
         ids.data.foreach_set("value", [names.index(obj["part"])] * len(obj.data.polygons))
     bpy.ops.object.select_all(action="DESELECT")
@@ -1171,9 +1406,9 @@ def main():
     # Baked once over everything, so each piece is shaded by its neighbours
     # and the walls and floor darken softly in the corners.
     bake_ao(room)
-    tris = sum(len(p.vertices) - 2 for p in room.data.polygons)
+    tris = sum(len(p.vertices) - 2 for p in room.data.polygons) + sum(len(p.vertices) - 2 for o in baked for p in o.data.polygons)
     print("ROOM_FURNITURE tris", tris, "verts", len(room.data.vertices))
-    pieces = split_parts(room, names)
+    pieces = split_parts(room, names) + baked
     for o in pieces:
         print("ROOM_FURNITURE part", o.name, sum(len(p.vertices) - 2 for p in o.data.polygons))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

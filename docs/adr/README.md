@@ -36,6 +36,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0028](0028-perfil-publico-para-buscadores-e-agentes.md) | Perfil público (/sobre, llms.txt, JSON-LD, sitemap) para buscadores e agentes de IA | Aceito |
 | [0029](0029-entregas-e-experimentos-curados.md) | Entregas e experimentos curados pelo Léo no chat e no perfil público | Aceito |
 | [0030](0030-quarto-modelado-no-blender.md) | Móveis do quarto modelados no Blender e carregados em glTF | Aceito |
+| [0031](0031-luz-assada-no-cycles.md) | Luz da mesa assada no Cycles, em texturas de dia e de noite | Aceito |
 
 ## Modelo
 

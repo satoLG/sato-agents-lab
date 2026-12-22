@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../static/vendor/three.module.min.js';
-import {placeModels,ROOM_MODEL} from '../static/js/home-room.js';
+import {placeModels,ROOM_MODEL,BAKE_SCALE} from '../static/js/home-room.js';
+import {sceneNight} from '../static/js/scene-night.js';
 
 // A tiny stand-in for the room built in code: a bed part with a plain frame,
 // and the computer part with the screen the story game draws on.
@@ -37,6 +38,24 @@ test('extra objects are added and their textures skip the retro shrink',()=>{
  assert.deepEqual(placed,['cat','bed']);
  const cat=base.getObjectByName('cat');assert.equal(cat.parent,base);
  assert.equal(meshes(cat)[0].material.map.userData.keepDetail,true);
+});
+
+// Pieces baked in Blender come as a material named baked-*, the day light as
+// its map and the night light as its emissive map.
+test('baked pieces are drawn unlit and fade from the day light to the night light',()=>{
+ const scene=new T.Group(),node=new T.Group();node.name='desk';
+ const day=new T.Texture(),night=new T.Texture();
+ const geometry=new T.BoxGeometry();geometry.setAttribute('color',new T.BufferAttribute(new Float32Array(geometry.attributes.position.count*3),3));
+ node.add(new T.Mesh(geometry,new T.MeshStandardMaterial({name:'baked-desk',map:day,emissiveMap:night})));scene.add(node);
+ const base=room();placeModels(base,scene);
+ const [mesh]=meshes(base.getObjectByName('desk'));
+ assert.ok(mesh.material.isMeshBasicMaterial);assert.equal(mesh.material.map,day);
+ assert.equal(mesh.material.userData.keepsLight,true,'the night tint leaves it alone');
+ assert.equal(mesh.material.color.r,BAKE_SCALE);assert.equal(mesh.geometry.hasAttribute('color'),false);
+ assert.equal(day.userData.keepDetail,true);assert.equal(night.userData.keepDetail,true);
+ const shader={uniforms:{},vertexShader:'',fragmentShader:'#include <map_fragment>'};mesh.material.onBeforeCompile(shader);
+ assert.equal(shader.uniforms.uBakedNight.value,night);assert.equal(shader.uniforms.uNight,sceneNight.uNight);
+ assert.match(shader.fragmentShader,/mix\(texture2D\(map,vMapUv\),texture2D\(uBakedNight,vMapUv\),uNight\)/);
 });
 
 test('the model is looked up next to the other static assets',()=>{
