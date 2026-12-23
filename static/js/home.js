@@ -528,12 +528,10 @@ function plainBackground(scheme){
 }
 async function drawBackground(scheme){
  const key=backgroundKey(scheme);if(backgrounds.get(key)?.canvas)return;backgrounds.set(key,{pending:true});
- const home=$('home'),box=home.getBoundingClientRect(),canvas=plainBackground(scheme),ctx=canvas.getContext('2d'),art=$('home-art').querySelector('svg');
- if(art&&key.endsWith('true')){
-  const colors=schemeColors(scheme),copy=art.cloneNode(true);copy.setAttribute('xmlns','http://www.w3.org/2000/svg');copy.setAttribute('width',box.width);copy.setAttribute('height',box.height);copy.setAttribute('style','fill:none;stroke:none');
-  const markup=new XMLSerializer().serializeToString(copy).replaceAll('var(--doodle-line)',colors.line).replaceAll('var(--doodle-cut)',colors.page);
-  const image=new Image();image.src=URL.createObjectURL(new Blob([markup],{type:'image/svg+xml'}));
-  try{await image.decode();ctx.globalAlpha=ART_ALPHA[scheme];ctx.drawImage(image,0,0,canvas.width,canvas.height);}catch{backgrounds.delete(key);return;}finally{URL.revokeObjectURL(image.src);}
+ const canvas=plainBackground(scheme),ctx=canvas.getContext('2d');
+ if(wallpaper&&key.endsWith('true')){
+  ctx.globalAlpha=ART_ALPHA[scheme];
+  try{await wallpaper.paint(ctx,schemeColors(scheme));}catch{backgrounds.delete(key);return;}
  }
  backgrounds.set(key,{canvas});
 }

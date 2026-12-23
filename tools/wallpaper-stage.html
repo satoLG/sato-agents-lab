@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Palco do papel de parede</title>
+<link rel="stylesheet" href="../static/css/home-appearance.css">
+<link rel="stylesheet" href="../static/css/home-glass.css">
+<style>html,body{margin:0;height:100%;overflow:hidden}#home{position:fixed;inset:0}</style>
+</head>
+<body>
+<!-- Dev only: the home's interactive wallpaper on its own, to measure what a
+     pointer moving over it costs. ?from=URL loads the module from another
+     copy (e.g. main on raw.githack) to compare. Not linked from the site. -->
+<main id="home" data-theme="cyan" data-scenario="black"><div id="home-art" aria-hidden="true"></div></main>
+<script type="module">
+const from=new URLSearchParams(location.search).get('from');
+const {createHomeWallpaper}=await import(from||'../static/js/home-wallpaper.js');
+window.wallpaper=await createHomeWallpaper(document.getElementById('home'),document.getElementById('home-art'));
+document.body.dataset.ready='true';
+</script>
+</body>
+</html>
