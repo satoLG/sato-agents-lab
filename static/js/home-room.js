@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import {sceneNight} from './scene-night.js';
 
 // The default scenario: a small, lived-in bedroom. A window with curtains
 // right behind the robot, a desk with an old computer, wood-panelled walls with
@@ -117,6 +118,25 @@ function idleScreen(){
   map.needsUpdate=true;};
  map.userData.paint(true,false);return map;
 }
+// Steam over the cafezinho: two crossed planes with soft wisps that drift up
+// through a fade at both ends. The wisps scroll, the fade stays; without
+// motion they hold still.
+function coffeeSteam(){
+ const canvas=document.createElement('canvas');canvas.width=32;canvas.height=128;const ctx=canvas.getContext('2d');
+ for(const [x0,phase,width] of [[11,0,5],[20,2.1,4],[15,4.2,3.5]])for(let y=0;y<128;y+=2){
+  const x=x0+3.2*Math.sin(y/128*Math.PI*4+phase),dot=ctx.createRadialGradient(x,y,0,x,y,width);
+  dot.addColorStop(0,'rgba(255,255,255,.16)');dot.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=dot;ctx.fillRect(x-width,y-width,width*2,width*2);
+ }
+ const wisps=new T.CanvasTexture(canvas);wisps.wrapS=wisps.wrapT=T.RepeatWrapping;wisps.userData.keepDetail=true;
+ const fadeCanvas=document.createElement('canvas');fadeCanvas.width=1;fadeCanvas.height=64;const f=fadeCanvas.getContext('2d'),g=f.createLinearGradient(0,64,0,0);
+ g.addColorStop(0,'#000');g.addColorStop(.2,'#fff');g.addColorStop(.55,'#aaa');g.addColorStop(1,'#000');f.fillStyle=g;f.fillRect(0,0,1,64);
+ const fade=new T.CanvasTexture(fadeCanvas);fade.userData.keepDetail=true;
+ const finish=new T.MeshBasicMaterial({map:wisps,alphaMap:fade,transparent:true,opacity:.6,depthWrite:false,side:T.DoubleSide});finish.userData.keepsLight=true;
+ const meshes=[0,Math.PI/2].map((turn,i)=>{const mesh=new T.Mesh(new T.PlaneGeometry(.1,.22),finish);mesh.rotation.y=turn+.4;mesh.name=i?'room-coffee-steam-2':'room-coffee-steam';mesh.userData.dynamic=true;mesh.renderOrder=2;return mesh;});
+ const still=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
+ return {meshes,tick(time){if(still?.matches)return;wisps.offset.set(.08*Math.sin(time*.7),-time*.09);}};
+}
+
 // Models made in Blender (docs/quarto-blender.md). One binary glTF holds the
 // room: each top-level object named after a part (`bed`, `desk`, `rug`…)
 // replaces the pieces built here for that part; objects with other names are
@@ -133,6 +153,28 @@ async function fetchModel(url){
   return await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
  }catch(error){console.warn('room model',error);return null;}
 }
+// Pieces lit in Blender (tools/blender/bake_lighting.py) carry their light in
+// their textures: the day light as the base colour, the night light as the
+// emissive map, both holding the light divided by BAKE_SCALE. They are drawn
+// unlit, the theme fading from one texture to the other; the page's lights
+// and its night tint leave them alone.
+export const BAKE_SCALE=2;
+const bakedFinishes=new WeakMap();
+export function bakedFinish(source){
+ if(!bakedFinishes.has(source)){
+  const day=source.map,night=source.emissiveMap||day;
+  const material=new T.MeshBasicMaterial({map:day,color:new T.Color().setScalar(BAKE_SCALE)});
+  material.name=source.name;material.userData.keepsLight=true;material.userData.baked=true;
+  for(const map of [day,night])if(map)map.userData.keepDetail=true;
+  material.onBeforeCompile=shader=>{
+   shader.uniforms.uBakedNight={value:night};shader.uniforms.uNight=sceneNight.uNight;
+   shader.fragmentShader='uniform sampler2D uBakedNight;\nuniform float uNight;\n'+shader.fragmentShader.replace('#include <map_fragment>','#ifdef USE_MAP\n diffuseColor*=mix(texture2D(map,vMapUv),texture2D(uBakedNight,vMapUv),uNight);\n#endif');
+  };
+  material.customProgramCacheKey=()=>'room-baked-v1';
+  bakedFinishes.set(source,material);
+ }
+ return bakedFinishes.get(source);
+}
 export function placeModels(base,scene){
  const placed=[];
  for(const node of [...scene.children]){
@@ -140,6 +182,7 @@ export function placeModels(base,scene){
   if(group){const old=[];group.traverse(o=>{if(o.isMesh&&!KEEP.has(o.name)&&!o.userData.dynamic)old.push(o);});for(const mesh of old)mesh.removeFromParent();}
   node.traverse(o=>{
    if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;
+   if(!Array.isArray(o.material)&&o.material.name?.startsWith('baked-')&&o.material.map){o.material=bakedFinish(o.material);o.geometry.deleteAttribute('color');}
    // Blender's textures keep their detail: the retro shrink skips them.
    for(const material of [o.material].flat())for(const value of Object.values(material))if(value?.isTexture)value.userData.keepDetail=true;
   });
@@ -155,6 +198,12 @@ export const ROOM={minX:-6,maxX:6,minZ:-3.6,maxZ:8.6,height:4.6};
 export const CRT={x:3.2,y:1.44,z:-2.716,width:.66,height:.495};
 export const PADS={y:1.08,z:-2.42,red:3.01,blue:3.39,radius:.12};
 export const COMPUTER=new T.Vector3(CRT.x,1.4,-2.75);
+// The Blender monitor's face stands this far in front of the screen, which
+// sits in a recess of it; the night halo goes on the face.
+const FACE=.026;
+// The cafezinho on the desk (the Blender model puts its cup here) and the
+// top of its rim, where the steam starts.
+export const COFFEE={x:2,y:1.035,z:-2.25};
 
 // One Lambert material per finish, shared by every surface that uses it.
 function finishes(){
@@ -267,7 +316,7 @@ export async function createHomeRoom(base,art){
  // spilling onto the case and the wall behind.
  const crt=new T.Mesh(new T.PlaneGeometry(CRT.width,CRT.height),new T.MeshBasicMaterial({map:idleScreen(),toneMapped:false,fog:false}));crt.material.userData.keepsLight=true;
  const halo=new T.Mesh(new T.PlaneGeometry(CRT.width*2.4,CRT.height*2.6),new T.MeshBasicMaterial({map:softPatch({inset:.27,blur:14,hole:[1/2.4,1/2.6]}),color:'#5d7bff',transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false,fog:false,toneMapped:false}));
- halo.material.userData.keepsLight=true;halo.position.set(CRT.x,CRT.y,CRT.z+.004);halo.name='room-crt-backlight';halo.userData.dynamic=true;halo.renderOrder=3;halo.visible=false;root.add(halo);
+ halo.material.userData.keepsLight=true;halo.position.set(CRT.x,CRT.y,CRT.z+FACE+.004);halo.name='room-crt-backlight';halo.userData.dynamic=true;halo.renderOrder=3;halo.visible=false;root.add(halo);
  crt.position.set(CRT.x,CRT.y,CRT.z);crt.name='room-crt-screen';crt.userData.dynamic=true;root.add(crt);
  // The box under the buttons is white like the computer; only its cable is dark.
  box(root,.76,.09,.3,M({color:'#e8dfc6'}),CRT.x,top+.045,PADS.z);art.rod(root,[CRT.x,top+.03,PADS.z-.15],[CRT.x,top+.02,-2.76],.012,plastic);
@@ -367,7 +416,8 @@ export async function createHomeRoom(base,art){
  part('desk-items');
  // On the desk: a stack of books and a mug; on the high shelf, a plant and a globe.
  for(const [h,i,color] of [[.07,0,'#3f6f8f'],[.06,1,'#c9a74a'],[.08,2,'#a8473b']])box(root,.36-i*.03,h,.26-i*.02,M({color}),desk.x0+.32,top+.03+[0,.07,.13][i]+h/2-.03,minZ+.35).rotation.y=i*.18;
- const mug=M({color:'#e9e3d6'});cylinder(root,.05,.11,mug,desk.x0+.4,top+.055,desk.z1-.3);box(root,.02,.06,.04,mug,desk.x0+.46,top+.06,desk.z1-.3);
+ const mug=M({color:'#e9e3d6'});cylinder(root,.05,.08,mug,COFFEE.x,top+.04,COFFEE.z);box(root,.02,.05,.04,mug,COFFEE.x+.06,top+.045,COFFEE.z);
+ const steam=coffeeSteam();for(const mesh of steam.meshes){mesh.position.set(COFFEE.x,COFFEE.y+.11,COFFEE.z);root.add(mesh);}
  part('shelf-right');
  cylinder(root,.07,.12,pot,maxX-.18,2.385,.45,.08);art.sphere(root,.12,leaf,maxX-.18,2.53,.45,[1,1.2,1]);
  cylinder(root,.05,.04,dark,maxX-.18,2.345,1.6);art.rod(root,[maxX-.18,2.36,1.6],[maxX-.18,2.48,1.6],.008,metal);art.sphere(root,.13,M({color:'#4f8fc0'}),maxX-.18,2.6,1.6);
@@ -481,7 +531,8 @@ export async function createHomeRoom(base,art){
    for(const name of ['room-daylight','room-daylight-floor']){const mesh=root.getObjectByName(name);if(mesh){mesh.material.opacity=mesh.material.userData.peak*(1-n);mesh.visible=n<.995;}}
    if(backlight){backlight.material.opacity=.55*n;backlight.visible=n>.005;}
    lights=n;bulbFinish.color.setScalar(.55+.9*n);
+   const wisp=root.getObjectByName('room-coffee-steam');if(wisp)wisp.material.opacity=.6-.25*n;
   },
-  tick(time){crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;if(lights>0&&time)bulbFinish.color.setScalar(.55+lights*(.8+.1*Math.sin(time*1.7)));},
+  tick(time){steam.tick(time);crt.material.map.userData.paint?.(Math.floor(time*(near?4:2))%2===0,near);for(const pad of Object.values(pads))pad.material.emissiveIntensity=near?1.6+Math.sin(time*3)*.6:1;if(lights>0&&time)bulbFinish.color.setScalar(.55+lights*(.8+.1*Math.sin(time*1.7)));},
  };
 }
