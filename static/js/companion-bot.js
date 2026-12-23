@@ -83,7 +83,7 @@ void main(){
 
 function createFace(material,{reduced}){
  const u=material.uniforms,weights=new Float32Array([1,0,0,0]);
- const state={gaze:new T.Vector2(),target:new T.Vector2(),velocity:new T.Vector2(),nextGlance:.8,nextBlink:2.2,blinkAt:-1,doubleBlink:false,mood:'normal',moodUntil:0,talk:0,power:0,squash:new T.Vector2(1,1),time:0,pointer:null};
+ const state={gaze:new T.Vector2(),target:new T.Vector2(),velocity:new T.Vector2(),nextGlance:.8,nextBlink:2.2,blinkAt:-1,doubleBlink:false,mood:'normal',moodUntil:0,talk:0,power:0,powerOverride:null,squash:new T.Vector2(1,1),time:0,pointer:null};
  const range=new T.Vector2(...GAZE_RANGE);
  const blank=new Uint8Array(34*19*4).fill(255),makeMap=()=>{const map=new T.DataTexture(blank.slice(),34,19,T.RGBAFormat,T.UnsignedByteType);map.minFilter=map.magFilter=T.NearestFilter;map.generateMipmaps=false;map.colorSpace=T.NoColorSpace;map.needsUpdate=true;return map;};
  const maps=[makeMap(),makeMap()],previous=[null,null];u.uMimicFrom.value=maps[0];u.uMimicTo.value=maps[1];
@@ -97,7 +97,8 @@ function createFace(material,{reduced}){
  function update(dt,{talk=false,travel=null}={}){
   state.time+=dt;const t=state.time;
   if(state.moodUntil&&t>state.moodUntil)mood('normal');
-  state.power=Math.min(1,state.power+dt*2.4);
+  // The entrance keeps the LEDs dark, then switches them on at once.
+  state.power=state.powerOverride===null?Math.min(1,state.power+dt*2.4):state.powerOverride;
   // Saccades: hold a point, then snap to a new one. A pointer pulls the gaze.
   if(t>=state.nextGlance){
    const wander=new T.Vector2((Math.random()*2-1)*range.x,(Math.random()*2-1)*range.y*.8);
@@ -124,7 +125,7 @@ function createFace(material,{reduced}){
   u.uLook.value.copy(state.gaze);u.uBlink.value=state.mood==='happy'?0:closed;u.uSquash.value.copy(state.squash);
   u.uMood.value.set(weights[0],weights[1],weights[2],weights[3]);u.uTalk.value=state.talk;u.uTime.value=t;u.uPower.value=state.power;
  }
- return {update,mood,blink,look,draw,dispose(){maps.forEach(map=>map.dispose());},get gaze(){return state.gaze;},get expression(){return u.uDrawing.value>.01?'mimic':state.mood;},reset(){state.power=0;}};
+ return {update,mood,blink,look,draw,dispose(){maps.forEach(map=>map.dispose());},get gaze(){return state.gaze;},get expression(){return u.uDrawing.value>.01?'mimic':state.mood;},get power(){return state.power;},setPower(value){state.powerOverride=value;if(value!==null)u.uPower.value=state.power=value;},reset(){state.power=0;}};
 }
 
 // Chunky texels on the shell: a tiny grain map with nearest filtering.

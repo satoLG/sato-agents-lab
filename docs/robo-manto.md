@@ -1,0 +1,53 @@
+# O robô de manto e a chegada pelo tubo
+
+O robô da home é a bola branca de viseira com LEDs (`static/js/companion-bot.js`) vestida com um
+manto marrom rasgado, que é tecido de verdade: cai, balança, arrasta quando ele anda e se ajeita
+quando ele para. A decisão e os limites estão no [ADR 0032](adr/0032-manto-do-robo-simulado-no-navegador.md).
+
+## O manto: forma no Blender, física no navegador
+
+`tools/blender/build_companion_cloak.py` modela, sem abrir a janela, três peças nas coordenadas do
+robô (x para a direita, y para cima, z para a câmera, centro da bola a 1,2 m):
+
+- `cloak-robe`: uma grade só, da ponta do capuz até a barra. As linhas de cima envolvem a bola
+  como capuz, com a abertura emoldurando a viseira; o resto desce fechado até a barra rasgada.
+- `cloak-cape`: a capinha sobre os ombros.
+- `cloak-tie`: o cordão que fecha o capuz embaixo da viseira, rígido.
+
+O script também pinta o tecido (lã gasta com trama, sujeira e desgaste para a barra, dois remendos
+costurados, a borda dobrada do capuz, a barra em tiras rasgadas e rasgos pequenos espalhados, tudo
+no alfa) e grava em cada vértice `_PIN`: o quanto ele volta para a forma vestida a cada passo
+(capuz quase rígido, barra quase solta).
+
+`npm run build:companion-cloak` roda o Blender e comprime o resultado em
+`static/models/companion/cloak.glb` (meshopt, WebP). Com `-- --preview` ele também renderiza o
+robô vestido em `tools/blender/out/cloak-preview.png`.
+
+`static/js/companion-cloak.js` transforma cada vértice da túnica e da capinha em partícula e monta
+as molas pelos triângulos (arestas, mais uma mola mais mole entre os vértices opostos de dois
+triângulos vizinhos, e "zíperes" onde duas bordas se tocam, como a frente fechada). O cordão anda
+sobre três partículas debaixo da viseira. Um miolo escuro sob a bola segura a túnica como um corpo
+e é o que aparece pelos rasgos. O brilho azul dentro do capuz vem dos LEDs (`face.power`), pintado
+no shader do tecido, sem luz nova na cena.
+
+## A chegada, cena por cena
+
+`static/js/companion-spawn.js`, chamado por `home-scene.js` a cada quadro (o atributo
+`data-arrival` do `#home-scene` diz a cena):
+
+| Cena | Tempo | O que acontece | Som |
+|---|---|---|---|
+| `tube` | 0–1,4 s | o tubo desce, passa um pouco do ponto e trava | whoosh, CLANK |
+| `drop` | 1,4–3,6 s | o tubo treme e cospe a bola e os dois braços, que quicam e rolam; a bola para de frente, viseira apagada | THOOMP ×3, poc, toc |
+| `cloak` | 3,6–5,3 s | meio segundo de silêncio, o manto cai planando e cobre tudo; o tubo sobe | fwoosh, plop, zzzip |
+| `rise` | 5,3–7,6 s | o monte dá um solavanco, a bola sobe por baixo do pano até o capuz encaixar, os braços saem pela frente | farfalhar, zumbido |
+| `reveal` | 7,6–9,6 s | pausa com a barra balançando; os olhos acendem de uma vez | ZAP-BEEP, acorde |
+
+Os sons são sintetizados em `home-audio.js`, como os outros do site. O navegador só deixa tocar
+som depois do primeiro toque na página, então quem chega pela primeira vez vê a cena muda.
+
+## Para conferir sem o Flask
+
+`tools/spawn-stage.html` mostra só a chegada, com as luzes e a câmera da home, num servidor
+estático na raiz do repositório (ou numa cópia estática da branch). O botão repete a cena; o
+primeiro toque liga o som.

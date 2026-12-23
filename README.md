@@ -14,7 +14,7 @@ Tudo roda na mesma máquina do Hermes e lê os arquivos reais dele. O site é pu
 
 - **Chat privado:** login por senha (veja [Chat privado](#chat-privado)). Cada pergunta entra numa fila durável e é respondida por um processo Hermes isolado e já aquecido, que **não executa ferramentas**. O servidor monta o contexto de cada pergunta com leituras do dashboard, memória, skills e trechos do RAG, já sem credenciais.
 - **Conversas:** várias sessões salvas, cada uma com histórico e contexto próprios. As respostas chegam por SSE com efeito de digitação. As prévias na cena são curtas e o **Ver mais** abre a mensagem completa.
-- **Cena 3D (Three.js):** o robô chega por um tubo, reage a toques e tem som opcional. Há fundos Padrão, Laboratório e Floresta, e a troca entre Laboratório e Floresta é feita por um portal. O **Play** assume o controle do robô (WASD ou analógico no celular).
+- **Cena 3D (Three.js):** o robô chega em peças por um tubo e se ergue debaixo de um manto de tecido simulado ([`docs/robo-manto.md`](docs/robo-manto.md)), reage a toques e tem som opcional. Há fundos Padrão, Laboratório e Floresta, e a troca entre Laboratório e Floresta é feita por um portal. O **Play** assume o controle do robô (WASD ou analógico no celular).
 - **Imitações (Sato Mimic):** o modelo descreve uma coreografia usando um catálogo limitado de tools do próprio robô (visor, braços, corpo). Detalhes em [`docs/mimic-tools.md`](docs/mimic-tools.md).
 - Respeita `prefers-reduced-motion`. Sem WebGL, o chat continua funcionando.
 

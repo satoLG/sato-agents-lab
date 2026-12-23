@@ -82,6 +82,7 @@ Responda no PR (ou na issue, em "Requisitos não funcionais") quando se aplicar:
 | `subprocess` do dashboard | 5–8 s por chamada (`du`, `ps`, `crontab`) |
 | Cena 3D | 30 fps, DPR ≤ 1,75 |
 | Modelo do quarto (`room.glb`) | 60 mil triângulos, 3 MB, texturas ≤ 1024 px, até 24 materiais |
+| Manto do robô (`cloak.glb`) | 1,4 mil partículas, 4 iterações a 60 Hz (~1,2 ms de CPU por quadro num desktop), 200 KB, textura ≤ 1024 px |
 | Histórico do chat | páginas de 40 mensagens |
 
 Mudou um desses números? Atualize esta tabela no mesmo PR.

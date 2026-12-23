@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Palco da chegada do robô</title>
+<style>
+html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 35%,#efe6d8,#cbbca6);overflow:hidden}canvas{display:block}
+nav{position:fixed;right:12px;bottom:12px;display:flex;gap:8px}
+button{width:44px;height:44px;border:0;border-radius:50%;background:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px #0004}
+svg{width:22px;height:22px;stroke:#222;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</head>
+<body>
+<!-- Dev only: the companion's entrance (tube, loose parts, cloth cloak,
+     reveal) on its own, with the home's lights and front camera, to check it
+     without the Flask app (it also runs from a static copy of the repository,
+     as the imports are relative). Not linked from the site. The button plays
+     it again; the first tap also turns the sound on. -->
+<nav>
+ <button id="again" aria-label="De novo"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/></svg></button>
+</nav>
+<script type="module">
+import * as T from '../static/vendor/three.module.min.js';
+import {createSceneArt} from '../static/js/scene-art.js';
+import {createCompanionBot,poseCompanion} from '../static/js/companion-bot.js';
+import {createDeliveryChute} from '../static/js/lab-chute.js';
+import {createCloak,loadCloak} from '../static/js/companion-cloak.js';
+import {createSpawn,SPAWN_SECONDS} from '../static/js/companion-spawn.js';
+import {createCompanionAudio} from '../static/js/home-audio.js';
+
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;document.body.append(renderer.domElement);
+const world=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.1,160),art=createSceneArt();
+// The home's lights (home-scene.js).
+const key=new T.DirectionalLight('#fff3e5',3.4),fill=new T.DirectionalLight('#95ceff',2.2),rim=new T.DirectionalLight('#79c6ff',3);
+key.position.set(-3,5,4);fill.position.set(4,2,1);rim.position.set(1,3,-4);world.add(new T.HemisphereLight('#e3f4ff','#536775',1.9),key,fill,rim);
+const rig=createCompanionBot(art,{});rig.root.rotation.y=.12;world.add(rig.root);
+const chute=createDeliveryChute(world,art,{height:8,radius:.8});
+const cloak=createCloak(rig,await loadCloak(),{});
+const looseArms=rig.arms.map(arm=>{const mesh=new T.Mesh(arm.mesh.geometry,arm.mesh.material);mesh.morphTargetInfluences[0]=0;world.add(mesh);return mesh;});
+const audio=createCompanionAudio();
+let spawn,start=0,time=0;
+function play(){for(const mesh of looseArms)mesh.visible=false;cloak.group.visible=false;rig.root.position.set(0,0,0);spawn=createSpawn({rig,chute,cloak,looseArms,home:new T.Vector3(),onCue:(kind,pitch)=>audio.ui(kind,{pitch})});start=time;}
+document.getElementById('again').onclick=play;
+// The home's front framing (home-scene.js applyResize).
+function resize(){
+ const width=innerWidth,height=innerHeight,stage=Math.max(height*.35,height-98),span=width<600?5.4:5.6,aim=span/2-.13;
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(width,height);
+ camera.fov=T.MathUtils.radToDeg(2*Math.atan(span/(2*Math.hypot(7,.6))));camera.aspect=width/stage;camera.setViewOffset(width,stage,0,0,width,height);
+ camera.position.set(.45,aim+.6,7);camera.lookAt(0,aim,0);camera.updateProjectionMatrix();
+}
+addEventListener('resize',resize);resize();
+const clock=new T.Clock();play();
+renderer.setAnimationLoop(()=>{
+ const dt=Math.min(clock.getDelta(),.06);time+=dt;const age=time-start;
+ poseCompanion(rig,time,dt,{});rig.root.rotation.set(0,.12,0);
+ if(spawn&&age<SPAWN_SECONDS)spawn.update(age);
+ else{if(spawn){spawn.finish();spawn=null;}rig.root.position.y=Math.sin(time*1.65)*.045;cloak.glow=rig.face.power;}
+ rig.root.updateMatrixWorld(true);
+ if(cloak.group.visible&&rig.root.visible)cloak.update(dt,{floor:0,arms:looseArms.filter(mesh=>mesh.visible)});
+ renderer.render(world,camera);
+});
+</script>
+</body>
+</html>

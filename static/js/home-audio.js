@@ -97,6 +97,23 @@ export function createCompanionAudio(onState){
   loading(at,p){for(let i=0;i<8;i++)blip(at+i*.06,(i%2?1800:600)*p,(i%2?1800:600)*p,.05,.25,'square',true);grit(at,.5,'bandpass',2400,.6,1.2);},
   bad(at,p){grit(at,.9,'highpass',1800,.5,2.2);blip(at,330*p,55*p,.9,.7,'sawtooth',true);},
   good(at,p){[523,659,784,1047,1319].forEach((f,i)=>blip(at+i*.09,f*p,f*p,.14,.45,'square',true));},
+  // The companion's entrance: the tube's whoosh and heavy CLANK, the THOOMP
+  // of each part it spits, the ball's poc and the arms' toc as they bounce,
+  // the cloak's fwoosh and soft plop, the tube zipping away, cloth rustling
+  // over a low charging hum, then ZAP-BEEP and a short open-fifth chord.
+  tubeWhoosh(at,p){grit(at,.42,'bandpass',650*p,.6,2.2);blip(at,240*p,90*p,.4,.35,'sawtooth',true);},
+  tubeClank(at,p){blip(at,190*p,62*p,.3,1,'square',true);grit(at,.07,'bandpass',2300*p,1.4,4);[1240,1873,2611].forEach((f,i)=>blip(at+.004,f*p,f*p*.985,.5-i*.12,.32-i*.08,'triangle'));},
+  spit(at,p){blip(at,115*p,42*p,.24,1);grit(at,.14,'lowpass',520*p,.8,3.8);},
+  poc(at,p){blip(at,430*p,250*p,.07,.85,'triangle');grit(at,.024,'bandpass',1900*p,1.4,2.6);},
+  toc(at,p){blip(at,980*p,760*p,.035,.5,'square',true);grit(at,.014,'bandpass',3300*p,2,2.4);},
+  cloakFwoosh(at,p){grit(at,.75,'bandpass',520*p,.5,1.6);grit(at+.1,.5,'highpass',2100,.5,.6);},
+  cloakPlop(at,p){grit(at,.16,'lowpass',360*p,.7,3.2);blip(at,140*p,72*p,.12,.45);},
+  tubeZip(at,p){blip(at,260*p,1900*p,.3,.35,'sawtooth',true);grit(at,.26,'highpass',2600,.7,1.4);},
+  rustle(at,p){for(let i=0;i<9;i++)grit(at+i*.23+Math.random()*.08,.28+Math.random()*.12,'bandpass',(800+Math.random()*700)*p,.6,1.3);},
+  hum(at,p){const tone=context.createOscillator(),filter=context.createBiquadFilter(),volume=context.createGain();tone.type='sawtooth';tone.frequency.setValueAtTime(52*p,at);tone.frequency.linearRampToValueAtTime(74*p,at+2.3);filter.type='lowpass';filter.frequency.setValueAtTime(220,at);filter.frequency.linearRampToValueAtTime(520,at+2.3);
+   volume.gain.setValueAtTime(0,at);volume.gain.linearRampToValueAtTime(.55,at+2.1);volume.gain.exponentialRampToValueAtTime(.0001,at+2.45);tone.connect(filter).connect(volume).connect(uiOut);tone.onended=()=>{tone.disconnect();filter.disconnect();volume.disconnect();};tone.start(at);tone.stop(at+2.5);},
+  zap(at,p){grit(at,.08,'highpass',3200,.7,3.4);blip(at,2600*p,520*p,.07,.55,'square',true);blip(at+.07,1568*p,1568*p,.13,.5,'square',true);},
+  chord(at,p){[146.8,220,293.7,440].forEach((f,i)=>{blip(at+i*.012,f*p,f*p*.995,1.3,.32,'triangle');blip(at+i*.012,f*2*p,f*2*p,.9,.08,'square',true);});blip(at+.18,587.3*p,587.3*p,.9,.16);},
   key(at,p){const pitch=p*(.9+Math.random()*.25);grit(at,.012+Math.random()*.01,'bandpass',(2500+Math.random()*1600)*pitch,1.5,3);blip(at,160*pitch,90*pitch,.022,.4,'sine',true);},
  };
  function playUi(kind,pitch,delay){

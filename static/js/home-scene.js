@@ -1,6 +1,8 @@
 import * as T from '../vendor/three.module.min.js';
 import {createCompanionBot,poseCompanion} from './companion-bot.js';
 import {createDeliveryChute} from './lab-chute.js';
+import {createCloak,loadCloak} from './companion-cloak.js';
+import {createSpawn,SPAWN_SECONDS} from './companion-spawn.js';
 import {updateNature} from './nature-motion.js';
 import {createSceneArt} from './scene-art.js';
 import {createHomeNavigation,allowedPosition} from './home-navigation.js';
@@ -26,7 +28,7 @@ const smooth=p=>{p=Math.max(0,Math.min(1,p));return p*p*(3-2*p);};
 // hops HOP high on its way in.
 const PORTAL_Y=1.95,HOP=1.05,GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=new T.Vector3(0,1,0);
 
-export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear}={}){
+export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,onSpawnCue}={}){
  // Nintendo 64 era textures with smooth edges: MSAA is nearly free on the
  // tile-based GPUs of phones, so it stays on unless the browser draws in
  // software (no GPU, or test runners), where it would cost every frame.
@@ -50,7 +52,13 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  const rig=createCompanionBot(art,{reduced:()=>reducedMotion.matches});rig.root.name='sato-companion';rig.root.rotation.y=.12;rig.root.visible=false;world.add(rig.root);
  const performer=createMimicPerformer(rig);
- const chute=createDeliveryChute(world,art,{height:8,radius:1.08});chute.visible=false;
+ const chute=createDeliveryChute(world,art,{height:8,radius:.8});chute.visible=false;
+ // The cloak is cloth (companion-cloak.js); without its model the robot
+ // still arrives, bare.
+ const cloak=await loadCloak().then(model=>createCloak(rig,model,{reduced:()=>reducedMotion.matches})).catch(error=>{console.warn('Cloak unavailable',error);return null;});
+ if(cloak)cloak.group.visible=false;
+ // During the entrance the arms fall out of the tube as loose parts.
+ const looseArms=rig.arms.map(arm=>{const mesh=new T.Mesh(arm.mesh.geometry,arm.mesh.material);mesh.name='loose-arm';mesh.morphTargetInfluences[0]=0;mesh.visible=false;world.add(mesh);return mesh;});
  const reduced=reducedMotion,sets=new Map(),pendingSets=new Map();
  let width=1,height=1,frame=0,last=0,time=0,speakingUntil=0,reaction=null,disposed=false,lookYaw=0,body,resizePending=true;
  let bufferWidth=0,bufferHeight=0,lookPitch=0,frontFov=42,transition=null,pixelScale=1,near=null,game=null,leaving=null,homing=null,exploreAfter=false;
@@ -227,30 +235,21 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function arrive(){
   if(arrivalPromise)return arrivalPromise;
   arrivalPromise=new Promise(resolve=>{arrivalResolve=resolve;});rig.root.visible=true;
-  if(reduced.matches){stage('settled');arrivalResolve();return arrivalPromise;}
-  arrival={at:time};chute.visible=true;stage('tube');return arrivalPromise;
+  if(reduced.matches){if(cloak){cloak.group.visible=true;cloak.wear();}stage('settled');arrivalResolve();return arrivalPromise;}
+  const home=rig.root.position.clone().setY(0);
+  arrival={at:time,spawn:createSpawn({rig,chute,cloak,looseArms,home,onCue:onSpawnCue})};chute.visible=true;stage('tube');return arrivalPromise;
  }
  function arrivalPose(){
-  const age=time-arrival.at;chute.position.y=3.05+5*(1-smooth(age/1.85));
-  // Arms fold while still hidden, so the first visible frame in the tube is already tucked.
-  if(age<1.85){rig.root.visible=false;rig.gesture('tuck');return;}
-  rig.root.visible=true;
-  if(age<2.6){
-   stage('fall');rig.face.mood('wide',.9);const p=(age-1.85)/.75;rig.root.position.y=3.05*(1-p*p);rig.root.rotation.z=-.25*p;rig.root.rotation.y=.12+.25*Math.sin(p*Math.PI);
-   // Unfold only after the entire shell clears the mouth; never widen inside it.
-   const clearance=smooth((3.05-(rig.root.position.y+1.84))/.65);
-   rig.root.rotation.z=-.18*clearance;
-   rig.gesture('tuck');
-  }else if(age<3.35){
-   stage('ouch');const p=smooth((age-2.6)/.75);rig.root.position.y=-.05;rig.hips.position.y=.42;rig.root.rotation.z=-.18*(1-p);rig.spine.rotation.x=.18;rig.face.mood('ouch',.8);rig.spine.rotation.z=-.13;
-   rig.gesture('up');
-   for(const leg of rig.legs){leg.upper.rotation.x=-.7;leg.lower.rotation.x=1.05;leg.ankle.rotation.x=-.35;}
-  }else if(age<4.6){
-   if(container.dataset.arrival!=='rise')rig.face.mood('happy',1.4);stage('rise');const p=smooth((age-3.35)/1.25),crouch=1-p;rig.root.position.y=-.05*crouch;rig.hips.position.y=.54-.12*crouch;rig.spine.rotation.x=.18*crouch;rig.spine.rotation.z=-.13*crouch;
-   for(const leg of rig.legs){leg.upper.rotation.x=-.7*crouch;leg.lower.rotation.x=1.05*crouch;leg.ankle.rotation.x=-.35*crouch;}
-   rig.gesture('sides');
-  }else{arrival=null;chute.visible=false;stage('settled');arrivalResolve?.();setTimeout(preload,2500);return;}
-  if(age>2.65)chute.position.y=3.05+5*smooth((age-2.65)/1.9);
+  const age=time-arrival.at;
+  if(age>=SPAWN_SECONDS){arrival.spawn.finish();arrival=null;stage('settled');arrivalResolve?.();setTimeout(preload,2500);return;}
+  stage(arrival.spawn.update(age));
+ }
+ // The cloak follows the robot every frame, and the LED eyes light its hood.
+ function dressCloak(dt){
+  if(!cloak||!cloak.group.visible||!rig.root.visible)return;
+  if(!arrival)cloak.glow=rig.face.power;
+  const floor=sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0;
+  rig.root.updateMatrixWorld(true);cloak.update(dt,{floor,arms:arrival?looseArms.filter(mesh=>mesh.visible):null});
  }
  function pose(dt){
   // While exploring, the LED eyes lead into the travel direction.
@@ -467,6 +466,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
    else slowWindows=fastWindows=0;
   }
   if(!game&&!leaving)blend.restore=blendCamera();
+  dressCloak(dt);
   aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0});
   warmStep();drawPortal();
   renderer.render(world,camera);report();
@@ -540,7 +540,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function look(event){if(navigation.active||event.target.closest('dialog'))return;const bounds=container.getBoundingClientRect(),head=project(0,1.2,.4);lookYaw=T.MathUtils.clamp((event.clientX-bounds.left-head.x)/Math.max(100,bounds.width*.4),-.3,.3);lookPitch=T.MathUtils.clamp((head.y-event.clientY+bounds.top)/Math.max(100,bounds.height*.4),-.3,.3);rig.face.look(lookYaw/.3,lookPitch/.3);}
  function disposeSet(set){for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
- onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,chute,portal.group,revealFloor,orb),world.fog);rig.root.visible=false;chute.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
+ onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;if(cloak)cloak.group.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,chute,portal.group,revealFloor,orb,...looseArms),world.fog);rig.root.visible=false;chute.visible=false;if(cloak)cloak.group.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
  return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get leaving(){return !!(leaving||homing);},get near(){return near;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;if(leaving||homing){exploreAfter=!!value;return !!value;}return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
   stopMimic();disposed=true;stopGame();settleExit();rig.face.dispose();arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});

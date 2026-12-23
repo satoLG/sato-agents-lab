@@ -2,7 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 
 // The reception and companion share this open delivery tube and its blue collar.
 export function createDeliveryChute(parent,art,{height=8,radius=.7}={}){
- const {mesh,box,ring,mat,glow}=art,root=new T.Group();root.name='gateway-ceiling-parcel-chute';parent.add(root);
+ const {mesh,box,ring,mat,glow}=art,root=new T.Group();root.name='gateway-ceiling-parcel-chute';root.userData.radius=radius;parent.add(root);
  const shell=mat('#647e8e',.65,.34);
  mesh(root,new T.CylinderGeometry(radius,radius,height,32,1,true),shell,0,height/2,0);
  const inside=mat('#263c4d',.5,.5).clone();inside.side=T.BackSide;

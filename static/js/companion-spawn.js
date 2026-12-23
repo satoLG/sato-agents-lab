@@ -1,0 +1,128 @@
+import * as T from '../vendor/three.module.min.js';
+
+// The companion's entrance, about ten seconds, on a fixed camera:
+// 1. tube (0-1.4 s): the delivery tube drops in, overshoots and locks: CLANK.
+// 2. drop (1.4-3.6 s): it shudders and spits out the ball and the two arms,
+//    loose parts that fall, bounce and roll; the ball spins to a stop facing
+//    the camera, its visor dark, the arms beside it.
+// 3. cloak (3.6-5.3 s): after a beat, the tube lets the cloak go. It glides
+//    down and covers everything (cloth, see companion-cloak.js), and the tube
+//    zips away.
+// 4. rise (5.3-7.6 s): the pile jolts, the ball floats up inside the cloth
+//    until the hood sits on it facing the camera, the robe pours down, and the
+//    arms slide out in front.
+// 5. reveal (7.6 s on): a still beat, the hem swaying, then the LED eyes come
+//    on at once: ZAP-BEEP, and a short chord.
+// Everything but the cloth is scripted, so it ends the same way every time.
+// The scene calls update(age) every frame after the robot's own pose; the
+// companion's home spot is home (its root position at rest).
+
+export const SPAWN_STAGES=[['tube',0],['drop',1.4],['cloak',3.6],['rise',5.3],['reveal',7.6],['settled',9.6]];
+export const SPAWN_SECONDS=9.6;
+const MOUTH=3.05,BALL=.54,REST_BALL=1.2,G=9.8;
+const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+
+// Height of something dropped at y0 with downward speed v0, bouncing on a
+// floor with restitution e; t seconds after release. Also the impact times.
+export function bounceTrack({y0,v0,floor,e,stop=.35}){
+ const segments=[];let y=y0,v=-v0,start=0;
+ for(let n=0;n<12;n++){
+  const impact=Math.sqrt(v*v+2*G*(y-floor)),tau=(v+impact)/G;
+  segments.push({start,y,v,end:start+tau});start+=tau;v=impact*e;y=floor;if(v<stop)break;
+ }
+ const impacts=segments.map((s,i)=>({at:s.end,speed:i?segments[i].v:v0}));
+ return {impacts,settle:start,at(t){if(t>=start)return floor;for(const s of segments)if(t<s.end){const d=t-s.start;return s.y+s.v*d-G*d*d/2;}return floor;}};
+}
+// An angle that spins at w0 and slows evenly to stop at `final` after `length` seconds.
+const spinDown=(t,length,w0,final)=>{const s=Math.max(0,length-t);return final+w0*s*s/(2*length);};
+
+export function createSpawn({rig,chute,cloak,looseArms,home,onCue}){
+ const ballTrack=bounceTrack({y0:MOUTH+.15,v0:2.6,floor:BALL,e:.42});
+ const armTracks=[-1,1].map(side=>({side,release:side<0?1.92:2.12,track:bounceTrack({y0:MOUTH-.05,v0:1.2,floor:.07,e:.36,stop:.5}),
+  out:side*(.5+(side>0?.03:0)),forward:side<0?.1:.16,spin:side*13,final:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(side*.42,0,1).normalize())}));
+ const BALL_OUT=1.6,CLOAK_DROP=4.0,STIR=5.45,RISE=[5.85,7.45],ATTACH=[5.95,7.3],ARMS=[6.25,7.4],EYES=8.0;
+ // Sound cues: the scene plays them; offsets follow the parts' own impacts.
+ const cues=[['tubeWhoosh',0],['tubeClank',.5],['spit',BALL_OUT],['spit',1.9],['spit',2.1],
+  ...ballTrack.impacts.slice(0,4).map((hit,i)=>['poc',BALL_OUT+hit.at,1-i*.12]),
+  ...armTracks.flatMap(arm=>arm.track.impacts.slice(0,3).map((hit,i)=>['toc',arm.release+hit.at,1.1+arm.side*.06-i*.08])),
+  ['cloakFwoosh',CLOAK_DROP+.05],['cloakPlop',CLOAK_DROP+.95],['tubeZip',4.75],['rustle',STIR],['hum',STIR+.15],['zap',EYES],['chord',EYES+.08]]
+  .map(([kind,at,pitch=1])=>({kind,at,pitch,done:false})).sort((a,b)=>a.at-b.at);
+ const ball=new T.Vector3(),q=new T.Quaternion(),spin=new T.Quaternion(),axis=new T.Vector3(),from=new T.Vector3(),to=new T.Vector3(),fromQ=new T.Quaternion(),toQ=new T.Quaternion();
+ let dropped=false,swapped=false;
+ const loosePose=(arm,age,i)=>{
+  const mesh=looseArms[i],t=age-arm.release;
+  if(t<0){mesh.visible=false;return;}
+  mesh.visible=true;
+  const drift=1-Math.exp(-t/.36),settle=arm.track.settle+.25;
+  mesh.position.set(home.x+arm.side*.05+arm.out*drift,home.y+arm.track.at(t),home.z+arm.forward*drift);
+  axis.set(.3,.2,1).normalize();spin.setFromAxisAngle(axis,spinDown(t,settle,arm.spin,0));
+  mesh.quaternion.copy(arm.final).multiply(spin);
+ };
+ return {
+  cues,
+  stage(age){let name='tube';for(const [stage,at] of SPAWN_STAGES)if(age>=at)name=stage;return name;},
+  update(age){
+   for(const cue of cues)if(!cue.done&&age>=cue.at){cue.done=true;onCue?.(cue.kind,cue.pitch);}
+   // The tube: in with an overshoot, a shudder for each part it spits, then away.
+   let tubeY=MOUTH+5,tubeX=0;
+   if(age<.5)tubeY=MOUTH+5*(1-(age/.5)**2);
+   else if(age<.9){const p=(age-.5)/.4;tubeY=MOUTH-.14*Math.sin(p*Math.PI)*Math.exp(-p*2.2);}
+   else tubeY=MOUTH;
+   for(const at of [1.42,BALL_OUT-.04,1.88,2.08])if(age>at&&age<at+.18){const p=(age-at)/.18;tubeY+=.035*Math.sin(p*Math.PI*3)*(1-p);tubeX+=.025*Math.sin(p*Math.PI*5)*(1-p);}
+   if(age>3.78&&age<CLOAK_DROP){const p=(age-3.78)/.22;tubeY+=.03*Math.sin(p*Math.PI*2);}
+   if(age>4.75)tubeY=MOUTH+6*smooth(4.75,5.3,age)**1.6;
+   chute.position.set(home.x+tubeX,tubeY,home.z);chute.visible=age<5.3;
+
+   // The ball: hidden in the tube, then loose; its centre and its spin.
+   const t=age-BALL_OUT;rig.root.visible=t>=0;
+   let yaw=0,roll=0,pitch=0;
+   if(t<0)ball.set(home.x,MOUTH+.8,home.z);
+   else if(age<STIR){
+    ball.set(home.x+.05*Math.min(1,t/.8),home.y+ballTrack.at(t),home.z+.06*Math.min(1,t/.8));
+    const length=Math.min(ballTrack.settle+.3,1.75);yaw=spinDown(t,length,9,0);
+    // Clumsy rolling: it rocks on the floor and the rocking dies out.
+    const rock=Math.exp(-Math.max(0,t-.3)*1.6);roll=Math.sin(t*8.5)*.55*rock;pitch=-.25*rock*Math.sin(t*6+1);
+   }else{
+    const jolt=age<5.8?.07*Math.sin(smooth(STIR,5.8,age)*Math.PI):0,rise=smooth(RISE[0],RISE[1],age);
+    // Settling into the usual hover as it arrives.
+    const hover=Math.sin(age*1.65)*.035*smooth(RISE[1]-.4,RISE[1]+.4,age);
+    ball.set(home.x+.05*(1-rise),home.y+BALL+jolt+(REST_BALL-BALL)*rise+hover,home.z+.06*(1-rise));
+    roll=Math.sin(age*3)*.05*(1-rise);
+   }
+   // The root carries the ball's centre (hips .54 + spine .66 above it).
+   rig.hips.position.y=.54;rig.root.position.set(ball.x,ball.y-REST_BALL,ball.z);
+   rig.spine.rotation.set(pitch,yaw,roll);
+   // The robot's own arms wait hidden in the front pose; loose ones play.
+   if(!swapped){for(const arm of rig.arms)arm.mesh.visible=false;rig.gesture('front');}
+   if(age<ARMS[0])armTracks.forEach((arm,i)=>loosePose(arm,age,i));
+   else if(!swapped){
+    // They slide in under the cloth and come out in front, onto the pose.
+    const p=smooth(ARMS[0],ARMS[1],age);
+    armTracks.forEach((arm,i)=>{
+     loosePose(arm,ARMS[0],i);const mesh=looseArms[i];from.copy(mesh.position);fromQ.copy(mesh.quaternion);
+     rig.root.updateMatrixWorld(true);rig.arms[i].mesh.getWorldPosition(to);rig.arms[i].mesh.getWorldQuaternion(toQ);
+     mesh.position.lerpVectors(from,to,p);mesh.position.y+=Math.sin(p*Math.PI)*-.04;mesh.quaternion.slerpQuaternions(fromQ,toQ,smooth(.25,1,p));
+    });
+    if(age>=ARMS[1]){swapped=true;for(const mesh of looseArms)mesh.visible=false;for(const arm of rig.arms)arm.mesh.visible=true;rig.gesture('front',3.5);}
+   }
+
+   // The cloak: let go from the mouth, then worn as the ball rises.
+   if(cloak){
+    if(!dropped&&age>=CLOAK_DROP){dropped=true;cloak.group.visible=true;cloak.drop(new T.Vector3(home.x,MOUTH,home.z),{radius:(chute.userData.radius||.78)-.05,turn:-1.9,limp:.08});}
+    if(!dropped)cloak.group.visible=false;
+    if(age>4.75)cloak.tube=null;
+    // Fabric settles quickly into a still pile, then flows when it rises.
+    if(dropped){cloak.air=age<STIR?.94:.985;cloak.limp=.08+.92*smooth(RISE[0],RISE[1],age);}
+    cloak.attach=Math.pow(smooth(ATTACH[0],ATTACH[1],age),1.4);
+   }
+   // Eyes off until the reveal, then on at once with a flicker.
+   const e=age-EYES,power=e<0?0:e<.05?1:e<.1?.2:e<.14?1:1;
+   rig.face.setPower(age>=SPAWN_SECONDS?null:power);if(cloak)cloak.glow=power;
+   return this.stage(age);
+  },
+  finish(){
+   for(const mesh of looseArms)mesh.visible=false;for(const arm of rig.arms)arm.mesh.visible=true;
+   rig.face.setPower(null);chute.visible=false;if(cloak){cloak.group.visible=true;cloak.tube=null;cloak.attach=1;cloak.air=.985;cloak.glow=1;}
+  },
+ };
+}

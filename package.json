@@ -9,7 +9,8 @@
     "build:typewriter": "node tools/build-typewriter.mjs",
     "build:chat-markdown": "node tools/build-chat-markdown.mjs",
     "build:joint": "node tools/build-joint.mjs",
-    "build:room-furniture": "node tools/blender/build-room-furniture.mjs"
+    "build:room-furniture": "node tools/blender/build-room-furniture.mjs",
+    "build:companion-cloak": "node tools/blender/build-companion-cloak.mjs"
   },
   "devDependencies": {
     "@joint/core": "4.3.4",
