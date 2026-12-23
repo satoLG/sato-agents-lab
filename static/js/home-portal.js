@@ -57,39 +57,54 @@ void main(){
  rimBelow.material.uniforms={...uniforms,uFloor:{value:-1e3},uCeil:uniforms.uFloor,uOn:below};rimBelow.material.depthTest=false;
  rimBelow.name='portal-rim-below';rimBelow.position.z=.02;rimBelow.renderOrder=21;group.add(rimBelow);
 
- // Where the strike lands, space cracks like glass: jagged lines run out
- // from the point of impact (uOrigin) towards the corners of the torn hole,
- // with a few branches and a ring of short cracks around the hit, and a
- // shock wave spreads from it. uTear grows the cracks, uFade dims them as the
- // rift swallows them; uAge is the time since the hit. Only outside the hole.
+ // Where the strike lands, the wall of space breaks like thick glass: a few
+ // heavy cracks run out from the point of impact (uOrigin) in straight,
+ // broken segments, with rings of shorter cracks round the hit, the space
+ // round it dulled as if bruised, and a shock wave spreading from it. Inside
+ // the torn hole a dark band along its edge gives the wall its thickness.
+ // uTear grows the cracks, uFade dims them once the rift takes them in; uAge
+ // is the time since the hit. Drawn over (not added to) what is behind, so
+ // the cracks can be dark as well as bright.
  const crackUniforms={...uniforms,uOrigin:{value:new T.Vector2()},uFade:{value:0},uAge:{value:0}};
- const crack=new T.Mesh(new T.PlaneGeometry(11,11),new T.ShaderMaterial({uniforms:crackUniforms,vertexShader:planeVertex,transparent:true,depthWrite:false,blending:T.AdditiveBlending,premultipliedAlpha:true,toneMapped:false,fragmentShader:shape+`
+ const crack=new T.Mesh(new T.PlaneGeometry(11,11),new T.ShaderMaterial({uniforms:crackUniforms,vertexShader:planeVertex,transparent:true,depthWrite:false,premultipliedAlpha:true,toneMapped:false,fragmentShader:shape+`
 uniform vec2 uOrigin;uniform float uFade,uAge;
-// Linear value noise: straight segments with sharp turns, like a crack.
-float zig(float x,float k){float i=floor(x);return mix(hash(vec2(i,k)),hash(vec2(i+1.,k)),x-i)-.5;}
-float line(vec2 p,float angle,float len,float k){
- vec2 u=vec2(cos(angle),sin(angle));float t=dot(p,u);if(t<0.||t>len)return 0.;
- float s=dot(p,vec2(-u.y,u.x))-zig(t*2.6,k)*.34*min(t,1.)-zig(t*9.,k+3.)*.06,d=abs(s),w=mix(.026,.004,t/len);
- return smoothstep(w,w*.3,d)*(1.-.6*t/len)+exp(-d*34.)*.32*(1.-t/len);
-}
+float segment(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.));}
 void main(){
- if(uFade<.002||rift(vPlane)<0.)discard;
- vec2 p=vPlane-uOrigin;float lit=0.;
- for(float i=0.;i<SHARDS;i++){
-  float angle=(i+.5*hash(vec2(i,9.)))/SHARDS*6.2831853-3.14159265,h=hash(vec2(i,2.)),len=(1.2+2.*h)*uTear;
-  lit+=line(p,angle,len,i);
-  // A branch from partway along, at a slant.
-  float at=len*(.3+.35*hash(vec2(i,5.))),bend=(hash(vec2(i,7.))<.5?-1.:1.)*(.45+.4*h);
-  vec2 u=vec2(cos(angle),sin(angle));lit+=.8*line(p-u*at,angle+bend,len*.45,i+20.);
+ if(uFade<.002)discard;
+ float h=rift(vPlane);vec2 p=vPlane-uOrigin;float r=length(p);
+ const vec3 DARK=vec3(.01,.025,.07);
+ if(h<0.){
+  // The broken wall's thickness, just inside the hole's edge.
+  float band=1.-smoothstep(0.,.16+.1*uJag,-h),a=band*.82*uFade;
+  gl_FragColor=vec4(mix(DARK,${CYAN}*.5,smoothstep(.035,0.,-h)*.5)*a,a);return;
  }
- // The ring of short cracks round the hit.
- float r=length(p),a=atan(p.y,p.x),ring=.42+zig(a*3.2,31.)*.16;
- lit+=smoothstep(.02,.006,abs(r-ring*uTear))*step(.2,hash(vec2(floor(a*3.2),33.)))*.9;
- lit*=uFade*(.85+.15*sin(uTime*40.+r*9.));
- float wave=exp(-pow((r-uAge*6.5)*9.,2.))*exp(-uAge*4.5)*.6;
- float alpha=min(1.6,lit)+wave;
- vec3 color=mix(${DEEP},mix(${CYAN},vec3(1.),.7),clamp(lit,0.,1.));
- gl_FragColor=vec4(color*alpha,alpha);
+ // Distance to the nearest crack, in units of its own width.
+ float c=1e3;
+ for(float i=0.;i<SHARDS;i++){
+  float angle=(i+.5*hash(vec2(i,9.)))/SHARDS*6.2831853-3.14159265,len=(1.2+1.5*hash(vec2(i,2.)))*uTear;
+  vec2 a=vec2(0.),fork=vec2(0.);float forkAngle=0.;
+  for(float j=0.;j<3.;j++){
+   angle+=(hash(vec2(i,j+11.))-.5)*.75;vec2 b=a+vec2(cos(angle),sin(angle))*len/3.;
+   c=min(c,segment(p,a,b)/mix(.055,.014,(j+.5)/3.));
+   if(j==0.){fork=b;forkAngle=angle+(hash(vec2(i,30.))<.5?-1.:1.)*(.5+.4*hash(vec2(i,31.)));}
+   a=b;
+  }
+  // A thinner crack forks off where the first piece ends.
+  vec2 f=fork+vec2(cos(forkAngle),sin(forkAngle))*len*.22,g=f+vec2(cos(forkAngle+.3),sin(forkAngle+.3))*len*.16;
+  c=min(c,min(segment(p,fork,f)/.022,segment(p,f,g)/.012));
+ }
+ // Rings of shorter cracks round the hit, broken into a few arcs.
+ float a=atan(p.y,p.x),cell=floor((a+3.14159265)/6.2831853*11.);
+ for(float k=0.;k<2.;k++){
+  float ring=(.34+.42*k)*uTear*(1.+.12*(hash(vec2(cell,k+40.))-.5)),keep=step(.3,hash(vec2(cell,k+50.)));
+  c=min(c,mix(1e3,abs(r-ring)/.016,keep));
+ }
+ float core=smoothstep(1.,.35,c),edge=smoothstep(2.8,1.,c)-core,halo=exp(-c*.35);
+ // The space round the hit, dulled.
+ float bruise=(1.-smoothstep(.2,1.,r/max(uTear,.01)))*.22;
+ float alpha=max(core,edge*.7+bruise),wave=exp(-pow((r-uAge*5.5)*7.,2.))*exp(-uAge*3.5);
+ vec3 color=DARK*(edge*.7+bruise)+mix(${CYAN},vec3(1.),.65)*core+${DEEP}*halo*.25+${CYAN}*wave*.7;
+ gl_FragColor=vec4(color,alpha)*uFade;
 }`}));
  crack.name='portal-crack';crack.position.z=.03;crack.renderOrder=22;group.add(crack);
  const screen=new T.BufferGeometry();screen.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));

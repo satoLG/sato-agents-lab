@@ -33,7 +33,7 @@ const PORTAL_Y=1.95,HOP=1.05,GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=n
 // the instant it lands, IMPACT up from the ground, as the robot LUNGEs in.
 // It strikes half turned (TWIST from facing the rift), almost in profile, so
 // the ball held out in front of it and the spot it hits stay in view.
-const TWIST=.85,GATHER=1.15,WIND=.36,THRUST=.13,IMPACT=1.5,LUNGE=.22;
+const TWIST=.85,GATHER=1.5,WIND=.36,THRUST=.13,IMPACT=1.5,LUNGE=.22;
 
 export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,onSpawnCue}={}){
  // Nintendo 64 era textures with smooth edges: MSAA is nearly free on the
@@ -127,17 +127,19 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(!strike){
    // Exploring, the robot turns to the camera where it stands; the camera stays.
    if(navigation.active){const face=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);rig.root.rotation.y+=(turnTo(rig.root.rotation.y,face)-rig.root.rotation.y)*(1-Math.exp(-dt*7));}
-   // The ball winds up from a spark to its full size, then keeps pulsing.
-   const grow=smooth(age/1.05);
-   power.hold({at:ballAt(),size:grow*(1+.06*Math.sin(age*15))+.12*smooth(age/.2),heat:.25*grow,inflow:.35+.65*grow});
+   // The ball starts as a speck and visibly grows as the energy whirls into
+   // it, reaching its full size as the gathering ends; then it keeps pulsing.
+   const grow=Math.min(1,age/(GATHER-.05)),size=.06+.94*grow*grow*(3-2*grow);
+   power.hold({at:ballAt(),size:size*(1+.05*grow*Math.sin(age*15)),heat:.25*grow,inflow:1});
    return;
   }
   const s=time-strike.at,{frame}=strike,wind=smooth(s/WIND),thrust=smooth((s-WIND)/THRUST);
   rig.root.rotation.y=strike.turnFrom+(strike.face-strike.turnFrom)*wind;
   rig.root.position.x=frame.start.x+frame.back.x*LUNGE*thrust;rig.root.position.z=frame.start.z+frame.back.z*LUNGE*thrust;
   if(s<WIND){
-   // Wound up: drawn in close to the body, a little higher, hotter.
-   power.hold({at:ballAt(1.02-.2*wind,.78+.2*wind),size:1.06+.1*wind+.05*Math.sin(s*30),heat:.25+.6*wind,inflow:1-wind*.4,spin:1+wind});
+   // Wound up: the energy is all in the ball now (no more streaks), drawn
+   // in a little, higher, hotter.
+   power.hold({at:ballAt(1.02-.2*wind,.78+.2*wind),size:1.06+.1*wind+.05*Math.sin(s*30),heat:.25+.6*wind,inflow:0,spin:1+wind});
    return;
   }
   if(!strike.from){
@@ -147,7 +149,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
    strike.to=frame.center.clone().addScaledVector(riftRight,across).setY(frame.floor+IMPACT);
    rig.gesture('strike',.9);
   }
-  power.hold({at:orbAt.lerpVectors(strike.from,strike.to,thrust),size:1.16-.1*thrust,heat:.85+.15*thrust,inflow:.5*(1-thrust),squash:thrust*thrust*.5,spin:2});
+  power.hold({at:orbAt.lerpVectors(strike.from,strike.to,thrust),size:1.16-.1*thrust,heat:.85+.15*thrust,inflow:0,squash:thrust*thrust*.5,spin:2});
  }
  // Whether the rift already spans every screen corner, using the shader's own
  // ellipse (see home-portal.js) with room for its jitter and torn rows.
@@ -398,8 +400,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // then widens evenly until it swallows the whole view; its glow softens as
   // it passes the camera. The cracks fade as the opening takes them in.
   const open=dive>0?1+dive*dive*11:opening*(1+.1*Math.sin(opening*Math.PI));
-  const tear=smooth(age/.2),jag=1-smooth((age-.06)/.72),settle=smooth(age/.75);
-  portal.set({open,time,tear,glow:1-dive*.55,jag,shift:riftShift.copy(tr.hit).multiplyScalar(1-settle),origin:tr.hit,fade:1-smooth((age-.5)/.7),age});
+  const tear=smooth(age/.12),jag=1-smooth((age-.12)/.75),settle=smooth((age-.05)/.8);
+  portal.set({open,time,tear,glow:1-dive*.55,jag,shift:riftShift.copy(tr.hit).multiplyScalar(1-settle),origin:tr.hit,fade:1-smooth((age-.8)/.5),age});
   // The ball's whirl lies flat where it hit and spins on as the hole's core,
   // growing with it, until the rift's own swirling edge takes over.
   portal.group.localToWorld(riftCore.set(riftShift.x,riftShift.y,.05));
@@ -411,7 +413,10 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   rig.root.rotation.y=tr.face+Math.PI*smooth((age-DIVE-.05)/.6);
   // Each world draws the companion while any part of it is on its side.
   tr.inNext=depth>GAP-.95;tr.inFrom=depth<GAP+.95;
-  camera.position.copy(tr.camera).addScaledVector(tr.back,DEPTH*dive);camera.position.y+=(tr.floorTo-tr.floorFrom)*dive;camera.updateMatrixWorld(true);
+  camera.position.copy(tr.camera).addScaledVector(tr.back,DEPTH*dive);camera.position.y+=(tr.floorTo-tr.floorFrom)*dive;
+  // The hit shakes the view for a moment.
+  const shake=age<.5?.07*Math.exp(-age*8):0;if(shake){camera.position.x+=shake*Math.sin(age*97);camera.position.y+=shake*.8*Math.sin(age*71+1.3);}
+  camera.updateMatrixWorld(true);
   // The cut waits until the rift fills the screen (or the very end, on an
   // unusually wide view), then reaches from just past it to beyond the camera.
   if(tr.coverAt===null&&age>=DIVE&&(riftCoversScreen(open)||age>=ARRIVE-.25))tr.coverAt=age;

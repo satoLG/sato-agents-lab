@@ -1,17 +1,17 @@
 import * as T from '../vendor/three.module.min.js';
 
-// The robot's portal power. Streaks of blue energy spiral in from all around
+// The robot's portal power. Streaks of blue energy whirl in from around it
 // and wind into a spinning ball between its hands (a whirl of lines around a
 // white core, like a rasengan). The robot turns and drives the ball into the
 // space behind it: the ball flattens into a vortex on the spot it hits, sparks
-// fly, and that spot cracks like glass (home-portal.js draws the cracks and
+// and shards of broken space fly, and that spot cracks like glass (home-portal.js draws the cracks and
 // tears the rift open along them). The vortex spins on inside the opening
 // until the rift's own swirling edge takes over.
 // Everything is additive light, drawn premultiplied like the rift's edge so
 // it also works over the transparent page of the default scenario. No light
 // is added, so no material of the scene ever recompiles for it.
 const DEEP='vec3(.13,.42,1.)',CYAN='vec3(.58,.86,.91)';
-const STREAKS=96;
+const STREAKS=64;
 const additive={transparent:true,depthWrite:false,blending:T.AdditiveBlending,premultipliedAlpha:true,toneMapped:false,fog:false};
 const billboardVertex='varying vec2 vUv;void main(){vUv=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 
@@ -58,68 +58,107 @@ void main(){
 uniform float uAmount;varying vec2 vUv;
 void main(){float r=length(vUv);if(r>1.)discard;float a=uAmount*(exp(-r*r*5.)-exp(-5.))*.35;gl_FragColor=vec4(mix(${DEEP},${CYAN},exp(-r*r*9.))*a,a);}`});
  const glow=new T.Mesh(quad,glowMaterial);glow.name='portal-glow';glow.renderOrder=20;group.add(glow);
- // Streaks: each one a ribbon facing the camera between a tail and a head,
- // widened in the vertex shader. Gathering, they spiral into the ball;
- // after the strike they fly off as sparks.
- const geometry=new T.BufferGeometry(),position=new Float32Array(STREAKS*12),other=new Float32Array(STREAKS*12),side=new Float32Array(STREAKS*4),end=new Float32Array(STREAKS*4),alpha=new Float32Array(STREAKS*4),index=[];
- for(let i=0;i<STREAKS;i++){const v=i*4;side.set([-1,1,-1,1],v);end.set([0,0,1,1],v);index.push(v,v+2,v+1,v+1,v+2,v+3);}
+ // Streaks: each one a short trail of TRAIL ribbons facing the camera,
+ // widened in the vertex shader. Gathering, they wind round and round into
+ // the ball, like water down a drain, in the plane facing the camera; after
+ // the strike they fly off as sparks.
+ const TRAIL=4,QUADS=STREAKS*TRAIL;
+ const geometry=new T.BufferGeometry(),position=new Float32Array(QUADS*12),other=new Float32Array(QUADS*12),side=new Float32Array(QUADS*4),end=new Float32Array(QUADS*4),alpha=new Float32Array(QUADS*4),index=[];
+ for(let i=0;i<QUADS;i++){const v=i*4;side.set([-1,1,-1,1],v);end.set([0,0,1,1],v);index.push(v,v+2,v+1,v+1,v+2,v+3);}
  geometry.setAttribute('position',new T.BufferAttribute(position,3).setUsage(T.DynamicDrawUsage));geometry.setAttribute('other',new T.BufferAttribute(other,3).setUsage(T.DynamicDrawUsage));
  geometry.setAttribute('side',new T.BufferAttribute(side,1));geometry.setAttribute('end',new T.BufferAttribute(end,1));geometry.setAttribute('alpha',new T.BufferAttribute(alpha,1).setUsage(T.DynamicDrawUsage));geometry.setIndex(index);
- const streaks=new T.Mesh(geometry,new T.ShaderMaterial({...additive,uniforms:{uWidth:{value:.006}},vertexShader:`
+ const streaks=new T.Mesh(geometry,new T.ShaderMaterial({...additive,uniforms:{uWidth:{value:.007}},vertexShader:`
 attribute vec3 other;attribute float side,end,alpha;uniform float uWidth;varying float vAlpha,vEnd,vSide;
 void main(){
  vec4 a=projectionMatrix*viewMatrix*vec4(position,1.),b=projectionMatrix*viewMatrix*vec4(other,1.);
  float aspect=projectionMatrix[1][1]/projectionMatrix[0][0];
  vec2 d=(a.xy/max(a.w,1e-4)-b.xy/max(b.w,1e-4))*vec2(aspect,1.);d*=end>.5?1.:-1.;
  d=length(d)>1e-6?normalize(d):vec2(1.,0.);
- vec2 n=vec2(-d.y,d.x)*uWidth*mix(.25,1.,end)*side;a.xy+=vec2(n.x/aspect,n.y)*a.w;
+ vec2 n=vec2(-d.y,d.x)*uWidth*side;a.xy+=vec2(n.x/aspect,n.y)*a.w;
  vAlpha=alpha;vEnd=end;vSide=side;gl_Position=a;
-}`,fragmentShader:`varying float vAlpha,vEnd,vSide;void main(){float a=vAlpha*(1.-vSide*vSide)*(.25+.75*vEnd);vec3 c=mix(${DEEP},mix(${CYAN},vec3(1.),.35),vEnd);gl_FragColor=vec4(c*a,a);}`}));
+}`,fragmentShader:`varying float vAlpha,vEnd,vSide;void main(){float a=vAlpha*(1.-vSide*vSide);vec3 c=mix(${DEEP},mix(${CYAN},vec3(1.),.45),clamp(vAlpha,0.,1.));gl_FragColor=vec4(c*a,a);}`}));
  streaks.name='portal-streaks';streaks.frustumCulled=false;streaks.renderOrder=21;group.add(streaks);
- const live=Array.from({length:STREAKS},()=>({u:1,life:1,radius:1,turn:0,axis:new T.Vector3(),from:new T.Vector3(),velocity:new T.Vector3(),spark:false}));
- const head=new T.Vector3(),tail=new T.Vector3(),tmp=new T.Vector3();
- const random=()=>tmp.set(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1);
- // A point on a spiral into the centre: radius shrinks, the direction turns.
- function spiral(s,u,center,out){
-  const r=s.radius*Math.pow(1-u,1.7),angle=s.turn*u,c=Math.cos(angle),n=Math.sin(angle),k=s.axis,d=s.from;
-  // Rodrigues' rotation of the start direction about the streak's axis.
-  const dot=k.x*d.x+k.y*d.y+k.z*d.z;
-  out.set(d.x*c+(k.y*d.z-k.z*d.y)*n+k.x*dot*(1-c),d.y*c+(k.z*d.x-k.x*d.z)*n+k.y*dot*(1-c),d.z*c+(k.x*d.y-k.y*d.x)*n+k.z*dot*(1-c));
-  return out.multiplyScalar(r).add(center);
+ const live=Array.from({length:STREAKS},()=>({u:1,life:1,radius:1,turn:0,angle:0,depth:0,from:new T.Vector3(),velocity:new T.Vector3(),spark:false}));
+ const head=new T.Vector3(),tail=new T.Vector3(),across=new T.Vector3(),upward=new T.Vector3(),view=new T.Vector3(0,0,1);
+ // A point on the spiral into the centre, in the plane facing the camera:
+ // the radius shrinks while the angle keeps turning, faster near the end.
+ function spiral(s,u,out){
+  const r=s.radius*Math.pow(1-u,1.25),angle=s.angle+s.turn*(u+u*u)*.5;
+  return out.copy(state.center).addScaledVector(across,Math.cos(angle)*r).addScaledVector(upward,Math.sin(angle)*r*.85).addScaledVector(view,s.depth*r);
  }
- function spawnInflow(s,stagger){
-  s.spark=false;s.from.copy(random()).normalize();s.from.y=s.from.y*.7+.15;s.from.normalize();
-  s.axis.copy(random()).cross(s.from).normalize();if(s.axis.lengthSq()<.5)s.axis.set(0,1,0);
-  s.radius=.75+Math.random()*1.1;s.turn=(1.6+Math.random()*2.4)*(Math.random()<.5?-1:1);s.life=.45+Math.random()*.5;s.u=stagger?Math.random():0;
+ function spawnInflow(s){
+  s.spark=false;s.angle=Math.random()*Math.PI*2;s.radius=.85+Math.random()*.9;s.depth=(Math.random()-.5)*.5;
+  // All turn the same way, like one whirlpool.
+  s.turn=7.5+Math.random()*3;s.life=.7+Math.random()*.45;s.u=0;
  }
- const state={inflow:0,center:new T.Vector3(),spread:new T.Vector3(),quaternion:new T.Quaternion()};
- function writeStreak(i,a,b,value){
-  const v=i*12;for(let k=0;k<2;k++){position.set([a.x,a.y,a.z],v+k*3);other.set([b.x,b.y,b.z],v+k*3);position.set([b.x,b.y,b.z],v+6+k*3);other.set([a.x,a.y,a.z],v+6+k*3);}
-  alpha.fill(value,i*4,i*4+4);
+ const state={inflow:0,shown:0,arrived:0,center:new T.Vector3()};
+ function writeQuad(q,a,b,value){
+  const v=q*12;for(let k=0;k<2;k++){position.set([a.x,a.y,a.z],v+k*3);other.set([b.x,b.y,b.z],v+k*3);position.set([b.x,b.y,b.z],v+6+k*3);other.set([a.x,a.y,a.z],v+6+k*3);}
+  alpha.fill(value,q*4,q*4+4);
  }
- function stepStreaks(dt){
+ const clear=i=>{for(let k=0;k<TRAIL;k++)writeQuad(i*TRAIL+k,state.center,state.center,0);};
+ function stepStreaks(dt,camera){
+  // The spiral's plane faces the camera.
+  view.copy(camera.position).sub(state.center).normalize();across.set(1,0,0).applyQuaternion(camera.quaternion);upward.crossVectors(view,across).normalize();across.crossVectors(upward,view).normalize();
+  // Streaks still on their way fade out quickly once the gathering ends.
+  state.shown=state.inflow>.01?Math.min(1,state.shown+dt*6):Math.max(0,state.shown-dt*9);
   let any=false;
   for(let i=0;i<STREAKS;i++){
    const s=live[i];
    if(s.spark){
-    s.u+=dt/s.life;if(s.u>=1){s.spark=false;s.u=1;}
-    else{const t=s.u*s.life;head.copy(s.from).addScaledVector(s.velocity,t*(1-.5*s.u));head.y-=.9*t*t;tail.copy(head).addScaledVector(s.velocity,-.045*(1-s.u));writeStreak(i,tail,head,(1-s.u)*(1-s.u)*1.3);any=true;continue;}
+    s.u+=dt/s.life;
+    if(s.u<1){const t=s.u*s.life;head.copy(s.from).addScaledVector(s.velocity,t*(1-.5*s.u));head.y-=.9*t*t;tail.copy(head).addScaledVector(s.velocity,-.05*(1-s.u));writeQuad(i*TRAIL,tail,head,(1-s.u)*(1-s.u)*1.3);for(let k=1;k<TRAIL;k++)writeQuad(i*TRAIL+k,head,head,0);any=true;continue;}
+    s.spark=false;s.u=1;
    }
-   if(s.u>=1){if(state.inflow>.02&&Math.random()<dt*14*state.inflow+.02)spawnInflow(s,false);else{writeStreak(i,state.center,state.center,0);continue;}}
-   s.u=Math.min(1,s.u+dt/s.life*(1+state.inflow));
-   spiral(s,s.u,state.center,head);spiral(s,Math.max(0,s.u-.13),state.center,tail);
-   writeStreak(i,tail,head,Math.pow(Math.sin(Math.PI*s.u),.6)*Math.min(1,state.inflow*1.4));any=true;
+   if(s.u>=1){
+    if(state.inflow>.02&&Math.random()<dt*10*state.inflow)spawnInflow(s);
+    else{clear(i);continue;}
+   }
+   if(state.shown<=0){s.u=1;clear(i);continue;}
+   s.u=Math.min(1,s.u+dt/s.life*(.7+state.inflow*.6));if(s.u>=1)state.arrived++;
+   const fade=Math.min(1,s.u*5)*Math.min(1,(1-s.u)*6)*state.shown*Math.min(1,state.inflow*1.5);
+   for(let k=0;k<TRAIL;k++){
+    spiral(s,Math.max(0,s.u-k*.045),head);spiral(s,Math.max(0,s.u-(k+1)*.045),tail);
+    writeQuad(i*TRAIL+k,tail,head,fade*(1-k/TRAIL)*1.1);
+   }
+   any=true;
   }
   geometry.attributes.position.needsUpdate=geometry.attributes.other.needsUpdate=geometry.attributes.alpha.needsUpdate=true;
   return any;
  }
- const hide=()=>{state.inflow=0;for(const s of live){s.u=1;s.spark=false;}alpha.fill(0);geometry.attributes.alpha.needsUpdate=true;group.visible=false;};
+ // Shards of broken space: thin glass triangles knocked out of the wall by
+ // the strike, dark inside with bright edges, tumbling out and falling.
+ const SHARDS=16,shardPosition=new Float32Array(SHARDS*9),shardEdge=new Float32Array(SHARDS*9),shardAlpha=new Float32Array(SHARDS*3);
+ for(let i=0;i<SHARDS;i++)shardEdge.set([1,0,0,0,1,0,0,0,1],i*9);
+ const shardGeometry=new T.BufferGeometry();shardGeometry.setAttribute('position',new T.BufferAttribute(shardPosition,3).setUsage(T.DynamicDrawUsage));shardGeometry.setAttribute('edge',new T.BufferAttribute(shardEdge,3));shardGeometry.setAttribute('alpha',new T.BufferAttribute(shardAlpha,1).setUsage(T.DynamicDrawUsage));
+ const debris=new T.Mesh(shardGeometry,new T.ShaderMaterial({transparent:true,depthWrite:false,premultipliedAlpha:true,toneMapped:false,side:T.DoubleSide,
+  vertexShader:'attribute vec3 edge;attribute float alpha;varying vec3 vEdge;varying float vAlpha;void main(){vEdge=edge;vAlpha=alpha;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
+  fragmentShader:`varying vec3 vEdge;varying float vAlpha;void main(){float e=min(vEdge.x,min(vEdge.y,vEdge.z)),rim=smoothstep(.12,.0,e);vec3 c=mix(vec3(.03,.08,.2),mix(${CYAN},vec3(1.),.6),rim);float a=vAlpha*mix(.7,1.,rim);gl_FragColor=vec4(c*a,a);}`}));
+ debris.name='portal-debris';debris.frustumCulled=false;debris.renderOrder=24;group.add(debris);
+ const pieces=Array.from({length:SHARDS},()=>({age:1,life:1,at:new T.Vector3(),velocity:new T.Vector3(),spin:new T.Vector3(),turn:new T.Quaternion(),corners:[new T.Vector3(),new T.Vector3(),new T.Vector3()]}));
+ const spinStep=new T.Quaternion(),corner=new T.Vector3(),euler=new T.Euler();
+ function stepDebris(dt){
+  let any=false;
+  pieces.forEach((piece,i)=>{
+   piece.age+=dt;const p=piece.age/piece.life;
+   if(p>=1){shardAlpha.fill(0,i*3,i*3+3);return;}
+   piece.velocity.y-=4.5*dt;piece.at.addScaledVector(piece.velocity,dt);
+   spinStep.setFromEuler(euler.set(piece.spin.x*dt,piece.spin.y*dt,piece.spin.z*dt));piece.turn.multiply(spinStep);
+   piece.corners.forEach((c,k)=>{corner.copy(c).applyQuaternion(piece.turn).add(piece.at);shardPosition.set([corner.x,corner.y,corner.z],i*9+k*3);});
+   shardAlpha.fill((1-p)*Math.min(1,piece.age*20),i*3,i*3+3);any=true;
+  });
+  shardGeometry.attributes.position.needsUpdate=shardGeometry.attributes.alpha.needsUpdate=true;
+  return any;
+ }
+ const hide=()=>{state.inflow=state.shown=0;for(const s of live){s.u=1;s.spark=false;}for(const piece of pieces)piece.age=piece.life;alpha.fill(0);shardAlpha.fill(0);geometry.attributes.alpha.needsUpdate=shardGeometry.attributes.alpha.needsUpdate=true;group.visible=false;};
  const facing=new T.Quaternion();
  return {group,
   // Gathering (or carried along): the ball at `at`, `size` 0…1, `heat` 0…1
   // as it is wound up and struck; `inflow` how strongly energy streams in.
   hold({at,size,heat=0,inflow=size,squash=0,spin=1}){
    group.visible=true;state.center.copy(at);state.inflow=inflow;
+   // Each streak that reaches the ball gives it a little kick.
+   state.kick=Math.max((state.kick||0)*.82,Math.min(1,state.arrived*.5));state.arrived=0;size*=1+.07*state.kick;
    ball.visible=size>.002;ball.position.copy(at);const big=size*1.25;ball.scale.set(big*(1+squash*.8),big*(1-squash*.55),big*(1+squash*.8));
    core.material.uniforms.uAmount.value=Math.min(1,size*1.6);shell.material.uniforms.uAmount.value=Math.min(1,size*1.3);shared.uHeat.value=heat;
    whirl.visible=size>.002;whirl.position.copy(at);whirl.scale.setScalar(.72*size*(1+heat*.25));whirlMaterial.uniforms.uAmount.value=Math.min(1,size*1.2);whirlMaterial.uniforms.uSpin.value=spin;whirl.userData.billboard=true;
@@ -128,11 +167,21 @@ void main(){
   // The strike: sparks burst from `at`, mostly along the plane of the rift
   // (its orientation `quaternion`) and a little towards the camera.
   burst(at,quaternion){
-   state.inflow=0;state.quaternion.copy(quaternion);
+   state.inflow=state.shown=0;
    live.forEach(s=>{
-    s.spark=true;s.u=0;s.life=.3+Math.random()*.45;s.from.copy(at);
-    const angle=Math.random()*Math.PI*2,speed=2.2+Math.random()*4.2;
+    s.spark=true;s.u=0;s.life=.25+Math.random()*.4;s.from.copy(at);
+    const angle=Math.random()*Math.PI*2,speed=2.5+Math.random()*4.5;
     s.velocity.set(Math.cos(angle)*speed,Math.sin(angle)*speed,(Math.random()*.9+.1)*speed*.45).applyQuaternion(quaternion);
+   });
+   // Shards break off round the hit and are thrown out, towards the camera.
+   pieces.forEach((piece,i)=>{
+    const angle=i/SHARDS*Math.PI*2+Math.random()*.4,reach=.12+Math.random()*.4,size=.12+Math.random()*.2;
+    piece.age=0;piece.life=.7+Math.random()*.6;
+    piece.at.set(Math.cos(angle)*reach,Math.sin(angle)*reach,.04).applyQuaternion(quaternion).add(at);
+    const speed=1.2+Math.random()*2.4;piece.velocity.set(Math.cos(angle)*speed,Math.sin(angle)*speed+1,1.2+Math.random()*2.6).applyQuaternion(quaternion);
+    piece.spin.set((Math.random()-.5)*14,(Math.random()-.5)*14,(Math.random()-.5)*10);piece.turn.copy(quaternion);
+    // A jagged triangle, longer from the hit outwards.
+    piece.corners[0].set(-size*.5,-size*.35,0);piece.corners[1].set(size*(.4+Math.random()*.5),-size*.2,0);piece.corners[2].set(size*(Math.random()-.3),size*(.6+Math.random()*.7),0);
    });
   },
   // After the strike: the ball is gone and its whirl lies flat on the rift,
@@ -147,8 +196,8 @@ void main(){
   step(dt,time,camera){
    if(!group.visible)return;shared.uTime.value=time;
    facing.copy(camera.quaternion);glow.quaternion.copy(facing);if(whirl.userData.billboard)whirl.quaternion.copy(facing);
-   const moving=stepStreaks(dt);streaks.visible=moving;
-   if(!moving&&!ball.visible&&!whirl.visible&&!glow.visible)group.visible=false;
+   const moving=stepStreaks(dt,camera),falling=stepDebris(dt);streaks.visible=moving;debris.visible=falling;
+   if(!moving&&!falling&&!ball.visible&&!whirl.visible&&!glow.visible)group.visible=false;
   },
   hide,
   get busy(){return group.visible;},

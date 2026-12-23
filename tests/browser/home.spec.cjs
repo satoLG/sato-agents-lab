@@ -360,7 +360,7 @@ test('each new rift opens closed, never at the size the last crossing left it @s
   // next scenario for that frame, before the crossing starts.
   // The robot's power before each rift: when it starts gathering, the chat
   // bubbles are already folded away, and it always gathers and strikes for
-  // a while (GATHER + WIND + THRUST = 1.64 s), even with the forest loaded.
+  // a while (GATHER + WIND + THRUST = 1.99 s), even with the forest loaded.
   await page.evaluate(()=>{window.__opened=[];window.__gathered=[];const scene=document.querySelector('#home-scene'),home=document.getElementById('home');new MutationObserver(()=>{
    if(scene.dataset.power==='gather'&&(!__gathered.length||__gathered.at(-1).open!==undefined))__gathered.push({at:__companionQA.time,folded:home.dataset.previewCollapsed==='true'||['home-speech','last-question'].every(id=>document.getElementById(id).hidden)});
    if(scene.dataset.portal==='open'&&__gathered.at(-1)&&__gathered.at(-1).open===undefined)__gathered.at(-1).open=__companionQA.time;
@@ -371,7 +371,7 @@ test('each new rift opens closed, never at the size the last crossing left it @s
   const opened=await page.evaluate(()=>__opened);expect(opened.length).toBe(2);
   for(const open of opened)expect(open).toBeLessThan(.05);
   const gathered=await page.evaluate(()=>__gathered);expect(gathered.length).toBe(2);
-  for(const g of gathered){expect(g.folded).toBe(true);expect(g.open-g.at).toBeGreaterThan(1.6);}
+  for(const g of gathered){expect(g.folded).toBe(true);expect(g.open-g.at).toBeGreaterThan(1.95);}
   expect(errors).toEqual([]);
  }finally{await context.close();}
 });
