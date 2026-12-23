@@ -5,8 +5,10 @@ Especificação da página `/` e do worker do chat. Visão geral no [README](../
 ## Cena e robô
 
 `/` apresenta um robô do laboratório próximo ao campo de mensagem. Após o
-carregamento, o tubo da recepção desce, entrega o robô e recolhe; ele cai e
-volta a flutuar. Sem conversa ativa, ele se apresenta em dois tempos: primeiro
+carregamento, o tubo da recepção desce e cospe as peças do robô (a bola e os
+dois braços), depois o manto marrom, que cai por cima; o robô se ergue por baixo
+do pano já vestido, e os olhos acendem (as cinco cenas e o tecido estão em
+[`robo-manto.md`](robo-manto.md)). Sem conversa ativa, ele se apresenta em dois tempos: primeiro
 diz de quem é o site, "Leonardo Sato", e a foto recortada da cabeça do Léo, do
 tamanho do robô, entra no balão balançando de um lado pro outro; depois encolhe e
 some, e o robô se apresenta.
@@ -25,7 +27,8 @@ O Sato Agent da raiz tem corpo esférico com três linhas de encaixe, olho recua
 em uma área mecânica escura e braços lisos, sem mãos ou pernas. Corpo e braços
 mantêm suas dimensões durante os gestos. Uma pequena antena gira e pisca na cor
 do olho; a base magnética menor emite três anéis que descem, encolhem e somem.
-Os braços ficam recolhidos até a carcaça inteira sair pela boca aberta do tubo.
+O robô da home veste um manto de tecido simulado, com capuz em volta da viseira,
+capinha e cordão; com movimento reduzido ele chega já vestido, sem a cena.
 Durante a espera, o chat alterna frases e exibe três pontos SVG animados ao fim do texto; o indicador
 some quando a resposta ou o erro chega. Movimento reduzido desativa a animação.
 
