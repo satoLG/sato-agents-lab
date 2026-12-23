@@ -21,9 +21,9 @@ export function createPortalPower(world){
  // The ball: a white core inside a shell of thin lines that whirl around it.
  const ball=new T.Group();ball.name='portal-orb';group.add(ball);
  const shared={uTime:{value:0},uHeat:{value:0}};
- const core=new T.Mesh(new T.SphereGeometry(.085,16,12),new T.ShaderMaterial({...additive,uniforms:{...shared,uAmount:{value:0}},
+ const core=new T.Mesh(new T.SphereGeometry(.06,16,12),new T.ShaderMaterial({...additive,uniforms:{...shared,uAmount:{value:0}},
   vertexShader:'varying vec3 vN,vV;void main(){vec4 p=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
-  fragmentShader:`uniform float uAmount,uHeat;varying vec3 vN,vV;void main(){float f=dot(normalize(vN),normalize(vV));float a=uAmount*(.75+.25*f);vec3 c=mix(${CYAN},vec3(1.),.75+.25*uHeat);gl_FragColor=vec4(c*a,a);}`}));
+  fragmentShader:`uniform float uAmount,uHeat;varying vec3 vN,vV;void main(){float f=dot(normalize(vN),normalize(vV));float a=uAmount*(.55+.35*f);vec3 c=mix(${CYAN},vec3(1.),.55+.35*uHeat);gl_FragColor=vec4(c*a,a);}`}));
  core.name='portal-orb-core';core.renderOrder=22;ball.add(core);
  const shell=new T.Mesh(new T.SphereGeometry(.2,40,24),new T.ShaderMaterial({...additive,side:T.DoubleSide,uniforms:{...shared,uAmount:{value:0}},
   vertexShader:'varying vec3 vP,vN,vV;void main(){vP=position/.2;vec4 p=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
@@ -35,8 +35,8 @@ void main(){
  vec3 p=normalize(vP),q=vec3(p.x,p.y*.8+p.z*.6,p.z*.8-p.y*.6);
  float rim=1.-abs(dot(normalize(vN),normalize(vV)));
  float lines=whirl(p,16.+10.*uHeat,7.)+whirl(q.yzx,-21.-12.*uHeat,6.);
- float a=uAmount*(lines*(.55+.6*rim)+pow(rim,3.)*.55+.08);
- vec3 c=mix(${DEEP},${CYAN},clamp(lines,0.,1.));c=mix(c,vec3(1.),pow(rim,6.)*.4+uHeat*.2);
+ float a=uAmount*(lines*(.5+.5*rim)+pow(rim,3.)*.3+.04);
+ vec3 c=mix(${DEEP}*.8,${CYAN},clamp(lines*.8,0.,1.));c=mix(c,vec3(1.),clamp(lines-.6,0.,1.)*.5+uHeat*.12);
  gl_FragColor=vec4(c*a,a);
 }`}));
  shell.name='portal-orb-shell';shell.renderOrder=21;ball.add(shell);
@@ -49,14 +49,14 @@ void main(){
  float f=a*3.+log(r+.03)*5.-uTime*uSpin*13.;
  float arms=pow(.5+.5*sin(f),7.),thin=pow(.5+.5*sin(f*2.+1.),22.);
  float fall=smoothstep(1.,.2,r),core=exp(-r*r*30.),ring=exp(-pow((r-.62)*9.,2.))*.25;
- float alpha=uAmount*((arms*.62+thin*.4)*fall+core*.9+ring*fall);
- vec3 c=mix(${DEEP},${CYAN},arms*.8+core);c=mix(c,vec3(1.),core*.8+uHeat*.15);
+ float alpha=uAmount*((arms*.5+thin*.35)*fall+core*.45+ring*fall);
+ vec3 c=mix(${DEEP},${CYAN},arms*.7+core);c=mix(c,vec3(1.),core*.6+uHeat*.1);
  gl_FragColor=vec4(c*alpha,alpha);
 }`});
  const whirl=new T.Mesh(quad,whirlMaterial);whirl.name='portal-whirl';whirl.renderOrder=23;group.add(whirl);
  const glowMaterial=new T.ShaderMaterial({...additive,uniforms:{uAmount:{value:0}},vertexShader:billboardVertex,fragmentShader:`
 uniform float uAmount;varying vec2 vUv;
-void main(){float r=length(vUv);if(r>1.)discard;float a=uAmount*(exp(-r*r*5.)-exp(-5.))*.55;gl_FragColor=vec4(mix(${DEEP},${CYAN},exp(-r*r*9.))*a,a);}`});
+void main(){float r=length(vUv);if(r>1.)discard;float a=uAmount*(exp(-r*r*5.)-exp(-5.))*.35;gl_FragColor=vec4(mix(${DEEP},${CYAN},exp(-r*r*9.))*a,a);}`});
  const glow=new T.Mesh(quad,glowMaterial);glow.name='portal-glow';glow.renderOrder=20;group.add(glow);
  // Streaks: each one a ribbon facing the camera between a tail and a head,
  // widened in the vertex shader. Gathering, they spiral into the ball;
@@ -74,7 +74,7 @@ void main(){
  d=length(d)>1e-6?normalize(d):vec2(1.,0.);
  vec2 n=vec2(-d.y,d.x)*uWidth*mix(.25,1.,end)*side;a.xy+=vec2(n.x/aspect,n.y)*a.w;
  vAlpha=alpha;vEnd=end;vSide=side;gl_Position=a;
-}`,fragmentShader:`varying float vAlpha,vEnd,vSide;void main(){float a=vAlpha*(1.-vSide*vSide)*(.25+.75*vEnd);vec3 c=mix(${DEEP},mix(${CYAN},vec3(1.),.6),vEnd);gl_FragColor=vec4(c*a,a);}`}));
+}`,fragmentShader:`varying float vAlpha,vEnd,vSide;void main(){float a=vAlpha*(1.-vSide*vSide)*(.25+.75*vEnd);vec3 c=mix(${DEEP},mix(${CYAN},vec3(1.),.35),vEnd);gl_FragColor=vec4(c*a,a);}`}));
  streaks.name='portal-streaks';streaks.frustumCulled=false;streaks.renderOrder=21;group.add(streaks);
  const live=Array.from({length:STREAKS},()=>({u:1,life:1,radius:1,turn:0,axis:new T.Vector3(),from:new T.Vector3(),velocity:new T.Vector3(),spark:false}));
  const head=new T.Vector3(),tail=new T.Vector3(),tmp=new T.Vector3();
@@ -120,7 +120,7 @@ void main(){
   // as it is wound up and struck; `inflow` how strongly energy streams in.
   hold({at,size,heat=0,inflow=size,squash=0,spin=1}){
    group.visible=true;state.center.copy(at);state.inflow=inflow;
-   ball.visible=size>.002;ball.position.copy(at);ball.scale.set(size*(1+squash*.8),size*(1-squash*.55),size*(1+squash*.8));
+   ball.visible=size>.002;ball.position.copy(at);const big=size*1.25;ball.scale.set(big*(1+squash*.8),big*(1-squash*.55),big*(1+squash*.8));
    core.material.uniforms.uAmount.value=Math.min(1,size*1.6);shell.material.uniforms.uAmount.value=Math.min(1,size*1.3);shared.uHeat.value=heat;
    whirl.visible=size>.002;whirl.position.copy(at);whirl.scale.setScalar(.72*size*(1+heat*.25));whirlMaterial.uniforms.uAmount.value=Math.min(1,size*1.2);whirlMaterial.uniforms.uSpin.value=spin;whirl.userData.billboard=true;
    glow.visible=size>.002;glow.position.copy(at);glow.scale.setScalar(1.5*size*(1+heat*.4));glowMaterial.uniforms.uAmount.value=Math.min(1,size)*(1+heat*.6);
