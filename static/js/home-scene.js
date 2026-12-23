@@ -156,7 +156,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // were built only on first draw: in the middle of a crossing, a long stall.
  // Each new scenario is instead drawn into a single pixel, a few materials at
  // a time over several frames, before its portal opens.
- const warming=[];
+ const warming=[];let wanted=null;
  // The companion, the rift and its pieces are drawn in every world, so they
  // are warmed with each world's fog too.
  const drawables=(...roots)=>{const list=[];for(const root of roots)root.traverse(o=>{if(o.isMesh||o.isPoints||o.isLine)list.push(o);});return list;};
@@ -176,7 +176,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // A crossing already draws two worlds a frame; a new program built in the
   // middle of it (on a phone, or a software renderer) stalls the dive.
   // Scenarios still warming wait for it to end.
-  const job=warming[0];if(!job||transition)return;const start=performance.now();
+  // The scenario the visitor picked goes ahead of any loaded in the background.
+  const job=warming.find(j=>j.kind===wanted)||warming[0];if(!job||transition)return;const start=performance.now();
   // Every sibling of the meshes below the set's root is hidden for the draw.
   const all=job.groups.flat();
   while(job.groups.length&&performance.now()-start<8){
@@ -184,7 +185,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
    for(const mesh of others)mesh.visible=false;
    try{warmDraw(group,looks[job.kind].fog);}finally{for(const mesh of others)mesh.visible=true;}
   }
-  if(!job.groups.length){warming.shift();job.resolve();}
+  if(!job.groups.length){warming.splice(warming.indexOf(job),1);job.resolve();}
  }
  const frontPosition=new T.Vector3(),frontTarget=new T.Vector3();
  // Entering or leaving exploration never cuts: the first frame repeats the
@@ -430,15 +431,16 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function preload(){
   if(preloading||disposed)return;
   const idle=fn=>('requestIdleCallback' in window?requestIdleCallback(fn,{timeout:4000}):setTimeout(fn,600));
-  // Background loads never start while the robot arrives or crosses a rift:
+  // Background loads never start while the robot arrives, gathers a portal
+  // for a scenario the visitor picked, or crosses a rift:
   // building and compiling a scenario steals those frames.
-  const calm=async()=>{do await new Promise(done=>idle(done));while(!disposed&&(arrival||transition));};
+  const calm=async()=>{do await new Promise(done=>idle(done));while(!disposed&&(arrival||transition||charge));};
   preloading=(async()=>{for(const kind of ['room','lab','forest']){await calm();if(disposed)return;try{await loadSet(kind);}catch{}}})();
  }
  async function setScenario(kind,{immediate=false}={}){
   if(!['black','room','lab','forest'].includes(kind))throw new Error('Cenário inválido.');
   stopMimic();stopGame();settleExit();
-  const revision=++scenarioRevision;
+  const revision=++scenarioRevision;wanted=kind;
   // The playable mode carries on into the next scenario; the robot gathers
   // the portal's energy while it loads.
   if(kind!==currentScenario&&!immediate)startCharge();
