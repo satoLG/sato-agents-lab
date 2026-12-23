@@ -156,8 +156,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // ellipse (see home-portal.js) with room for its jitter and torn rows.
  const corner=new T.Vector3(),riftNormal=new T.Vector3(),ray=new T.Ray(),riftPlane=new T.Plane();
  function riftCoversScreen(open,jag=0){
-  // A still broken outline reaches in up to 1.8 times closer than the oval.
-  const [rx,ry]=riftRadii(open).map(r=>r/(1+.8*jag));
+  // A still broken outline reaches in up to 1.95 times closer than the oval.
+  const [rx,ry]=riftRadii(open).map(r=>r/(1+.95*jag));
   riftPlane.setFromNormalAndCoplanarPoint(riftNormal.set(0,0,1).applyQuaternion(portal.group.quaternion),portal.group.position);
   for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
    ray.origin.copy(camera.position);ray.direction.set(x,y,.5).unproject(camera).sub(camera.position).normalize();
