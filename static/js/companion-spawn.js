@@ -2,11 +2,12 @@ import * as T from '../vendor/three.module.min.js';
 
 // The companion's entrance, about ten seconds, on a fixed camera:
 // 1. tube (0-1.4 s): the glass delivery tube glides in, settles and locks: CLANK.
-// 2. drop (1.4-3.6 s): it shudders and spits out the ball and the two arms,
+// 2. drop (1.4-3.6 s): the ball and the two arms come down the glass from
+//    the top of the tube, out of sight, and it shudders as it spits them out:
 //    loose parts that fall, bounce and roll; the ball spins to a stop facing
 //    the camera, its visor dark, the arms beside it.
-// 3. cloak (3.6-5.3 s): after a beat, the tube lets the cloak go. It glides
-//    down and covers everything (cloth, see companion-cloak.js), and the tube
+// 3. cloak (3.6-5.3 s): the cloak, already on its way down the tube, slips
+//    out of the mouth and covers everything (cloth, see companion-cloak.js), and the tube
 //    zips away.
 // 4. rise (5.3-7.6 s): the pile jolts, the ball floats up inside the cloth
 //    until the hood sits on it facing the camera, the robe pours down, and the
@@ -20,6 +21,15 @@ import * as T from '../vendor/three.module.min.js';
 export const SPAWN_STAGES=[['tube',0],['drop',1.4],['cloak',3.6],['rise',5.3],['reveal',7.6],['settled',9.6]];
 export const SPAWN_SECONDS=9.6;
 const MOUTH=3.05,BALL=.54,REST_BALL=1.2,G=9.8;
+// Height inside the tube of something that comes down from far above and
+// leaves the mouth at y0 with downward speed v0 at `exit`: it slides fast and
+// slows as it nears the mouth. Above the screen before that.
+const IN_TUBE=.55,TUBE_DEPTH=5.5;
+function inTube(age,exit,y0,v0){
+ const s=exit-age;if(s<=0)return y0;
+ const fast=2*TUBE_DEPTH/IN_TUBE-v0,a=(fast-v0)/IN_TUBE;
+ return s>=IN_TUBE?y0+TUBE_DEPTH+fast*(s-IN_TUBE):y0+v0*s+a*s*s/2;
+}
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 
 // Height of something dropped at y0 with downward speed v0, bouncing on a
@@ -40,7 +50,9 @@ export function createSpawn({rig,chute,cloak,looseArms,home,onCue}){
  const ballTrack=bounceTrack({y0:MOUTH+.15,v0:2.6,floor:BALL,e:.42});
  const armTracks=[-1,1].map(side=>({side,release:side<0?1.92:2.12,track:bounceTrack({y0:MOUTH-.05,v0:1.2,floor:.07,e:.36,stop:.5}),
   out:side*(.5+(side>0?.03:0)),forward:side<0?.1:.16,spin:side*13,final:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(side*.42,0,1).normalize())}));
- const BALL_OUT=1.6,CLOAK_DROP=4.0,STIR=5.45,RISE=[5.85,7.45],ATTACH=[5.95,7.3],ARMS=[6.25,7.4],EYES=8.0;
+ // CLOAK_RELEASE lets it go high up the tube, so it is out of the mouth
+ // around CLOAK_DROP.
+ const BALL_OUT=1.6,CLOAK_RELEASE=2.7,CLOAK_LIFT=3.2,CLOAK_DROP=4.0,STIR=5.45,RISE=[5.85,7.45],ATTACH=[5.95,7.3],ARMS=[6.25,7.4],EYES=8.0;
  // Sound cues: the scene plays them; offsets follow the parts' own impacts.
  const cues=[['tubeWhoosh',0],['tubeClank',1.12],['spit',BALL_OUT],['spit',1.9],['spit',2.1],
   ...ballTrack.impacts.slice(0,4).map((hit,i)=>['poc',BALL_OUT+hit.at,1-i*.12]),
@@ -51,7 +63,10 @@ export function createSpawn({rig,chute,cloak,looseArms,home,onCue}){
  let dropped=false,swapped=false;
  const loosePose=(arm,age,i)=>{
   const mesh=looseArms[i],t=age-arm.release;
-  if(t<0){mesh.visible=false;return;}
+  if(t<0){
+   // Still coming down the glass, upright.
+   mesh.visible=age>arm.release-IN_TUBE*1.4;mesh.position.set(home.x+arm.side*.05,home.y+inTube(age,arm.release,arm.track.at(0),1.2),home.z);mesh.quaternion.copy(arm.final);return;
+  }
   mesh.visible=true;
   const drift=1-Math.exp(-t/.36),settle=arm.track.settle+.25;
   mesh.position.set(home.x+arm.side*.05+arm.out*drift,home.y+arm.track.at(t),home.z+arm.forward*drift);
@@ -76,9 +91,9 @@ export function createSpawn({rig,chute,cloak,looseArms,home,onCue}){
    chute.position.set(home.x+tubeX,tubeY,home.z);chute.visible=age<6;
 
    // The ball: hidden in the tube, then loose; its centre and its spin.
-   const t=age-BALL_OUT;rig.root.visible=t>=0;
+   const t=age-BALL_OUT;rig.root.visible=age>=BALL_OUT-IN_TUBE*1.4;
    let yaw=0,roll=0,pitch=0;
-   if(t<0)ball.set(home.x,MOUTH+.8,home.z);
+   if(t<0)ball.set(home.x,home.y+inTube(age,BALL_OUT,ballTrack.at(0),2.6),home.z);
    else if(age<STIR){
     ball.set(home.x+.05*Math.min(1,t/.8),home.y+ballTrack.at(t),home.z+.06*Math.min(1,t/.8));
     const length=Math.min(ballTrack.settle+.3,1.75);yaw=spinDown(t,length,9,0);
@@ -110,7 +125,7 @@ export function createSpawn({rig,chute,cloak,looseArms,home,onCue}){
 
    // The cloak: let go from the mouth, then worn as the ball rises.
    if(cloak){
-    if(!dropped&&age>=CLOAK_DROP){dropped=true;cloak.group.visible=true;cloak.drop(new T.Vector3(home.x,MOUTH,home.z),{radius:(chute.userData.radius||.78)-.05,turn:-1.9,limp:.08});}
+    if(!dropped&&age>=CLOAK_RELEASE){dropped=true;cloak.group.visible=true;cloak.drop(new T.Vector3(home.x,MOUTH,home.z),{radius:(chute.userData.radius||.78)-.05,turn:-1.9,limp:.08,lift:CLOAK_LIFT,speed:2.6});}
     if(!dropped)cloak.group.visible=false;
     if(age>4.75)cloak.tube=null;
     // Fabric settles quickly into a still pile, then flows when it rises.
