@@ -36,7 +36,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // budget (see applyResize); sustained slow frames shrink it by up to two
  // more steps of 30%.
  const renderer=new T.WebGLRenderer({antialias:!softwareRenderer(),alpha:true,powerPreference:'low-power'});
- let coarseness=0,qualityTimes=[],slowWindows=0,fastWindows=0,downgrades=0;
+ let coarseness=0,qualityTimes=[],slowWindows=0,fastWindows=0,downgrades=0,refresh=1000/60;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
  container.append(renderer.domElement);onProgress?.(40,'Montando o robô…');
  const world=new T.Scene();renderer.setClearColor('#111b21',0);
@@ -452,8 +452,14 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(disposed)return;frame=requestAnimationFrame(render);if(document.hidden){last=stamp;return;}
   // 30 frames a second at rest; 60 while something moves on its own (the
   // tube, a portal, the playable mode, a game).
+  // Frames are drawn on a whole number of display refreshes, the nearest to
+  // that rate: on a 144 Hz screen 72 and 29 a second (a fixed 1000/fps
+  // threshold fell between refreshes there and gave 48), on 60 and 120 Hz
+  // exactly 60 and 30.
   const fps=arrival||transition||charge||navigation.active||game||leaving||homing?60:30;
-  if(stamp-last<1000/fps-2&&!resizePending)return;const dt=Math.min(.06,(stamp-last)/1000||.033);last=stamp;time+=dt;
+  const tick=stamp-(render.tickStamp??stamp);render.tickStamp=stamp;if(tick>2&&tick<refresh*1.6)refresh+=(tick-refresh)*.05;
+  const every=Math.max(1,Math.round(1000/fps/refresh));
+  if(stamp-last<(every-.5)*refresh&&!resizePending)return;const dt=Math.min(.06,(stamp-last)/1000||.033);last=stamp;time+=dt;
   // Navigation keeps steering its own camera; only the drawn frame blended.
   if(blend.restore){apply(goal);blend.restore=false;}
   if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);if(leaving){leaving.game.update(dt);if(time>=leaving.until)finishLeaving();}updateNight(dt);updateCharge(dt);updateScenario(dt);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game&&!leaving)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);updateNature(time,reduced.matches);sets.get(currentScenario)?.tick(reduced.matches?0:time);

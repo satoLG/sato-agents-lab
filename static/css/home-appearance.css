@@ -9,8 +9,11 @@
 #home .brand img{filter:url('#home-logo-ink') invert(1);mix-blend-mode:normal}
 #home[data-scenario=lab] .brand img,#home[data-scenario=forest] .brand img{filter:url('#home-logo-ink')}
 #home-scene,#home-scene canvas{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#home-art{position:absolute;inset:0;z-index:0;pointer-events:none;background:url('../images/robot-doodles.svg') center/540px repeat;opacity:.16;transition:opacity .45s ease}
-#home:not([data-scenario=black]) #home-art{opacity:0}
+#home-art{position:absolute;inset:0;z-index:0;pointer-events:none;background:url('../images/robot-doodles.svg') center/540px repeat;opacity:.16;transition:opacity .45s ease,content-visibility .45s allow-discrete}
+/* Hidden after its fade: thousands of drawings otherwise get their style
+   recomputed whenever #home changes an inherited value (scenario, theme,
+   exploring), about 90 ms each time on a desktop screen. */
+#home:not([data-scenario=black]) #home-art{opacity:0;content-visibility:hidden}
 #home .glass,#home .speech-card{background:var(--surface);color:var(--ink);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 #home .speech-card{background:var(--answer)}
 #home .speech-card strong,#home .history-turn h3,#home .text-button{color:var(--accent)}
@@ -166,7 +169,7 @@ html,body,#home{background:#111b21}
 #home[data-juice-intro=pending] #home-chat{opacity:0}
 /* Chunky scene pixels, and the page wallpaper seen through a rift to the default scenario. */
 #home-scene canvas{image-rendering:auto}
-#home[data-portal=black] #home-art{opacity:.16}
+#home[data-portal=black] #home-art{opacity:.16;content-visibility:visible}
 #home-interact{position:absolute;z-index:3;bottom:184px;left:50%;translate:-50% 0;display:flex;align-items:center;gap:8px;padding:7px 14px 7px 8px;border:1px solid #5dff9a55;border-radius:18px;color:#c9ffd8;font:inherit;font-size:13px;cursor:pointer;touch-action:manipulation}
 #home-interact kbd{display:grid;place-items:center;min-width:22px;height:22px;border-radius:6px;background:#5dff9a26;color:#5dff9a;font:700 12px ui-monospace,Consolas,monospace}
 

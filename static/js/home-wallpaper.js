@@ -13,10 +13,16 @@ export async function createHomeWallpaper(home,layer){
  // Doodle inks follow the page palette, so light and dark both keep the drawings.
  for(const [ink,variable] of [['#6ea093','--doodle-line'],['#111b21','--doodle-cut']])svg.querySelectorAll(`[fill="${ink}"]`).forEach(el=>el.style.fill=`var(${variable})`);
  const originals=[...source.documentElement.children].filter(el=>el.tagName==='use');layer.append(svg);layer.classList.add('interactive-wallpaper');
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');let drawings=[],grid=new Map(),frame=0,last=0,hover=null,disposed=false;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');let drawings=[],grid=new Map(),frame=0,last=0,hover=null,disposed=false,origin={x:0,y:0,pitch:27};
+ // Only the drawings that move are simulated: the one under the pointer and
+ // whatever it pushes, until each settles back to sleep. A screen holds
+ // around two thousand drawings, so touching all of them every frame (and
+ // every pointer move) cost a desktop more than the whole 3D scene.
+ const awake=new Set();
+ const cell=(column,row)=>grid.get(column*4096+row);
  function layout(){
-  hover=null;svg.querySelectorAll(':scope > g').forEach(el=>el.remove());drawings=[];grid=new Map();
-  const {width,height}=home.getBoundingClientRect(),scale=.9,pitch=27,ox=(width-540)/2,oy=(height-540)/2;svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+  hover=null;awake.clear();svg.querySelectorAll(':scope > g').forEach(el=>el.remove());drawings=[];grid=new Map();
+  const {width,height}=home.getBoundingClientRect(),scale=.9,pitch=27,ox=(width-540)/2,oy=(height-540)/2;svg.setAttribute('viewBox',`0 0 ${width} ${height}`);origin={x:ox,y:oy,pitch};
   for(let ty=Math.floor(-oy/540)-1;ty<=Math.ceil((height-oy)/540);ty++)for(let tx=Math.floor(-ox/540)-1;tx<=Math.ceil((width-ox)/540);tx++)for(const original of originals){
    const w=+original.getAttribute('width'),h=+original.getAttribute('height'),cx=+original.getAttribute('x')+w/2,cy=+original.getAttribute('y')+h/2;
    // Cells of the tile on the page-wide grid; a cell inside a big block only
@@ -27,34 +33,42 @@ export async function createHomeWallpaper(home,layer){
    const el=document.createElementNS(ns,'g'),glyph=document.createElementNS(ns,'g'),use=document.importNode(original,true);
    use.setAttribute('x',-w/2);use.setAttribute('y',-h/2);use.setAttribute('transform',`rotate(${original.getAttribute('transform').match(/rotate\(([^ ]+)/)[1]})`);
    glyph.setAttribute('transform',`scale(${scale*size*.92})`);glyph.append(use);el.append(glyph);svg.append(el);
-   const column=Math.round((x-ox-pitch/2-(big?pitch/2:0))/pitch),row=Math.round((y-oy-pitch/2-(big?pitch/2:0))/pitch),d={el,x,y,dx:0,dy:0,vx:0,vy:0,s:1,vs:0,r:12.5*size,size,column,row};
-   el.setAttribute('transform',`translate(${x} ${y})`);drawings.push(d);for(let i=0;i<size;i++)for(let j=0;j<size;j++)grid.set(`${column+i},${row+j}`,d);
+   const column=Math.round((x-ox-pitch/2-(big?pitch/2:0))/pitch),row=Math.round((y-oy-pitch/2-(big?pitch/2:0))/pitch),d={el,x,y,dx:0,dy:0,vx:0,vy:0,s:1,vs:0,r:12.5*size,size,column,row,ahead:[],behind:[]};
+   el.setAttribute('transform',`translate(${x} ${y})`);drawings.push(d);for(let i=0;i<size;i++)for(let j=0;j<size;j++)grid.set((column+i)*4096+row+j,d);
   }
+  // Neighbour pairs, found once: each drawing pushes the ones ahead of it on
+  // the grid and is pushed by the ones behind it.
+  for(const d of drawings)for(const [dc,dr] of [[1,0],[0,1],[1,1],[-1,1]]){const other=cell(d.column+dc,d.row+dr);if(other&&other!==d&&!d.ahead.includes(other)){d.ahead.push(other);other.behind.push(d);}}
  }
  const visible=()=>home.dataset.scenario==='black'&&home.dataset.history!=='true'&&!document.querySelector('dialog[open]')&&!document.hidden;
  function touch(event){
   if(!visible()||event.target.closest('button,a,input,textarea,dialog,#home-chat,#home-speech,#home-history')){hover=null;wake();return;}
   const rect=home.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top;let distance=19,nearest=null;
-  for(const d of drawings){const length=Math.hypot(x-d.x-d.dx,y-d.y-d.dy)/d.size;if(length<distance){distance=length;nearest=d;}}hover=nearest;wake();
+  // Only the cells around the pointer can hold the drawing under it.
+  const column=Math.round((x-origin.x-origin.pitch/2)/origin.pitch),row=Math.round((y-origin.y-origin.pitch/2)/origin.pitch);
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){const d=cell(column+i,row+j);if(!d)continue;const length=Math.hypot(x-d.x-d.dx,y-d.y-d.dy)/d.size;if(length<distance){distance=length;nearest=d;}}
+  if(nearest===hover)return;hover=nearest;if(hover)awake.add(hover);wake();
  }
  const leave=()=>{hover=null;wake();},release=event=>{if(event.pointerType!=='mouse')leave();};
  function wake(){if(!frame&&!disposed){last=performance.now();frame=requestAnimationFrame(update);}}
+ function push(d,other,dt){
+  const x=other.x+other.dx-d.x-d.dx,y=other.y+other.dy-d.y-d.dy,length=Math.max(.1,Math.hypot(x,y)),overlap=d.r*d.s+other.r*other.s+1.4-length;
+  if(overlap<=0)return;const force=overlap*170*dt;d.vx-=x/length*force;d.vy-=y/length*force;other.vx+=x/length*force;other.vy+=y/length*force;awake.add(d);awake.add(other);
+ }
  function update(stamp){
   frame=0;if(disposed)return;const elapsed=Math.min(.1,(stamp-last)/1000||.016),steps=Math.ceil(elapsed/.016),dt=elapsed/steps;last=stamp;if(!visible())hover=null;let moving=false;
   const scaleTarget=d=>d===hover?(reduced.matches?1.3:d.size>1?1.4:1.9):1;
   for(let step=0;step<steps;step++){
-  for(const d of drawings){d.vs+=((scaleTarget(d)-d.s)*240-d.vs*(reduced.matches?34:13))*dt;d.s+=d.vs*dt;d.vx+=(-d.dx*85-d.vx*12)*dt;d.vy+=(-d.dy*85-d.vy*12)*dt;}
-  for(const d of drawings)for(const [dc,dr] of [[1,0],[0,1],[1,1],[-1,1]]){
-   const other=grid.get(`${d.column+dc},${d.row+dr}`);if(!other||other===d)continue;
-   const x=other.x+other.dx-d.x-d.dx,y=other.y+other.dy-d.y-d.dy,length=Math.max(.1,Math.hypot(x,y)),overlap=d.r*d.s+other.r*other.s+1.4-length;
-   if(overlap>0){const force=overlap*170*dt;d.vx-=x/length*force;d.vy-=y/length*force;other.vx+=x/length*force;other.vy+=y/length*force;}
+  for(const d of awake){d.vs+=((scaleTarget(d)-d.s)*240-d.vs*(reduced.matches?34:13))*dt;d.s+=d.vs*dt;d.vx+=(-d.dx*85-d.vx*12)*dt;d.vy+=(-d.dy*85-d.vy*12)*dt;}
+  // A pair of two sleeping drawings never touches; every other pair is
+  // pushed once, by its awake end (the one behind when both are awake).
+  for(const d of [...awake]){for(const other of d.ahead)push(d,other,dt);for(const other of d.behind)if(!awake.has(other))push(other,d,dt);}
+  for(const d of awake){d.dx+=d.vx*dt;d.dy+=d.vy*dt;}
   }
-  for(const d of drawings){d.dx+=d.vx*dt;d.dy+=d.vy*dt;}
-  }
-  for(const d of drawings){
+  for(const d of awake){
    const energetic=Math.abs(d.vx)+Math.abs(d.vy)+Math.abs(d.vs)+Math.abs(d.s-scaleTarget(d))>.008;
    if(energetic){moving=true;d.el.setAttribute('transform',`translate(${(d.x+d.dx).toFixed(2)} ${(d.y+d.dy).toFixed(2)}) scale(${d.s.toFixed(4)})`);}
-   else if(d!==hover){d.dx=d.dy=d.vx=d.vy=d.vs=0;d.s=1;d.el.setAttribute('transform',`translate(${d.x} ${d.y})`);}
+   else if(d!==hover){d.dx=d.dy=d.vx=d.vy=d.vs=0;d.s=1;d.el.setAttribute('transform',`translate(${d.x} ${d.y})`);awake.delete(d);}
   }
   if(moving)frame=requestAnimationFrame(update);
  }
