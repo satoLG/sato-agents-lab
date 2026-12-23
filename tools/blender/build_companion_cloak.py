@@ -232,7 +232,7 @@ def build_robe():
         if i < HOOD_ROWS:
             phi = phi_of(i)
             if phi < 0.6:
-                return 0.015  # the tip flops
+                return 0.05  # the tip, soft but never folded inside out
             if phi > 2.2:
                 return 0.4  # the neck: what the robe hangs from
             return 0.4 if rim and phi > 0.9 and phi < 2.1 else 0.08
