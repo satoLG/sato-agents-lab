@@ -27,7 +27,7 @@ const POSES={
  moons:{spots:SIDES,shape:0},
  props:{spots:[v(-1,.05,0),v(1,.05,0)],aim:'out',tumble:[9,-9],reach:1.1},
  // Wearing the cloak: low in front, out from under the capelet.
- cloaked:{spots:[v(-.33,-.8,.6),v(.33,-.8,.6)],reach:1.3},
+ cloaked:{spots:[v(-.3,-.8,.7),v(.3,-.8,.7)],reach:1.45},
 };
 const IDLE=['sides','sides','frontRight','frontLeft','front','back','high','point','wings','moons','props','wander','orbit','moonOrbit'];
 // In the cloak the arms keep to the front, where it is open to them, and
