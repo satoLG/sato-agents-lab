@@ -134,7 +134,8 @@ CAPE_HEM = [random.Random(5).uniform(-0.09, 0.05) for _ in range(64)]
 
 
 def cape_point(t, theta, j=0):
-    # Short and wide, draped over the shoulders, torn into tatters.
+    # Short and wide, draped over the shoulders, torn into tatters; closed in
+    # front (the knot sits on the seam), so no dark line shows down the middle.
     # It hangs lower at the sides, over the shoulders, than in front.
     y = mix(0.78, 0.48, t) + CAPE_HEM[j] * smooth(0.5, 1.0, t) - 0.09 * abs(math.sin(theta)) * t
     radius = mix(0.6, 0.76, t ** 0.8)
@@ -251,13 +252,13 @@ def build_cape():
             return 1.0
         return 0.012 * (1 - i / (CAPE_ROWS - 1)) ** 2
 
-    return grid_mesh("cloak-cape", CAPE_ROWS, CAPE_COLUMNS, point, lambda i: 0.03, pin, CAPE_V, 0.88)
+    return grid_mesh("cloak-cape", CAPE_ROWS, CAPE_COLUMNS, point, lambda i: 0.0, pin, CAPE_V, 0.88)
 
 
 def build_cowl():
     # Rows of the capelet's untorn top part of the texture.
     return grid_mesh("cloak-cowl", COWL_ROWS, COWL_COLUMNS, lambda i, theta, j: cowl_point(i / (COWL_ROWS - 1), theta, j),
-                     lambda i: 0.02, lambda i, j: 0.9, (CAPE_V[0] + 0.01, CAPE_V[0] + 0.09), 0.88)
+                     lambda i: 0.0, lambda i, j: 0.9, (CAPE_V[0] + 0.01, CAPE_V[0] + 0.09), 0.88)
 
 
 def rope_path(theta, y, radius):
