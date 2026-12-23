@@ -115,11 +115,8 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   return {mesh,sourceMatrix:source.matrixWorld.clone()};
  });
 
- // A dark core inside the robe, under the ball: through a rip or under the
- // hem there is something in there, never the hollow cloth.
- const core=new T.Mesh(new T.LatheGeometry([[0,-.7],[.46,-.68],[.48,-.45],[.4,-.2],[.25,0],[0,.04]].map(([x,y])=>new T.Vector2(x,y)),16),new T.MeshBasicMaterial({color:'#0d0906'}));
- core.name='cloak-core';core.matrixAutoUpdate=false;core.frustumCulled=false;group.add(core);
- const coreAt=new T.Matrix4().makeTranslation(0,-.25,0);
+ // Nothing is drawn inside the robe: an invisible body (see bodyColliders)
+ // holds it out, and through a rip or under the hem only cloth shows.
  const head=new T.Matrix4(),rootInverse=new T.Matrix4(),lastHead=new T.Vector3(),headAt=new T.Vector3();
  const state={attach:1,air:WORN_AIR,clock:0,acc:0,spheres:[],capsules:[],floor:0,tube:null,wind:1.6,limp:1};
  let ready=false;
@@ -184,9 +181,12 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    const ix=i*3,x=pos[ix],y=pos[ix+1],z=pos[ix+2],free=1-pin[i];
    // A slow breeze that only the loose fabric feels.
    const gust=free*free*wind*(.55+.45*Math.sin(t*.7));
-   pos[ix]+=(x-prev[ix])*air+gust*Math.sin(t*1.3+y*2.1+z)*1.1;
-   pos[ix+1]+=(y-prev[ix+1])*air-g;
-   pos[ix+2]+=(z-prev[ix+2])*air+gust*Math.cos(t*.9+x*2.7)*.9;
+   // The firmer the fabric (the hood) the more its own motion dies out, so it
+   // follows the head without trembling; the loose hem keeps swinging.
+   const damp=air*(1-.4*pin[i]*attach);
+   pos[ix]+=(x-prev[ix])*damp+gust*Math.sin(t*1.3+y*2.1+z)*1.1;
+   pos[ix+1]+=(y-prev[ix+1])*damp-g;
+   pos[ix+2]+=(z-prev[ix+2])*damp+gust*Math.cos(t*.9+x*2.7)*.9;
    prev[ix]=x;prev[ix+1]=y;prev[ix+2]=z;
    const hold=pin[i]*attach;inv[i]=hold>=.99?0:1;
    if(hold>0){const k=hold>=.99?1:hold;pos[ix]+=(target[ix]-pos[ix])*k;pos[ix+1]+=(target[ix+1]-pos[ix+1])*k;pos[ix+2]+=(target[ix+2]-pos[ix+2])*k;}
@@ -221,7 +221,6 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   // sight, until the cloak sits on the robot.
   for(const tie of ties){tie.mesh.visible=state.attach>.85;tie.mesh.matrix.copy(rootInverse).multiply(head).multiply(fromRest).multiply(tie.sourceMatrix);tie.mesh.matrixWorldNeedsUpdate=true;}
   glow.at.value.set(0,.06,.42).applyMatrix4(head);
-  core.visible=state.attach>.95;core.matrix.copy(rootInverse).multiply(head).multiply(coreAt);core.matrixWorldNeedsUpdate=true;
  }
  // Colliders from the robot itself: the ball and each visible arm.
  function bodyColliders(extra){
@@ -264,6 +263,6 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   // For tests: how many particles sit under a height, and the lowest one.
   stats(){let low=Infinity,high=-Infinity,bad=0;for(let i=0;i<count;i++){const y=pos[i*3+1];if(!Number.isFinite(y))bad++;low=Math.min(low,y);high=Math.max(high,y);}return {low,high,bad};},
   positions:pos,
-  dispose(){for(const part of parts){part.mesh.geometry.dispose();part.mesh.material.dispose();}for(const tie of ties)tie.mesh.material.dispose();core.geometry.dispose();core.material.dispose();group.removeFromParent();}
+  dispose(){for(const part of parts){part.mesh.geometry.dispose();part.mesh.material.dispose();}for(const tie of ties)tie.mesh.material.dispose();group.removeFromParent();}
  };
 }
