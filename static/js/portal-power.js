@@ -133,7 +133,7 @@ void main(){
  const shardGeometry=new T.BufferGeometry();shardGeometry.setAttribute('position',new T.BufferAttribute(shardPosition,3).setUsage(T.DynamicDrawUsage));shardGeometry.setAttribute('edge',new T.BufferAttribute(shardEdge,3));shardGeometry.setAttribute('alpha',new T.BufferAttribute(shardAlpha,1).setUsage(T.DynamicDrawUsage));
  const debris=new T.Mesh(shardGeometry,new T.ShaderMaterial({transparent:true,depthWrite:false,premultipliedAlpha:true,toneMapped:false,side:T.DoubleSide,
   vertexShader:'attribute vec3 edge;attribute float alpha;varying vec3 vEdge;varying float vAlpha;void main(){vEdge=edge;vAlpha=alpha;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec3 vEdge;varying float vAlpha;void main(){float e=min(vEdge.x,min(vEdge.y,vEdge.z)),rim=smoothstep(.09,.0,e);vec3 c=mix(vec3(.02,.05,.12)*.8,mix(${CYAN},vec3(1.),.5),rim);float a=vAlpha*mix(.62,1.,rim);gl_FragColor=vec4(c*a,a);}`}));
+  fragmentShader:`varying vec3 vEdge;varying float vAlpha;void main(){float e=min(vEdge.x,min(vEdge.y,vEdge.z)),rim=smoothstep(.12,.0,e);vec3 c=mix(vec3(.03,.08,.2),mix(${CYAN},vec3(1.),.6),rim);float a=vAlpha*mix(.7,1.,rim);gl_FragColor=vec4(c*a,a);}`}));
  debris.name='portal-debris';debris.frustumCulled=false;debris.renderOrder=24;group.add(debris);
  const pieces=Array.from({length:SHARDS},()=>({age:1,life:1,at:new T.Vector3(),velocity:new T.Vector3(),spin:new T.Vector3(),turn:new T.Quaternion(),corners:[new T.Vector3(),new T.Vector3(),new T.Vector3()]}));
  const spinStep=new T.Quaternion(),corner=new T.Vector3(),euler=new T.Euler();
@@ -175,7 +175,7 @@ void main(){
    });
    // Shards break off round the hit and are thrown out, towards the camera.
    pieces.forEach((piece,i)=>{
-    const angle=i/SHARDS*Math.PI*2+Math.random()*.4,reach=.12+Math.random()*.35,size=.07+Math.random()*.16;
+    const angle=i/SHARDS*Math.PI*2+Math.random()*.4,reach=.12+Math.random()*.4,size=.12+Math.random()*.2;
     piece.age=0;piece.life=.7+Math.random()*.6;
     piece.at.set(Math.cos(angle)*reach,Math.sin(angle)*reach,.04).applyQuaternion(quaternion).add(at);
     const speed=1.2+Math.random()*2.4;piece.velocity.set(Math.cos(angle)*speed,Math.sin(angle)*speed+1,1.2+Math.random()*2.6).applyQuaternion(quaternion);

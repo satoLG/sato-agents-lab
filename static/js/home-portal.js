@@ -82,11 +82,16 @@ void main(){
  float c=1e3;
  for(float i=0.;i<SHARDS;i++){
   float angle=(i+.5*hash(vec2(i,9.)))/SHARDS*6.2831853-3.14159265,len=(1.2+1.5*hash(vec2(i,2.)))*uTear;
-  vec2 a=vec2(0.);
+  vec2 a=vec2(0.),fork=vec2(0.);float forkAngle=0.;
   for(float j=0.;j<3.;j++){
    angle+=(hash(vec2(i,j+11.))-.5)*.75;vec2 b=a+vec2(cos(angle),sin(angle))*len/3.;
-   c=min(c,segment(p,a,b)/mix(.055,.014,(j+.5)/3.));a=b;
+   c=min(c,segment(p,a,b)/mix(.055,.014,(j+.5)/3.));
+   if(j==0.){fork=b;forkAngle=angle+(hash(vec2(i,30.))<.5?-1.:1.)*(.5+.4*hash(vec2(i,31.)));}
+   a=b;
   }
+  // A thinner crack forks off where the first piece ends.
+  vec2 f=fork+vec2(cos(forkAngle),sin(forkAngle))*len*.22,g=f+vec2(cos(forkAngle+.3),sin(forkAngle+.3))*len*.16;
+  c=min(c,min(segment(p,fork,f)/.022,segment(p,f,g)/.012));
  }
  // Rings of shorter cracks round the hit, broken into a few arcs.
  float a=atan(p.y,p.x),cell=floor((a+3.14159265)/6.2831853*11.);
