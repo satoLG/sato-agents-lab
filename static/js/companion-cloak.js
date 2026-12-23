@@ -11,7 +11,7 @@ import * as T from '../vendor/three.module.min.js';
 // the worn cloak, carried by the head, as hard as its _PIN weight says times
 // `attach`: 0 lets the whole cloak fall free (the spawn), 1 wears it (the
 // hood almost rigid, the torn hem nearly free).
-// The rope tie is rigid and rides on three particles under the visor.
+// The rope knot is rigid and rides with the head, in front of the cowl.
 
 export const CLOAK_MODEL=new URL('../models/companion/cloak.glb',import.meta.url).href;
 export async function loadCloak(url=CLOAK_MODEL){
@@ -73,6 +73,8 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  }
  const count=restList.length/3,rest=Float32Array.from(restList),pin=Float32Array.from(pinList);
  const local=new Float32Array(count*3);for(let i=0;i<count*3;i++)local[i]=rest[i]-HEAD.getComponent(i%3);
+ const shared=new Float32Array(count*3);
+ for(const part of parts){const seen=new Uint8Array(count),twice=new Uint8Array(count);for(const p of part.index){if(seen[p])twice[p]=1;seen[p]=1;}part.seams=[...part.index.keys()].filter(i=>twice[part.index[i]]);}
  const pos=new Float32Array(count*3),prev=new Float32Array(count*3),target=new Float32Array(count*3),inv=new Float32Array(count);
 
  // Springs: every edge, then across every pair of triangles sharing one.
@@ -96,29 +98,30 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  for(let a=0;a<count;a++)for(let b=a+1;b<count;b++){
   if(partOf[a]!==partOf[b])continue;const d=restDistance(a,b);if(d<.03)link(a,b,1);
  }
+ // Tethers: loose cloth may swing, but never hang farther from the nearest
+ // held point (the neck, the cowl, the capelet's top) than it was at rest,
+ // so the robe does not stretch under its own weight. Only on the robot:
+ // a loose pile (the spawn) is crumpled, and pulling it taut drags it off.
+ const anchor=new Int32Array(count).fill(-1),reach=new Float32Array(count);
+ for(let i=0;i<count;i++){if(pin[i]>=.29)continue;let best=Infinity;for(let j=0;j<count;j++){if(pin[j]<.29||partOf[j]!==partOf[i])continue;const d=restDistance(i,j);if(d<best){best=d;anchor[i]=j;}}reach[i]=best*1.03;}
  const springCount=springs.length/4,sa=new Int32Array(springCount),sb=new Int32Array(springCount),sl=new Float32Array(springCount),sk=new Float32Array(springCount),bend=new Uint8Array(springCount);
  for(let s=0;s<springCount;s++){sa[s]=springs[s*4];sb[s]=springs[s*4+1];sl[s]=springs[s*4+2];sk[s]=springs[s*4+3];bend[s]=sk[s]<1?1:0;}
 
- // The rope rides on a frame of three particles next to its knot, its
- // frontmost point.
+ // The rope knot is rigid and goes with the head: it sits on the cowl,
+ // which hardly moves, and never swings on its own.
+ const fromRest=new T.Matrix4().makeTranslation(-HEAD.x,-HEAD.y,-HEAD.z);
  const ties=rigid.map(source=>{
-  const centre=new T.Vector3(0,0,-Infinity),vertex=new T.Vector3(),position=source.geometry.getAttribute('position');
-  for(let i=0;i<position.count;i++){vertex.fromBufferAttribute(position,i).applyMatrix4(source.matrixWorld);if(vertex.z>centre.z)centre.copy(vertex);}
-  const near=[...Array(count).keys()].map(i=>({i,d:Math.hypot(rest[i*3]-centre.x,rest[i*3+1]-centre.y,rest[i*3+2]-centre.z)})).sort((p,q)=>p.d-q.d);
-  const a=near[0].i,pick=test=>near.find(p=>test(p.i))?.i??near[1].i;
-  const b=pick(i=>Math.abs(rest[i*3]-rest[a*3])>.05),c=pick(i=>Math.abs(rest[i*3+1]-rest[a*3+1])>.05&&i!==b);
   const mesh=source.clone();mesh.matrixAutoUpdate=false;mesh.material=source.material.clone();mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;group.add(mesh);
-  const frame=new T.Matrix4();particleFrame(rest,a,b,c,frame);
-  return {mesh,a,b,c,restInverse:frame.clone().invert(),sourceMatrix:source.matrixWorld.clone()};
+  return {mesh,sourceMatrix:source.matrixWorld.clone()};
  });
 
  // A dark core inside the robe, under the ball: through a rip or under the
  // hem there is something in there, never the hollow cloth.
- const core=new T.Mesh(new T.LatheGeometry([[0,-.84],[.55,-.82],[.56,-.5],[.44,-.2],[.25,0],[0,.04]].map(([x,y])=>new T.Vector2(x,y)),16),new T.MeshBasicMaterial({color:'#0d0906'}));
+ const core=new T.Mesh(new T.LatheGeometry([[0,-.7],[.46,-.68],[.48,-.45],[.4,-.2],[.25,0],[0,.04]].map(([x,y])=>new T.Vector2(x,y)),16),new T.MeshBasicMaterial({color:'#0d0906'}));
  core.name='cloak-core';core.matrixAutoUpdate=false;core.frustumCulled=false;group.add(core);
  const coreAt=new T.Matrix4().makeTranslation(0,-.25,0);
- const head=new T.Matrix4(),rootInverse=new T.Matrix4(),frame=new T.Matrix4(),lastHead=new T.Vector3(),headAt=new T.Vector3();
- const state={attach:1,air:WORN_AIR,clock:0,acc:0,spheres:[],capsules:[],floor:0,tube:null,wind:1,limp:1};
+ const head=new T.Matrix4(),rootInverse=new T.Matrix4(),lastHead=new T.Vector3(),headAt=new T.Vector3();
+ const state={attach:1,air:WORN_AIR,clock:0,acc:0,spheres:[],capsules:[],floor:0,tube:null,wind:1.6,limp:1};
  let ready=false;
 
  function readTargets(){
@@ -134,13 +137,14 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  // Let the cloak go: it starts squeezed into the tube above the mouth and
  // falls out, limp. at is the tube's axis at its mouth; turn spins it about
  // the vertical (radians), so the hood lands with its opening to one side.
- function drop(at,{radius=.75,squeeze=.5,speed=2.4,turn=0,limp=.2}={}){
+ // lift starts it that much higher up the tube (out of sight), falling.
+ function drop(at,{radius=.75,squeeze=.5,speed=2.4,turn=0,limp=.2,lift=0}={}){
   state.attach=0;state.air=.94;state.limp=limp;state.tube={x:at.x,z:at.z,y:at.y,radius};
   const c=Math.cos(turn),s=Math.sin(turn);
   // The worn shape, turned, lifted above the mouth and squeezed.
   for(let i=0;i<count;i++){
    const rx=rest[i*3]*c+rest[i*3+2]*s,rz=-rest[i*3]*s+rest[i*3+2]*c;
-   const x=at.x+rx*squeeze,y=at.y+.12+(rest[i*3+1]-.1),z=at.z+rz*squeeze;
+   const x=at.x+rx*squeeze,y=at.y+lift+.12+(rest[i*3+1]-.1),z=at.z+rz*squeeze;
    pos[i*3]=x;pos[i*3+1]=y;pos[i*3+2]=z;prev[i*3]=x;prev[i*3+1]=y+speed*STEP;prev[i*3+2]=z;
   }
   readTargets();lastHead.copy(headAt);ready=true;
@@ -167,6 +171,13 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    if(hit){prev[ix]+=(x-prev[ix])*hit;prev[ix+2]+=(z-prev[ix+2])*hit;if(y<=floor+.012)prev[ix+1]=y;}
   }
  }
+ function tether(){
+  for(let i=0;i<count;i++){
+   const a=anchor[i];if(a<0)continue;
+   const ix=i*3,ax=a*3,dx=pos[ix]-pos[ax],dy=pos[ix+1]-pos[ax+1],dz=pos[ix+2]-pos[ax+2],d=Math.sqrt(dx*dx+dy*dy+dz*dz),r=reach[i];
+   if(d>r){const k=r/d;pos[ix]=pos[ax]+dx*k;pos[ix+1]=pos[ax+1]+dy*k;pos[ix+2]=pos[ax+2]+dz*k;}
+  }
+ }
  function step(){
   state.clock+=STEP;const air=state.air,g=GRAVITY*STEP*STEP,attach=state.attach,t=state.clock,wind=state.wind*STEP*STEP,limp=state.limp;
   for(let i=0;i<count;i++){
@@ -187,6 +198,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
     const f=(d-sl[s])/(d*w)*(bend[s]?sk[s]*limp:sk[s]);
     pos[a]+=dx*f*wa;pos[a+1]+=dy*f*wa;pos[a+2]+=dz*f*wa;pos[b]-=dx*f*wb;pos[b+1]-=dy*f*wb;pos[b+2]-=dz*f*wb;
    }
+   if(state.attach>.5)tether();
    collide(it===ITERATIONS-1?.85:0);
   }
  }
@@ -199,10 +211,15 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
     array[i*3]=e[0]*x+e[4]*y+e[8]*z+e[12];array[i*3+1]=e[1]*x+e[5]*y+e[9]*z+e[13];array[i*3+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
    }
    part.mesh.geometry.attributes.position.needsUpdate=true;part.mesh.geometry.computeVertexNormals();
+   // Copies of one particle (a seam, the tip of the hood) share one normal,
+   // so a closed seam shades as one piece of cloth.
+   const normal=part.mesh.geometry.attributes.normal.array;shared.fill(0);
+   for(let i=0;i<ix.length;i++){const p=ix[i]*3;shared[p]+=normal[i*3];shared[p+1]+=normal[i*3+1];shared[p+2]+=normal[i*3+2];}
+   for(const i of part.seams){const p=ix[i]*3,x=shared[p],y=shared[p+1],z=shared[p+2],l=Math.hypot(x,y,z)||1;normal[i*3]=x/l;normal[i*3+1]=y/l;normal[i*3+2]=z/l;}
   }
   // While the cloak is loose (falling, piled up) its rope stays out of
-  // sight: three particles of crumpled cloth make no steady frame for it.
-  for(const tie of ties){tie.mesh.visible=state.attach>.85;particleFrame(pos,tie.a,tie.b,tie.c,frame);tie.mesh.matrix.copy(rootInverse).multiply(frame).multiply(tie.restInverse).multiply(tie.sourceMatrix);tie.mesh.matrixWorldNeedsUpdate=true;}
+  // sight, until the cloak sits on the robot.
+  for(const tie of ties){tie.mesh.visible=state.attach>.85;tie.mesh.matrix.copy(rootInverse).multiply(head).multiply(fromRest).multiply(tie.sourceMatrix);tie.mesh.matrixWorldNeedsUpdate=true;}
   glow.at.value.set(0,.06,.42).applyMatrix4(head);
   core.visible=state.attach>.95;core.matrix.copy(rootInverse).multiply(head).multiply(coreAt);core.matrixWorldNeedsUpdate=true;
  }
@@ -212,7 +229,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   rig.spine.updateWorldMatrix(true,false);const ball=new T.Vector3().setFromMatrixPosition(rig.spine.matrixWorld);
   spheres.push({x:ball.x,y:ball.y,z:ball.z,r:BALL_RADIUS});
   // The core holds the robe out like a body would, once the cloak is worn.
-  if(state.attach>.95){const c=new T.Vector3(0,-.78,0).applyMatrix4(rig.spine.matrixWorld);spheres.push({x:c.x,y:c.y,z:c.z,r:.58});}
+  if(state.attach>.95){const c=new T.Vector3(0,-.75,0).applyMatrix4(rig.spine.matrixWorld);spheres.push({x:c.x,y:c.y,z:c.z,r:.48});}
   const arms=rig.arms.filter(arm=>arm.mesh.visible).map(arm=>arm.mesh);
   for(const object of [...arms,...(extra||[])]){
    object.updateWorldMatrix(true,false);
@@ -249,12 +266,4 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   positions:pos,
   dispose(){for(const part of parts){part.mesh.geometry.dispose();part.mesh.material.dispose();}for(const tie of ties)tie.mesh.material.dispose();core.geometry.dispose();core.material.dispose();group.removeFromParent();}
  };
-}
-
-// An orthonormal frame on three particles: origin a, x towards b, y towards c.
-const fx=new T.Vector3(),fy=new T.Vector3(),fz=new T.Vector3(),fo=new T.Vector3();
-function particleFrame(p,a,b,c,out){
- fo.set(p[a*3],p[a*3+1],p[a*3+2]);fx.set(p[b*3],p[b*3+1],p[b*3+2]).sub(fo).normalize();
- fy.set(p[c*3],p[c*3+1],p[c*3+2]).sub(fo);fz.crossVectors(fx,fy).normalize();fy.crossVectors(fz,fx);
- out.makeBasis(fx,fy,fz).setPosition(fo);return out;
 }

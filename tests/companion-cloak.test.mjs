@@ -85,7 +85,9 @@ test('the falling cloak covers the ball and the arms, then the hood ends on the 
 
 test('the worn cloak swings behind a moving robot and catches up after a jump',async()=>{
  const scene=await stage(),{rig,cloak}=scene;cloak.group.visible=true;cloak.wear();
- const hem=()=>{const p=cloak.positions;let z=0,n=0;for(let i=0;i<p.length;i+=3)if(p[i+1]<.4){z+=p[i+2];n++;}return z/n;};
+ // The same particles throughout: the low part of the robe as worn.
+ const hemSet=[];for(let i=0;i<cloak.positions.length;i+=3)if(cloak.positions[i+1]<.4)hemSet.push(i);
+ const hem=()=>{const p=cloak.positions;let z=0;for(const i of hemSet)z+=p[i+2];return z/hemSet.length;};
  const dt=1/60;for(let i=0;i<60;i++){poseCompanion(rig,i*dt,dt,{});rig.root.updateMatrixWorld(true);cloak.update(dt);}
  const still=hem();
  for(let i=0;i<20;i++){rig.root.position.z+=2*dt;poseCompanion(rig,1+i*dt,dt,{});rig.root.updateMatrixWorld(true);cloak.update(dt);}

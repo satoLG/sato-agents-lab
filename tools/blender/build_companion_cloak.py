@@ -84,9 +84,9 @@ def face_gap(phi):
 
     As on the concept art the opening is lopsided: the brim droops over the
     top of the visor and its torn right side hangs over part of it."""
-    closed = 0.008  # the page zips the two edges together here
-    right = closed if phi < 0.9 else mix(closed, 0.6, smooth(0.9, 1.45, phi))
-    left = closed if phi < 0.78 else mix(closed, 1.04, smooth(0.78, 1.3, phi))
+    closed = 0.0  # the two edges meet exactly: the page welds them into one
+    right = closed if phi < 0.98 else mix(closed, 0.6, smooth(0.98, 1.45, phi))
+    left = closed if phi < 0.92 else mix(closed, 1.04, smooth(0.92, 1.32, phi))
     if phi > 2.0:
         right = mix(right, 0.18, smooth(2.0, 2.35, phi))
         left = mix(left, 0.22, smooth(2.0, 2.35, phi))
@@ -97,7 +97,9 @@ def hood_point(phi, theta, j=0):
     # A loose, oversized hood with room behind the head; its tip flops over
     # to the robot's right and back, as on the concept art.
     sway = math.sin(theta)  # +1 on the robot's right
-    rho = 0.64 + 0.05 * max(0.0, -math.cos(theta)) * math.sin(phi) + 0.025 * math.sin(theta * 5 + phi * 3)
+    # Slimmer than before; every term fades out at the tip (phi 0), where
+    # all the columns meet in one point, so the hood is closed on top.
+    rho = 0.61 + (0.05 * max(0.0, -math.cos(theta)) + 0.025 * math.sin(theta * 5 + phi * 3)) * math.sin(phi)
     d = Vector((math.sin(phi) * math.sin(theta), math.cos(phi), math.sin(phi) * math.cos(theta)))
     p = HEAD + d * rho
     tip = 1 - smooth(0.0, 1.05, phi)
@@ -109,9 +111,10 @@ def hood_point(phi, theta, j=0):
 
 
 def robe_point(t, theta, column_noise):
-    y = mix(0.78, 0.0, t)
-    # Wide and long like the concept: it flares out from under the capelet.
-    radius = mix(0.46, 0.88, t ** 0.85)
+    y = mix(0.78, 0.16, t)
+    # It flares out a little from under the capelet and stops short of the
+    # floor, so the robot does not look heavy.
+    radius = mix(0.44, 0.7, t ** 0.85)
     # Uneven folds, deeper towards the hem, so it hangs like worn cloth.
     # Pleats: sharp valleys and round ridges, like heavy cloth hanging.
     pleat = 1 - 2 * abs(math.sin(theta * 4.5 + 0.6))
@@ -124,17 +127,18 @@ def robe_point(t, theta, column_noise):
 def robe_gap(t):
     # Closed all the way down (the page zips the two edges), so nothing of
     # the hollow inside shows: the robot keeps its mystery.
-    return 0.008
+    return 0.0
 
 
 CAPE_HEM = [random.Random(5).uniform(-0.09, 0.05) for _ in range(64)]
 
 
 def cape_point(t, theta, j=0):
-    # Short and wide, draped over the shoulders, torn into tatters.
+    # Short and wide, draped over the shoulders, torn into tatters; closed in
+    # front (the knot sits on the seam), so no dark line shows down the middle.
     # It hangs lower at the sides, over the shoulders, than in front.
     y = mix(0.78, 0.48, t) + CAPE_HEM[j] * smooth(0.5, 1.0, t) - 0.09 * abs(math.sin(theta)) * t
-    radius = mix(0.64, 0.86, t ** 0.8)
+    radius = mix(0.6, 0.76, t ** 0.8)
     pleat = 1 - 2 * abs(math.sin(theta * 5 + 1.3))
     radius *= 1 + (0.08 * pleat + 0.035 * math.sin(theta * 13 + 0.4)) * t
     return Vector((radius * math.sin(theta), y, radius * math.cos(theta)))
@@ -147,7 +151,7 @@ def cowl_point(t, theta, j=0):
     """The bunched scarf around the neck: a fat, lumpy roll of cloth."""
     y = mix(0.99, 0.72, t)
     swell = math.sin(math.pi * t)
-    radius = 0.53 + 0.15 * swell + 0.06 * t + 0.028 * COWL_LUMPS[j] * swell + 0.02 * math.sin(theta * 9 + t * 4)
+    radius = 0.5 + 0.13 * swell + 0.05 * t + 0.025 * COWL_LUMPS[j] * swell + 0.02 * math.sin(theta * 9 + t * 4)
     return Vector((radius * math.sin(theta), y - 0.03 * math.sin(theta * 3) * swell, radius * math.cos(theta)))
 
 
@@ -206,7 +210,7 @@ def build_robe():
     rows = HOOD_ROWS + ROBE_ROWS - 1
 
     def phi_of(i):
-        return mix(0.05, 2.35, (i / (HOOD_ROWS - 1)) ** 0.92)
+        return mix(0.0, 2.35, (i / (HOOD_ROWS - 1)) ** 0.92)
 
     def gap(i):
         if i < HOOD_ROWS:
@@ -217,7 +221,8 @@ def build_robe():
         if i < HOOD_ROWS:
             p = hood_point(phi_of(i), theta, j)
             # A ragged face edge: the rim columns wander in and out.
-            if j < 2 or j > COLUMNS - 3:
+            # Only round the opening: above it the two edges are one seam.
+            if (j < 2 or j > COLUMNS - 3) and phi_of(i) > 0.9:
                 p += (p - HEAD).normalized() * rim_noise[i]
             return p
         return robe_point((i - HOOD_ROWS + 1) / (ROBE_ROWS - 1), theta, hem_noise[j])
@@ -227,10 +232,13 @@ def build_robe():
         if i < HOOD_ROWS:
             phi = phi_of(i)
             if phi < 0.6:
-                return 0.3  # the tip flops
-            return 0.85 if rim and phi < 2.1 else 0.55
+                return 0.05  # the tip, soft but never folded inside out
+            if phi > 2.2:
+                return 0.4  # the neck: what the robe hangs from
+            return 0.4 if rim and phi > 0.9 and phi < 2.1 else 0.08
         t = (i - HOOD_ROWS + 1) / (ROBE_ROWS - 1)
-        return mix(0.2, 0.004, t ** 0.5)
+        # Held at the neck, then nearly free: it hangs on the body and swings.
+        return 0.012 * (1 - t) ** 2
 
     return grid_mesh("cloak-robe", rows, COLUMNS, point, gap, pin, ROBE_V)
 
@@ -242,15 +250,15 @@ def build_cape():
     def pin(i, j):
         if i == 0:
             return 1.0
-        return mix(0.16, 0.01, (i / (CAPE_ROWS - 1)) ** 0.7)
+        return 0.012 * (1 - i / (CAPE_ROWS - 1)) ** 2
 
-    return grid_mesh("cloak-cape", CAPE_ROWS, CAPE_COLUMNS, point, lambda i: 0.03, pin, CAPE_V, 0.88)
+    return grid_mesh("cloak-cape", CAPE_ROWS, CAPE_COLUMNS, point, lambda i: 0.0, pin, CAPE_V, 0.88)
 
 
 def build_cowl():
     # Rows of the capelet's untorn top part of the texture.
     return grid_mesh("cloak-cowl", COWL_ROWS, COWL_COLUMNS, lambda i, theta, j: cowl_point(i / (COWL_ROWS - 1), theta, j),
-                     lambda i: 0.02, lambda i, j: 0.9, (CAPE_V[0] + 0.01, CAPE_V[0] + 0.09), 0.88)
+                     lambda i: 0.0, lambda i, j: 0.9, (CAPE_V[0] + 0.01, CAPE_V[0] + 0.09), 0.88)
 
 
 def rope_path(theta, y, radius):
@@ -258,23 +266,16 @@ def rope_path(theta, y, radius):
 
 
 def build_tie(material):
-    """The rope: two twisted strands wound round the cowl, a knot in front,
-    a little to the robot's left, and two cords hanging from it, each with a
-    knot and a frayed tassel."""
-    knot_theta = -0.42
-    ring_y, ring_r = 0.86, 0.715
-    knot = rope_path(knot_theta, ring_y - 0.01, ring_r + 0.03)
+    """The tie: one knot in front of the cowl, a little to the robot's
+    left, where it closes the cloak, and two cords hanging from it, each with
+    a knot and a frayed tassel. The page carries it with the head."""
+    knot_theta = -0.16
+    knot = rope_path(knot_theta, 0.85, 0.69)
     paths = []
-    # The ring: two strands twisting round each other.
-    for strand in (0, 1):
-        points = []
-        for k in range(61):
-            a = k / 60 * 2 * math.pi
-            twist = a * 11 + strand * math.pi
-            centre = rope_path(a, ring_y - 0.02 * math.sin(a * 3), ring_r + 0.012 * math.sin(a * 5))
-            out = (centre - Vector((0, centre.y, 0))).normalized()
-            points.append(centre + out * 0.012 * math.cos(twist) + Vector((0, 0.012 * math.sin(twist), 0)))
-        paths.append((points, 0.012))
+    # From the knot the rope runs a hand's width to each side along the cowl
+    # and disappears into its folds: it holds the two sides of the cloak together.
+    for sign in (-1, 1):
+        paths.append(([knot, rope_path(knot_theta + sign * 0.11, 0.855, 0.675), rope_path(knot_theta + sign * 0.2, 0.86, 0.6)], 0.014))
     # The two hanging cords.
     side = Vector((math.cos(knot_theta), 0, -math.sin(knot_theta)))
     cords = []
@@ -323,7 +324,7 @@ def build_tie(material):
             bpy.context.scene.collection.objects.link(obj)
             objects.append(obj)
     # Knots: the big one, and one above each tassel.
-    for centre, radius in [(knot, 0.036), (cords[0], 0.02), (cords[1], 0.02)]:
+    for centre, radius in [(knot, 0.042), (cords[0], 0.02), (cords[1], 0.02)]:
         bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=radius, location=to_blender(centre))
         objects.append(bpy.context.active_object)
     for obj in bpy.context.selected_objects:
@@ -408,8 +409,10 @@ def paint_fabric():
     # The face rim: the hood's front edges are a turned-back band.
     hood_rows = (HOOD_ROWS - 1) / (HOOD_ROWS + ROBE_ROWS - 2)
     u = xx / w
-    rim = in_robe & (robe_hem < hood_rows) & ((u < 0.035) | (u > 0.965))
-    seam = in_robe & (robe_hem < hood_rows) & ((np.abs(u - 0.035) < 0.003) | (np.abs(u - 0.965) < 0.003))
+    # (Above the opening the two edges are one seam: no band there.)
+    opening = in_robe & (robe_hem > 0.15) & (robe_hem < hood_rows)
+    rim = opening & ((u < 0.035) | (u > 0.965))
+    seam = opening & ((np.abs(u - 0.035) < 0.003) | (np.abs(u - 0.965) < 0.003))
     col[rim] *= 0.82
     height[rim] += 0.2
     height[seam] -= 0.35
@@ -530,7 +533,7 @@ def paint_fabric():
                     height[y, border] -= 0.08
     # The hood's torn right brim: ragged bites out of its edge, where it
     # hangs over the visor.
-    for k in range(int(hv(0.12) * h), int(hv(0.36) * h), 6):
+    for k in range(int(hv(0.17) * h), int(hv(0.36) * h), 6):
         bite = rng.randint(0, 16) if rng.random() < 0.7 else 0
         alpha[k:k + 6, :bite] = 0
         col[k:k + 6, bite:bite + 4] *= 0.7
