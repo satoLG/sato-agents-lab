@@ -38,7 +38,13 @@ export async function createHomeWallpaper(home,layer){
   }
   // Neighbour pairs, found once: each drawing pushes the ones ahead of it on
   // the grid and is pushed by the ones behind it.
-  for(const d of drawings)for(const [dc,dr] of [[1,0],[0,1],[1,1],[-1,1]]){const other=cell(d.column+dc,d.row+dr);if(other&&other!==d&&!d.ahead.includes(other)){d.ahead.push(other);other.behind.push(d);}}
+  // Some neighbours already overlap a little at rest (the tile's drawings
+  // are not on an exact grid); that overlap is their slack, so they only push
+  // when they grow or move closer, and settle where they started.
+  for(const d of drawings)for(const [dc,dr] of [[1,0],[0,1],[1,1],[-1,1]]){
+   const other=cell(d.column+dc,d.row+dr);if(!other||other===d||d.ahead.some(pair=>pair.other===other))continue;
+   const pair={d,other,slack:Math.max(0,d.r+other.r+1.4-Math.hypot(other.x-d.x,other.y-d.y))};d.ahead.push(pair);other.behind.push(pair);
+  }
  }
  const visible=()=>home.dataset.scenario==='black'&&home.dataset.history!=='true'&&!document.querySelector('dialog[open]')&&!document.hidden;
  function touch(event){
@@ -51,8 +57,8 @@ export async function createHomeWallpaper(home,layer){
  }
  const leave=()=>{hover=null;wake();},release=event=>{if(event.pointerType!=='mouse')leave();};
  function wake(){if(!frame&&!disposed){last=performance.now();frame=requestAnimationFrame(update);}}
- function push(d,other,dt){
-  const x=other.x+other.dx-d.x-d.dx,y=other.y+other.dy-d.y-d.dy,length=Math.max(.1,Math.hypot(x,y)),overlap=d.r*d.s+other.r*other.s+1.4-length;
+ function push({d,other,slack},dt){
+  const x=other.x+other.dx-d.x-d.dx,y=other.y+other.dy-d.y-d.dy,length=Math.max(.1,Math.hypot(x,y)),overlap=d.r*d.s+other.r*other.s+1.4-length-slack;
   if(overlap<=0)return;const force=overlap*170*dt;d.vx-=x/length*force;d.vy-=y/length*force;other.vx+=x/length*force;other.vy+=y/length*force;awake.add(d);awake.add(other);
  }
  function update(stamp){
@@ -62,7 +68,7 @@ export async function createHomeWallpaper(home,layer){
   for(const d of awake){d.vs+=((scaleTarget(d)-d.s)*240-d.vs*(reduced.matches?34:13))*dt;d.s+=d.vs*dt;d.vx+=(-d.dx*85-d.vx*12)*dt;d.vy+=(-d.dy*85-d.vy*12)*dt;}
   // A pair of two sleeping drawings never touches; every other pair is
   // pushed once, by its awake end (the one behind when both are awake).
-  for(const d of [...awake]){for(const other of d.ahead)push(d,other,dt);for(const other of d.behind)if(!awake.has(other))push(other,d,dt);}
+  for(const d of [...awake]){for(const pair of d.ahead)push(pair,dt);for(const pair of d.behind)if(!awake.has(pair.d))push(pair,dt);}
   for(const d of awake){d.dx+=d.vx*dt;d.dy+=d.vy*dt;}
   }
   for(const d of awake){
