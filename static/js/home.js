@@ -109,7 +109,7 @@ function placeSpeech(){
  const question=$('last-question'),chat=$('home-chat').getBoundingClientRect();question.style.setProperty('--collapse-y',`${peekY-(chat.top-root.top+question.offsetTop)-question.offsetHeight/2}px`);question.style.setProperty('--collapse-x',`${head.x-(chat.left-root.left+question.offsetLeft)-question.offsetWidth/2}px`);
 }
 function say(text,{reaction,sound=true,pending=false,animate=false,timestamp,formatted,onFinish}={}){
- if(disposed||!text)return;const wasHidden=$('home-speech').hidden,indicator=pending&&speechPending?bubble.body.querySelector('.thinking-indicator'):null;lastSpoken=text;speechPending=pending;$('home-speech').hidden=false;setPreviewCollapsed(false);
+ if(disposed||!text)return;const wasHidden=$('home-speech').hidden,indicator=pending&&speechPending?bubble.body.querySelector('.thinking-indicator'):null;lastSpoken=text;speechPending=pending;$('home-speech').hidden=false;if(!portalBusy())setPreviewCollapsed(false);
  if(indicator)updateThinkingIndicator(bubble.body,text);
  else{
   const summary=answerPreview(formatted?.preview||text);
@@ -482,7 +482,17 @@ addEventListener('sato-langchange',()=>{
  if(!$('home-loading').hidden)$('home-loading-stage').textContent=t($('home-loading-stage').dataset.source||'');
 });
 $('home-settings-toggle').addEventListener('click',()=>settings.showModal());$('settings-close').addEventListener('click',()=>settings.close());settings.addEventListener('click',event=>{if(event.target!==settings)return;const r=settings.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)settings.close();});settings.addEventListener('close',()=>{$('home-settings-toggle').focus({preventScroll:true});});
-async function changeScenario(kind,options){const revision=++settingsRevision;$('settings-status').textContent=t('Carregando cenário…');try{if(!scene)throw new Error(t('O cenário precisa de WebGL 2.'));const applied=await scene.setScenario(kind,options);if(applied&&revision===settingsRevision)$('settings-status').textContent='';}catch(error){if(revision===settingsRevision){$('settings-status').textContent=error.message;const current=$('home-scene').dataset.scenario||'black';document.querySelector(`[name="home-scenario"][value="${current}"]`).checked=true;}}}
+// While the robot gathers its power or crosses a rift, new speech stays
+// folded into the icon.
+function portalBusy(){return !!($('home-scene').dataset.power||$('home').dataset.portal);}
+// Before the robot gathers its portal power, the chat bubbles fold into the
+// icon over its head and finish folding, so the whole power is in view.
+async function foldBubblesForPortal(kind){
+ if(!scene||kind===($('home-scene').dataset.scenario||'black')||$('home').dataset.previewCollapsed==='true')return;
+ const open=['home-speech','last-question'].some(id=>!$(id).hidden&&$(id).checkVisibility?.());setPreviewCollapsed(true);
+ if(open&&!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(done=>setTimeout(done,650));
+}
+async function changeScenario(kind,options){const revision=++settingsRevision;$('settings-status').textContent=t('Carregando cenário…');try{if(!scene)throw new Error(t('O cenário precisa de WebGL 2.'));if(!options?.immediate){await foldBubblesForPortal(kind);if(revision!==settingsRevision)return;}const applied=await scene.setScenario(kind,options);if(applied&&revision===settingsRevision)$('settings-status').textContent='';}catch(error){if(revision===settingsRevision){$('settings-status').textContent=error.message;const current=$('home-scene').dataset.scenario||'black';document.querySelector(`[name="home-scenario"][value="${current}"]`).checked=true;}}}
 // Choosing another scenario closes the dialog at once, so the rift is visible.
 document.querySelectorAll('[name="home-scenario"]').forEach(input=>input.addEventListener('change',()=>{if(input.value!==($('home-scene').dataset.scenario||'black'))settings.close();changeScenario(input.value);}));
 // The rift plays behind the settings dialog, so it steps aside to show it.

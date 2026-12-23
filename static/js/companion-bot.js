@@ -221,6 +221,10 @@ function moveArms(rig,dt,{talk,reduced,moving}){
   // Charging a portal: both hands close together in front, trembling
   // around the ball of energy they hold.
   if(g==='charge'){goal=v(arm.side*(.34+.05*Math.sin(age*13+arm.phase)),-.02+.05*Math.sin(age*9+arm.phase),1).normalize();rate=reduced?60:10;pointing='in';shape=.35;reach=1.05;}
+  // Winding up the strike: the hands draw the ball in close and shake.
+  else if(g==='windup'){goal=v(arm.side*(.5+.06*Math.sin(age*31+arm.phase)),.12+.06*Math.sin(age*27+arm.phase),.8).normalize();rate=reduced?60:14;pointing='in';shape=.3;reach=.92;}
+  // The strike: both arms shoot forward, long and straight, then ease back.
+  else if(g==='strike'){goal=v(arm.side*.2,.14,1).normalize();rate=reduced?60:age<.35?40:6;pointing='out';shape=1;reach=age<.35?1.5:1.2;}
   else if(g==='wave'&&arm.side>0){goal=v(.62+Math.sin(age*9)*.32,.75,.35);rate=12;pointing='out';shape=1;}
   else if(g==='wave'){goal=SIDES[0];}
   else if(g==='dance'||g==='orbit'){

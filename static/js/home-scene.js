@@ -7,6 +7,7 @@ import {updateNature} from './nature-motion.js';
 import {createSceneArt} from './scene-art.js';
 import {createHomeNavigation,allowedPosition} from './home-navigation.js';
 import {createPortal,riftRadii} from './home-portal.js';
+import {createPortalPower} from './portal-power.js';
 import {aimSeeThrough} from './see-through.js';
 import {sceneNight} from './scene-night.js';
 import {validMimicPlan} from './robot-mimic.js';
@@ -27,6 +28,12 @@ const smooth=p=>{p=Math.max(0,Math.min(1,p));return p*p*(3-2*p);};
 // The oval floats above the ground (its centre PORTAL_Y up) and the companion
 // hops HOP high on its way in.
 const PORTAL_Y=1.95,HOP=1.05,GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=new T.Vector3(0,1,0);
+// Before that, the robot gathers its power for at least GATHER seconds, then
+// turns and winds up (WIND) and drives it into space (THRUST): the rift opens
+// the instant it lands, IMPACT up from the ground, as the robot LUNGEs in.
+// It strikes half turned (TWIST from facing the rift), almost in profile, so
+// the ball held out in front of it and the spot it hits stay in view.
+const TWIST=.85,GATHER=1.15,WIND=.36,THRUST=.13,IMPACT=1.5,LUNGE=.22;
 
 export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,onSpawnCue}={}){
  // Nintendo 64 era textures with smooth edges: MSAA is nearly free on the
@@ -81,33 +88,66 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const SIDES=24,reveal=Array.from({length:SIDES+1},()=>new T.Plane()),revealShape=reveal.map(()=>new T.Plane()),revealIdle=()=>reveal[0].set(T.Object3D.DEFAULT_UP,1e6);
  revealIdle();
  const portal=createPortal(world);
- // Opening a portal: the robot turns to the camera and gathers a ball of blue
- // energy between its hands while the next scenario gets ready; the ball then
- // flies over its head and becomes the rift behind it.
- const orb=new T.Group();orb.name='portal-orb';orb.visible=false;world.add(orb);
- for(const [radius,color,opacity] of [[.11,'#e6f8ff',1],[.2,'#6cc8ff',.55],[.34,'#2f8dff',.25]]){
-  const glow=new T.Mesh(new T.SphereGeometry(radius,20,14),new T.MeshBasicMaterial({color,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false}));glow.renderOrder=20;orb.add(glow);
- }
- let charge=null;const orbAt=new T.Vector3();
+ // Opening a portal (portal-power.js): the robot turns to the camera and
+ // gathers a spinning ball of blue energy between its hands while the next
+ // scenario gets ready, turns its back to the camera and drives the ball into
+ // the space behind it; the rift tears open from that spot.
+ const power=createPortalPower(world);
+ let charge=null;const orbAt=new T.Vector3(),flatOn=new T.Quaternion(),riftShift=new T.Vector2(),riftCore=new T.Vector3(),riftRight=new T.Vector3();
  const turnTo=(from,to)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from));
- function holdOrb(scale){
-  const yaw=rig.root.rotation.y;orbAt.set(rig.root.position.x+Math.sin(yaw)*1.02,rig.root.position.y+.78,rig.root.position.z+Math.cos(yaw)*1.02);
-  orb.position.copy(orbAt);orb.scale.setScalar(Math.max(.001,scale));
+ // Where the ball sits: `ahead` metres in front of the robot, `up` high.
+ function ballAt(ahead=1.02,up=.78){const yaw=rig.root.rotation.y;return orbAt.set(rig.root.position.x+Math.sin(yaw)*ahead,rig.root.position.y+up,rig.root.position.z+Math.cos(yaw)*ahead);}
+ // Where the rift will open: behind the robot as seen from the camera,
+ // wherever the camera is (exploring, it does not swing round to the front).
+ function riftFrame(){
+  const start=rig.root.position.clone().setY(0),exploring=navigation.active;
+  const yaw=exploring?Math.atan2(camera.position.x-start.x,camera.position.z-start.z):navigation.facingYaw-.12;
+  const back=new T.Vector3(0,0,-1).applyAxisAngle(UP,yaw),floor=sets.get(currentScenario)?.groundHeight?.(start.x,start.z)||0;
+  return {start,yaw,back,floor,exploring,center:start.clone().addScaledVector(back,GAP).setY(floor+PORTAL_Y)};
  }
  function startCharge(){
   if(charge||transition||reduced.matches||!rig.root.visible||arrival)return;
-  charge={at:time};if(navigation.active)navigation.hold(true);
-  rig.gesture('charge',600);rig.face.mood('wide',600);orb.visible=true;holdOrb(.01);
+  charge={at:time,strike:null};container.dataset.power='gather';if(navigation.active)navigation.hold(true);
+  rig.gesture('charge',600);rig.face.mood('wide',600);power.hold({at:ballAt(),size:.01});
  }
  function endCharge(){
-  if(!charge)return;charge=null;orb.visible=false;rig.gesture('sides');rig.face.mood('normal');
+  if(!charge)return;const strike=charge.strike;charge=null;delete container.dataset.power;power.hide();rig.gesture('sides');rig.face.mood('normal');
+  // A strike cut short puts the robot back where and how it stood.
+  if(strike){rig.root.position.x=strike.frame.start.x;rig.root.position.z=strike.frame.start.z;rig.root.rotation.y=strike.turnFrom;}
   if(!transition&&navigation.held)navigation.hold(false);
  }
+ // The robot turns half away from the camera, towards the spot of the rift.
+ function beginStrike(){
+  const frame=riftFrame();
+  charge.strike={at:time,frame,turnFrom:rig.root.rotation.y,face:turnTo(rig.root.rotation.y,frame.yaw+Math.PI+TWIST),from:null,to:null};
+  container.dataset.power='strike';rig.gesture('windup',WIND+.05);rig.face.mood('wide',WIND+THRUST+.6);
+ }
  function updateCharge(dt){
-  if(!charge)return;const age=time-charge.at;
-  // Exploring, the robot turns to the camera where it stands; the camera stays.
-  if(navigation.active){const face=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);rig.root.rotation.y+=(turnTo(rig.root.rotation.y,face)-rig.root.rotation.y)*(1-Math.exp(-dt*7));}
-  holdOrb(smooth(age/1.1)*(1+.08*Math.sin(age*14))+.15*smooth(age/.2));
+  if(!charge)return;const age=time-charge.at,strike=charge.strike;
+  if(!strike){
+   // Exploring, the robot turns to the camera where it stands; the camera stays.
+   if(navigation.active){const face=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);rig.root.rotation.y+=(turnTo(rig.root.rotation.y,face)-rig.root.rotation.y)*(1-Math.exp(-dt*7));}
+   // The ball winds up from a spark to its full size, then keeps pulsing.
+   const grow=smooth(age/1.05);
+   power.hold({at:ballAt(),size:grow*(1+.06*Math.sin(age*15))+.12*smooth(age/.2),heat:.25*grow,inflow:.35+.65*grow});
+   return;
+  }
+  const s=time-strike.at,{frame}=strike,wind=smooth(s/WIND),thrust=smooth((s-WIND)/THRUST);
+  rig.root.rotation.y=strike.turnFrom+(strike.face-strike.turnFrom)*wind;
+  rig.root.position.x=frame.start.x+frame.back.x*LUNGE*thrust;rig.root.position.z=frame.start.z+frame.back.z*LUNGE*thrust;
+  if(s<WIND){
+   // Wound up: drawn in close to the body, a little higher, hotter.
+   power.hold({at:ballAt(1.02-.2*wind,.78+.2*wind),size:1.06+.1*wind+.05*Math.sin(s*30),heat:.25+.6*wind,inflow:1-wind*.4,spin:1+wind});
+   return;
+  }
+  if(!strike.from){
+   // The thrust drives the ball onto the rift's plane, IMPACT up.
+   strike.from=orbAt.clone();riftRight.set(1,0,0).applyAxisAngle(UP,frame.yaw);
+   const across=T.MathUtils.clamp(strike.from.clone().sub(frame.center).dot(riftRight)*1.25,-.8,.8);
+   strike.to=frame.center.clone().addScaledVector(riftRight,across).setY(frame.floor+IMPACT);
+   rig.gesture('strike',.9);
+  }
+  power.hold({at:orbAt.lerpVectors(strike.from,strike.to,thrust),size:1.16-.1*thrust,heat:.85+.15*thrust,inflow:.5*(1-thrust),squash:thrust*thrust*.5,spin:2});
  }
  // Whether the rift already spans every screen corner, using the shader's own
  // ellipse (see home-portal.js) with room for its jitter and torn rows.
@@ -162,7 +202,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const drawables=(...roots)=>{const list=[];for(const root of roots)root.traverse(o=>{if(o.isMesh||o.isPoints||o.isLine)list.push(o);});return list;};
  function warmSet(kind,set){
   const groups=new Map();
-  for(const root of [set.root,set.skybox,rig.root,portal.group,revealFloor])root.traverse(o=>{if(!(o.isMesh||o.isPoints||o.isLine))return;const key=[o.material].flat().map(m=>m?.uuid).join();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o);});
+  for(const root of [set.root,set.skybox,rig.root,portal.group,power.group,revealFloor])root.traverse(o=>{if(!(o.isMesh||o.isPoints||o.isLine))return;const key=[o.material].flat().map(m=>m?.uuid).join();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o);});
   return new Promise(resolve=>warming.push({kind,set,groups:[...groups.values()],resolve}));
  }
  function warmDraw(meshes,fog){
@@ -322,42 +362,53 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // Without motion, or before the companion has landed, the swap is instant.
   if(reduced.matches||!rig.root.visible){endCharge();const keep=navigation.active;sets.get(currentScenario)?.setLevel(0);activateScenario(desiredScenario,{keep});sets.get(desiredScenario)?.setLevel(1);return;}
   if(arrival||navigation.returning)return;
-  // Even a scenario already loaded gets a short charge first.
-  if(!charge)startCharge();if(charge&&time-charge.at<.6)return;
-  openPortal(desiredScenario);
+  // Even a scenario already loaded is gathered and struck open first: the
+  // gathering always lasts at least GATHER, however fast the scenario loads.
+  if(!charge)startCharge();if(!charge||time-charge.at<GATHER)return;
+  if(!charge.strike)beginStrike();if(time-charge.strike.at<WIND+THRUST)return;
+  openPortal(desiredScenario,charge.strike);
  }
- // The rift opens behind the companion, as seen from the camera, and the next
- // world is parked so that its origin lies just beyond it.
- function openPortal(to){
-  // The rift opens behind the robot as seen from the camera, wherever the
-  // camera is (exploring, it does not swing round to the front).
-  const start=rig.root.position.clone().setY(0),exploring=navigation.active;
-  const yaw=exploring?Math.atan2(camera.position.x-start.x,camera.position.z-start.z):navigation.facingYaw-.12;
-  const next=sets.get(to),back=new T.Vector3(0,0,-1).applyAxisAngle(UP,yaw);
-  const floorFrom=sets.get(currentScenario)?.groundHeight?.(start.x,start.z)||0,floorTo=next?.groundHeight?.(0,0)||0;
-  transition={to,at:time,yaw,start,back,floorFrom,floorTo,camera:camera.position.clone(),stage:'',inNext:false,inFrom:true,coverAt:null,exploring,face:yaw+.12,turnFrom:rig.root.rotation.y,orbFrom:orb.visible?orb.position.clone():null,orbScale:orb.scale.x};
-  charge=null;
+ // The rift opens where the strike landed, behind the companion as seen from
+ // the camera, and the next world is parked so that its origin lies just
+ // beyond it.
+ function openPortal(to,strike){
+  const {start,yaw,back,floor:floorFrom,exploring}=strike?.frame||riftFrame(),next=sets.get(to);
+  const floorTo=next?.groundHeight?.(0,0)||0;
+  transition={to,at:time,yaw,start,back,floorFrom,floorTo,camera:camera.position.clone(),stage:'',inNext:false,inFrom:true,coverAt:null,exploring,face:strike?rig.root.rotation.y:yaw+.12+Math.PI,lunge:strike?LUNGE:0};
+  charge=null;delete container.dataset.power;
   // The rift is drawn this very frame, before crossPortal sizes it: closed,
   // not still swallowing the view at the size the last crossing left it.
-  portal.set({open:0,time,tear:0});
   portal.place(start.x+back.x*GAP,floorFrom+PORTAL_Y,start.z+back.z*GAP,yaw,floorFrom);
+  // The spot of the strike, in the rift's plane.
+  portal.group.updateMatrixWorld(true);const hit=strike?.to||portal.group.position.clone().setY(floorFrom+IMPACT);
+  const local=portal.group.worldToLocal(hit.clone());transition.hit=new T.Vector2(local.x,local.y);transition.hitAt=hit.clone();
+  portal.set({open:0,time,shift:transition.hit,origin:transition.hit,jag:1});
+  flatOn.copy(portal.group.quaternion);power.burst(hit,flatOn);portal.flash=Math.max(portal.flash,.16);
   if(next){next.root.position.copy(start).addScaledVector(back,DEPTH);next.root.rotation.y=next.skybox.rotation.y=yaw;}
-  reaction=null;container.dataset.reaction='idle';home.dataset.portal=to;rig.face.mood('wide',ENTER+.2);rig.gesture('up',ENTER);portalStage('open');
+  reaction=null;container.dataset.reaction='idle';home.dataset.portal=to;rig.face.mood('wide',ENTER+.2);portalStage('open');
  }
  function crossPortal(){
-  const tr=transition,age=time-tr.at,opening=smooth(age/.55),enter=smooth((age-ENTER)/.85),dive=smooth((age-DIVE)/(ARRIVE-DIVE));
+  const tr=transition,age=time-tr.at,opening=smooth((age-.05)/.62),enter=smooth((age-ENTER)/.85),dive=smooth((age-DIVE)/(ARRIVE-DIVE));
   if(age>=ARRIVE){arrivePortal();return;}
   if(age>=DIVE){if(tr.stage!=='dive'){rig.face.mood('happy',1.6);rig.gesture('up',ARRIVE-DIVE+.5);}portalStage('dive');}
   else if(age>=ENTER){if(tr.stage!=='enter')rig.gesture('tuck',DIVE-ENTER);portalStage('enter');}
-  // The oval grows from a point with a small overshoot, then widens evenly
-  // until it swallows the whole view; its glow softens as it passes the camera.
+  // Struck, space cracks out from the hit (tear) and tears open along the
+  // cracks: a broken hole (jag) centred on the hit (shift) that grows with a
+  // small overshoot and smooths into the oval as it moves to its centre,
+  // then widens evenly until it swallows the whole view; its glow softens as
+  // it passes the camera. The cracks fade as the opening takes them in.
   const open=dive>0?1+dive*dive*11:opening*(1+.1*Math.sin(opening*Math.PI));
-  portal.set({open,time,tear:0,glow:1-dive*.55});
-  const depth=DEPTH*enter,turn=Math.PI*(smooth((age-.12)/.45)+smooth((age-DIVE-.05)/.6));
-  rig.root.position.set(tr.start.x+tr.back.x*depth,tr.floorFrom+(tr.floorTo-tr.floorFrom)*enter+Math.sin(Math.PI*enter)*HOP+Math.sin(time*1.65)*.045,tr.start.z+tr.back.z*depth);
-  rig.root.rotation.y=turnTo(tr.turnFrom,tr.face)+(tr.face-turnTo(tr.turnFrom,tr.face))*smooth(age/.3)+turn;
-  // The ball of energy arcs over the robot's head into the opening rift.
-  if(tr.orbFrom){const fly=smooth(age/.6);orb.visible=fly<1;orb.position.lerpVectors(tr.orbFrom,portal.group.position,fly);orb.position.y+=Math.sin(Math.PI*fly)*.9;orb.scale.setScalar(Math.max(.001,tr.orbScale*(1-fly*.85)));}
+  const tear=smooth(age/.2),jag=1-smooth((age-.06)/.72),settle=smooth(age/.75);
+  portal.set({open,time,tear,glow:1-dive*.55,jag,shift:riftShift.copy(tr.hit).multiplyScalar(1-settle),origin:tr.hit,fade:1-smooth((age-.5)/.7),age});
+  // The ball's whirl lies flat where it hit and spins on as the hole's core,
+  // growing with it, until the rift's own swirling edge takes over.
+  portal.group.localToWorld(riftCore.set(riftShift.x,riftShift.y,.05));
+  power.vortex({at:riftCore,quaternion:flatOn,size:.55+riftRadii(open)[0]*1.7,amount:(1-smooth((age-.15)/.55))*1.2,flash:1-smooth(age/.22)});
+  // Thrown back by the blast, then the hop through.
+  const depth=DEPTH*enter,recoil=tr.lunge*(1-smooth(age/.28))-.14*Math.sin(Math.PI*smooth(age/.5));
+  rig.root.position.set(tr.start.x+tr.back.x*(depth+recoil),tr.floorFrom+(tr.floorTo-tr.floorFrom)*enter+Math.sin(Math.PI*enter)*HOP+Math.sin(time*1.65)*.045,tr.start.z+tr.back.z*(depth+recoil));
+  // Facing the rift since the strike; it looks back at the camera as it dives.
+  rig.root.rotation.y=tr.face+Math.PI*smooth((age-DIVE-.05)/.6);
   // Each world draws the companion while any part of it is on its side.
   tr.inNext=depth>GAP-.95;tr.inFrom=depth<GAP+.95;
   camera.position.copy(tr.camera).addScaledVector(tr.back,DEPTH*dive);camera.position.y+=(tr.floorTo-tr.floorFrom)*dive;camera.updateMatrixWorld(true);
@@ -378,7 +429,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
    camera.position.sub(next.root.position).applyAxisAngle(UP,-next.root.rotation.y);camera.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(UP,-next.root.rotation.y));camera.updateMatrixWorld(true);
    next.root.position.set(0,0,0);next.root.rotation.y=next.skybox.rotation.y=0;
   }
-  orb.visible=false;
+  power.hide();
   portalStage('arrive');transition=null;portal.group.visible=portal.eraser.visible=revealFloor.visible=false;portal.below=false;revealIdle();rig.root.visible=true;delete home.dataset.portal;
   activateScenario(tr.to,{keep:tr.exploring});next?.setLevel(1);rig.gesture('sides');rig.face.mood('normal');
  }
@@ -387,9 +438,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function drawPortal(){
   renderer.autoClear=true;keepAll();revealIdle();if(!transition)return;
   const tr=transition,from=sets.get(currentScenario),next=sets.get(tr.to);
-  applyLook(tr.to);from?.setLevel(0);next?.setLevel(1);portal.group.visible=portal.eraser.visible=false;portal.glitch.visible=revealFloor.visible=false;rig.root.visible=tr.inNext;
+  applyLook(tr.to);from?.setLevel(0);next?.setLevel(1);portal.group.visible=portal.eraser.visible=false;const powered=power.group.visible;power.group.visible=false;portal.glitch.visible=revealFloor.visible=false;rig.root.visible=tr.inNext;
   renderer.render(world,camera);
-  applyLook(currentScenario);next?.setLevel(0);from?.setLevel(1);portal.group.visible=true;portal.eraser.visible=currentScenario==='black';portal.glitch.visible=portal.flash>.001;rig.root.visible=tr.inFrom;
+  applyLook(currentScenario);next?.setLevel(0);from?.setLevel(1);portal.group.visible=true;power.group.visible=powered;portal.eraser.visible=currentScenario==='black';portal.glitch.visible=portal.flash>.001;rig.root.visible=tr.inFrom;
   if(tr.reveal>0){
    reveal.forEach((plane,i)=>{plane.copy(revealShape[i]);revealKeep[i].copy(plane).negate();});
    revealFloor.position.set(portal.group.position.x,tr.floorFrom,portal.group.position.z);revealFloor.scale.set(80,1,80);
@@ -464,7 +515,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(stamp-last<(every-.5)*refresh&&!resizePending)return;const dt=Math.min(.06,(stamp-last)/1000||.033);last=stamp;time+=dt;
   // Navigation keeps steering its own camera; only the drawn frame blended.
   if(blend.restore){apply(goal);blend.restore=false;}
-  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);if(leaving){leaving.game.update(dt);if(time>=leaving.until)finishLeaving();}updateNight(dt);updateCharge(dt);updateScenario(dt);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game&&!leaving)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);updateNature(time,reduced.matches);sets.get(currentScenario)?.tick(reduced.matches?0:time);
+  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);if(leaving){leaving.game.update(dt);if(time>=leaving.until)finishLeaving();}updateNight(dt);updateCharge(dt);updateScenario(dt);power.step(dt,time,camera);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game&&!leaving)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);updateNature(time,reduced.matches);sets.get(currentScenario)?.tick(reduced.matches?0:time);
   // Adapt fill resolution to sustained speed, never the CSS size. The loop
   // targets 30 fps. Each window of 30 frames is judged by its median, so a
   // page hiccup (loading, a theme switch) never costs sharpness. Two slow
@@ -554,7 +605,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function look(event){if(navigation.active||event.target.closest('dialog'))return;const bounds=container.getBoundingClientRect(),head=project(0,1.2,.4);lookYaw=T.MathUtils.clamp((event.clientX-bounds.left-head.x)/Math.max(100,bounds.width*.4),-.3,.3);lookPitch=T.MathUtils.clamp((head.y-event.clientY+bounds.top)/Math.max(100,bounds.height*.4),-.3,.3);rig.face.look(lookYaw/.3,lookPitch/.3);}
  function disposeSet(set){for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
- onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;if(cloak)cloak.group.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,chute,portal.group,revealFloor,orb,...looseArms),world.fog);rig.root.visible=false;chute.visible=false;if(cloak)cloak.group.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
+ onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;if(cloak)cloak.group.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,chute,portal.group,revealFloor,power.group,...looseArms),world.fog);rig.root.visible=false;chute.visible=false;if(cloak)cloak.group.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
  return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get leaving(){return !!(leaving||homing);},get near(){return near;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;if(leaving||homing){exploreAfter=!!value;return !!value;}return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
   stopMimic();disposed=true;stopGame();settleExit();rig.face.dispose();arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
