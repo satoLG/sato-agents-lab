@@ -99,10 +99,12 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  const springCount=springs.length/4,sa=new Int32Array(springCount),sb=new Int32Array(springCount),sl=new Float32Array(springCount),sk=new Float32Array(springCount),bend=new Uint8Array(springCount);
  for(let s=0;s<springCount;s++){sa[s]=springs[s*4];sb[s]=springs[s*4+1];sl[s]=springs[s*4+2];sk[s]=springs[s*4+3];bend[s]=sk[s]<1?1:0;}
 
- // The rope tie rides on a frame of three particles near its knot.
+ // The rope rides on a frame of three particles next to its knot, its
+ // frontmost point.
  const ties=rigid.map(source=>{
-  const box=new T.Box3().setFromObject(source),centre=box.getCenter(new T.Vector3());
-  const near=[...Array(count).keys()].filter(i=>partOf[i]===0).map(i=>({i,d:Math.hypot(rest[i*3]-centre.x,rest[i*3+1]-centre.y,rest[i*3+2]-centre.z)})).sort((p,q)=>p.d-q.d);
+  const centre=new T.Vector3(0,0,-Infinity),vertex=new T.Vector3(),position=source.geometry.getAttribute('position');
+  for(let i=0;i<position.count;i++){vertex.fromBufferAttribute(position,i).applyMatrix4(source.matrixWorld);if(vertex.z>centre.z)centre.copy(vertex);}
+  const near=[...Array(count).keys()].map(i=>({i,d:Math.hypot(rest[i*3]-centre.x,rest[i*3+1]-centre.y,rest[i*3+2]-centre.z)})).sort((p,q)=>p.d-q.d);
   const a=near[0].i,pick=test=>near.find(p=>test(p.i))?.i??near[1].i;
   const b=pick(i=>Math.abs(rest[i*3]-rest[a*3])>.05),c=pick(i=>Math.abs(rest[i*3+1]-rest[a*3+1])>.05&&i!==b);
   const mesh=source.clone();mesh.matrixAutoUpdate=false;mesh.material=source.material.clone();mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;group.add(mesh);
@@ -112,7 +114,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
 
  // A dark core inside the robe, under the ball: through a rip or under the
  // hem there is something in there, never the hollow cloth.
- const core=new T.Mesh(new T.LatheGeometry([[0,-.8],[.5,-.78],[.52,-.5],[.42,-.2],[.25,0],[0,.04]].map(([x,y])=>new T.Vector2(x,y)),16),new T.MeshBasicMaterial({color:'#0d0906'}));
+ const core=new T.Mesh(new T.LatheGeometry([[0,-.84],[.55,-.82],[.56,-.5],[.44,-.2],[.25,0],[0,.04]].map(([x,y])=>new T.Vector2(x,y)),16),new T.MeshBasicMaterial({color:'#0d0906'}));
  core.name='cloak-core';core.matrixAutoUpdate=false;core.frustumCulled=false;group.add(core);
  const coreAt=new T.Matrix4().makeTranslation(0,-.25,0);
  const head=new T.Matrix4(),rootInverse=new T.Matrix4(),frame=new T.Matrix4(),lastHead=new T.Vector3(),headAt=new T.Vector3();
@@ -198,7 +200,9 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    }
    part.mesh.geometry.attributes.position.needsUpdate=true;part.mesh.geometry.computeVertexNormals();
   }
-  for(const tie of ties){particleFrame(pos,tie.a,tie.b,tie.c,frame);tie.mesh.matrix.copy(rootInverse).multiply(frame).multiply(tie.restInverse).multiply(tie.sourceMatrix);tie.mesh.matrixWorldNeedsUpdate=true;}
+  // While the cloak is loose (falling, piled up) its rope stays out of
+  // sight: three particles of crumpled cloth make no steady frame for it.
+  for(const tie of ties){tie.mesh.visible=state.attach>.85;particleFrame(pos,tie.a,tie.b,tie.c,frame);tie.mesh.matrix.copy(rootInverse).multiply(frame).multiply(tie.restInverse).multiply(tie.sourceMatrix);tie.mesh.matrixWorldNeedsUpdate=true;}
   glow.at.value.set(0,.06,.42).applyMatrix4(head);
   core.visible=state.attach>.95;core.matrix.copy(rootInverse).multiply(head).multiply(coreAt);core.matrixWorldNeedsUpdate=true;
  }
@@ -208,7 +212,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   rig.spine.updateWorldMatrix(true,false);const ball=new T.Vector3().setFromMatrixPosition(rig.spine.matrixWorld);
   spheres.push({x:ball.x,y:ball.y,z:ball.z,r:BALL_RADIUS});
   // The core holds the robe out like a body would, once the cloak is worn.
-  if(state.attach>.95){const c=new T.Vector3(0,-.78,0).applyMatrix4(rig.spine.matrixWorld);spheres.push({x:c.x,y:c.y,z:c.z,r:.54});}
+  if(state.attach>.95){const c=new T.Vector3(0,-.78,0).applyMatrix4(rig.spine.matrixWorld);spheres.push({x:c.x,y:c.y,z:c.z,r:.58});}
   const arms=rig.arms.filter(arm=>arm.mesh.visible).map(arm=>arm.mesh);
   for(const object of [...arms,...(extra||[])]){
    object.updateWorldMatrix(true,false);

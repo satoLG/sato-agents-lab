@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {createCompanionBot,poseCompanion} from './companion-bot.js';
+import {createCompanionBot,poseCompanion,dressForCloak} from './companion-bot.js';
 import {createDeliveryChute} from './lab-chute.js';
 import {createCloak,loadCloak} from './companion-cloak.js';
 import {createSpawn,SPAWN_SECONDS} from './companion-spawn.js';
@@ -52,11 +52,11 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  const rig=createCompanionBot(art,{reduced:()=>reducedMotion.matches});rig.root.name='sato-companion';rig.root.rotation.y=.12;rig.root.visible=false;world.add(rig.root);
  const performer=createMimicPerformer(rig);
- const chute=createDeliveryChute(world,art,{height:8,radius:.8});chute.visible=false;
+ const chute=createDeliveryChute(world,art,{height:8,radius:.8,glass:true});chute.visible=false;
  // The cloak is cloth (companion-cloak.js); without its model the robot
  // still arrives, bare.
  const cloak=await loadCloak().then(model=>createCloak(rig,model,{reduced:()=>reducedMotion.matches})).catch(error=>{console.warn('Cloak unavailable',error);return null;});
- if(cloak)cloak.group.visible=false;
+ if(cloak){cloak.group.visible=false;dressForCloak(rig);}
  // During the entrance the arms fall out of the tube as loose parts.
  const looseArms=rig.arms.map(arm=>{const mesh=new T.Mesh(arm.mesh.geometry,arm.mesh.material);mesh.name='loose-arm';mesh.morphTargetInfluences[0]=0;mesh.visible=false;world.add(mesh);return mesh;});
  const reduced=reducedMotion,sets=new Map(),pendingSets=new Map();

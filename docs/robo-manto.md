@@ -6,17 +6,21 @@ quando ele para. A decisão e os limites estão no [ADR 0032](adr/0032-manto-do-
 
 ## O manto: forma no Blender, física no navegador
 
-`tools/blender/build_companion_cloak.py` modela, sem abrir a janela, três peças nas coordenadas do
-robô (x para a direita, y para cima, z para a câmera, centro da bola a 1,2 m):
+`tools/blender/build_companion_cloak.py` modela, sem abrir a janela, quatro peças nas coordenadas
+do robô (x para a direita, y para cima, z para a câmera, centro da bola a 1,2 m), seguindo a arte
+conceitual do Léo:
 
 - `cloak-robe`: uma grade só, da ponta do capuz até a barra. As linhas de cima envolvem a bola
-  como capuz, com a abertura emoldurando a viseira; o resto desce fechado até a barra rasgada.
-- `cloak-cape`: a capinha sobre os ombros.
-- `cloak-tie`: o cordão que fecha o capuz embaixo da viseira, rígido.
+  como um capuz largo, de ponta caída para a direita e abertura torta: a aba rasgada cobre o lado
+  direito da viseira. O resto desce fechado, largo e com pregas, até a barra bem recortada.
+- `cloak-cowl`: a gola em camadas, um rolo de pano embolado em volta do pescoço.
+- `cloak-cape`: a capinha curta e esfarrapada, mais baixa nos ombros.
+- `cloak-tie`: o cordão trançado em volta da gola, com o nó à esquerda e duas pontas com franjas;
+  rígido.
 
-O script também pinta o tecido (lã gasta com trama, sujeira e desgaste para a barra, dois remendos
-costurados, a borda dobrada do capuz, a barra em tiras rasgadas e rasgos pequenos espalhados, tudo
-no alfa) e grava em cada vértice `_PIN`: o quanto ele volta para a forma vestida a cada passo
+O script também pinta o tecido (lã gasta com trama, sujeira e desgaste para a barra, remendos e
+costuras à mão no capuz e no manto, a borda dobrada e mordida do capuz, a barra em tiras rasgadas,
+furos e rasgos pequenos espalhados, tudo no alfa) e grava em cada vértice `_PIN`: o quanto ele volta para a forma vestida a cada passo
 (capuz quase rígido, barra quase solta).
 
 `npm run build:companion-cloak` roda o Blender e comprime o resultado em
@@ -26,7 +30,9 @@ robô vestido em `tools/blender/out/cloak-preview.png`.
 `static/js/companion-cloak.js` transforma cada vértice da túnica e da capinha em partícula e monta
 as molas pelos triângulos (arestas, mais uma mola mais mole entre os vértices opostos de dois
 triângulos vizinhos, e "zíperes" onde duas bordas se tocam, como a frente fechada). O cordão anda
-sobre três partículas debaixo da viseira. Um miolo escuro sob a bola segura a túnica como um corpo
+sobre três partículas junto do nó e só aparece com o manto vestido. Com o manto, os braços
+descansam baixos, na frente, saindo debaixo da capinha (`dressForCloak` em `companion-bot.js`),
+e o ócio deles fica na frente. Um miolo escuro sob a bola segura a túnica como um corpo
 e é o que aparece pelos rasgos. O brilho azul dentro do capuz vem dos LEDs (`face.power`), pintado
 no shader do tecido, sem luz nova na cena.
 
@@ -37,9 +43,9 @@ no shader do tecido, sem luz nova na cena.
 
 | Cena | Tempo | O que acontece | Som |
 |---|---|---|---|
-| `tube` | 0–1,4 s | o tubo desce, passa um pouco do ponto e trava | whoosh, CLANK |
+| `tube` | 0–1,4 s | o tubo de vidro desce desacelerando, assenta com um tranco leve e trava | whoosh, CLANK |
 | `drop` | 1,4–3,6 s | o tubo treme e cospe a bola e os dois braços, que quicam e rolam; a bola para de frente, viseira apagada | THOOMP ×3, poc, toc |
-| `cloak` | 3,6–5,3 s | meio segundo de silêncio, o manto cai planando e cobre tudo; o tubo sobe | fwoosh, plop, zzzip |
+| `cloak` | 3,6–5,3 s | meio segundo de silêncio, o manto (que já se via pelo vidro) cai planando e cobre tudo; o tubo sobe sem pressa | fwoosh, plop, zzzip |
 | `rise` | 5,3–7,6 s | o monte dá um solavanco, a bola sobe por baixo do pano até o capuz encaixar, os braços saem pela frente | farfalhar, zumbido |
 | `reveal` | 7,6–9,6 s | pausa com a barra balançando; os olhos acendem de uma vez | ZAP-BEEP, acorde |
 

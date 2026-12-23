@@ -202,9 +202,10 @@ test('tube arrival drops the parts, the cloak covers them, the robot rises and d
   const stages=await page.evaluate(()=>[...new Set(__companionFrames.map(f=>f.stage))]);expect(stages).toEqual(expect.arrayContaining(['tube','drop','cloak','rise','reveal','settled']));
   const cameraRange=await page.evaluate(()=>{const frames=__companionFrames.filter(f=>['tube','drop','cloak','rise','reveal'].includes(f.stage));return Math.max(...frames.map(f=>f.cameraY))-Math.min(...frames.map(f=>f.cameraY));});expect(cameraRange).toBeLessThan(.001);
   // The arms fall out loose, the LEDs stay dark until the reveal, and the
-  // cloth never goes through the floor or blows up.
+  // cloth never goes through the floor or flies above where it starts, in
+  // the tube (its hood tip about 5.1 m up).
   const entrance=await page.evaluate(()=>{const f=__companionFrames;return {loose:Math.max(...f.filter(v=>v.stage==='drop').map(v=>v.looseArms)),dark:Math.max(...f.filter(v=>['drop','cloak','rise'].includes(v.stage)).map(v=>v.power)),lit:Math.max(...f.filter(v=>v.stage==='settled').map(v=>v.power)),low:Math.min(...f.filter(v=>v.cloak).map(v=>v.clothLow)),high:Math.max(...f.filter(v=>v.cloak).map(v=>v.clothHigh)),bad:Math.max(...f.filter(v=>v.cloak).map(v=>v.clothBad)),worn:f.at(-1).cloak};});
-  expect(entrance.loose).toBe(2);expect(entrance.dark).toBe(0);expect(entrance.lit).toBe(1);expect(entrance.worn).toBe(true);expect(entrance.bad).toBe(0);expect(entrance.low).toBeGreaterThanOrEqual(-.01);expect(entrance.high).toBeLessThan(4.6);
+  expect(entrance.loose).toBe(2);expect(entrance.dark).toBe(0);expect(entrance.lit).toBe(1);expect(entrance.worn).toBe(true);expect(entrance.bad).toBe(0);expect(entrance.low).toBeGreaterThanOrEqual(-.01);expect(entrance.high).toBeLessThan(5.5);
   // The opening pops scale the chat bar; measure the settled layout after them.
   await page.waitForFunction(()=>!document.getElementById('home').dataset.juiceIntro&&!document.getElementById('home-chat').getAnimations().length,null,{timeout:5000});
   const gap=await page.evaluate(()=>{const robot=document.getElementById('robot-touch').getBoundingClientRect(),chat=document.getElementById('home-chat').getBoundingClientRect();return chat.top-robot.bottom;});expect(gap).toBeGreaterThanOrEqual(0);expect(gap).toBeLessThan(70);
