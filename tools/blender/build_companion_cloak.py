@@ -55,6 +55,8 @@ HOOD_ROWS = 13
 ROBE_ROWS = 18  # the neck row is shared with the hood
 CAPE_COLUMNS = 33
 CAPE_ROWS = 7
+COWL_COLUMNS = 33
+COWL_ROWS = 4
 # Texture atlas: the robe uses the top of the image, the capelet the bottom.
 ROBE_V = (0.0, 0.74)
 CAPE_V = (0.77, 1.0)
@@ -77,39 +79,45 @@ def mix(a, b, t):
 # ---------------------------------------------------------------- shape
 
 def face_gap(phi):
-    """Half the angle of the front opening at a hood row (radians)."""
+    """The front opening at a hood row: (half angle on the robot's right,
+    which is the viewer's right, half angle on its left), in radians.
+
+    As on the concept art the opening is lopsided: the brim droops over the
+    top of the visor and its torn right side hangs over part of it."""
     closed = 0.008  # the page zips the two edges together here
-    if phi < 0.72:
-        return closed
-    if phi < 1.3:
-        return mix(closed, 1.02, smooth(0.72, 1.3, phi))
-    if phi < 2.02:
-        return 1.02
-    return mix(1.02, 0.15, smooth(2.02, 2.35, phi))
+    right = closed if phi < 0.9 else mix(closed, 0.6, smooth(0.9, 1.45, phi))
+    left = closed if phi < 0.78 else mix(closed, 1.04, smooth(0.78, 1.3, phi))
+    if phi > 2.0:
+        right = mix(right, 0.18, smooth(2.0, 2.35, phi))
+        left = mix(left, 0.22, smooth(2.0, 2.35, phi))
+    return right, left
 
 
-def hood_point(phi, theta):
-    # A little more room behind the head than in front, and a pointed tip
-    # that folds back, as on the concept.
-    rho = 0.6 + 0.035 * max(0.0, -math.cos(theta)) * math.sin(phi)
+def hood_point(phi, theta, j=0):
+    # A loose, oversized hood with room behind the head; its tip flops over
+    # to the robot's right and back, as on the concept art.
+    sway = math.sin(theta)  # +1 on the robot's right
+    rho = 0.64 + 0.05 * max(0.0, -math.cos(theta)) * math.sin(phi) + 0.025 * math.sin(theta * 5 + phi * 3)
     d = Vector((math.sin(phi) * math.sin(theta), math.cos(phi), math.sin(phi) * math.cos(theta)))
     p = HEAD + d * rho
-    tip = 1 - smooth(0.0, 0.95, phi)
-    p += Vector((0.0, 0.2, -0.17)) * tip
-    # The brim sags a little over the top of the visor.
-    brim = smooth(0.55, 0.95, phi) * (1 - smooth(0.95, 1.35, phi)) * max(0.0, math.cos(theta))
-    p += Vector((0.0, -0.05, 0.02)) * brim
+    tip = 1 - smooth(0.0, 1.05, phi)
+    p += Vector((0.26 * tip ** 1.4, 0.12 * tip, -0.1 * tip))
+    # The brim droops over the visor, more on the right, where it is torn.
+    brim = smooth(0.6, 1.0, phi) * (1 - smooth(1.05, 1.6, phi)) * max(0.0, math.cos(theta))
+    p += Vector((0.0, -0.07 - 0.05 * max(0.0, sway), 0.05)) * brim
     return p
 
 
 def robe_point(t, theta, column_noise):
-    y = mix(0.78, 0.04, t)
-    radius = mix(0.44, 0.72, t ** 0.8)
-    # Uneven folds around the robe, deeper towards the hem, so it hangs like
-    # worn cloth rather than a cone.
-    folds = 0.06 * math.sin(theta * 5 + 0.6) + 0.04 * math.sin(theta * 11 + 2.1) + 0.025 * math.sin(theta * 17 + 4.0)
+    y = mix(0.78, 0.0, t)
+    # Wide and long like the concept: it flares out from under the capelet.
+    radius = mix(0.46, 0.88, t ** 0.85)
+    # Uneven folds, deeper towards the hem, so it hangs like worn cloth.
+    # Pleats: sharp valleys and round ridges, like heavy cloth hanging.
+    pleat = 1 - 2 * abs(math.sin(theta * 4.5 + 0.6))
+    folds = 0.09 * pleat + 0.05 * math.sin(theta * 11 + 2.1) + 0.03 * math.sin(theta * 17 + 4.0)
     radius *= 1 + folds * smooth(0.05, 1.0, t)
-    y += column_noise * smooth(0.82, 1.0, t)
+    y += column_noise * smooth(0.75, 1.0, t)
     return Vector((radius * math.sin(theta), y, radius * math.cos(theta)))
 
 
@@ -119,27 +127,45 @@ def robe_gap(t):
     return 0.008
 
 
-CAPE_HEM = [random.Random(5).uniform(-0.06, 0.05) for _ in range(64)]
+CAPE_HEM = [random.Random(5).uniform(-0.09, 0.05) for _ in range(64)]
 
 
 def cape_point(t, theta, j=0):
-    y = mix(0.9, 0.5, t) + CAPE_HEM[j] * smooth(0.6, 1.0, t)
-    radius = mix(0.57, 0.76, t ** 0.9)
-    radius *= 1 + (0.05 * math.sin(theta * 6 + 1.3) + 0.03 * math.sin(theta * 13 + 0.4)) * t
+    # Short and wide, draped over the shoulders, torn into tatters.
+    # It hangs lower at the sides, over the shoulders, than in front.
+    y = mix(0.78, 0.48, t) + CAPE_HEM[j] * smooth(0.5, 1.0, t) - 0.09 * abs(math.sin(theta)) * t
+    radius = mix(0.64, 0.86, t ** 0.8)
+    pleat = 1 - 2 * abs(math.sin(theta * 5 + 1.3))
+    radius *= 1 + (0.08 * pleat + 0.035 * math.sin(theta * 13 + 0.4)) * t
     return Vector((radius * math.sin(theta), y, radius * math.cos(theta)))
 
 
+COWL_LUMPS = [random.Random(9).uniform(-1, 1) for _ in range(64)]
+
+
+def cowl_point(t, theta, j=0):
+    """The bunched scarf around the neck: a fat, lumpy roll of cloth."""
+    y = mix(0.99, 0.72, t)
+    swell = math.sin(math.pi * t)
+    radius = 0.53 + 0.15 * swell + 0.06 * t + 0.028 * COWL_LUMPS[j] * swell + 0.02 * math.sin(theta * 9 + t * 4)
+    return Vector((radius * math.sin(theta), y - 0.03 * math.sin(theta * 3) * swell, radius * math.cos(theta)))
+
+
 def grid_mesh(name, rows, columns, point, gap, pin, v_range, uv_wide=1.0):
-    """An open-front grid: rows top to bottom, columns around from the front."""
+    """An open-front grid: rows top to bottom, columns around from the front.
+
+    gap(i) is the half angle of the front opening at row i, or a pair (on the
+    robot's right, on its left) for a lopsided one."""
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
     verts, pins, where = [], [], {}
     for i in range(rows):
         row = []
         g = gap(i)
+        right, left = g if isinstance(g, tuple) else (g, g)
         for j in range(columns):
             u = j / (columns - 1)
-            theta = g + u * (2 * math.pi - 2 * g)
+            theta = right + u * (2 * math.pi - right - left)
             vert = bm.verts.new(to_blender(point(i, theta, j)))
             where[vert] = (i, j)
             row.append(vert)
@@ -150,7 +176,6 @@ def grid_mesh(name, rows, columns, point, gap, pin, v_range, uv_wide=1.0):
     for i in range(rows - 1):
         for j in range(columns - 1):
             quad = [verts[i][j], verts[i][j + 1], verts[i + 1][j + 1], verts[i + 1][j]]
-            # Outside faces the viewer: wind so the normal points away from the axis.
             face = bm.faces.new(list(reversed(quad)))
             for loop in face.loops:
                 r, c = where[loop.vert]
@@ -163,8 +188,8 @@ def grid_mesh(name, rows, columns, point, gap, pin, v_range, uv_wide=1.0):
     attribute.data.foreach_set("value", pins)
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(obj)
-    # Make sure the outside normal faces outwards (from the head axis).
-    # (by majority: the page darkens the inside, so this must be right.)
+    # Make sure the outside normal faces outwards (from the head axis), by
+    # majority: the page darkens the inside, so this must be right.
     mesh.update()
     outward = sum(1 if p.normal.dot(p.center - Vector((0, 0, p.center.z))) > 0 else -1 for p in mesh.polygons)
     if outward < 0:
@@ -176,7 +201,8 @@ def grid_mesh(name, rows, columns, point, gap, pin, v_range, uv_wide=1.0):
 
 
 def build_robe():
-    hem_noise = [rng.uniform(-0.09, 0.07) for _ in range(COLUMNS)]
+    hem_noise = [rng.uniform(-0.14, 0.08) for _ in range(COLUMNS)]
+    rim_noise = [rng.uniform(-0.035, 0.035) for _ in range(HOOD_ROWS)]
     rows = HOOD_ROWS + ROBE_ROWS - 1
 
     def phi_of(i):
@@ -189,16 +215,20 @@ def build_robe():
 
     def point(i, theta, j):
         if i < HOOD_ROWS:
-            return hood_point(phi_of(i), theta)
+            p = hood_point(phi_of(i), theta, j)
+            # A ragged face edge: the rim columns wander in and out.
+            if j < 2 or j > COLUMNS - 3:
+                p += (p - HEAD).normalized() * rim_noise[i]
+            return p
         return robe_point((i - HOOD_ROWS + 1) / (ROBE_ROWS - 1), theta, hem_noise[j])
 
     def pin(i, j):
         rim = j < 2 or j > COLUMNS - 3
         if i < HOOD_ROWS:
             phi = phi_of(i)
-            if phi < 0.5:
-                return 0.4  # the tip flops a little
-            return 0.92 if rim and phi < 2.1 else 0.6
+            if phi < 0.6:
+                return 0.3  # the tip flops
+            return 0.85 if rim and phi < 2.1 else 0.55
         t = (i - HOOD_ROWS + 1) / (ROBE_ROWS - 1)
         return mix(0.2, 0.004, t ** 0.5)
 
@@ -214,39 +244,86 @@ def build_cape():
             return 1.0
         return mix(0.16, 0.01, (i / (CAPE_ROWS - 1)) ** 0.7)
 
-    return grid_mesh("cloak-cape", CAPE_ROWS, CAPE_COLUMNS, point, lambda i: 0.12, pin, CAPE_V, 0.88)
+    return grid_mesh("cloak-cape", CAPE_ROWS, CAPE_COLUMNS, point, lambda i: 0.03, pin, CAPE_V, 0.88)
+
+
+def build_cowl():
+    # Rows of the capelet's untorn top part of the texture.
+    return grid_mesh("cloak-cowl", COWL_ROWS, COWL_COLUMNS, lambda i, theta, j: cowl_point(i / (COWL_ROWS - 1), theta, j),
+                     lambda i: 0.02, lambda i, j: 0.9, (CAPE_V[0] + 0.01, CAPE_V[0] + 0.09), 0.88)
+
+
+def rope_path(theta, y, radius):
+    return Vector((radius * math.sin(theta), y, radius * math.cos(theta)))
 
 
 def build_tie(material):
-    """Rope: a knot under the visor, a loop across the opening and two cords."""
-    chin_phi = 2.3
-    knot = hood_point(chin_phi, 0.0) + Vector((0.0, 0.0, 0.035))
-    width = 0.43 * math.sin(0.17) + 0.04
-    paths = [
-        [knot + Vector((-width, 0.02, -0.03)), knot + Vector((-width * 0.4, -0.01, 0.0)), knot],
-        [knot, knot + Vector((width * 0.4, -0.01, 0.0)), knot + Vector((width, 0.02, -0.03))],
-        [knot, knot + Vector((-0.03, -0.09, 0.03)), knot + Vector((-0.045, -0.2, 0.025)), knot + Vector((-0.04, -0.27, 0.02))],
-        [knot, knot + Vector((0.025, -0.08, 0.035)), knot + Vector((0.05, -0.17, 0.03)), knot + Vector((0.055, -0.22, 0.03))],
-    ]
+    """The rope: two twisted strands wound round the cowl, a knot in front,
+    a little to the robot's left, and two cords hanging from it, each with a
+    knot and a frayed tassel."""
+    knot_theta = -0.42
+    ring_y, ring_r = 0.86, 0.715
+    knot = rope_path(knot_theta, ring_y - 0.01, ring_r + 0.03)
+    paths = []
+    # The ring: two strands twisting round each other.
+    for strand in (0, 1):
+        points = []
+        for k in range(61):
+            a = k / 60 * 2 * math.pi
+            twist = a * 11 + strand * math.pi
+            centre = rope_path(a, ring_y - 0.02 * math.sin(a * 3), ring_r + 0.012 * math.sin(a * 5))
+            out = (centre - Vector((0, centre.y, 0))).normalized()
+            points.append(centre + out * 0.012 * math.cos(twist) + Vector((0, 0.012 * math.sin(twist), 0)))
+        paths.append((points, 0.012))
+    # The two hanging cords.
+    side = Vector((math.cos(knot_theta), 0, -math.sin(knot_theta)))
+    cords = []
+    out = Vector((math.sin(knot_theta), 0, math.cos(knot_theta)))
+    for k, (drop, splay) in enumerate([(0.36, -0.035), (0.3, 0.04)]):
+        # Down over the cowl and the capelet, so they lie on the cloth.
+        cord = [knot + side * splay * f + Vector((0, -drop * f, 0)) + out * (0.06 * math.sin(f * math.pi * 0.8) + 0.2 * f * f) for f in (0, 0.3, 0.6, 1.0)]
+        paths.append((cord, 0.016))
+        cords.append(cord[-1])
     objects = []
-    for k, path in enumerate(paths):
+    for k, (path, depth) in enumerate(paths):
         curve = bpy.data.curves.new(f"tie-{k}", "CURVE")
         curve.dimensions = "3D"
-        curve.bevel_depth = 0.014
+        curve.bevel_depth = depth
         curve.bevel_resolution = 1
-        curve.resolution_u = 6
+        curve.resolution_u = 2 if len(path) > 10 else 6
         spline = curve.splines.new("NURBS")
         spline.points.add(len(path) - 1)
         for point, p in zip(spline.points, path):
             b = to_blender(p)
             point.co = (b.x, b.y, b.z, 1.0)
         spline.use_endpoint_u = True
+        spline.use_cyclic_u = len(path) > 10
         spline.order_u = min(3, len(path))
         obj = bpy.data.objects.new(f"tie-{k}", curve)
         bpy.context.scene.collection.objects.link(obj)
         objects.append(obj)
-    # Knots: the big one, and one at the end of each cord.
-    for centre, radius in [(knot, 0.032), (paths[2][-1], 0.02), (paths[3][-1], 0.02)]:
+    # Frayed tassels: a few thin threads splaying out under each cord.
+    for k, end in enumerate(cords):
+        for f in range(5):
+            a = f / 5 * 2 * math.pi + k
+            thread = [end, end + Vector((0.012 * math.cos(a), -0.035, 0.012 * math.sin(a))), end + Vector((0.02 * math.cos(a), -0.06 - 0.01 * (f % 2), 0.02 * math.sin(a)))]
+            curve = bpy.data.curves.new(f"thread-{k}-{f}", "CURVE")
+            curve.dimensions = "3D"
+            curve.bevel_depth = 0.004
+            curve.bevel_resolution = 0
+            curve.resolution_u = 2
+            spline = curve.splines.new("NURBS")
+            spline.points.add(2)
+            for point, p in zip(spline.points, thread):
+                b = to_blender(p)
+                point.co = (b.x, b.y, b.z, 1.0)
+            spline.use_endpoint_u = True
+            spline.order_u = 3
+            obj = bpy.data.objects.new(curve.name, curve)
+            bpy.context.scene.collection.objects.link(obj)
+            objects.append(obj)
+    # Knots: the big one, and one above each tassel.
+    for centre, radius in [(knot, 0.036), (cords[0], 0.02), (cords[1], 0.02)]:
         bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=radius, location=to_blender(centre))
         objects.append(bpy.context.active_object)
     for obj in bpy.context.selected_objects:
@@ -343,6 +420,36 @@ def paint_fabric():
     col[back | neck] *= 0.62
     height[back | neck] -= 0.3
 
+    # Hand-sewn seams like the concept: a dark thread line with short
+    # crossing stitches, over the hood and down the robe's right side.
+    def stitch(points, tick=9):
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            x0, y0, x1, y1 = x0 * w, y0 * h, x1 * w, y1 * h
+            n = int(max(abs(x1 - x0), abs(y1 - y0)))
+            dx, dy = (x1 - x0) / max(n, 1), (y1 - y0) / max(n, 1)
+            norm = math.hypot(dx, dy) or 1
+            px, py = -dy / norm, dx / norm
+            for k in range(n):
+                x, y = int(x0 + dx * k), int(y0 + dy * k)
+                col[max(0, y - 1):y + 1, max(0, x - 1):x + 1] *= 0.55
+                height[max(0, y - 1):y + 1, max(0, x - 1):x + 1] -= 0.25
+                if k % tick == 0:
+                    for e in range(-4, 5):
+                        tx, ty = int(x + px * e), int(y + py * e)
+                        if 0 <= tx < w and 0 <= ty < h:
+                            col[ty, tx] = col[ty, tx] * 0.3 + np.array([0.58, 0.48, 0.34]) * 0.7
+                            height[ty, tx] += 0.25
+    hv = lambda f: ROBE_V[0] + f * (ROBE_V[1] - ROBE_V[0])  # robe rows, 0 top .. 1 hem
+    # On the hood: a patch over the right side and a seam across the top.
+    stitch([(0.08, hv(0.05)), (0.2, hv(0.12)), (0.24, hv(0.25)), (0.12, hv(0.31)), (0.08, hv(0.05))])
+    stitch([(0.3, hv(0.02)), (0.42, hv(0.09)), (0.48, hv(0.2))])
+    stitch([(0.62, hv(0.06)), (0.7, hv(0.16))], tick=7)
+    col[int(hv(0.06) * h):int(hv(0.3) * h), int(0.09 * w):int(0.22 * w)] *= 1.08
+    # Down the robe's right side, and a patch low on its left.
+    stitch([(0.2, hv(0.46)), (0.17, hv(0.62)), (0.19, hv(0.8))])
+    stitch([(0.72, hv(0.55)), (0.82, hv(0.56)), (0.83, hv(0.68)), (0.73, hv(0.67)), (0.72, hv(0.55))])
+    col[int(hv(0.555) * h):int(hv(0.675) * h), int(0.725 * w):int(0.828 * w)] *= 0.86
+
     # Two stitched patches, one on the robe, one on the capelet.
     for (u0, v0, pw, ph, shade) in [(0.62, 0.48, 0.07, 0.09, 1.18), (0.3, 0.85, 0.06, 0.06, 0.8)]:
         x0, y0, x1, y1 = int(u0 * w), int(v0 * h), int((u0 + pw) * w), int((v0 + ph) * h)
@@ -365,10 +472,10 @@ def paint_fabric():
         span = y_bottom - y_top
         x = 0
         while x < w:
-            strip = rng.randint(14, 40)
-            short = rng.uniform(0.0, 0.07) * span  # how much shorter this strip is
+            strip = rng.randint(12, 36)
+            short = rng.uniform(0.0, 0.12) * span  # how much shorter this strip is
             notch = rng.randint(3, 9)
-            depth = rng.uniform(0.06, 0.17) * span
+            depth = rng.uniform(0.08, 0.24) * span
             for dx in range(strip + notch):
                 if x + dx >= w:
                     break
@@ -386,7 +493,7 @@ def paint_fabric():
                 alpha[frayed, x + dx] *= rng.random() > 0.4
             x += strip + notch
         # Holes worn into the lower fabric.
-        for _ in range(4 if top == ROBE_V[0] else 0):
+        for _ in range(8 if top == ROBE_V[0] else 2):
             cx = rng.randint(0, w - 1)
             cy = int(y_top + rng.uniform(0.7, 0.86) * span)
             r = rng.randint(3, 7)
@@ -421,6 +528,12 @@ def paint_fabric():
                     border = slice(max(0, x - half - 3), min(w, x + half + 3))
                     col[y, border] *= 0.82
                     height[y, border] -= 0.08
+    # The hood's torn right brim: ragged bites out of its edge, where it
+    # hangs over the visor.
+    for k in range(int(hv(0.12) * h), int(hv(0.36) * h), 6):
+        bite = rng.randint(0, 16) if rng.random() < 0.7 else 0
+        alpha[k:k + 6, :bite] = 0
+        col[k:k + 6, bite:bite + 4] *= 0.7
     # Between the two parts the image is unused.
     alpha[int(ROBE_V[1] * h) + 1:int(CAPE_V[0] * h), :] = 0
     # Darker fabric right before a tear.
@@ -585,23 +698,24 @@ def main():
     cloth = cloth_material()
     robe = build_robe()
     cape = build_cape()
-    for obj in (robe, cape):
+    cowl = build_cowl()
+    for obj in (robe, cape, cowl):
         obj.data.materials.append(cloth)
     tie = build_tie(rope_material())
     for obj in bpy.context.selected_objects:
         obj.select_set(False)
-    for obj in (robe, cape, tie):
+    for obj in (robe, cape, cowl, tie):
         obj.select_set(True)
-    tris = sum(len(o.data.polygons) for o in (robe, cape)) + sum(len(p.vertices) - 2 for p in tie.data.polygons)
+    tris = sum(len(o.data.polygons) for o in (robe, cape, cowl)) + sum(len(p.vertices) - 2 for p in tie.data.polygons)
     bpy.ops.export_scene.gltf(
         filepath=OUT, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
         export_cameras=False, export_lights=False, export_image_format="WEBP", export_texcoords=True,
         export_normals=True, export_materials="EXPORT", export_attributes=True,
     )
     print(f"cloak.raw.glb: {os.path.getsize(OUT) / 1e3:.0f} kB, {tris} triangles, "
-          f"{len(robe.data.vertices) + len(cape.data.vertices)} cloth vertices")
+          f"{len(robe.data.vertices) + len(cape.data.vertices) + len(cowl.data.vertices)} cloth vertices")
     if PREVIEW:
-        preview([robe, cape, tie])
+        preview([robe, cape, cowl, tie])
 
 
 main()

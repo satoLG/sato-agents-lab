@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 
 // The companion's entrance, about ten seconds, on a fixed camera:
-// 1. tube (0-1.4 s): the delivery tube drops in, overshoots and locks: CLANK.
+// 1. tube (0-1.4 s): the glass delivery tube glides in, settles and locks: CLANK.
 // 2. drop (1.4-3.6 s): it shudders and spits out the ball and the two arms,
 //    loose parts that fall, bounce and roll; the ball spins to a stop facing
 //    the camera, its visor dark, the arms beside it.
@@ -42,7 +42,7 @@ export function createSpawn({rig,chute,cloak,looseArms,home,onCue}){
   out:side*(.5+(side>0?.03:0)),forward:side<0?.1:.16,spin:side*13,final:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(side*.42,0,1).normalize())}));
  const BALL_OUT=1.6,CLOAK_DROP=4.0,STIR=5.45,RISE=[5.85,7.45],ATTACH=[5.95,7.3],ARMS=[6.25,7.4],EYES=8.0;
  // Sound cues: the scene plays them; offsets follow the parts' own impacts.
- const cues=[['tubeWhoosh',0],['tubeClank',.5],['spit',BALL_OUT],['spit',1.9],['spit',2.1],
+ const cues=[['tubeWhoosh',0],['tubeClank',1.12],['spit',BALL_OUT],['spit',1.9],['spit',2.1],
   ...ballTrack.impacts.slice(0,4).map((hit,i)=>['poc',BALL_OUT+hit.at,1-i*.12]),
   ...armTracks.flatMap(arm=>arm.track.impacts.slice(0,3).map((hit,i)=>['toc',arm.release+hit.at,1.1+arm.side*.06-i*.08])),
   ['cloakFwoosh',CLOAK_DROP+.05],['cloakPlop',CLOAK_DROP+.95],['tubeZip',4.75],['rustle',STIR],['hum',STIR+.15],['zap',EYES],['chord',EYES+.08]]
@@ -64,14 +64,16 @@ export function createSpawn({rig,chute,cloak,looseArms,home,onCue}){
   update(age){
    for(const cue of cues)if(!cue.done&&age>=cue.at){cue.done=true;onCue?.(cue.kind,cue.pitch);}
    // The tube: in with an overshoot, a shudder for each part it spits, then away.
+   // It glides in, slowing as it comes, and settles with a small dip.
    let tubeY=MOUTH+5,tubeX=0;
-   if(age<.5)tubeY=MOUTH+5*(1-(age/.5)**2);
-   else if(age<.9){const p=(age-.5)/.4;tubeY=MOUTH-.14*Math.sin(p*Math.PI)*Math.exp(-p*2.2);}
+   if(age<1.12)tubeY=MOUTH+5*(1-age/1.12)**3;
+   else if(age<1.42){const p=(age-1.12)/.3;tubeY=MOUTH-.05*Math.sin(p*Math.PI)*(1-p*.5);}
    else tubeY=MOUTH;
-   for(const at of [1.42,BALL_OUT-.04,1.88,2.08])if(age>at&&age<at+.18){const p=(age-at)/.18;tubeY+=.035*Math.sin(p*Math.PI*3)*(1-p);tubeX+=.025*Math.sin(p*Math.PI*5)*(1-p);}
+   for(const at of [1.44,BALL_OUT-.04,1.88,2.08])if(age>at&&age<at+.18){const p=(age-at)/.18;tubeY+=.035*Math.sin(p*Math.PI*3)*(1-p);tubeX+=.025*Math.sin(p*Math.PI*5)*(1-p);}
    if(age>3.78&&age<CLOAK_DROP){const p=(age-3.78)/.22;tubeY+=.03*Math.sin(p*Math.PI*2);}
-   if(age>4.75)tubeY=MOUTH+6*smooth(4.75,5.3,age)**1.6;
-   chute.position.set(home.x+tubeX,tubeY,home.z);chute.visible=age<5.3;
+   // Then away, unhurried.
+   if(age>4.75)tubeY=MOUTH+6*smooth(4.75,5.95,age)**1.4;
+   chute.position.set(home.x+tubeX,tubeY,home.z);chute.visible=age<6;
 
    // The ball: hidden in the tube, then loose; its centre and its spin.
    const t=age-BALL_OUT;rig.root.visible=t>=0;
@@ -93,7 +95,7 @@ export function createSpawn({rig,chute,cloak,looseArms,home,onCue}){
    rig.hips.position.y=.54;rig.root.position.set(ball.x,ball.y-REST_BALL,ball.z);
    rig.spine.rotation.set(pitch,yaw,roll);
    // The robot's own arms wait hidden in the front pose; loose ones play.
-   if(!swapped){for(const arm of rig.arms)arm.mesh.visible=false;rig.gesture('front');}
+   if(!swapped){for(const arm of rig.arms)arm.mesh.visible=false;rig.gesture(cloak?'cloaked':'front');}
    if(age<ARMS[0])armTracks.forEach((arm,i)=>loosePose(arm,age,i));
    else if(!swapped){
     // They slide in under the cloth and come out in front, onto the pose.
@@ -103,7 +105,7 @@ export function createSpawn({rig,chute,cloak,looseArms,home,onCue}){
      rig.root.updateMatrixWorld(true);rig.arms[i].mesh.getWorldPosition(to);rig.arms[i].mesh.getWorldQuaternion(toQ);
      mesh.position.lerpVectors(from,to,p);mesh.position.y+=Math.sin(p*Math.PI)*-.04;mesh.quaternion.slerpQuaternions(fromQ,toQ,smooth(.25,1,p));
     });
-    if(age>=ARMS[1]){swapped=true;for(const mesh of looseArms)mesh.visible=false;for(const arm of rig.arms)arm.mesh.visible=true;rig.gesture('front',3.5);}
+    if(age>=ARMS[1]){swapped=true;for(const mesh of looseArms)mesh.visible=false;for(const arm of rig.arms)arm.mesh.visible=true;rig.gesture(cloak?'cloaked':'front',3.5);}
    }
 
    // The cloak: let go from the mouth, then worn as the ball rises.

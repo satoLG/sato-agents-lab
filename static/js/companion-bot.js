@@ -26,8 +26,15 @@ const POSES={
  wings:{spots:[v(-1,.2,-.15),v(1,.2,-.15)],aim:'out',reach:1.15},
  moons:{spots:SIDES,shape:0},
  props:{spots:[v(-1,.05,0),v(1,.05,0)],aim:'out',tumble:[9,-9],reach:1.1},
+ // Wearing the cloak: low in front, out from under the capelet.
+ cloaked:{spots:[v(-.33,-.8,.6),v(.33,-.8,.6)],reach:1.3},
 };
 const IDLE=['sides','sides','frontRight','frontLeft','front','back','high','point','wings','moons','props','wander','orbit','moonOrbit'];
+// In the cloak the arms keep to the front, where it is open to them, and
+// the resting pose ('sides') becomes the first of these.
+const CLOAKED_IDLE=['cloaked','cloaked','cloaked','front','frontRight','frontLeft','shy','point'];
+// The robot in its cloak: arms rest in front and idle there.
+export function dressForCloak(rig){rig.idleStyles=CLOAKED_IDLE;rig.arms.forEach((arm,i)=>arm.rest.copy(POSES.cloaked.spots[i]));rig.gesture('sides');}
 const pick=(value,i,fallback)=>value===undefined?fallback:Array.isArray(value)?value[i]:value;
 
 const vertexShader=`
@@ -175,7 +182,7 @@ export function createCompanionBot(art,{reduced=()=>false,shell:shellColor='#f4f
  }
  rig.motion={pose:'sides',gesture:null,until:0,next:2.5,clock:0};
  // A named style or gesture, optionally for a limited time.
- rig.gesture=(name,duration=0)=>{const m=rig.motion;if(POSES[name]){m.pose=name;m.gesture=null;}else{m.gesture=name;m.gestureAt=m.clock;}m.until=duration?m.clock+duration:0;m.next=m.clock+(duration||0)+2.5+Math.random()*4;};
+ rig.gesture=(name,duration=0)=>{const m=rig.motion;if(name==='sides'&&rig.idleStyles)name=rig.idleStyles[0];if(POSES[name]){m.pose=name;m.gesture=null;}else{m.gesture=name;m.gestureAt=m.clock;}m.until=duration?m.clock+duration:0;m.next=m.clock+(duration||0)+2.5+Math.random()*4;};
  // Free control of one arm ('left', 'right', 0, 1) or 'both':
  // {spot, shape, aim, reach, spin, tumble}; omitted fields keep their value.
  rig.setArms=(which,{spot,shape,aim,reach,spin,tumble,length,width,twist}={},duration=0)=>{
@@ -197,16 +204,16 @@ const turn=new T.Quaternion(),aim=new T.Quaternion(),twist=new T.Quaternion(),do
 const unwind=(angle,dt)=>{const rest=Math.round(angle/(Math.PI*2))*Math.PI*2;return rest+(angle-rest)*Math.exp(-dt*7);};
 function moveArms(rig,dt,{talk,reduced,moving}){
  const m=rig.motion;m.clock+=dt;const t=m.clock;
- if(m.until&&t>m.until){m.until=0;m.gesture=null;m.pose='sides';}
+ if(m.until&&t>m.until){m.until=0;m.gesture=null;m.pose=rig.idleStyles?rig.idleStyles[0]:'sides';}
  // Idle: every few seconds pick a new arrangement, sometimes free spots.
  if(!reduced&&!moving&&!m.gesture&&!m.until&&t>m.next){
-  const choice=IDLE[Math.floor(Math.random()*IDLE.length)];
+  const idle=rig.idleStyles||IDLE,choice=idle[Math.floor(Math.random()*idle.length)];
   if(choice==='wander'){m.pose='wander';for(const arm of rig.arms){arm.target.copy(randomSpot(arm.side<0?rig.arms[1].target:rig.arms[0].target));arm.shapeGoal=Math.random()<.35?0:1;arm.aim=Math.random()<.4?'out':'hang';arm.reachGoal=.95+Math.random()*.35;arm.spin=arm.tumble=0;}}
   else if(choice==='orbit'||choice==='moonOrbit'){m.pose=choice==='orbit'?'sides':'moons';m.gesture='orbit';m.gestureAt=t;m.until=t+3.4;}
   else m.pose=choice;
   m.next=t+3.5+Math.random()*4.5;
  }
- if(moving&&!m.gesture&&m.pose!=='free')m.pose='sides';
+ if(moving&&!m.gesture&&m.pose!=='free')m.pose=rig.idleStyles?rig.idleStyles[0]:'sides';
  for(const [i,arm]of rig.arms.entries()){
   const g=m.gesture,age=t-(m.gestureAt||0),style=POSES[m.pose];
   if(style){arm.lengthGoal=arm.widthGoal=1;arm.twistGoal=0;arm.target.copy(style.spots[i]);arm.shapeGoal=pick(style.shape,i,1);arm.aim=pick(style.aim,i,'hang');arm.reachGoal=pick(style.reach,i,1);arm.spin=pick(style.spin,i,0);arm.tumble=pick(style.tumble,i,0);}
