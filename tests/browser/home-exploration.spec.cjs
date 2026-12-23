@@ -14,6 +14,12 @@ async function setup(page,scenario='lab'){
   }};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'+sample))});
  });
+ // The wallpaper is one canvas; its drawings are read from the module.
+ await page.route('**/js/home-wallpaper.js',async route=>{
+  const response=await route.fetch(),source=await response.text();
+  const qa=`window.__wallpaperQA={drawings:()=>drawings.map(d=>({x:d.x+d.dx,y:d.y+d.dy,s:d.s,size:d.size,moved:d.dx!==0||d.dy!==0||d.s!==1}))};`;
+  await route.fulfill({response,body:source.replace('const awake=new Set();','const awake=new Set();'+qa)});
+ });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
  await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await pickScenario(page,scenario);
 }
@@ -116,15 +122,14 @@ test('LED eyes follow all pointer quadrants and stay on the visor',async({page},
 test('wallpaper bounces, displaces neighbors, restores and ignores composer input',async({page},info)=>{
  // The drawn wallpaper is the default scenario, with nothing 3D behind the robot; a few drawings take a 2x2 block.
  let roomRequests=0;page.on('request',request=>{if(request.url().includes('/js/home-room.js'))roomRequests++;});
- await setup(page,'black');await expect(page.locator('#home-art>svg')).toBeVisible();await expect(page.locator('#home-art')).toHaveCSS('opacity','0.16');await expect(page.locator('#home-explore')).toBeHidden();expect(roomRequests).toBe(0);
- const sizes=await page.locator('#home-art>svg>g>g').evaluateAll(nodes=>nodes.map(el=>Number(el.getAttribute('transform').match(/scale\(([^)]+)/)[1])));
- const big=sizes.filter(s=>s>1.2).length;expect(big).toBeGreaterThan(0);expect(big).toBeLessThan(sizes.length*.15);
- const glyphs=page.locator('#home-art>svg>g'),origins=await glyphs.evaluateAll(nodes=>nodes.map(el=>({transform:el.getAttribute('transform'),box:el.getBoundingClientRect().toJSON()})));
- const index=origins.findIndex(o=>o.box.x>170&&o.box.x<250&&o.box.y>250&&o.box.y<350),o=origins[index];expect(index).toBeGreaterThan(-1);
- await page.mouse.move(o.box.x+o.box.width/2,o.box.y+o.box.height/2);await page.waitForTimeout(280);
- const changes=await glyphs.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('transform')));expect(changes[index]).toContain('scale(');expect(changes.filter((t,i)=>t!==origins[i].transform).length).toBeGreaterThan(4);
+ await setup(page,'black');await expect(page.locator('#home-art>canvas')).toBeVisible();await expect(page.locator('#home-art')).toHaveCSS('opacity','0.16');await expect(page.locator('#home-explore')).toBeHidden();expect(roomRequests).toBe(0);
+ const drawings=()=>page.evaluate(()=>window.__wallpaperQA.drawings()),origins=await drawings();
+ const big=origins.filter(d=>d.size>1).length;expect(big).toBeGreaterThan(0);expect(big).toBeLessThan(origins.length*.15);
+ const home=await page.locator('#home').boundingBox(),index=origins.findIndex(d=>d.size===1&&d.x>185&&d.x<265&&d.y>265&&d.y<365),o=origins[index];expect(index).toBeGreaterThan(-1);
+ await page.mouse.move(home.x+o.x,home.y+o.y);await page.waitForTimeout(280);
+ const changes=await drawings();expect(changes[index].s).toBeGreaterThan(1.2);expect(changes.filter(d=>d.moved).length).toBeGreaterThan(4);
  await page.mouse.move(700,960);await page.waitForTimeout(2200);
- const restored=await glyphs.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('transform')));expect(restored[index]).toBe(origins[index].transform);
+ const restored=await drawings();expect(restored[index].moved).toBe(false);expect(restored.filter(d=>d.moved).length).toBe(0);
 });
 
 test('mobile reveals one floating stick only during movement and supports simultaneous look',async({browser},info)=>{
@@ -139,12 +144,12 @@ test('mobile reveals one floating stick only during movement and supports simult
   const atRelease=(await sample(page)).position;await page.waitForTimeout(350);expect((await sample(page)).position[0]).toBeCloseTo(atRelease[0],2);
   await page.getByRole('button',{name:'Parar exploração',exact:true}).tap();await page.waitForTimeout(1700);
   await scenario(page,'Padrão','black');
-  const drawings=page.locator('#home-art>svg>g'),beforeTouch=await drawings.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('transform')));
+  const drawings=()=>page.evaluate(()=>window.__wallpaperQA.drawings());expect((await drawings()).filter(d=>d.moved).length).toBe(0);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(0,70,220)]});
   for(const x of [95,125,155]){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(0,x,220)]});await page.waitForTimeout(90);}
-  const duringTouch=await drawings.evaluateAll(nodes=>nodes.map(el=>el.getAttribute('transform')));expect(duringTouch.filter((value,index)=>value!==beforeTouch[index]).length).toBeGreaterThan(4);
+  expect((await drawings()).filter(d=>d.moved).length).toBeGreaterThan(4);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await page.waitForTimeout(1500);
-  expect(await drawings.evaluateAll(nodes=>nodes.filter(el=>el.getAttribute('transform').includes('scale(')).length)).toBe(0);expect(errors).toEqual([]);
+  expect((await drawings()).filter(d=>d.s!==1).length).toBe(0);expect(errors).toEqual([]);
  }finally{await context.close();}
 });
 

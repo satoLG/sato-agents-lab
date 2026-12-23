@@ -113,10 +113,9 @@ html,body,#home{background:#111b21}
 #home button:focus,#home button:focus-visible,#home a:focus,#home a:focus-visible{outline:none!important}
 #home button:focus-visible,#home a:focus-visible{background-color:color-mix(in srgb,var(--accent) 16%,var(--surface))}
 
-/* Drawings are individual SVG springs; the fallback keeps the static wallpaper. */
+/* Drawings are springs painted on a canvas; the fallback keeps the static wallpaper. */
 #home-art.interactive-wallpaper{background:none}
-#home-art>svg{display:block;width:100%;height:100%;fill:none;stroke:none;overflow:visible}
-#home-art>svg use{stroke:none}
+#home-art>canvas{display:block;width:100%;height:100%}
 #home-explore{color:var(--accent)}
 #home-explore .explore-stop{display:none}
 #home-explore[aria-pressed=true] .explore-play{display:none}
