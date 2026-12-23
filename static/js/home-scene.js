@@ -31,8 +31,8 @@ const PORTAL_Y=1.95,HOP=1.05,GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=n
 // Before that, the robot gathers its power for at least GATHER seconds, then
 // turns and winds up (WIND) and drives it into space (THRUST): the rift opens
 // the instant it lands, IMPACT up from the ground, as the robot LUNGEs in.
-// It strikes half turned (TWIST from facing the rift), the ball on the side
-// that faces the camera, so the ball and the spot it hits stay in view.
+// It strikes half turned (TWIST from facing the rift), almost in profile, so
+// the ball held out in front of it and the spot it hits stay in view.
 const TWIST=.85,GATHER=1.15,WIND=.36,THRUST=.13,IMPACT=1.5,LUNGE=.22;
 
 export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,onSpawnCue}={}){
@@ -95,9 +95,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const power=createPortalPower(world);
  let charge=null;const orbAt=new T.Vector3(),flatOn=new T.Quaternion(),riftShift=new T.Vector2(),riftCore=new T.Vector3(),riftRight=new T.Vector3();
  const turnTo=(from,to)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from));
- // Where the ball sits: `ahead` metres in front of the robot, `up` high,
- // `aside` to its right.
- function ballAt(ahead=1.02,up=.78,aside=0){const yaw=rig.root.rotation.y,c=Math.cos(yaw),n=Math.sin(yaw);return orbAt.set(rig.root.position.x+n*ahead+c*aside,rig.root.position.y+up,rig.root.position.z+c*ahead-n*aside);}
+ // Where the ball sits: `ahead` metres in front of the robot, `up` high.
+ function ballAt(ahead=1.02,up=.78){const yaw=rig.root.rotation.y;return orbAt.set(rig.root.position.x+Math.sin(yaw)*ahead,rig.root.position.y+up,rig.root.position.z+Math.cos(yaw)*ahead);}
  // Where the rift will open: behind the robot as seen from the camera,
  // wherever the camera is (exploring, it does not swing round to the front).
  function riftFrame(){
@@ -117,14 +116,10 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(strike){rig.root.position.x=strike.frame.start.x;rig.root.position.z=strike.frame.start.z;rig.root.rotation.y=strike.turnFrom;}
   if(!transition&&navigation.held)navigation.hold(false);
  }
- // The robot turns half away from the camera, towards the spot of the rift,
- // drawing the ball back to its side nearer the camera.
+ // The robot turns half away from the camera, towards the spot of the rift.
  function beginStrike(){
-  const frame=riftFrame(),face=frame.yaw+Math.PI+TWIST;
-  // The robot's right (cos, -sin of its angle) faces the camera when
-  // sin(yaw - face) > 0.
-  const aside=Math.sign(Math.sin(frame.yaw-face))||1;
-  charge.strike={at:time,frame,turnFrom:rig.root.rotation.y,face:turnTo(rig.root.rotation.y,face),aside,from:null,to:null};
+  const frame=riftFrame();
+  charge.strike={at:time,frame,turnFrom:rig.root.rotation.y,face:turnTo(rig.root.rotation.y,frame.yaw+Math.PI+TWIST),from:null,to:null};
   rig.gesture('windup',WIND+.05);rig.face.mood('wide',WIND+THRUST+.6);
  }
  function updateCharge(dt){
@@ -142,7 +137,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   rig.root.position.x=frame.start.x+frame.back.x*LUNGE*thrust;rig.root.position.z=frame.start.z+frame.back.z*LUNGE*thrust;
   if(s<WIND){
    // Wound up: drawn in close to the body, a little higher, hotter.
-   power.hold({at:ballAt(1.02-.82*wind,.78+.2*wind,strike.aside*.62*wind),size:1.06+.1*wind+.05*Math.sin(s*30),heat:.25+.6*wind,inflow:1-wind*.4,spin:1+wind});
+   power.hold({at:ballAt(1.02-.2*wind,.78+.2*wind),size:1.06+.1*wind+.05*Math.sin(s*30),heat:.25+.6*wind,inflow:1-wind*.4,spin:1+wind});
    return;
   }
   if(!strike.from){
