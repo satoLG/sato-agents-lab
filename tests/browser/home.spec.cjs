@@ -422,6 +422,9 @@ test('arms reshape between ball and paddle, point and spin on request @scene',as
  const context=await browser.newContext({viewport:{width:393,height:852},reducedMotion:'no-preference'}),page=await context.newPage();
  try{
   await chatRoutes(page);await instrumentScene(page);await ready(page);
+  // The page is ready while the robot still arrives; until it stands up the
+  // entrance poses the arms itself, so wait for it.
+  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:30000});
   const read=()=>page.evaluate(()=>__companionQA.rig.arms.map(arm=>({ball:arm.mesh.morphTargetInfluences[0],reach:Math.abs(arm.lower.position.x),axis:arm.axis.toArray(),dir:arm.dir.toArray(),spin:arm.spinAngle})));
   await page.evaluate(()=>__companionQA.rig.gesture('moons',8));await page.waitForTimeout(1200);
   for(const arm of await read())expect(arm.ball).toBeGreaterThan(.95);
