@@ -99,7 +99,13 @@ em todas as direções. A floresta tem céu, terreno contínuo, rio, árvores ao
 e névoa que encobre o limite externo. A grama procedural adapta a grade irregular,
 os triângulos voltados à câmera e o vento nas pontas de `folio-2025/Grass.js`. Os cenários ultrapassam as
 laterais do celular. São carregados uma vez, sob demanda, no
-mesmo canvas. A troca desvanece pelo preto e oculta o cenário inativo. Na travessia
+mesmo canvas. A troca desvanece pelo preto e oculta o cenário inativo. Antes da
+travessia o robô junta o poder: fios de energia azul vêm em espiral de todos os
+lados e formam uma esfera girando entre as mãos dele, como um rasengan
+(`portal-power.js`). Ele se vira, puxa a esfera e golpeia o espaço atrás dele; no
+ponto do golpe a esfera vira um redemoinho chapado no plano, saem faíscas e uma onda,
+o espaço racha como vidro e o rasgo abre ao longo das rachaduras, primeiro com
+bordas quebradas e depois arredondando no oval. Na travessia
 pelo portal, o próximo cenário só aparece dentro do rasgo e ocupa a tela junto
 com a expansão dele. O chão entre a câmera e o rasgo, e o que estiver sobre ele,
 também cede ao próximo cenário enquanto o rasgo cresce, com uma linha de blocos

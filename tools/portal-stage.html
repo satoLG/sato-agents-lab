@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Palco do portal</title>
+<style>
+html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 35%,#24343d,#0d1418);overflow:hidden}
+#home,#home-scene{position:fixed;inset:0}#home-scene canvas{display:block;width:100%;height:100%}
+#home-joystick{display:none}
+nav{position:fixed;right:12px;bottom:12px;display:flex;gap:8px;z-index:2}
+button{width:44px;height:44px;border:0;border-radius:50%;background:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px #0004}
+button[aria-pressed=true]{background:#9fd9ff}
+svg{width:22px;height:22px;stroke:#222;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</head>
+<body>
+<!-- Dev only: the real home scene (home-scene.js) on its own, to watch the
+     robot gather its power and strike the rift open without the Flask app (it
+     also runs from a static copy of the repository, as the imports are
+     relative). Not linked from the site. The buttons pick a scenario; the
+     last one plays everything four times slower. -->
+<div id="home" data-scenario="black"><div id="home-scene"></div><div id="home-joystick"><span></span></div></div>
+<nav>
+ <button data-kind="black" aria-label="Sem cenário"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
+ <button data-kind="room" aria-label="Quarto"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8H4z"/><path d="M10 19v-5h4v5"/></svg></button>
+ <button data-kind="lab" aria-label="Laboratório"><svg viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></svg></button>
+ <button data-kind="forest" aria-label="Floresta"><svg viewBox="0 0 24 24"><path d="M12 3l6 9h-4l4 6H6l4-6H6z"/><path d="M12 18v3"/></svg></button>
+ <button id="slow" aria-label="Câmera lenta" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M10 2h4"/></svg></button>
+</nav>
+<script type="module">
+// Slow motion: the scene keeps its own clock from the frame timestamps, so
+// scaling them slows everything down evenly.
+let rate=1,real0=0,virtual0=0;const raf=window.requestAnimationFrame.bind(window);
+const virtual=stamp=>virtual0+(stamp-real0)*rate;
+window.requestAnimationFrame=callback=>raf(stamp=>callback(virtual(stamp)));
+document.getElementById('slow').onclick=event=>{const now=performance.now();virtual0=virtual(now);real0=now;rate=rate===1?.25:1;event.currentTarget.setAttribute('aria-pressed',String(rate!==1));};
+const {createCompanionScene}=await import('../static/js/home-scene.js');
+const scene=await createCompanionScene(document.getElementById('home-scene'),{});
+window.__portalStage=scene;await scene.arrive();
+for(const button of document.querySelectorAll('[data-kind]'))button.onclick=()=>scene.setScenario(button.dataset.kind).catch(console.error);
+</script>
+</body>
+</html>

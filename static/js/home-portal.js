@@ -9,20 +9,25 @@ import * as T from '../vendor/three.module.min.js';
 // with the scene so its screen-cover test and ground cut follow the same shape.
 export const riftRadii=open=>[1.02*open,1.62*open];
 const shape=`
-uniform float uOpen,uTime,uTear;uniform vec2 uRadius;
+uniform float uOpen,uTime,uTear,uJag;uniform vec2 uRadius,uShift;
 varying vec2 vPlane;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+// Torn open by the robot's strike, the hole starts where the strike landed
+// (uShift from the oval's centre) as a broken shape with straight edges
+// between SHARDS corners (uJag), and smooths into the oval as it grows.
+const float SHARDS=7.;
+float shard(float a){float s=(a+3.14159265)/6.2831853*SHARDS,i=floor(s);return mix(hash(vec2(i,4.1)),hash(vec2(mod(i+1.,SHARDS),4.1)),s-i);}
 // Edge of the portal: negative inside, with a slow living wobble.
 float rift(vec2 p){
- float a=atan(p.y,p.x),wobble=.012*sin(a*5.+uTime*2.1)+.007*sin(a*9.-uTime*3.3);
- return length(p/max(uRadius,vec2(1e-4)))+wobble-1.;
+ p-=uShift;float a=atan(p.y,p.x),wobble=.012*sin(a*5.+uTime*2.1)+.007*sin(a*9.-uTime*3.3);
+ return length(p/max(uRadius,vec2(1e-4)))*(1.+uJag*(shard(a)*1.1-.3))+wobble-1.;
 }`;
 const planeVertex='varying vec2 vPlane;void main(){vPlane=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const screenVertex='void main(){gl_Position=vec4(position.xy,.99999,1.);}';
 const DEEP='vec3(.13,.42,1.)',CYAN='vec3(.58,.86,.91)';
 
 export function createPortal(world){
- const uniforms={uOpen:{value:0},uRadius:{value:new T.Vector2()},uTime:{value:0},uTear:{value:0},uGlow:{value:1},uFloor:{value:-1e3},uCeil:{value:1e3},uOn:{value:1}};
+ const uniforms={uOpen:{value:0},uRadius:{value:new T.Vector2()},uShift:{value:new T.Vector2()},uJag:{value:0},uTime:{value:0},uTear:{value:0},uGlow:{value:1},uFloor:{value:-1e3},uCeil:{value:1e3},uOn:{value:1}};
  const group=new T.Group();group.name='scenario-portal';group.visible=false;world.add(group);
  const plane=new T.PlaneGeometry(70,70);
  const mask=new T.Mesh(plane,new T.ShaderMaterial({uniforms,vertexShader:planeVertex,fragmentShader:shape+'void main(){if(rift(vPlane)>0.)discard;gl_FragColor=vec4(0.);}',colorWrite:false}));
@@ -39,7 +44,9 @@ void main(){
  float swirl=.62+.38*sin(a*6.-uTime*3.2+length(vPlane)*2.4);
  float core=smoothstep(.05,0.,abs(h)),halo=exp(-max(h,0.)*10.)*step(0.,h),inner=smoothstep(-.18,0.,h)*step(h,0.);
  float alpha=(core*.95+halo*.55*swirl+inner*.32*swirl)*uGlow;
- vec3 color=mix(mix(${DEEP},${CYAN},swirl*.8),vec3(1.),core*.65);
+ // Freshly torn, the edge burns white.
+ alpha*=1.+uJag*.8;
+ vec3 color=mix(mix(${DEEP},${CYAN},swirl*.8),vec3(1.),min(1.,core*.65+uJag*.5));
  gl_FragColor=vec4(color*alpha,alpha);
 }`}));
  rim.name='portal-rim';rim.position.z=.02;rim.renderOrder=20;group.add(rim);
@@ -49,6 +56,42 @@ void main(){
  const rimBelow=new T.Mesh(plane,rim.material.clone());const below={value:0};
  rimBelow.material.uniforms={...uniforms,uFloor:{value:-1e3},uCeil:uniforms.uFloor,uOn:below};rimBelow.material.depthTest=false;
  rimBelow.name='portal-rim-below';rimBelow.position.z=.02;rimBelow.renderOrder=21;group.add(rimBelow);
+
+ // Where the strike lands, space cracks like glass: jagged lines run out
+ // from the point of impact (uOrigin) towards the corners of the torn hole,
+ // with a few branches and a ring of short cracks around the hit, and a
+ // shock wave spreads from it. uTear grows the cracks, uFade dims them as the
+ // rift swallows them; uAge is the time since the hit. Only outside the hole.
+ const crackUniforms={...uniforms,uOrigin:{value:new T.Vector2()},uFade:{value:0},uAge:{value:0}};
+ const crack=new T.Mesh(new T.PlaneGeometry(11,11),new T.ShaderMaterial({uniforms:crackUniforms,vertexShader:planeVertex,transparent:true,depthWrite:false,blending:T.AdditiveBlending,premultipliedAlpha:true,toneMapped:false,fragmentShader:shape+`
+uniform vec2 uOrigin;uniform float uFade,uAge;
+// Linear value noise: straight segments with sharp turns, like a crack.
+float zig(float x,float k){float i=floor(x);return mix(hash(vec2(i,k)),hash(vec2(i+1.,k)),x-i)-.5;}
+float line(vec2 p,float angle,float len,float k){
+ vec2 u=vec2(cos(angle),sin(angle));float t=dot(p,u);if(t<0.||t>len)return 0.;
+ float s=dot(p,vec2(-u.y,u.x))-zig(t*2.6,k)*.34*min(t,1.)-zig(t*9.,k+3.)*.06,d=abs(s),w=mix(.026,.004,t/len);
+ return smoothstep(w,w*.3,d)*(1.-.6*t/len)+exp(-d*34.)*.32*(1.-t/len);
+}
+void main(){
+ if(uFade<.002||rift(vPlane)<0.)discard;
+ vec2 p=vPlane-uOrigin;float lit=0.;
+ for(float i=0.;i<SHARDS;i++){
+  float angle=(i+.5*hash(vec2(i,9.)))/SHARDS*6.2831853-3.14159265,h=hash(vec2(i,2.)),len=(1.2+2.*h)*uTear;
+  lit+=line(p,angle,len,i);
+  // A branch from partway along, at a slant.
+  float at=len*(.3+.35*hash(vec2(i,5.))),bend=(hash(vec2(i,7.))<.5?-1.:1.)*(.45+.4*h);
+  vec2 u=vec2(cos(angle),sin(angle));lit+=.8*line(p-u*at,angle+bend,len*.45,i+20.);
+ }
+ // The ring of short cracks round the hit.
+ float r=length(p),a=atan(p.y,p.x),ring=.42+zig(a*3.2,31.)*.16;
+ lit+=smoothstep(.02,.006,abs(r-ring*uTear))*step(.2,hash(vec2(floor(a*3.2),33.)))*.9;
+ lit*=uFade*(.85+.15*sin(uTime*40.+r*9.));
+ float wave=exp(-pow((r-uAge*6.5)*9.,2.))*exp(-uAge*4.5)*.6;
+ float alpha=min(1.6,lit)+wave;
+ vec3 color=mix(${DEEP},mix(${CYAN},vec3(1.),.7),clamp(lit,0.,1.));
+ gl_FragColor=vec4(color*alpha,alpha);
+}`}));
+ crack.name='portal-crack';crack.position.z=.03;crack.renderOrder=22;group.add(crack);
  const screen=new T.BufferGeometry();screen.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
  // The default scenario has no backdrop: outside the rift this clears the
  // next world back to the transparent page behind the canvas.
@@ -73,7 +116,15 @@ void main(){
   // its program compiles with the rest of the rift), and whether it shows.
   keepBelow(planes){rimBelow.material.clippingPlanes=planes;},
   set below(on){below.value=on?1:0;},
-  set({open,time,tear,glow=1}){uniforms.uOpen.value=open;uniforms.uRadius.value.set(...riftRadii(open));uniforms.uTime.value=time;uniforms.uTear.value=tear;uniforms.uGlow.value=glow;},
+  // open: size of the oval; tear: how far the cracks have run; jag: how
+  // broken the hole's outline still is; shift: where the hole is centred
+  // (the strike's spot, easing to the oval's centre); origin: where the
+  // strike landed; fade: how bright the cracks still are; age: time since it.
+  set({open,time,tear=0,glow=1,jag=0,shift=null,origin=null,fade=0,age=0}){
+   uniforms.uOpen.value=open;uniforms.uRadius.value.set(...riftRadii(open));uniforms.uTime.value=time;uniforms.uTear.value=tear;uniforms.uGlow.value=glow;uniforms.uJag.value=jag;
+   if(shift)uniforms.uShift.value.copy(shift);else uniforms.uShift.value.set(0,0);if(origin)crackUniforms.uOrigin.value.copy(origin);
+   crackUniforms.uFade.value=fade;crackUniforms.uAge.value=age;crack.visible=fade>.002;
+  },
   set flash(value){flash.uFlash.value=value;glitch.visible=value>.001;},get flash(){return flash.uFlash.value;},
  };
 }
