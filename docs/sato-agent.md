@@ -106,8 +106,9 @@ mãos dele, como um rasengan (`portal-power.js`), por no mínimo 1,5 s. Pronta a
 energia, os fios param; ele se vira, puxa a esfera e golpeia o espaço atrás dele. No
 ponto do golpe a esfera vira um redemoinho chapado no plano, a tela treme, saem
 faíscas, estilhaços e uma onda, o espaço racha em rachaduras grossas com galhos e o
-rasgo abre como um rombo ao longo delas, com a espessura da parede escura na borda,
-e depois arredonda no oval. Na travessia
+rasgo é o próprio buraco que o golpe quebra: nasce no centro das rachaduras, com
+contorno de parede quebrada e a espessura da parede escura na borda, e não sai do
+lugar; só arredonda quando cresce por cima da câmera. Na travessia
 pelo portal, o próximo cenário só aparece dentro do rasgo e ocupa a tela junto
 com a expansão dele. O chão entre a câmera e o rasgo, e o que estiver sobre ele,
 também cede ao próximo cenário enquanto o rasgo cresce, com uma linha de blocos

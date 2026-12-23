@@ -12,15 +12,18 @@ const shape=`
 uniform float uOpen,uTime,uTear,uJag;uniform vec2 uRadius,uShift;
 varying vec2 vPlane;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-// Torn open by the robot's strike, the hole starts where the strike landed
-// (uShift from the oval's centre) as a broken shape with straight edges
-// between SHARDS corners (uJag), and smooths into the oval as it grows.
+// Broken open by the robot's strike, the hole has the outline of a smashed
+// wall (uJag): straight edges between 13 corners at random depths, with
+// smaller notches between them, centred where the strike landed (uShift
+// from the oval's centre, normally zero). It smooths into the oval as uJag
+// falls. SHARDS is the number of big cracks round it.
 const float SHARDS=7.;
-float shard(float a){float s=(a+3.14159265)/6.2831853*SHARDS,i=floor(s);return mix(hash(vec2(i,4.1)),hash(vec2(mod(i+1.,SHARDS),4.1)),s-i);}
+float corners(float a,float n,float k){float s=(a+3.14159265)/6.2831853*n,i=floor(s);return mix(hash(vec2(i,k)),hash(vec2(mod(i+1.,n),k)),s-i);}
+float shard(float a){return .7*corners(a,13.,4.1)+.3*corners(a,29.,8.3);}
 // Edge of the portal: negative inside, with a slow living wobble.
 float rift(vec2 p){
  p-=uShift;float a=atan(p.y,p.x),wobble=.012*sin(a*5.+uTime*2.1)+.007*sin(a*9.-uTime*3.3);
- return length(p/max(uRadius,vec2(1e-4)))*(1.+uJag*(shard(a)*1.1-.3))+wobble-1.;
+ return length(p/max(uRadius,vec2(1e-4)))*(1.+uJag*(shard(a)*1.4-.45))+wobble-1.;
 }`;
 const planeVertex='varying vec2 vPlane;void main(){vPlane=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const screenVertex='void main(){gl_Position=vec4(position.xy,.99999,1.);}';

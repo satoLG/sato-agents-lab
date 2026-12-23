@@ -25,7 +25,8 @@ function softwareRenderer(){
 const smooth=p=>{p=Math.max(0,Math.min(1,p));return p*p*(3-2*p);};
 // Portal crossing: the rift sits GAP behind the companion and the next world's
 // origin DEPTH behind it; times are seconds since the rift started to open.
-// The oval floats above the ground (its centre PORTAL_Y up) and the companion
+// The rift is centred on the spot the robot strikes (IMPACT up, see below;
+// PORTAL_Y up if there was no strike) and the companion
 // hops HOP high on its way in.
 const PORTAL_Y=1.95,HOP=1.05,GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=new T.Vector3(0,1,0);
 // Before that, the robot gathers its power for at least GATHER seconds, then
@@ -33,7 +34,7 @@ const PORTAL_Y=1.95,HOP=1.05,GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=n
 // the instant it lands, IMPACT up from the ground, as the robot LUNGEs in.
 // It strikes half turned (TWIST from facing the rift), almost in profile, so
 // the ball held out in front of it and the spot it hits stay in view.
-const TWIST=.85,GATHER=1.5,WIND=.36,THRUST=.13,IMPACT=1.5,LUNGE=.22;
+const TWIST=.85,GATHER=1.5,WIND=.36,THRUST=.13,IMPACT=1.75,LUNGE=.22;
 
 export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,onSpawnCue}={}){
  // Nintendo 64 era textures with smooth edges: MSAA is nearly free on the
@@ -93,7 +94,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // scenario gets ready, turns its back to the camera and drives the ball into
  // the space behind it; the rift tears open from that spot.
  const power=createPortalPower(world);
- let charge=null;const orbAt=new T.Vector3(),flatOn=new T.Quaternion(),riftShift=new T.Vector2(),riftCore=new T.Vector3(),riftRight=new T.Vector3();
+ let charge=null;const orbAt=new T.Vector3(),flatOn=new T.Quaternion(),riftCore=new T.Vector3(),riftRight=new T.Vector3();
  const turnTo=(from,to)=>from+Math.atan2(Math.sin(to-from),Math.cos(to-from));
  // Where the ball sits: `ahead` metres in front of the robot, `up` high.
  function ballAt(ahead=1.02,up=.78){const yaw=rig.root.rotation.y;return orbAt.set(rig.root.position.x+Math.sin(yaw)*ahead,rig.root.position.y+up,rig.root.position.z+Math.cos(yaw)*ahead);}
@@ -145,7 +146,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(!strike.from){
    // The thrust drives the ball onto the rift's plane, IMPACT up.
    strike.from=orbAt.clone();riftRight.set(1,0,0).applyAxisAngle(UP,frame.yaw);
-   const across=T.MathUtils.clamp(strike.from.clone().sub(frame.center).dot(riftRight)*1.25,-.8,.8);
+   const across=T.MathUtils.clamp(strike.from.clone().sub(frame.center).dot(riftRight)*1.25,-.7,.7);
    strike.to=frame.center.clone().addScaledVector(riftRight,across).setY(frame.floor+IMPACT);
    rig.gesture('strike',.9);
   }
@@ -154,8 +155,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // Whether the rift already spans every screen corner, using the shader's own
  // ellipse (see home-portal.js) with room for its jitter and torn rows.
  const corner=new T.Vector3(),riftNormal=new T.Vector3(),ray=new T.Ray(),riftPlane=new T.Plane();
- function riftCoversScreen(open){
-  const [rx,ry]=riftRadii(open);
+ function riftCoversScreen(open,jag=0){
+  // A still broken outline reaches in up to 1.95 times closer than the oval.
+  const [rx,ry]=riftRadii(open).map(r=>r/(1+.95*jag));
   riftPlane.setFromNormalAndCoplanarPoint(riftNormal.set(0,0,1).applyQuaternion(portal.group.quaternion),portal.group.position);
   for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
    ray.origin.copy(camera.position);ray.direction.set(x,y,.5).unproject(camera).sub(camera.position).normalize();
@@ -380,13 +382,16 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   charge=null;delete container.dataset.power;
   // The rift is drawn this very frame, before crossPortal sizes it: closed,
   // not still swallowing the view at the size the last crossing left it.
-  portal.place(start.x+back.x*GAP,floorFrom+PORTAL_Y,start.z+back.z*GAP,yaw,floorFrom);
-  // The spot of the strike, in the rift's plane.
-  portal.group.updateMatrixWorld(true);const hit=strike?.to||portal.group.position.clone().setY(floorFrom+IMPACT);
-  const local=portal.group.worldToLocal(hit.clone());transition.hit=new T.Vector2(local.x,local.y);transition.hitAt=hit.clone();
-  portal.set({open:0,time,shift:transition.hit,origin:transition.hit,jag:1});
+  // The rift is the hole the strike breaks, so it is centred on the spot hit
+  // and never moves from there: `side` is how far that spot is from straight
+  // behind the robot. The robot, the camera and the next world all shift
+  // that far as they go through, so it comes out where it always does.
+  const hit=strike?.to||start.clone().addScaledVector(back,GAP).setY(floorFrom+PORTAL_Y),side=hit.clone().sub(start).setY(0).addScaledVector(back,-GAP);
+  transition.side=side;transition.hitAt=hit.clone();
+  portal.place(hit.x,hit.y,hit.z,yaw,floorFrom);
+  portal.set({open:0,time,jag:1});
   flatOn.copy(portal.group.quaternion);power.burst(hit,flatOn);portal.flash=Math.max(portal.flash,.16);
-  if(next){next.root.position.copy(start).addScaledVector(back,DEPTH);next.root.rotation.y=next.skybox.rotation.y=yaw;}
+  if(next){next.root.position.copy(start).addScaledVector(back,DEPTH).add(side);next.root.rotation.y=next.skybox.rotation.y=yaw;}
   reaction=null;container.dataset.reaction='idle';home.dataset.portal=to;rig.face.mood('wide',ENTER+.2);portalStage('open');
  }
  function crossPortal(){
@@ -394,32 +399,33 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(age>=ARRIVE){arrivePortal();return;}
   if(age>=DIVE){if(tr.stage!=='dive'){rig.face.mood('happy',1.6);rig.gesture('up',ARRIVE-DIVE+.5);}portalStage('dive');}
   else if(age>=ENTER){if(tr.stage!=='enter')rig.gesture('tuck',DIVE-ENTER);portalStage('enter');}
-  // Struck, space cracks out from the hit (tear) and tears open along the
-  // cracks: a broken hole (jag) centred on the hit (shift) that grows with a
-  // small overshoot and smooths into the oval as it moves to its centre,
-  // then widens evenly until it swallows the whole view; its glow softens as
-  // it passes the camera. The cracks fade as the opening takes them in.
+  // Struck, space cracks out from the hit (tear) and breaks open where the
+  // cracks meet: a hole with the broken outline of a smashed wall (jag), in
+  // the middle of the cracks, that grows with a small overshoot and stays
+  // broken while the robot goes in. Only as it rushes over the camera does it
+  // round off, widening evenly until it swallows the whole view; its glow
+  // softens as it passes the camera. The cracks fade as the dive takes them.
   const open=dive>0?1+dive*dive*11:opening*(1+.1*Math.sin(opening*Math.PI));
-  const tear=smooth(age/.12),jag=1-smooth((age-.12)/.75),settle=smooth((age-.05)/.8);
-  portal.set({open,time,tear,glow:1-dive*.55,jag,shift:riftShift.copy(tr.hit).multiplyScalar(1-settle),origin:tr.hit,fade:1-smooth((age-.8)/.5),age});
+  const tear=smooth(age/.12),jag=(1-.25*smooth((age-.15)/.5))*(1-smooth((age-DIVE+.15)/.2));
+  portal.set({open,time,tear,glow:1-dive*.55,jag,fade:1-smooth((age-DIVE+.1)/.35),age});
   // The ball's whirl lies flat where it hit and spins on as the hole's core,
   // growing with it, until the rift's own swirling edge takes over.
-  portal.group.localToWorld(riftCore.set(riftShift.x,riftShift.y,.05));
+  portal.group.localToWorld(riftCore.set(0,0,.05));
   power.vortex({at:riftCore,quaternion:flatOn,size:.55+riftRadii(open)[0]*1.7,amount:(1-smooth((age-.15)/.55))*1.2,flash:1-smooth(age/.22)});
   // Thrown back by the blast, then the hop through.
   const depth=DEPTH*enter,recoil=tr.lunge*(1-smooth(age/.28))-.14*Math.sin(Math.PI*smooth(age/.5));
-  rig.root.position.set(tr.start.x+tr.back.x*(depth+recoil),tr.floorFrom+(tr.floorTo-tr.floorFrom)*enter+Math.sin(Math.PI*enter)*HOP+Math.sin(time*1.65)*.045,tr.start.z+tr.back.z*(depth+recoil));
+  rig.root.position.set(tr.start.x+tr.back.x*(depth+recoil)+tr.side.x*enter,tr.floorFrom+(tr.floorTo-tr.floorFrom)*enter+Math.sin(Math.PI*enter)*HOP+Math.sin(time*1.65)*.045,tr.start.z+tr.back.z*(depth+recoil)+tr.side.z*enter);
   // Facing the rift since the strike; it looks back at the camera as it dives.
   rig.root.rotation.y=tr.face+Math.PI*smooth((age-DIVE-.05)/.6);
   // Each world draws the companion while any part of it is on its side.
   tr.inNext=depth>GAP-.95;tr.inFrom=depth<GAP+.95;
-  camera.position.copy(tr.camera).addScaledVector(tr.back,DEPTH*dive);camera.position.y+=(tr.floorTo-tr.floorFrom)*dive;
+  camera.position.copy(tr.camera).addScaledVector(tr.back,DEPTH*dive).addScaledVector(tr.side,dive);camera.position.y+=(tr.floorTo-tr.floorFrom)*dive;
   // The hit shakes the view for a moment.
   const shake=age<.5?.07*Math.exp(-age*8):0;if(shake){camera.position.x+=shake*Math.sin(age*97);camera.position.y+=shake*.8*Math.sin(age*71+1.3);}
   camera.updateMatrixWorld(true);
   // The cut waits until the rift fills the screen (or the very end, on an
   // unusually wide view), then reaches from just past it to beyond the camera.
-  if(tr.coverAt===null&&age>=DIVE&&(riftCoversScreen(open)||age>=ARRIVE-.25))tr.coverAt=age;
+  if(tr.coverAt===null&&age>=DIVE&&(riftCoversScreen(open,jag)||age>=ARRIVE-.25))tr.coverAt=age;
   const rift=portal.group.position,reach=tr.camera.clone().sub(rift).dot(tr.back)*-1+1.5,cut=tr.coverAt===null?0:smooth((age-tr.coverAt)/Math.max(.12,ARRIVE-tr.coverAt-.02));
   tr.cut=cut;tr.sweepAt=rift.clone().addScaledVector(tr.back,.2-(reach+.2)*cut);
   // The ground in front gives way with the rift's dive, all of it at once.
