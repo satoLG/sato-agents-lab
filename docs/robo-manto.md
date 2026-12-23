@@ -37,8 +37,9 @@ Com o manto vestido, cada partícula solta fica presa por uma "amarra" ao ponto 
 (pescoço, borda do rosto): balança à vontade, mas nunca se afasta dele mais do que no modelo, e a
 túnica não estica com o próprio peso. O nó vai junto com a cabeça e só aparece com o manto vestido. Com o manto, os braços
 descansam baixos, na frente, saindo debaixo da capinha (`dressForCloak` em `companion-bot.js`),
-e o ócio deles fica na frente. Um miolo escuro sob a bola segura a túnica como um corpo
-e é o que aparece pelos rasgos. O brilho azul dentro do capuz vem dos LEDs (`face.power`), pintado
+e o ócio deles fica na frente. Um corpo invisível sob a bola (só colisão, nada desenhado)
+segura a túnica; pelos rasgos aparece só o avesso escuro do pano. As partes firmes do tecido (o
+capuz) perdem o próprio balanço mais depressa, então acompanham a cabeça sem tremer. O brilho azul dentro do capuz vem dos LEDs (`face.power`), pintado
 no shader do tecido, sem luz nova na cena.
 
 ## A chegada, cena por cena

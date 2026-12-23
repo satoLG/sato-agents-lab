@@ -18,13 +18,14 @@ imita gestos e joga, e o manto tem de acompanhar tudo isso.
   `tools/blender/build_companion_cloak.py` gera `static/models/companion/cloak.glb`.
 - A física roda no navegador (`static/js/companion-cloak.js`): Verlet nos vértices, molas nas
   arestas e entre triângulos vizinhos, gravidade, arrasto do ar, um vento leve e colisão com a
-  bola, os braços, o chão, um miolo escuro sob a bola e, na queda, o tubo. Cada partícula é puxada
+  bola, os braços, o chão, um corpo invisível sob a bola e, na queda, o tubo. Cada partícula é puxada
   para o seu lugar no manto vestido, levado pela cabeça, com força `_PIN` × `attach`.
 - A chegada (`static/js/companion-spawn.js`) é roteirizada, menos o tecido: tubo, bola e braços
   seguem curvas fixas e terminam sempre iguais; o manto cai solto (`attach` 0) e é vestido aos
   poucos enquanto a bola sobe (`attach` até 1).
-- Por dentro o manto é escuro e tem um miolo preto sob a bola: pelos rasgos e por baixo da barra
-  aparece escuro, nunca o pano vazio.
+- Por dentro o manto é escuro: pelos rasgos e por baixo da barra aparece o avesso do pano. Um
+  miolo preto desenhado sob a bola chegou a existir, mas aparecia como um cilindro quando o manto
+  balançava, e saiu; ficou só a colisão.
 - Quem prefere menos movimento vê o robô já de manto, preso rígido à cabeça, sem simulação.
 
 ## Consequências
