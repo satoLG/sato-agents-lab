@@ -107,11 +107,11 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  }
  function startCharge(){
   if(charge||transition||reduced.matches||!rig.root.visible||arrival)return;
-  charge={at:time,strike:null};if(navigation.active)navigation.hold(true);
+  charge={at:time,strike:null};container.dataset.power='gather';if(navigation.active)navigation.hold(true);
   rig.gesture('charge',600);rig.face.mood('wide',600);power.hold({at:ballAt(),size:.01});
  }
  function endCharge(){
-  if(!charge)return;const strike=charge.strike;charge=null;power.hide();rig.gesture('sides');rig.face.mood('normal');
+  if(!charge)return;const strike=charge.strike;charge=null;delete container.dataset.power;power.hide();rig.gesture('sides');rig.face.mood('normal');
   // A strike cut short puts the robot back where and how it stood.
   if(strike){rig.root.position.x=strike.frame.start.x;rig.root.position.z=strike.frame.start.z;rig.root.rotation.y=strike.turnFrom;}
   if(!transition&&navigation.held)navigation.hold(false);
@@ -120,7 +120,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function beginStrike(){
   const frame=riftFrame();
   charge.strike={at:time,frame,turnFrom:rig.root.rotation.y,face:turnTo(rig.root.rotation.y,frame.yaw+Math.PI+TWIST),from:null,to:null};
-  rig.gesture('windup',WIND+.05);rig.face.mood('wide',WIND+THRUST+.6);
+  container.dataset.power='strike';rig.gesture('windup',WIND+.05);rig.face.mood('wide',WIND+THRUST+.6);
  }
  function updateCharge(dt){
   if(!charge)return;const age=time-charge.at,strike=charge.strike;
@@ -362,7 +362,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // Without motion, or before the companion has landed, the swap is instant.
   if(reduced.matches||!rig.root.visible){endCharge();const keep=navigation.active;sets.get(currentScenario)?.setLevel(0);activateScenario(desiredScenario,{keep});sets.get(desiredScenario)?.setLevel(1);return;}
   if(arrival||navigation.returning)return;
-  // Even a scenario already loaded is gathered and struck open first.
+  // Even a scenario already loaded is gathered and struck open first: the
+  // gathering always lasts at least GATHER, however fast the scenario loads.
   if(!charge)startCharge();if(!charge||time-charge.at<GATHER)return;
   if(!charge.strike)beginStrike();if(time-charge.strike.at<WIND+THRUST)return;
   openPortal(desiredScenario,charge.strike);
@@ -374,7 +375,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   const {start,yaw,back,floor:floorFrom,exploring}=strike?.frame||riftFrame(),next=sets.get(to);
   const floorTo=next?.groundHeight?.(0,0)||0;
   transition={to,at:time,yaw,start,back,floorFrom,floorTo,camera:camera.position.clone(),stage:'',inNext:false,inFrom:true,coverAt:null,exploring,face:strike?rig.root.rotation.y:yaw+.12+Math.PI,lunge:strike?LUNGE:0};
-  charge=null;
+  charge=null;delete container.dataset.power;
   // The rift is drawn this very frame, before crossPortal sizes it: closed,
   // not still swallowing the view at the size the last crossing left it.
   portal.place(start.x+back.x*GAP,floorFrom+PORTAL_Y,start.z+back.z*GAP,yaw,floorFrom);

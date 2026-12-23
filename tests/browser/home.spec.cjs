@@ -358,11 +358,20 @@ test('each new rift opens closed, never at the size the last crossing left it @s
   // The observer runs right after the frame that opened the rift, so the size
   // it reads is the one that frame drew. A rift left wide would show the whole
   // next scenario for that frame, before the crossing starts.
-  await page.evaluate(()=>{window.__opened=[];const scene=document.querySelector('#home-scene');new MutationObserver(()=>{if(scene.dataset.portal==='open')__opened.push(__companionQA.world.getObjectByName('portal-mask').material.uniforms.uOpen.value);}).observe(scene,{attributes:true,attributeFilter:['data-portal']});});
+  // The robot's power before each rift: when it starts gathering, the chat
+  // bubbles are already folded away, and it always gathers and strikes for
+  // a while (GATHER + WIND + THRUST = 1.64 s), even with the forest loaded.
+  await page.evaluate(()=>{window.__opened=[];window.__gathered=[];const scene=document.querySelector('#home-scene'),home=document.getElementById('home');new MutationObserver(()=>{
+   if(scene.dataset.power==='gather'&&(!__gathered.length||__gathered.at(-1).open!==undefined))__gathered.push({at:__companionQA.time,folded:home.dataset.previewCollapsed==='true'||['home-speech','last-question'].every(id=>document.getElementById(id).hidden)});
+   if(scene.dataset.portal==='open'&&__gathered.at(-1)&&__gathered.at(-1).open===undefined)__gathered.at(-1).open=__companionQA.time;
+   if(scene.dataset.portal==='open')__opened.push(__companionQA.world.getObjectByName('portal-mask').material.uniforms.uOpen.value);
+  }).observe(scene,{attributes:true,attributeFilter:['data-portal','data-power']});});
   await selectScene(page,'lab');await expect(page.locator('#home-scene')).toHaveAttribute('data-portal','arrive',{timeout:30000});
   await selectScene(page,'forest');await expect(page.locator('#home-scene')).toHaveAttribute('data-portal','arrive',{timeout:30000});
   const opened=await page.evaluate(()=>__opened);expect(opened.length).toBe(2);
   for(const open of opened)expect(open).toBeLessThan(.05);
+  const gathered=await page.evaluate(()=>__gathered);expect(gathered.length).toBe(2);
+  for(const g of gathered){expect(g.folded).toBe(true);expect(g.open-g.at).toBeGreaterThan(1.6);}
   expect(errors).toEqual([]);
  }finally{await context.close();}
 });
