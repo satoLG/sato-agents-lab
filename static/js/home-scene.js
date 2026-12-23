@@ -173,7 +173,10 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   try{renderer.render(world, camera);}finally{renderer.setScissorTest(false);world.fog=before;meshes.forEach((mesh,i)=>{mesh.frustumCulled=culled[i];});for(const o of shown)o.visible=false;for(const child of hidden)child.visible=true;}
  }
  function warmStep(){
-  const job=warming[0];if(!job)return;const start=performance.now();
+  // A crossing already draws two worlds a frame; a new program built in the
+  // middle of it (on a phone, or a software renderer) stalls the dive.
+  // Scenarios still warming wait for it to end.
+  const job=warming[0];if(!job||transition)return;const start=performance.now();
   // Every sibling of the meshes below the set's root is hidden for the draw.
   const all=job.groups.flat();
   while(job.groups.length&&performance.now()-start<8){
@@ -427,7 +430,10 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function preload(){
   if(preloading||disposed)return;
   const idle=fn=>('requestIdleCallback' in window?requestIdleCallback(fn,{timeout:4000}):setTimeout(fn,600));
-  preloading=(async()=>{for(const kind of ['room','lab','forest']){await new Promise(done=>idle(done));if(disposed)return;try{await loadSet(kind);}catch{}}})();
+  // Background loads never start while the robot arrives or crosses a rift:
+  // building and compiling a scenario steals those frames.
+  const calm=async()=>{do await new Promise(done=>idle(done));while(!disposed&&(arrival||transition));};
+  preloading=(async()=>{for(const kind of ['room','lab','forest']){await calm();if(disposed)return;try{await loadSet(kind);}catch{}}})();
  }
  async function setScenario(kind,{immediate=false}={}){
   if(!['black','room','lab','forest'].includes(kind))throw new Error('Cenário inválido.');
