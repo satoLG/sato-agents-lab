@@ -95,9 +95,9 @@ esses desenhos. Fontes e licenças: `static/images/doodles/README.md`. No fundo 
 empurra os vizinhos e volta ao encaixe quando o contato termina. A interação ignora
 o chat, menus e o robô, e respeita movimento reduzido. O laboratório é uma sala
 fechada com portal de testes, gerador helicoidal, bancadas, racks e equipamentos
-em todas as direções. A floresta é uma clareira de mata atlântica com cabana de
-galhos e fogueira, de onde uma trilha acompanha um córrego transparente, cruza a água
-por pedras e chega a uma cachoeira (`docs/scenic-environments.md`). Os cenários ultrapassam as
+em todas as direções. A floresta é uma clareira de mata atlântica com abrigo de
+galhos e folhas e fogueira, de onde uma trilha acompanha um córrego transparente, cruza a água
+por pedras e chega a uma cachoeira com uma gruta atrás (`docs/scenic-environments.md`). Os cenários ultrapassam as
 laterais do celular. São carregados uma vez, sob demanda, no
 mesmo canvas. A troca desvanece pelo preto e oculta o cenário inativo. Antes da
 travessia o robô junta o poder de frente para a câmera: fios de energia azul giram
