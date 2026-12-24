@@ -242,7 +242,7 @@ def cave(layout):
                 p = v3(x0 + wide * fx, ground + (high + floor - ground) * fy, min(z, -43.95))
                 lump = 0.34 * float(noise3(p * 0.9, 21)) + 0.14 * float(noise3(p * 2.7, 8))
                 push = min(1, wide / 1.6) * min(1, (j - below) / 2) * min(1, (cols - 1 - j) / 2)
-                p = p + v3(fx, fy * 0.8, 0) * lump * push * (0.35 if z > -44.6 else 1)
+                p = p + v3(fx, fy * 0.8, 0) * lump * push * (0.35 if z > -44 else 1)
                 ledge = math.floor(p[1] * 1.6 + 0.4 * float(noise3(p * 0.6, 4)))
                 p = p + v3(fx, 0, 0) * 0.1 * math.sin(ledge * 9.1) * push
                 k = 0.86 + 0.1 * math.sin(ledge * 5.3)

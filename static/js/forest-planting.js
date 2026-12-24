@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import {CAVE,inCave} from './forest-layout.js';
 
 // Draws the planted forest: a few thousand plants and rocks from some forty
 // models. Each frame that the view has moved, the ones it can see are picked
@@ -50,10 +51,12 @@ export function createPlanting(root,items,models,materials,{near=24,reach=1}={})
   first=false;last.copy(view);lastProjection.copy(camera.projectionMatrix);
   frustum.setFromProjectionMatrix(view.premultiply(camera.projectionMatrix));eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse);
   drawn=0;const planes=frustum.planes;
+  // In the cave the hill over it hides what grows there.
+  const cover=inCave(eye.x,eye.z)?CAVE.mouth:-1e9;
   for(const group of groups){
    const {centres,beyond,seen,distance,matrices,tints}=group;let n=0;
    for(let i=0;i<group.total;i++){
-    const k=i*4,x=centres[k],y=centres[k+1],z=centres[k+2],r=centres[k+3]+.6,d=Math.hypot(x-eye.x,y-eye.y,z-eye.z);
+    const k=i*4,x=centres[k],y=centres[k+1],z=centres[k+2],r=centres[k+3]+.6;if(z<cover)continue;const d=Math.hypot(x-eye.x,y-eye.y,z-eye.z);
     if(d-r>group.reach+beyond[i])continue;let inside=true;
     for(let p=0;p<5;p++){const {normal:m,constant}=planes[p];if(m.x*x+m.y*y+m.z*z+constant<-r){inside=false;break;}}
     if(inside){seen[n++]=i;distance[i]=d;}

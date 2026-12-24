@@ -523,7 +523,7 @@ def cliff(layout):
         return across < 1 and y < cave["floor"] + 2.95 * math.sqrt(1 - across ** 2.6)
     skin["f"] = [f for f in skin["f"] if not opening(f)]
     # Seen from inside the cave, the rock around the way in has a back too.
-    behind = [f for f in skin["f"] if all(abs(skin["v"][i][0] - cave["x"]) < 5.5 and skin["v"][i][1] < cave["floor"] + 5.5 for i in f)]
+    behind = [f for f in skin["f"] if all(abs(skin["v"][i][0] - cave["x"]) < 5.5 for i in f)]
     copies = {}
     for f in behind:
         for i in f:

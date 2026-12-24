@@ -14,7 +14,7 @@ const at=(x,z)=>({x,z,y:L.groundHeight(x,z)});
 // The top of the wall around the pool: the ground a little behind it.
 const cliff=[];for(let a=-1.95;a<=1.951;a+=.078){const top=L.groundHeight(L.POOL.x+Math.sin(a)*7.9*1.12,L.POOL.z-Math.cos(a)*7.9)+.12;if(top>L.creekLevel(L.POOL.z)+1)cliff.push([a,top]);}
 // The cave's skin, a slice every 25 cm; the last ones close it.
-const slices=[];for(let z=-42.6;z>L.CAVE.back;z-=.25)slices.push([z,Math.max(.05,L.caveWidth(z)+.12),L.caveHeight(z)*(z<-50?.35+.65*Math.sqrt(Math.max(0,(z-L.CAVE.back)/(-50-L.CAVE.back))):1)]);slices.push([L.CAVE.back,.04,.6]);
+const slices=[];for(let z=-42.6;z>L.CAVE.back;z-=.25)slices.push([z,Math.max(.05,L.caveRoom(z)+.12),L.caveHeight(z)*(z<-50?.35+.65*Math.sqrt(Math.max(0,(z-L.CAVE.back)/(-50-L.CAVE.back))):1)]);slices.push([L.CAVE.back,.04,.6]);
 // A plain sheet of water, for the previews only.
 const points=[],faces=[];
 for(let i=0;i<=220;i++){const z=L.CREEK.start+(L.CREEK.end-L.CREEK.start)*i/220,{center,width,level}=L.creekAt(z);for(let j=0;j<=6;j++){points.push([center+(j/3-1)*width,level,z]);if(i&&j){const b=i*7+j;faces.push([b-1,b,b-7,b-8]);}}}

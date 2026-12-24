@@ -59,7 +59,7 @@ function* terrainSteps(){
  geometry.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(positions.length/3*2),2));geometry.setAttribute('soils',new T.Float32BufferAttribute(soils,4));geometry.setIndex(indices);return geometry;
 }
 // The passage behind the falls, where the hill's own slope would fill it.
-export const overCave=(x,z)=>z<-43&&z>-46.6&&Math.abs(x-CAVE.x)<2.1;
+export const overCave=(x,z)=>z<-43&&z>-46.6&&Math.abs(x-CAVE.x)<(z<-43.8?3.3:2.1);
 
 // forest.glb holds one mesh per model and surface, named `model|surface`.
 // Surfaces other than leaves share one material, so they become one geometry

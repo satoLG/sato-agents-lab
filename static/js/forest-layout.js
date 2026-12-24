@@ -86,7 +86,10 @@ export const SKYLIGHT=[CAVE.x-1.05,-47];
 export function caveWidth(z){
  const t=-z,end=clamp((t-48)/(-CAVE.back-48),0,1);return t<42.4?0:lerp(1.55,3.8,smoothstep(t,44.4,46.9))*sqrt(1-end*end);
 }
-export const caveHeight=z=>lerp(2.75,4.25,smoothstep(-z,44.2,46.8));
+// The rock itself opens out right behind the way in, so the camera has a place
+// to stand there.
+export const caveHeight=z=>-z<44?2.75:lerp(3.7,4.25,smoothstep(-z,44.2,46.8));
+export const caveRoom=z=>-z<44?caveWidth(z):max(caveWidth(z),2.7*smoothstep(-z,43.2,44)*(z>-48?1:0));
 export const inCave=(x,z)=>z<CAVE.mouth&&z>CAVE.back&&abs(x-CAVE.x)<caveWidth(z);
 // The temple stands on a platform two steps high at the end of the chamber.
 export const caveFloor=(x,z)=>CAVE.floor+CAVE.step*smoothstep(-z,47.1,47.9)*smoothstep(2.75-abs(x-CAVE.x),0,.35);
@@ -258,8 +261,8 @@ export const BOUNDS={minX:-13.5,maxX:12,minZ:-52,maxZ:10.5};
 // The space the camera may use around a visitor at (x, z): never behind the
 // cliff, but into the cave with them, drawing closer as they walk in.
 export function cameraRoom(x,z){
- const inside=smoothstep(-z,43.6,46.6),gate=max(inside,abs(x-CAVE.x)<1.3?smoothstep(-z,41,43.4):0);
- return {minX:lerp(BOUNDS.minX,CAVE.x-3.7,inside),maxX:lerp(BOUNDS.maxX,CAVE.x+3.7,inside),minZ:lerp(min(-39.5,z-1.6),CAVE.back+.5,gate),maxZ:lerp(min(BOUNDS.maxZ,z+11),-43.7,inside),ceiling:inside>0?lerp(9,CAVE.floor+3.5,inside):undefined};
+ const inside=smoothstep(-z,45.2,47.2),gate=max(inside,abs(x-CAVE.x)<1.3?smoothstep(-z,41,43.4):0);
+ return {minX:lerp(BOUNDS.minX,CAVE.x-2.1,inside),maxX:lerp(BOUNDS.maxX,CAVE.x+2.1,inside),minZ:lerp(min(-39.5,z-1.6),CAVE.back+.5,gate),maxZ:lerp(min(BOUNDS.maxZ,z+11),-44.5,inside),ceiling:inside>0?lerp(9,CAVE.floor+3.2,inside):undefined};
 }
 // The baked light on the ground (tools/blender/build_forest.py): the piece of
 // the map it covers and its size in pixels.
