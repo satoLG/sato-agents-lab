@@ -200,11 +200,11 @@ def temple(layout):
     # and air plants in every crack.
     sx, sz = cave["skylight"]
     roof = floor + 4.1
-    for i in range(9):
-        a = i * 2.4
-        s = v3(sx + math.cos(a) * 0.62, roof + 0.7, sz + math.sin(a) * 0.62)
-        e = s + v3(math.cos(a) * r.uniform(0.0, 0.5), -r.uniform(1.4, 3.6), math.sin(a) * r.uniform(0.0, 0.5))
-        liana(m, r, s, e, 0, r.uniform(0.014, 0.03), leaves=5)
+    for i in range(7):
+        a = i * 2.4 + 1.2
+        s = v3(sx + math.cos(a) * 0.72, roof + 0.7, sz + math.sin(a) * 0.72)
+        e = s + v3(math.cos(a) * r.uniform(0.0, 0.5), -r.uniform(1.0, 2.6), math.sin(a) * r.uniform(0.0, 0.5))
+        liana(m, r, s, e, 0, r.uniform(0.01, 0.02), leaves=6)
     for x, z, s in ((-2.9, -46.2, 0.9), (2.9, -47.5, 0.85), (-2.6, -47.6, 0.7), (2.1, -45.6, 0.6), (-1.7, -45.0, 0.6), (-2.95, -48.9, 0.8), (2.75, -49.5, 0.75), (0.95, -47.05, 0.45), (-0.9, -50.3, 0.5)):
         y = floor + (step if z < -47.9 and abs(x) < 2.5 else 0)
         crown_of(m, r, v3(x0 + x, y, z), 8, "fern", s, 0.5, 3, (0.5, 1.8), (1.5, 1.0), fold=0.2)
@@ -277,8 +277,8 @@ def mouth(m, layout):
     stones = [rock(f"m{i}", 210 + i, (1, 0.85, 0.9), rows=8, cols=12, moss=0.7) for i in range(3)]
     for i in range(13):
         a = math.pi * (i / 12)
-        size = r.uniform(0.5, 0.72)
-        at = v3(c["x"] - math.cos(a) * 2.12, c["floor"] - 0.25 + 3.15 * math.sin(a) ** 0.8, -43.05 + r.uniform(-0.12, 0.1) - 0.25 * math.sin(a))
+        size = r.uniform(0.42, 0.6)
+        at = v3(c["x"] - math.cos(a) * 2.12, c["floor"] - 0.25 + 3.15 * math.sin(a) ** 0.8, -43.6 + r.uniform(-0.12, 0.08) - 0.25 * math.sin(a))
         m.merge(stones[i % 3], at, r.random() * 6, size)
 
 
@@ -326,16 +326,24 @@ def shelter():
             foot = v3(x, ridge + 0.1, front) + slope * long * (t - 0.14) + face * (0.075 + 0.02 * row + r.uniform(0, 0.03))
             down = unit(slope + v3(r.uniform(-0.3, 0.3), 0, 0) + face * 0.05)
             m.card("heliconia", foot, down, np.cross(face, down), r.uniform(0.95, 1.2), r.uniform(0.42, 0.52), greens(), sway=(0, 0.12), segs=3, droop=0.12, fold=0.16, normal=face + v3(0, 0.2, 0))
+    # Their undersides, in the shade.
+    for row in range(5):
+        for i in range(7):
+            x = -half - 0.1 + (2 * half + 0.2) * (i + 0.5 * (row % 2)) / 6.5
+            foot = v3(x, ridge + 0.1, front) + slope * long * (0.74 - row * 0.18) + face * 0.055
+            down = unit(slope + v3(r.uniform(-0.25, 0.25), 0, 0))
+            m.card("heliconia", foot, down, np.cross(face, down), 1.05, 0.56, tuple(np.array((0.5, 0.52, 0.4)) * r.uniform(0.75, 1.1)), sway=(0, 0.02), segs=1, normal=-face + v3(0, -0.4, 0))
     # Fronds thrown over the top; some hang in front of the opening's corners.
     for i in range(9):
         x = -half - 0.15 + (2 * half + 0.3) * i / 8 + r.uniform(-0.08, 0.08)
         foot = v3(x, ridge + 0.24, front + 0.22)
         up = unit(slope + face * 0.12 + v3(r.uniform(-0.25, 0.25), 0, 0))
         m.card("palm", foot, up, np.cross(face, up), r.uniform(1.5, 2.1), 0.5, greens(), sway=(0, 0.25), segs=5, droop=0.25, fold=0.25, normal=face + v3(0, 0.3, 0))
-    for i in range(5):
-        x = -half - 0.2 + (2 * half + 0.4) * i / 4 + r.uniform(-0.12, 0.12)
-        up = unit(v3(r.uniform(-0.3, 0.3), 0.25, 1))
-        m.card("palm" if i % 2 else "philodendron", v3(x, ridge + 0.17, front - 0.1), up, np.cross(up, v3(0, 1, 0)), 0.85 if i % 2 else 0.6, 0.34 if i % 2 else 0.55, greens(), sway=(0, 0.4), segs=4, droop=1.2, fold=0.2, normal=v3(0, 0.8, 0.5))
+    for i in range(13):
+        x = -half - 0.3 + (2 * half + 0.6) * i / 12 + r.uniform(-0.08, 0.08)
+        up = unit(v3(r.uniform(-0.4, 0.4), 0.3, 1))
+        kind, l, w = (("palm", 0.95, 0.36), ("heliconia", 0.72, 0.36), ("palm", 0.8, 0.32), ("philodendron", 0.55, 0.5))[i % 4]
+        m.card(kind, v3(x, ridge + 0.16, front - 0.22), up, np.cross(up, v3(0, 1, 0)), l * r.uniform(0.9, 1.15), w, greens(), sway=(0, 0.4), segs=5, droop=1.45, fold=0.2, normal=v3(0, 0.8, 0.5))
     # One side closed against the wind.
     for i in range(6):
         z = back + 0.35 + (front - back - 0.5) * i / 5

@@ -104,8 +104,9 @@ export function joinSurfaces(parts){
 
 // Slanting bars of light where the canopy opens: over the clearing, along
 // the creek and by the falls. By day only.
-function createSunbeams({uniforms}){
- const spots=[[-4.6,-3.4,1.5,8],[4.2,-7.4,1.1,8],[-1.4,-7.6,.8,7],[2.4,-13.6,1,7],[-1.6,-21,1.3,8],[2.4,-27,.9,7],[5.4,-35,1.4,9],[.4,-37.6,1.6,9],[-7,3.6,1.3,8],[SHAFT.x,SHAFT.z,.85,4.6,SHAFT.y,3.2]];
+const SUNBEAMS=[[-4.6,-3.4,1.5,8],[4.2,-7.4,1.1,8],[-1.4,-7.6,.8,7],[2.4,-13.6,1,7],[-1.6,-21,1.3,8],[2.4,-27,.9,7],[5.4,-35,1.4,9],[.4,-37.6,1.6,9],[-7,3.6,1.3,8]];
+const CAVE_BEAM=[[SHAFT.x,SHAFT.z,.8,4.6,SHAFT.y,2.1]];
+function createSunbeams({uniforms},spots,order){
  const geometry=new T.InstancedBufferGeometry(),foot=new Float32Array(spots.length*4),height=new Float32Array(spots.length*2);
  geometry.setAttribute('position',new T.Float32BufferAttribute([-1,0,0,1,0,0,1,1,0,-1,1,0],3));geometry.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));geometry.setIndex([0,1,2,0,2,3]);
  spots.forEach(([x,z,w,h,y=groundHeight(x,z)-.1,strength=1],i)=>{foot.set([x,y,z,w],i*4);height.set([h,strength],i*2);});
@@ -124,7 +125,7 @@ function createSunbeams({uniforms}){
    diffuseColor=vec4(vec3(1.,.95,.76)*a*.055*(1.-uForestNight),1.);`);
  };
  material.customProgramCacheKey=()=>'forest-sunbeams-v2';
- const mesh=new T.Mesh(geometry,material);mesh.name='forest-sunbeams';mesh.userData.dynamic=true;mesh.renderOrder=6;return mesh;
+ const mesh=new T.Mesh(geometry,material);mesh.name='forest-sunbeams';mesh.userData.dynamic=true;mesh.renderOrder=order;return mesh;
 }
 
 export async function createHomeForest(root,art){
@@ -153,7 +154,7 @@ export async function createHomeForest(root,art){
  put('forest-river',creekGeometry(rocks,software?{rows:200,across:8}:{}),createCreekMaterial(materials),1);
  const falls=models.get('falls')?.water;if(falls)put('forest-falls',fallsGeometry(falls),createFallsMaterial(materials),2);
  await pause();
- root.add(createSpray(materials,POOL_LEVEL,small||software),createSunbeams(materials));
+ root.add(createSpray(materials,POOL_LEVEL,small||software),createSunbeams(materials,SUNBEAMS,6),createSunbeams(materials,CAVE_BEAM,1.5));
  const ripples=createRipples(materials);
  // Daylight at the top of the cave's shaft, and the water in the altar's bowl.
  const glow=(name,radius,color,x,y,z)=>{const finish=new T.MeshBasicMaterial({color,fog:false});const disc=put(name,new T.CircleGeometry(radius,20),finish);disc.rotation.x=name==='cave-sky'?Math.PI/2:-Math.PI/2;disc.position.set(x,y,z);return disc;};

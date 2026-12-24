@@ -543,7 +543,7 @@ def cliff(layout):
         ys = np.linspace(front[0, 1], layout["poolLevel"] - 0.12, q)
         for i, y in enumerate(ys):
             x, zz = np.interp(-y, -front[:, 1], front[:, 0]), np.interp(-y, -front[:, 1], front[:, 2])
-            clear = 0.62 * (1 - math.exp(-max(0, ys[0] - y) / 0.9))
+            clear = 0.95 * (1 - math.exp(-max(0, ys[0] - y) / 0.9))
             sheet[i, a] = (x, y, zz + clear + 0.14 * math.sin(math.pi * a / (n - 1)))
             if i:
                 fallen += np.linalg.norm(sheet[i, a] - sheet[i - 1, a])

@@ -141,9 +141,9 @@ export function createFallsMaterial({uniforms,shared}){
    float rag=wave(vec2(vFall.x*4.+3.,run*1.1)),edge=smoothstep(0.,.05+.15*rag,vFall.x-.03*rag)*smoothstep(0.,.05+.15*rag,1.-vFall.x-.03*rag);
    // Lit across the folds, dark and green between them, white where it breaks.
    float fold=clamp(.5+(body-beside)*5.5,0.,1.),broken=smoothstep(3.8,6.4,d+rag*1.6);
-   vec3 tone=mix(vec3(.2,.38,.41),vec3(.56,.74,.76),smoothstep(.26,.5,body));tone=mix(tone,vec3(.95,1.,1.),smoothstep(.44,.72,body+.22*(fold-.5)+.16*broken));
-   tone*=.84+.26*fold;tone=mix(tone,vec3(.9,.98,.98),broken*.45);
-   float sheet=edge*mix(.86,.98,smoothstep(.3,.55,body)),torn=edge*smoothstep(.5,.66,body+.06*broken)*.85;
+   vec3 tone=mix(vec3(.15,.3,.33),vec3(.5,.68,.71),smoothstep(.28,.52,body));tone=mix(tone,vec3(.95,1.,1.),smoothstep(.5,.74,body+.3*(fold-.5)+.07*broken));
+   tone*=.72+.42*fold;tone=mix(tone,vec3(.86,.95,.95),broken*.3);
+   float sheet=edge*mix(.86,.98,smoothstep(.3,.55,body)),torn=edge*smoothstep(.54,.72,body+.05*broken)*.7;
    // From the cave the day shines through it.
    if(!gl_FrontFacing){tone=tone*.75+vec3(.16,.24,.22)*day;sheet*=.86;}
    diffuseColor=vec4(tone*mix(.74,1.12,forestLight.r),mix(sheet,torn,vVeil)*smoothstep(0.,.3,d+.12*rag));`);
@@ -171,7 +171,7 @@ export function createSpray({uniforms,shared},level,light=false){
    if(vKind>.5){
     // Low ones creep out over the pool, the others climb the curtain.
     float low=step(.45,seed.z);size=mix(.55+1.5*life,.7+1.9*life,low);
-    transformed+=vec3(side*(1.7+life*mix(.5,1.6,low)),.1+life*mix(1.4+1.5*seed.z*2.,.35,low),.1+life*mix(.8,3.1,low)+.3*seed.z);
+    transformed+=vec3(side*(1.9+life*mix(.6,1.9,low)),.1+life*mix(1.4+1.5*seed.z*2.,.35,low),.1+life*mix(.8,3.1,low)+.3*seed.z);
    }else{float up=2.+seed.z*1.7;size=.02+.02*seed.x;transformed+=vec3(side*1.7+side*life*.7,up*life-3.4*life*life,.15+life*(.8+seed.x*1.3));}
    vForest=transformed;vMist=vec3(transformed.y+uv.y*size-${level.toFixed(3)},seed.x*17.+seed.y*5.,size);`).replace('#include <project_vertex>',`
    vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
@@ -180,7 +180,7 @@ export function createSpray({uniforms,shared},level,light=false){
    float r=length(vPuff);
    vec2 q=vPuff*1.5+vMist.y+vec2(0.,-uForestTime*.12);float cloud=wave(q)*.55+wave(q*2.3+3.)*.3+wave(q*4.9+7.)*.15;
    // Billows with a soft edge, bright on top; none cuts the water in a line.
-   float puff=smoothstep(.2,.75,cloud+.75*(1.-r)-.32)*smoothstep(1.,.35,r)*sin(3.1416*min(1.,vLife*1.02))*.34*smoothstep(-.05,.55,vMist.x);
+   float puff=smoothstep(.2,.75,cloud+.75*(1.-r)-.32)*smoothstep(1.,.35,r)*sin(3.1416*min(1.,vLife*1.02))*.52*smoothstep(-.05,.5,vMist.x);
    float drop=smoothstep(1.,.7,r)*smoothstep(1.,.75,vLife)*.85;
    vec3 tone=mix(vec3(.72,.85,.87),vec3(.98,1.,.99),clamp(.45+.4*vPuff.y+.5*(cloud-.4),0.,1.));
    diffuseColor=vec4(tone*mix(1.,.36,uForestNight),mix(drop,puff,vKind));`);
