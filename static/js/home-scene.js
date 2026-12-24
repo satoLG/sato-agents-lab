@@ -549,7 +549,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   }
   if(!game&&!leaving)blend.restore=blendCamera();
   dressCloak(dt);
-  aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0});
+  aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:sets.get(currentScenario)?.groundHeight||undefined});
   warmStep();if(!transition)sets.get(currentScenario)?.visit(rig.root.position);sets.get(currentScenario)?.view(camera);
   if(onHear&&!transition){const heard=sets.get(currentScenario)?.hearing(camera);if(heard)onHear({...heard,night,close:navigation.active||!!game},dt);}
   drawPortal();

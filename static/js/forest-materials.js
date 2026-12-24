@@ -110,7 +110,7 @@ float grainAt(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.005837
 // Whole leaves and not pixels, so no screen of dots shows.
 const MELT='attribute float melt;varying float vMelt;\n';
 const melted=spot=>`{vec3 spot=floor(${spot});float turn=fract(sin(dot(spot,vec3(12.9898,78.233,37.719)))*43758.5453);if(vMelt>0.?turn<vMelt:vMelt<0.&&turn>=-vMelt)discard;}\n`;
-const caustics=`
+const caustics=({web=1})=>`
 // Two drifting webs of light; where they cross, the sun gathers on the bed.
 float web(vec2 p){p+=.35*sin(p.yx*1.7+uForestTime*.6);vec2 q=abs(fract(p*.5)-.5);return min(q.x,q.y);}
 float caustic(vec2 p){float a=web(p*2.1+uForestTime*.11),b=web(mat2(.8,.6,-.6,.8)*p*2.7-uForestTime*.14);return pow(1.-clamp(min(a,b)*4.2,0.,1.),5.)+.35*pow(1.-clamp((a+b)*1.7,0.,1.),4.);}
@@ -120,7 +120,7 @@ vec3 underwater(vec3 colour,float depth,float sun){
  float under=smoothstep(0.,.03,depth);
  colour*=mix(1.,.6,smoothstep(-.09,-.01,depth)*(1.-under));
  vec3 sunk=colour*exp(-max(depth,0.)*vec3(1.5,.34,.3))*vec3(.9,1.06,1.03);
- vec2 grain=fwidth(vForest.xz);sunk+=colour*caustic(vForest.xz*.85)*(.18+1.05*sun)*(1.-.75*smoothstep(.015,.07,max(grain.x,grain.y)))*smoothstep(.02,.16,depth)*(1.-.85*uForestNight);
+ vec2 grain=fwidth(vForest.xz);sunk+=colour*caustic(vForest.xz*.85)*(.18+1.05*sun)*(1.-.75*smoothstep(.015,.07,max(grain.x,grain.y)))*smoothstep(.02,.16,depth)*(1.-.85*uForestNight)*${web.toFixed(2)};
  return mix(colour,sunk,under);
 }
 `;
@@ -161,7 +161,7 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
   // Only the soils present at a spot are read. Each covers the next where it
   // stands higher, so edges follow the pebbles and leaves, not a blur.
   const add=(weight,name,scale,lift)=>`{float w=${weight};if(w>.004){vec3 uvw=vec3(uv*${scale},${layer[name]});vec2 a=dx*${scale},b=dy*${scale};vec3 r=textureGrad(uRelief,uvw,a,b).xyz;w*=.18+r.z*r.z*${lift};w*=w;sum+=w;colour+=w*textureGrad(uSurface,uvw,a,b).rgb;slope+=w*(r.xy*2.-1.);}}`;
-  shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying vec4 vSoils;${shared}${caustics}${relief}\n${shader.fragmentShader}`
+  shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying vec4 vSoils;${shared}${caustics(place)}${relief}\n${shader.fragmentShader}`
    .replace('#include <map_fragment>',`
    float depth=waterLevel(vForest.xz)-vForest.y,hollow=0.;
    vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));
@@ -186,7 +186,7 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    float above=aboveGround(vForest);
    vLightAt=lightAt(vForest.xz-uSun.xz/uSun.y*min(above,5.));`);
  },shader=>{
-  shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying float vSurface,vMelt;varying vec2 vTile,vLightAt;${shared}${caustics}${relief}\n${shader.fragmentShader}`
+  shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying float vSurface,vMelt;varying vec2 vTile,vLightAt;${shared}${caustics(place)}${relief}\n${shader.fragmentShader}`
    .replace('#include <map_fragment>',`if(vMelt!=0.)${melted('vForest*7.')}
    vec4 forestLight=texture2D(uLight,vLightAt).bgra;vec3 cave=caveLight(vForest);float hollow=cave.z;forestLight.rg=mix(forestLight.rg,cave.xy,hollow);
    vec2 dx=dFdx(vTile),dy=dFdy(vTile);float surface=floor(vSurface+.5);

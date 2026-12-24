@@ -62,7 +62,7 @@ export function addSeeThrough(root){
 // Fills the uniforms for this frame: the robot's centre and size on screen
 // (in drawing-buffer pixels) and the depth of its front, as the camera sees it.
 const centre=new T.Vector3(),probe=new T.Vector3(),toCamera=new T.Vector3();
-export function aimSeeThrough(camera,robot,{width,height,active,floor}){
+export function aimSeeThrough(camera,robot,{width,height,active,floor=()=>0}){
  if(!active){seeThrough.uHoleRadius.value=0;return;}
  centre.copy(robot.position);centre.y+=1.05;
  toCamera.copy(camera.position).sub(centre).normalize();
@@ -72,5 +72,8 @@ export function aimSeeThrough(camera,robot,{width,height,active,floor}){
  seeThrough.uHoleCenter.value.set((probe.x+1)/2*width,(probe.y+1)/2*height);
  const top=probe.y;probe.copy(centre);probe.y+=1.05;probe.project(camera);
  seeThrough.uHoleRadius.value=Math.max(40,Math.abs(probe.y-top)/2*height*1.7);
- seeThrough.uHoleFloor.value=floor+.22;
+ // On a slope the ground between the robot and the camera is higher than the
+ // robot's feet, and it stays too.
+ const {x,z}=robot.position;let ground=floor(x,z);for(const step of [1,2,3.5])ground=Math.max(ground,floor(x+toCamera.x*step,z+toCamera.z*step));
+ seeThrough.uHoleFloor.value=ground+.22;
 }

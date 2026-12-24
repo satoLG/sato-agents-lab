@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {BOUNDS,COFFEE,COMPUTER,CRT,HOUSE,LAMPS,LIGHT_MAP,PADS,SEA,SEA_LEVEL_GLSL,SUN,SWIM,cameraBlock,cameraRoom,groundHeight,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable} from './seaside-layout.js';
+import {BOUNDS,COFFEE,COMPUTER,CRT,HOUSE,LIGHT_MAP,PADS,SEA,SEA_LEVEL_GLSL,SUN,SWIM,cameraBlock,cameraRoom,groundHeight,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable} from './seaside-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {createPlanting,foliage} from './forest-planting.js';
@@ -25,7 +25,8 @@ export {CRT,PADS,COFFEE} from './seaside-layout.js';
 // forest-materials.js): sunlit meadow, sand, and a level that breathes.
 const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',import.meta.url).href,map:LIGHT_MAP,groundHeight,soilAt,sun:new T.Vector3(...SUN).normalize(),cell:.36,
  water:SEA_LEVEL_GLSL,
-
+ // Pale sand throws back more of the light that plays under the water.
+ web:.42,
  moss:.3,
  cave:'vec3 caveLight(vec3 p){return vec3(1.,1.,0.);}',
  meadow:`vec3 meadow(vec2 p){
@@ -85,7 +86,7 @@ export async function createHomeSeaside(root,art){
  const steam=coffeeSteam();for(const mesh of steam.meshes){mesh.position.set(COFFEE.x,COFFEE.y+.11,COFFEE.z);root.add(mesh);}
 
  const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);let close=false;
- const [lantern]=LAMPS,indoors=new T.Vector3(...lantern.slice(0,3));
+ const indoors=new T.Vector3(.2,2.3,.8);
  return {navigation:{...BOUNDS,obstacles:seasideObstacles(items),inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,
   interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05}],game:'story',sky,
   // Night: a clear one, with the moon over the sea and the lamps lit. The two
@@ -94,7 +95,7 @@ export async function createHomeSeaside(root,art){
    look:{sky:.95,skyColor:'#6f8acb',ground:'#1b2740',sun:'#a9bfff',key:.95,fill:.12,rim:.6,exposure:1.2,fog:HAZE.night},
    tint:'#5c74b2',emissive:.3,
    lights:[
-    {position:indoors,color:'#ffb868',distance:9,intensity:n=>n*7},
+    {position:indoors,color:'#ffb868',distance:11,intensity:n=>n*10},
     {position:new T.Vector3(CRT.x,CRT.y,CRT.z+.4),color:'#7c88ff',distance:4.5,intensity:(n,t)=>n*(1.8+.2*Math.sin(t*9)+.12*Math.sin(t*23))},
    ],
   },
