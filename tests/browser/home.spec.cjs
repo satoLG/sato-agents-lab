@@ -209,10 +209,12 @@ test('tube arrival drops the parts, the cloak covers them, the robot rises and d
   // The opening pops scale the chat bar; measure the settled layout after them.
   await page.waitForFunction(()=>!document.getElementById('home').dataset.juiceIntro&&!document.getElementById('home-chat').getAnimations().length,null,{timeout:5000});
   const gap=await page.evaluate(()=>{const robot=document.getElementById('robot-touch').getBoundingClientRect(),chat=document.getElementById('home-chat').getBoundingClientRect();return chat.top-robot.bottom;});expect(gap).toBeGreaterThanOrEqual(0);expect(gap).toBeLessThan(70);
-  for(let i=0;i<3;i++)await page.locator('#robot-touch').tap();await expect(page.locator('#home-scene')).toHaveAttribute('data-reaction','dance');await page.waitForTimeout(4400);
+  // The scene's clock counts at most 60 ms a frame, so on a slow runner the 4.2 s
+  // dance takes longer than that: wait for its end, not for the wall clock.
+  for(let i=0;i<3;i++)await page.locator('#robot-touch').tap();await expect(page.locator('#home-scene')).toHaveAttribute('data-reaction','dance');await expect(page.locator('#home-scene')).toHaveAttribute('data-reaction','idle',{timeout:20000});
   const turns=await page.evaluate(()=>{const f=__companionFrames.filter(f=>f.reaction==='dance');return {body:Math.max(...f.map(v=>v.body))-Math.min(...f.map(v=>v.body)),arm:Math.max(...f.map(v=>v.arm))-Math.min(...f.map(v=>v.arm)),last:__companionQA.rig.arms[0].dir.angleTo(__companionQA.rig.arms[0].rest)};});expect(turns.body).toBeGreaterThan(6);expect(turns.arm).toBeGreaterThan(12);expect(Math.abs(turns.last)).toBeLessThan(.6);
   await page.evaluate(()=>window.__companionFrames=[]);await page.waitForTimeout(4000);
-  const hover=await page.evaluate(()=>{const f=__companionFrames.filter(f=>f.reaction==='idle');return Math.max(...f.map(v=>v.y))-Math.min(...f.map(v=>v.y));});expect(hover).toBeGreaterThan(.075);expect(hover).toBeLessThan(.10);
+  const hover=()=>page.evaluate(()=>{const f=__companionFrames.filter(f=>f.reaction==='idle');return Math.max(...f.map(v=>v.y))-Math.min(...f.map(v=>v.y));});await expect.poll(hover,{timeout:15000}).toBeGreaterThan(.075);expect(await hover()).toBeLessThan(.10);
  }finally{await context.close();}
 });
 
