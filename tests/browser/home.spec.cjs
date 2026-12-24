@@ -449,8 +449,9 @@ test('ambient audio follows the scenario, mutes and resumes without duplicate lo
  await chatRoutes(page);await page.route('**/js/home-audio.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('return {startTyping,stopTyping,','window.__homeAudioQA={loops,buses:()=>buses,buffers,context:()=>context,forest:()=>forest};return {startTyping,stopTyping,')});});await ready(page);await page.locator('#home-settings-toggle').click();
  await selectScene(page,'lab');await page.waitForFunction(()=>__homeAudioQA.loops.has('hum'));
  expect(await page.evaluate(()=>{const {loops,context}=__homeAudioQA,voice=loops.get('hum');return {size:loops.size,loop:voice.source.loop,state:context().state,buffer:!!voice.source.buffer};})).toEqual({size:1,loop:true,state:'running',buffer:true});
- // The forest brings its own mixer: wind, birds and creek from the clearing.
- await selectScene(page,'forest');await page.waitForFunction(()=>['leaves','day','creek'].every(name=>__homeAudioQA.forest()?.loops.get(name)?.source.buffer));expect(await page.evaluate(()=>__homeAudioQA.loops.size)).toBe(0);
+ // The forest brings its own mixer: wind, crickets (the page is dark, so it is
+ // night there) and creek from the clearing.
+ await selectScene(page,'forest');await page.waitForFunction(()=>['leaves','night','creek'].every(name=>__homeAudioQA.forest()?.loops.get(name)?.source.buffer));expect(await page.evaluate(()=>__homeAudioQA.loops.size)).toBe(0);
  await openSettings(page);await expect(page.locator('#home-sound')).toHaveAttribute('aria-pressed','true');await page.locator('#home-sound').click();await expect(page.locator('#home-sound')).toHaveAttribute('aria-pressed','false');expect(await page.evaluate(()=>__homeAudioQA.forest())).toBe(null);
  await page.locator('#home-sound').click();await page.waitForFunction(()=>__homeAudioQA.forest()?.loops.has('creek'));
  // Effects and ambience have their own volume; one leaves the other alone.
