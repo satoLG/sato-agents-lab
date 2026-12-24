@@ -277,8 +277,8 @@ def mouth(m, layout):
     stones = [rock(f"m{i}", 210 + i, (1, 0.85, 0.9), rows=8, cols=12, moss=0.7) for i in range(3)]
     for i in range(13):
         a = math.pi * (i / 12)
-        size = r.uniform(0.42, 0.6)
-        at = v3(c["x"] - math.cos(a) * 2.12, c["floor"] - 0.25 + 3.15 * math.sin(a) ** 0.8, -43.6 + r.uniform(-0.12, 0.08) - 0.25 * math.sin(a))
+        size = r.uniform(0.4, 0.52)
+        at = v3(c["x"] - math.cos(a) * 2.12, c["floor"] - 0.25 + 3.15 * math.sin(a) ** 0.8, -44.05 + r.uniform(-0.12, 0.05) - 0.25 * math.sin(a))
         m.merge(stones[i % 3], at, r.random() * 6, size)
 
 

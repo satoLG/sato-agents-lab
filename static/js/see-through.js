@@ -49,9 +49,12 @@ export function addSeeThrough(root){
     if(!shader.vertexShader.includes('#include <project_vertex>')||!shader.fragmentShader.includes('void main() {'))return;
     Object.assign(shader.uniforms,seeThrough);
     shader.vertexShader=vertexHead+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>'+vertexBody);
-    shader.fragmentShader=fragmentHead+shader.fragmentShader.replace('void main() {','void main() {'+fragmentBody(scale));
+    // What blends (water, falling or not) thins out instead of dithering.
+    shader.fragmentShader=fragmentHead+(m.transparent
+     ?shader.fragmentShader.replace('#include <opaque_fragment>',fragmentBody(scale).replace('if(open>seeBayer(gl_FragCoord.xy))discard;','diffuseColor.a*=1.-open;')+'#include <opaque_fragment>')
+     :shader.fragmentShader.replace('void main() {','void main() {'+fragmentBody(scale)));
    };
-   m.customProgramCacheKey=()=>`${key}-see-v2-${scale}`;m.needsUpdate=true;
+   m.customProgramCacheKey=()=>`${key}-see-v3-${scale}-${m.transparent}`;m.needsUpdate=true;
   }
  });
 }

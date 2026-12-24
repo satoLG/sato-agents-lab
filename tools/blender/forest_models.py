@@ -522,6 +522,17 @@ def cliff(layout):
         across = abs(x - cave["x"]) / 1.72
         return across < 1 and y < cave["floor"] + 2.95 * math.sqrt(1 - across ** 2.6)
     skin["f"] = [f for f in skin["f"] if not opening(f)]
+    # Seen from inside the cave, the rock around the way in has a back too.
+    behind = [f for f in skin["f"] if all(abs(skin["v"][i][0] - cave["x"]) < 5.5 and skin["v"][i][1] < cave["floor"] + 5.5 for i in f)]
+    copies = {}
+    for f in behind:
+        for i in f:
+            if i not in copies:
+                copies[i] = len(skin["v"])
+                for key in ("v", "uv", "c"):
+                    skin[key].append(skin[key][i])
+                skin["n"].append(None if skin["n"][i] is None else -np.asarray(skin["n"][i]))
+    skin["f"] += [tuple(copies[i] for i in reversed(f)) for f in behind]
     import forest_ruins
     forest_ruins.mouth(m, layout)
     # The falling water: a sheet that shoots clear of the lip and falls free
