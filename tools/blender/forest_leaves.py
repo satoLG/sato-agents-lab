@@ -1,6 +1,6 @@
 """Model the forest's leaves and photograph them into one atlas.
 
-Each kind of foliage (a leafy branch, a palm frond, a fern, a heliconia leaf…)
+Each kind of foliage (a spray of small leaves, a palm frond, a fern, a heliconia leaf…)
 is built as real geometry, curved and folded, lit softly and rendered from
 above by Cycles with a transparent background: `leaves.webp`, 2048 x 1024. The
 plants in forest_models.py are cards cut from it by `TILES`.
@@ -18,7 +18,7 @@ TILES = {
     "branch": (0, 0, 512, 512), "legume": (512, 0, 512, 512),
     "cecropia": (0, 512, 512, 512), "philodendron": (512, 512, 512, 512),
     "palm": (1024, 0, 256, 1024), "treefern": (1280, 0, 256, 1024),
-    "heliconia": (1536, 0, 256, 768), "grass": (1536, 768, 512, 256),
+    "heliconia": (1536, 0, 256, 768),
     "fern": (1792, 0, 256, 384), "flower": (1792, 384, 128, 384), "bromeliad": (1920, 384, 128, 384),
 }
 
@@ -78,7 +78,7 @@ def cell(name):
     return x / UNIT, (H - y - h) / UNIT, w / UNIT, h / UNIT  # lower left corner
 
 
-DEEP, MID, FRESH, YOUNG = "#2c5a26", "#47803a", "#76a23c", "#a5b84a"
+DEEP, MID, FRESH, YOUNG = "#46772f", "#5f933a", "#84ab40", "#a9bd4e"
 
 
 def draw(sheet):
@@ -89,44 +89,32 @@ def draw(sheet):
         sheet.tile = (name, len(sheet.v))
         return cell(name)
 
-    greens = [DEEP, "#356a2c", MID, MID, "#58903a", FRESH]
+    # Sprays of small, separate leaves, turned every way, for the round crowns
+    # and bushes: flat and plain, so that the light on the clump draws them.
+    def spray(name, count, length, breadth, colours, reach=0.4):
+        ox, oy, w, h = tile(name)
+        spots = []
+        for i in range(count * 40):
+            if len(spots) == count:
+                break
+            a, d = r.random() * math.tau, reach * r.random() ** 0.6
+            x, y = ox + 0.5 + math.cos(a) * d, oy + 0.5 + math.sin(a) * d
+            if all(math.hypot(x - p, y - q) > length * 0.5 for p, q in spots):
+                spots.append((x, y))
+        for i, (x, y) in enumerate(spots):
+            a, l = r.random() * math.tau, length * r.uniform(0.85, 1.2)
+            sheet.leaf(x - math.cos(a) * l / 2, y - math.sin(a) * l / 2, a, l, breadth * r.uniform(0.9, 1.15), r.choice(colours), z=0.02 + 0.1 * i / count, bend=r.uniform(-0.12, 0.12), fold=0.18, lift=0.15, nl=8, veins=0.25, shape=lambda t: math.sin(math.pi * min(1, 0.04 + 0.95 * t) ** 0.85) ** 0.75)
 
-    # A canopy branch: glossy pointed leaves in two ranks and at the tips.
-    ox, oy, w, h = tile("branch")
-    twigs = [((0.5, 0.02), 1.57, 0.86), ((0.5, 0.2), 2.45, 0.5), ((0.5, 0.26), 0.7, 0.52), ((0.49, 0.45), 2.2, 0.4), ((0.51, 0.5), 0.95, 0.42)]
-    for k, ((bx, by), a, l) in enumerate(twigs):
-        pts = [(ox + bx + math.cos(a + 0.12 * math.sin(i)) * l * i / 6, oy + by + math.sin(a) * l * i / 6) for i in range(7)]
-        sheet.stem(pts, 0.012, 0.005, "#5b4a2f", z=0.02 + k * 0.01)
-        for i in range(1, 7):
-            for s in (-1, 1):
-                t = i / 6
-                x, y = pts[i]
-                sheet.leaf(x, y, a + s * (1.05 - 0.45 * t) + r.uniform(-0.2, 0.2), 0.2 * r.uniform(0.8, 1.2) * (1.1 - 0.25 * t), 0.042 * r.uniform(0.9, 1.2), r.choice(greens), z=r.uniform(0.02, 0.16), bend=s * -0.12, lift=r.uniform(-0.2, 0.5), twist=r.uniform(-0.6, 0.6))
-        x, y = pts[-1]
-        sheet.leaf(x, y, a, 0.17, 0.034, r.choice([FRESH, YOUNG]), z=0.15, lift=0.3)
-
-    # A legume branch: feathery leaves of paired leaflets.
-    ox, oy, w, h = tile("legume")
-    sheet.stem([(ox + 0.5, oy + 0.02), (ox + 0.49, oy + 0.35), (ox + 0.52, oy + 0.7), (ox + 0.5, oy + 0.95)], 0.012, 0.004, "#5b4a2f")
-    for i in range(9):
-        t = i / 8
-        for s in (-1, 1):
-            a = 1.57 + s * (1.25 - 0.6 * t)
-            x0, y0, l = ox + 0.5, oy + 0.08 + 0.72 * t, (0.47 - 0.17 * t) * r.uniform(0.92, 1.05)
-            colour = r.choice(greens[1:] + [FRESH])
-            z = r.uniform(0.02, 0.12)
-            sheet.stem([(x0, y0), (x0 + math.cos(a) * l, y0 + math.sin(a) * l)], 0.004, 0.002, "#6d7a3a", z=z)
-            for k in range(1, 10):
-                q = k / 9
-                for e in (-1, 1):
-                    sheet.leaf(x0 + math.cos(a) * l * q, y0 + math.sin(a) * l * q, a + e * 1.15, 0.062 * math.sin(math.pi * (0.2 + 0.7 * q)) + 0.012, 0.014, colour, z=z + 0.01, fold=0.3, nl=4, veins=0.4, twist=e * 0.4)
+    greens = ["#6c9a37", "#77a33b", "#82ab3f", "#6f9e3b", "#8db446"]
+    spray("branch", 34, 0.2, 0.05, greens)
+    spray("legume", 60, 0.13, 0.034, greens + ["#97ba4c"], 0.42)
 
     # Embaúba: a hand of long lobes, paler underneath.
     ox, oy, w, h = tile("cecropia")
     for k in range(9):
         a = 1.57 + (k - 4) * 0.62
         l = 0.46 * (1 - 0.055 * abs(k - 4)) * (0.86 if abs(k - 4) == 4 else 1)
-        sheet.leaf(ox + 0.5, oy + 0.45, a, l, 0.088, r.choice(["#4e7f3c", "#5a8c42", "#477637"]), z=0.02 * (k % 2) + 0.03, fold=0.35, lift=0.25, shape=lambda t: (0.22 + 0.78 * min(1, t / 0.62) ** 1.2) * (1 - max(0, (t - 0.62) / 0.38) ** 2.4), nl=12)
+        sheet.leaf(ox + 0.5, oy + 0.45, a, l, 0.088, r.choice(["#6b9a45", "#77a64b", "#63923f"]), z=0.02 * (k % 2) + 0.03, fold=0.35, lift=0.25, shape=lambda t: (0.22 + 0.78 * min(1, t / 0.62) ** 1.2) * (1 - max(0, (t - 0.62) / 0.38) ** 2.4), nl=12)
     sheet.leaf(ox + 0.47, oy + 0.45, 0, 0.06, 0.03, "#9fb070", z=0.12, veins=0, shape=lambda t: math.sin(math.pi * t) + 0.05)
 
     # Philodendron: a big heart with deep cuts.
@@ -136,7 +124,7 @@ def draw(sheet):
         a = 1.57 + q * 2.25
         y0 = oy + 0.36 + 0.16 * (1 - abs(q)) ** 1.0
         l = (0.42 - 0.15 * abs(q) ** 1.6) * (1.05 if k % 2 else 0.94)
-        sheet.leaf(ox + 0.5 + 0.03 * q, y0, a, l, 0.056 + 0.02 * (1 - abs(q)), r.choice(["#2f6a33", "#38763a", "#2b6130"]), z=0.03 + 0.012 * (k % 2), fold=0.3, lift=0.35, bend=-0.12 * q, shape=lambda t: (0.55 + 0.45 * math.sin(math.pi * min(1, t * 1.05))) * (1 - max(0, (t - 0.7) / 0.3) ** 2), nl=9)
+        sheet.leaf(ox + 0.5 + 0.03 * q, y0, a, l, 0.056 + 0.02 * (1 - abs(q)), r.choice(["#4c8a3f", "#569646", "#468039"]), z=0.03 + 0.012 * (k % 2), fold=0.3, lift=0.35, bend=-0.12 * q, shape=lambda t: (0.55 + 0.45 * math.sin(math.pi * min(1, t * 1.05))) * (1 - max(0, (t - 0.7) / 0.3) ** 2), nl=9)
     sheet.stem([(ox + 0.5, oy + 0.3), (ox + 0.5, oy + 0.62), (ox + 0.5, oy + 0.9)], 0.011, 0.003, "#8fae5a", z=0.13)
 
     # Fronds: a spine with leaflets; `feather` cuts each leaflet again.
@@ -159,9 +147,9 @@ def draw(sheet):
                         sheet.leaf(x + math.cos(a) * l * q * 0.97, y + math.sin(a) * l * q * 0.97, a + e * 0.95, breadth * (1.15 - 0.85 * q) + 0.004, breadth * 0.3, colour, z=z, fold=0.3, nl=3, veins=0)
                 sheet.leaf(x, y, a, l, 0.003, rib, z=z + 0.01, nl=2, veins=0, shape=lambda t: 1 - 0.6 * t)
 
-    frond("palm", 44, 0.5, 0.0125, [DEEP, "#336427", MID, "#4f8a35"], droop=-0.22, tilt=0.86)
-    frond("treefern", 34, 0.48, 0.03, ["#3c7a2c", "#4c8b32", "#5f9c38", "#447f2e"], feather=11, tilt=1.2, start=0.03, rib="#6a5a30")
-    frond("fern", 21, 0.48, 0.05, ["#5a9a36", "#6fae40", "#4b8a30"], feather=7, tilt=1.12, start=0.05, rib="#7f8a3c")
+    frond("palm", 44, 0.5, 0.0125, [DEEP, "#4f8233", MID, "#6b9f3e"], droop=-0.22, tilt=0.86)
+    frond("treefern", 34, 0.48, 0.03, ["#5a9437", "#68a13b", "#7bb043", "#609a38"], feather=11, tilt=1.2, start=0.03, rib="#6a5a30")
+    frond("fern", 21, 0.48, 0.05, ["#6faa3d", "#83bb48", "#64a039"], feather=7, tilt=1.12, start=0.05, rib="#7f8a3c")
 
     # Heliconia: one long paddle, torn here and there.
     ox, oy, w, h = tile("heliconia")
@@ -179,20 +167,13 @@ def draw(sheet):
                     q = j / 4
                     sheet.v.append((mid + s * half * q, oy + h * 0.97 * t + half * q * 0.32, 0.06 - 0.05 * q * q + 0.012 * math.sin(q * 9 + t * 60)))
                     sheet.uv.append((t * 2.4, s * q))
-                    sheet.c.append((*(srgb("#3f8233" if k % 2 else "#4a8f38") * (1.05 - 0.15 * q)), 1.6))
+                    sheet.c.append((*(srgb("#5b993c" if k % 2 else "#67a542") * (1.05 - 0.15 * q)), 1.6))
                 if i:
                     p = base + (i - 1) * 5
                     for j in range(4):
                         f = (p + j, p + 5 + j, p + 6 + j, p + 1 + j)
                         sheet.f.append(f if s < 0 else f[::-1])
     sheet.stem([(mid, oy), (mid, oy + 0.7), (mid, oy + 1.42)], 0.014, 0.004, "#a8bd62", z=0.09)
-
-    # A tuft of grass, with a couple of clover-like leaves at its foot.
-    ox, oy, w, h = tile("grass")
-    for i in range(46):
-        x = ox + 0.5 + r.gauss(0, 0.17)
-        lean = (x - ox - 0.5) * 1.5 + r.uniform(-0.25, 0.25)
-        sheet.leaf(min(ox + 0.93, max(ox + 0.07, x)), oy + 0.0, 1.57 - lean, r.uniform(0.2, 0.44), 0.0095, r.choice(["#4f7f2e", "#5f9335", "#79a53f", "#3f6f2a"]), z=r.uniform(0, 0.1), bend=-lean * 0.35, fold=0.5, nl=6, veins=0, shape=lambda t: (1 - t) ** 0.6)
 
     # The lobster-claw flower: red bracts tipped with yellow, zigzagging up.
     ox, oy, w, h = tile("flower")

@@ -337,7 +337,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   black:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:null},
   room:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:new T.FogExp2('#010302',.03)},
   lab:{sky:1.4,ground:'#536775',sun:'#fff3e5',key:2.6,fill:.8,rim:1,exposure:1.1,fog:new T.FogExp2('#c0d2df',.017)},
-  forest:{sky:1.35,ground:'#43552f',sun:'#ffeccb',key:3.1,fill:.35,rim:.5,exposure:1.08,fog:new T.FogExp2('#8fb39b',.034)},
+  forest:{sky:1.35,ground:'#43552f',sun:'#ffeccb',key:3.1,fill:.35,rim:.5,exposure:1.08,fog:new T.FogExp2('#b3d6cf',.024)},
  };
  for(const look of Object.values(looks))if(look.fog)look.fogDay=look.fog.color.clone();
  // Day and night follow the page's theme: `night` eases toward its target and

@@ -95,9 +95,10 @@ class Model:
                     f = (base, base + 1 + (k + 1) % sides, base + 1 + k)
                     p["f"].append(f if order > 0 else f[::-1])
 
-    def card(self, tile, foot, up, right, height, width, tint=(1, 1, 1), sway=(0.2, 1), segs=1, droop=0.0, fold=0.0, normal=None, crop=(0, 1)):
+    def card(self, tile, foot, up, right, height, width, tint=(1, 1, 1), sway=(0.2, 1), segs=1, droop=0.0, fold=0.0, normal=None, crop=(0, 1), round=None):
         """A leaf card from the atlas: `foot` is the middle of its lower edge.
-        `droop` bends it down along its length, `fold` lowers its middle."""
+        `droop` bends it down along its length, `fold` lowers its middle.
+        With `round` (a point) the card takes light as part of a ball around it."""
         x, y, w, h = TILES[tile]
         m = 3
         u0, u1 = (x + m) / ATLAS_W, (x + w - m) / ATLAS_W
@@ -121,7 +122,7 @@ class Model:
                 u.append((u0 + (u1 - u0) * (s + 1) / 2, (y + h - m - (h - 2 * m) * q) / ATLAS_H))
             rows.append(row), uvs.append(u)
             cs.append([(*tint, sway[0] + (sway[1] - sway[0]) * t)] * cols)
-            ns.append([unit(normal if normal is not None else f + v3(0, 0.8, 0))] * cols)
+            ns.append([unit(q - round) for q in row] if round is not None else [unit(normal if normal is not None else f + v3(0, 0.8, 0))] * cols)
         self.grid("leaf", np.array(rows), np.array(uvs), np.array(cs), normals=np.array(ns))
 
     def merge(self, other, at=(0, 0, 0), turn=0.0, size=1.0, tilt=None):
@@ -150,19 +151,29 @@ def shade_of(r, lo=0.85, hi=1.15, warm=0.08):
     return (k * (1 + w), k, k * (1 - w * 1.5))
 
 
-def leaf_cloud(m, r, centre, radius, count, size, tiles, squash=0.7, far=False, crown=None):
-    """Leafy branches around a point, facing out and up, darker at the heart."""
+def leaf_cloud(m, r, centre, radius, count, size, tiles, squash=0.8, crown=None, tone=1.0):
+    """A round, airy clump: sprays of leaves scattered over the skin of a ball.
+    They take the ball's light, not their own, so it reads as one soft mass
+    with a bright top and a cool underside (after Bruno Simon's folio-2025)."""
+    centre = np.asarray(centre, float)
+    heart = centre - v3(0, 0.18 * radius, 0)
+    if crown is not None:
+        heart = heart * 0.75 + np.asarray(crown, float) * 0.25
     for i in range(count):
-        d = unit(v3(r.gauss(0, 1), r.gauss(0.25, 0.8), r.gauss(0, 1)))
-        q = r.random() ** 0.45
+        # An even spread over the ball, thinner underneath.
+        y = 1 - 1.72 * (i + 0.5) / count
+        a, flat = i * 2.39996 + r.uniform(-0.3, 0.3), math.sqrt(max(0, 1 - y * y))
+        d = v3(math.cos(a) * flat, y, math.sin(a) * flat)
+        q = 1 - 0.75 * r.random() ** 3
         at = centre + d * radius * q * v3(1, squash, 1)
-        up = unit(d * v3(1, 0.5, 1) + v3(r.uniform(-0.5, 0.5), r.uniform(-0.25, 0.5), r.uniform(-0.5, 0.5)))
-        right = unit(np.cross(up, d + v3(r.uniform(-0.6, 0.6), 0.9, r.uniform(-0.6, 0.6))))
-        s = size * r.uniform(0.8, 1.2)
-        dark = 0.62 + 0.42 * q * (0.6 + 0.4 * max(0, d[1] + 0.3))
-        tint = tuple(np.array(shade_of(r)) * dark)
-        out = unit((at - (crown if crown is not None else centre)) * v3(1, 1, 1) + v3(0, 0.6, 0) * radius)
-        m.card(r.choice(tiles), at - up * s * 0.4, up, right, s, s, tint, sway=(0.45, 1), segs=1 if far else 2, droop=0.5, normal=out)
+        face = unit(d * 0.7 + v3(r.uniform(-0.8, 0.8), r.uniform(-0.45, 0.45), r.uniform(-0.8, 0.8)))
+        side = unit(np.cross(face, v3(0.1, 1, 0.05)))
+        rise = np.cross(side, face)
+        turn = r.random() * TAU
+        up, right = side * math.sin(turn) + rise * math.cos(turn), side * math.cos(turn) - rise * math.sin(turn)
+        s = size * r.uniform(0.85, 1.15)
+        tint = tuple(np.array(shade_of(r, 0.93, 1.07, 0.05)) * tone * (0.7 + 0.3 * q) * (0.9 + 0.12 * y))
+        m.card(r.choice(tiles), at - up * s * 0.5, up, right, s, s, tint, sway=(0.75, 0.75), round=heart)
 
 
 def bromeliad(m, r, at, size, turn=0.0, blades=13, red=True, up=(0, 1, 0)):
@@ -238,7 +249,8 @@ def canopy_tree(name, seed, height, radius, roots, flare, spread, crown_y, crown
         thick = radius * 0.42 * (1 - 0.4 * up)
         m.tube("bark", [start, mid, end] if far else [start, start * 0.6 + mid * 0.4 + v3(0, 0.08, 0), mid, end], [thick, thick * 0.6, thick * 0.25] if far else [thick, thick * 0.8, thick * 0.55, thick * 0.22], 4 if far else 7, tint=tint, moss=lambda i, a, n: 0.7 * max(0, n[1]), tile=0.9, repeat=1)
         ends.append((end, mid))
-        leaf_cloud(m, r, end, crown_r * 0.46, max(3, cards // (3 if far else 1)), size * (1.5 if far else 1), tiles, far=far, crown=crown - v3(0, crown_r * 0.6, 0))
+        wide = crown_r * (0.44 - 0.08 * up) * r.uniform(0.92, 1.1)
+        leaf_cloud(m, r, end + v3(0, wide * 0.3, 0), wide, cards // (2 if far else 1), wide * size * (1.3 if far else 1), tiles, crown=crown - v3(0, crown_r * 0.3, 0), tone=0.88 + 0.2 * up)
     if far:
         return m
     # Air plants on the limbs, climbers on the bole, lianas down to the ground.
@@ -257,11 +269,11 @@ def canopy_tree(name, seed, height, radius, roots, flare, spread, crown_y, crown
 
 
 def fig(far=False):
-    return canopy_tree("fig", 5, 7.6, 0.44, 7, 1.5, 1.7, 4.3, 4.0, 8, 15, 1.75, ["branch", "branch", "legume"], (0.96, 0.95, 0.9), far)
+    return canopy_tree("fig", 5, 7.6, 0.44, 7, 1.5, 1.7, 4.3, 4.0, 9, 34, 0.92, ["branch"], (0.96, 0.95, 0.9), far)
 
 
 def jequitiba(far=False):
-    return canopy_tree("jequitiba", 9, 10.5, 0.36, 5, 0.95, 1.1, 5.6, 3.3, 8, 14, 1.7, ["legume", "branch", "legume"], (1.05, 0.95, 0.86), far, climbers=9, lianas=3)
+    return canopy_tree("jequitiba", 9, 10.5, 0.36, 5, 0.95, 1.1, 5.6, 3.3, 9, 30, 0.95, ["legume", "branch"], (1.05, 0.95, 0.86), far, climbers=9, lianas=3)
 
 
 def crown_of(m, r, at, count, tile, length, width, segs, rise, droop, tint=(1, 1, 1), fold=0.35):
@@ -283,7 +295,7 @@ def jucara(far=False):
     top = axis(6.6)
     m.tube("moss", [top + v3(0, y, 0) for y in (0, 0.12, 0.55, 0.95)], [0.075, 0.105, 0.085, 0.04], 5 if far else 8, tint=(0.95, 1.05, 0.8), tile=1.5, repeat=1)
     head = top + v3(0, 0.9, 0)
-    crown_of(m, r, head, 7 if far else 11, "palm", 2.7, 0.27 if not far else 0.32, 3 if far else 6, (0.05, 2.1), (1.9, 1.1), (0.95, 1, 0.9), fold=0.5)
+    crown_of(m, r, head, 9 if far else 11, "palm", 2.7, 0.27 if not far else 0.3, 3 if far else 6, (0.05, 2.1), (1.9, 1.1), (0.95, 1, 0.9), fold=0.5)
     if not far:
         for i in range(9):
             a = 0.6 + r.uniform(-0.9, 0.9)
@@ -298,7 +310,7 @@ def treefern(far=False):
     ys = [-0.1, 1, 2.2] if far else [-0.1, 0.1, 0.5, 1.1, 1.7, 2.2]
     m.tube("bark", [axis(y) for y in ys], [0.14, 0.12, 0.13] if far else [0.24, 0.18, 0.13, 0.12, 0.13, 0.15], 6 if far else 11, tint=(0.62, 0.5, 0.42), moss=0.35, tile=0.55, repeat=2, shape=None if far else lambda i, a: 1 + 0.12 * math.sin(a * 5 + i * 2.4))
     head = axis(2.2)
-    crown_of(m, r, head, 8 if far else 15, "treefern", 1.95, 0.27 if not far else 0.34, 2 if far else 5, (0.35, 1.7), (1.7, 1.0), fold=0.25)
+    crown_of(m, r, head, 11 if far else 15, "treefern", 1.95, 0.27 if not far else 0.31, 3 if far else 5, (0.35, 1.7), (1.7, 1.0), fold=0.25)
     if not far:
         crown_of(m, r, head - v3(0, 0.1, 0), 5, "treefern", 1.3, 0.24, 3, (-0.7, -1.2), (0.7, 0.4), (1.25, 0.78, 0.5))
         for i in range(3):  # croziers, still curled
@@ -325,11 +337,11 @@ def cecropia(far=False):
         tips.append(tip)
     m.tube("pale", [axis(6.0), tips[0]], [0.08, 0.04], 4 if far else 7, tint=(1.12, 1.12, 1.08), tile=0.8, repeat=1)
     for tip in tips:
-        for i in range(4 if far else 8):
+        for i in range(6 if far else 8):
             a, k = i * 2.4 + r.random(), i / 8
             out = v3(math.cos(a), 0, math.sin(a))
             hub = tip + out * 0.5 * (1 - 0.5 * k) + v3(0, 0.05 + 0.4 * k, 0)
-            s = (1.45 if far else 1.1) * r.uniform(0.85, 1.1)
+            s = (1.22 if far else 1.1) * r.uniform(0.85, 1.1)
             tilt = unit(out + v3(0, -0.25 + 0.4 * k, 0))
             if not far:
                 m.tube("moss", [tip, hub], [0.012, 0.01], 3, tint=(1.2, 1, 0.8), tile=0.5, repeat=1)
@@ -338,32 +350,25 @@ def cecropia(far=False):
 
 
 def shrub(tall=False, far=False):
+    """A bush: a few round clumps leaning on each other."""
     m, r = Model(("shrub-tall" if tall else "shrub") + ("-far" if far else "")), random.Random(21 if tall else 20)
-    height, count, size = (2.7, 22, 1.15) if tall else (1.3, 15, 0.95)
-    count, size = (count // 3, size * 1.45) if far else (count, size)
-    for i in range(count):
-        a, q = i * 2.4 + r.uniform(-0.3, 0.3), ((i + 0.5) / count) ** 0.8
-        out = v3(math.cos(a), 0, math.sin(a))
-        rad = (0.75 if tall else 0.55) * (1 - 0.55 * q)
-        foot = out * rad * r.uniform(0.2, 0.75) + v3(0, height * q * 0.62, 0)
-        up = unit(out * (1.05 - 0.75 * q) + v3(0, 0.75 + 0.6 * q, 0))
-        s = size * r.uniform(0.8, 1.15) * (1 - 0.18 * q)
-        k = 0.66 + 0.42 * q
-        m.card("branch" if (i % 3 or not tall) else "legume", foot, up, np.cross(up, unit(out + v3(0, 0.4, 0))) if abs(up[1]) > 0.9 else np.cross(up, v3(0, 1, 0)), s, s, tuple(np.array(shade_of(r)) * k), sway=(0.15 + 0.3 * q, 1), segs=1 if far else 2, droop=0.5, normal=out * 0.8 + v3(0, 0.55 + q, 0))
+    clumps = [(0, 1.0, 0, 0.82), (0.72, 0.62, 0.2, 0.6), (-0.5, 0.58, 0.55, 0.62), (-0.35, 0.66, -0.6, 0.62), (0.25, 1.75, -0.1, 0.62), (-0.3, 1.45, 0.25, 0.55)] if tall else [(0, 0.5, 0, 0.6), (0.5, 0.3, 0.18, 0.44), (-0.4, 0.32, 0.32, 0.46), (-0.1, 0.34, -0.48, 0.44)]
+    for x, y, z, radius in clumps:
+        leaf_cloud(m, r, (x, y, z), radius, (9 if tall else 8) if far else (21 if tall else 20), radius * (1.3 if far else 1.0), ["branch"], 0.86, crown=v3(0, 0.3, 0), tone=0.86 + 0.12 * y)
     if tall and not far:
         for i in range(4):
             a = i * 1.7
-            m.tube("stick", [v3(0, -0.1, 0), v3(math.cos(a) * 0.2, 0.9, math.sin(a) * 0.2), v3(math.cos(a) * 0.35, 1.9, math.sin(a) * 0.35)], [0.035, 0.026, 0.012], 5, tint=(0.75, 0.7, 0.62), moss=0.3, tile=0.5, repeat=1)
+            m.tube("stick", [v3(0, -0.1, 0), v3(math.cos(a) * 0.2, 0.9, math.sin(a) * 0.2), v3(math.cos(a) * 0.35, 1.7, math.sin(a) * 0.35)], [0.035, 0.026, 0.012], 5, tint=(0.75, 0.7, 0.62), moss=0.3, tile=0.5, repeat=1)
     return m
 
 
 def philodendron(far=False):
     m, r = Model("philodendron" + ("-far" if far else "")), random.Random(23)
-    for i in range(5 if far else 11):
-        a, k = i * 2.4 + r.uniform(-0.2, 0.2), i / 11
+    for i in range(8 if far else 11):
+        a, k = i * 2.4 + r.uniform(-0.2, 0.2), i / (8 if far else 11)
         out = v3(math.cos(a), 0, math.sin(a))
         hub = out * (0.62 - 0.4 * k) + v3(0, 0.35 + 0.75 * k + r.uniform(-0.08, 0.08), 0)
-        s = r.uniform(0.7, 0.95) * (1.3 if far else 1)
+        s = r.uniform(0.7, 0.95) * (1.12 if far else 1)
         tilt = unit(out + v3(0, -0.1 + 0.5 * k, 0))
         if not far:
             m.tube("moss", [v3(0, 0, 0), out * 0.18 + v3(0, 0.3 + 0.4 * k, 0), hub], [0.02, 0.016, 0.011], 4, tint=(1, 1, 0.7), tile=0.5, repeat=1)
@@ -392,21 +397,13 @@ def heliconia(far=False):
 
 def fern(far=False):
     m, r = Model("fern" + ("-far" if far else "")), random.Random(27)
-    crown_of(m, r, v3(0, 0.02, 0), 5 if far else 9, "fern", 0.78, 0.5, 1 if far else 3, (0.5, 1.9), (1.5, 1.0), fold=0.0 if far else 0.2)
+    crown_of(m, r, v3(0, 0.02, 0), 8 if far else 9, "fern", 0.78, 0.5, 2 if far else 3, (0.5, 1.9), (1.5, 1.0), fold=0.0 if far else 0.2)
     return m
 
 
 def bromeliad_plant():
     m, r = Model("bromeliad"), random.Random(29)
     bromeliad(m, r, (0, 0.03, 0), 0.72, blades=16)
-    return m
-
-
-def grass():
-    m, r = Model("grass"), random.Random(31)
-    for a in (0.3, 0.3 + math.pi / 2):
-        d = v3(math.cos(a), 0, math.sin(a))
-        m.card("grass", v3(0, -0.02, 0), v3(0.05, 1, 0.03), d, 0.4, 0.8, (0.8, 0.86, 0.74), sway=(0, 0.8), normal=v3(0, 1, 0))
     return m
 
 
@@ -811,7 +808,7 @@ def everything(layout):
     trees = [fig, jequitiba, jucara, treefern, cecropia, philodendron, heliconia, fern]
     models = [f(far) for f in trees for far in (False, True)]
     models += [shrub(tall, far) for tall in (False, True) for far in (False, True)]
-    models += [bromeliad_plant(), grass(), log(), stump(), hut(), campfire()]
+    models += [bromeliad_plant(), log(), stump(), hut(), campfire()]
     wall = cliff(layout)
     models += [wall, wall.fall]
     models += [rock("rock-1", 11, (1, 0.72, 0.86)), rock("rock-2", 12, (1.05, 0.55, 0.9)), rock("rock-3", 13, (0.82, 0.9, 0.95)), rock("stone-step", 14, (1, 0.42, 0.82), flat=0.55, moss=0.4)]

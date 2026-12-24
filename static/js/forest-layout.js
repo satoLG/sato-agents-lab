@@ -127,6 +127,20 @@ export const ARCHERY={
  peek:[{tree:range(-4.9,-3.1,0),y:1.35},{tree:range(-2.7,-7.3,0),y:1.4}],
 };
 
+// How much earth, pebbles, grass and rock covers a spot; the rest is leaf
+// litter. `up` is how level the ground is (1 flat). Grass carpets whatever the
+// sun reaches: the clearing, both sides of the trail and the banks; the blades
+// (forest-grass.js) stand exactly where this says the ground is green.
+export function soilAt(x,z,up=1){
+ const shore=shoreDistance(x,z),trail=trailDistance(x,z),open=openGround(x,z),n=.5+.5*sin(x*1.9+sin(z*1.3)*2)*cos(z*1.7-x*.6);
+ const pebbles=smoothstep(shore,.55+.35*n,.02),rock=max(smoothstep(up,.8,.6),smoothstep(hypot((x-FALLS.x)/1.6,(z-FALLS.z+3)/2.4),1.3,.8))*(1-pebbles);
+ const worn=max(smoothstep(trail,1.15,.3)*.9*(z<-3?1:0),smoothstep(hypot(x-CAMPFIRE.x,z-CAMPFIRE.z),2.5,1)*.95,smoothstep(hypot(x-HUT.x,z-HUT.z),3,2.1)*.85,smoothstep(hypot(x-LANE.stand.x,z-LANE.stand.z),1.1,.3)*.5);
+ const earth=clamp(worn*(.75+.4*n),0,1)*(1-pebbles)*(1-rock);
+ // Far out among the bushes the ground is green too, so no bare hill shows.
+ const green=max(smoothstep(open,-3.4,-.5)*smoothstep(n,.0,.16),smoothstep(-open,4,9),smoothstep(shore,3.2,.7));
+ return [earth,pebbles,green*(1-pebbles)*(1-rock)*(1-earth),rock];
+}
+
 // Everything that grows or lies on the ground. `kind` is the model's name in
 // forest.glb; `far` thins the wood where it can only be seen through fog.
 export const plantForest=()=>{const steps=plantSteps();for(;;){const step=steps.next();if(step.done)return step.value;}};
@@ -174,17 +188,6 @@ export function* plantSteps(){
  yield* scatter('heliconia',1.3,7,(x,z,out,shore,roll,lane)=>out<.5||lane<.4||hut(x,z)<2.4||cliff(x,z)||roll>(shore<3?.6:.24)||shore<.35?null:{size:.75+random()*.5,space:.9,group:'low'});
  yield* scatter('fern',.82,10,(x,z,out,shore,roll,lane)=>out<-.25&&!(shore<.9&&shore>.3)||hypot(x-CAMPFIRE.x,z-CAMPFIRE.z)<1.6||hut(x,z)<2.1||shore<.25||cliff(x,z)||trailDistance(x,z)<1.15&&z<-5&&z>-34||roll>(out<2.5?.62:.3)?null:{size:.55+random()*.6,space:.5});
  yield* scatter('bromeliad',1.7,4,(x,z,out,shore,roll,lane)=>out<.1||lane<.3||shore<.4||hut(x,z)<2.2||cliff(x,z)||roll>.3?null:{size:.6+random()*.5,space:.8,group:'low'});
- // Short grass and clover: only in the clearing and at the sunny edges.
- for(let i=0;i<2600;i++){
-  if(i%200===0)yield;
-  const x=-9+random()*17,z=-9.5+random()*19.5,open=openGround(x,z),shore=shoreDistance(x,z),patch=sin(x*.9+sin(z*.7)*1.4)*cos(z*.8-x*.25);
-  if(open<-.6||shore<.35||patch<-.05+.5*smoothstep(open,1.2,4.5)||hypot(x,z)<1.3||hypot(x-CAMPFIRE.x,z-CAMPFIRE.z)<1.35||hut(x,z)<2||trailDistance(x,z)<.8&&z<-4)continue;
-  put('grass',x,z,{size:.55+random()*.6});
- }
- yield;
- for(let i=0;i<700;i++){
-  const z=-6-random()*28,side=random()<.5?-1:1,x=trailX(z)+side*(1+random()*1.3);if(shoreDistance(x,z)<.2)continue;put('grass',x,z,{size:.4+random()*.5});
- }
  // Rocks: a rocky bed, banks lined with stones and boulders at the falls.
  const rock=(x,z,size,sink=.32)=>put(`rock-${1+Math.floor(random()*3)}`,x,z,{size,sink:size*sink,group:'rock'});
  for(let z=20;z>-42;z-=.36){

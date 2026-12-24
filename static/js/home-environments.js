@@ -8,7 +8,7 @@ import {addNight} from './scene-night.js';
 // Small cube faces form a real skybox, with a continuous horizon on every side.
 function createSkybox(kind){
  const size=kind==='room'?4:128,faces=[];
- const tones={lab:['#e1e6e9','#f4f5f5','#cbd2d7'],forest:['#a5cfcb','#8fb39b','#8fb39b'],room:['#010302','#010302','#010302']}[kind];
+ const tones={lab:['#e1e6e9','#f4f5f5','#cbd2d7'],forest:['#7fc0e6','#b3d6cf','#b3d6cf'],room:['#010302','#010302','#010302']}[kind];
  const zenith=new T.Color(tones[0]),horizon=new T.Color(tones[1]),ground=new T.Color(tones[2]);
  const cloud=new T.Color('#ffffff'),color=new T.Color(),direction=new T.Vector3();
  for(let face=0;face<6;face++){

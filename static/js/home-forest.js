@@ -1,9 +1,10 @@
 import * as T from '../vendor/three.module.min.js';
-import {ARCHERY,BOUNDS,CAMPFIRE,FALLS,HUT,STUMP_AT,clamp,creekLevel,forestObstacles,groundHeight,laneDistance,openGround,plantSteps,shoreDistance,smoothstep,trailDistance,walkHeight,walkable} from './forest-layout.js';
+import {ARCHERY,BOUNDS,CAMPFIRE,HUT,STUMP_AT,creekLevel,forestObstacles,groundHeight,openGround,plantSteps,shoreDistance,soilAt,walkHeight,walkable} from './forest-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {POOL_LEVEL,createCreekMaterial,createFallsMaterial,createSpray,creekGeometry} from './forest-water.js';
 import {createFire} from './forest-fire.js';
 import {createPlanting} from './forest-planting.js';
+import {createGrass} from './forest-grass.js';
 import {inSlices,pause,whole} from './in-slices.js';
 
 // The forest: a clearing with a hut and a campfire, closed in by Atlantic
@@ -34,7 +35,7 @@ function* terrainSteps(){
   const k=key(i,j);if(store&&corners.get(k)>=0)return corners.get(k);
   const x=X0+i*UNIT,z=Z0+j*UNIT,y=groundHeight(x,z),e=.12,id=positions.length/3;positions.push(x,y,z);
   normal.set(groundHeight(x-e,z)-groundHeight(x+e,z),2*e,groundHeight(x,z-e)-groundHeight(x,z+e)).normalize();normals.push(normal.x,normal.y,normal.z);
-  soils.push(...soilAt(x,z,y,normal.y));if(store)corners.set(k,id);return id;
+  soils.push(...soilAt(x,z,normal.y));if(store)corners.set(k,id);return id;
  }
  let laid=0;
  for(const [i,j,n] of cells){
@@ -52,17 +53,6 @@ function* terrainSteps(){
  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
  geometry.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(positions.length/3*2),2));geometry.setAttribute('soils',new T.Float32BufferAttribute(soils,4));geometry.setIndex(indices);return geometry;
 }
-// How much earth, pebbles, moss and rock shows at a spot; the rest is leaf litter.
-function soilAt(x,z,y,up){
- const shore=shoreDistance(x,z),trail=trailDistance(x,z),open=openGround(x,z),n=.5+.5*Math.sin(x*1.9+Math.sin(z*1.3)*2)*Math.cos(z*1.7-x*.6);
- const pebbles=smoothstep(shore,.55+.35*n,.02),rock=Math.max(smoothstep(up,.8,.6),smoothstep(Math.hypot((x-FALLS.x)/1.6,(z-FALLS.z+3)/2.4),1.3,.8))*(1-pebbles);
- const worn=Math.max(smoothstep(trail,1.25,.35)*.85*(z<-3?1:0),smoothstep(Math.hypot(x-.3,z),4.6,1.2)*.62,smoothstep(Math.hypot(x-CAMPFIRE.x,z-CAMPFIRE.z),2.6,.9)*.9,smoothstep(laneDistance(x,z),.2,-1)*.45);
- const earth=clamp(worn*(.7+.5*n),0,1)*(1-pebbles)*(1-rock);
- // Out among the bushes the ground is green too, so no bare hill shows.
- const moss=clamp(smoothstep(-open,4,9)*.85+smoothstep(shore,2.6,.5)*.75*n+smoothstep(-open,-.4,1.6)*.5*n,0,1)*(1-pebbles)*(1-rock)*(1-earth);
- return [earth,pebbles,moss,rock];
-}
-
 // forest.glb holds one mesh per model and surface, named `model|surface`.
 // Surfaces other than leaves share one material, so they become one geometry
 // that knows which tile each vertex shows.
@@ -142,7 +132,8 @@ export async function createHomeForest(root,art){
   // Where the stone cuts the surface, not how wide it is at its middle.
   const up=(creekLevel(p.z)-p.y)/(p.size*(p.kind==='stone-step'?.42:.72));return {x:p.x,z:p.z,reach:up>.72||up<-1?-9:p.size*.95*Math.sqrt(1-up*up)};
  }).filter(p=>p.reach>0);
- const planting=createPlanting(root,items,models,materials,{near:software?0:small?10.5:16,reach:software?.32:small?.75:1});
+ const planting=createPlanting(root,items,models,materials,{near:software?0:small?15:24,reach:software?.32:small?.8:1});
+ const lawn=createGrass(materials,software?'software':small?'small':'full');root.add(lawn.mesh);
  await pause();
  // The camp and the wall of the falls stand once each. The shaders work in
  // the scenario's own space, so their places are baked into the geometry.
@@ -171,6 +162,6 @@ export async function createHomeForest(root,art){
   },
   setNight(n){uniforms.uForestNight.value=n;fire.setNight(n);},
   // Before every draw: which plants this camera sees, from where it stands.
-  view(camera){planting.update(camera);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);},
+  view(camera){planting.update(camera);lawn.update(camera,root);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);},
   tick(t){uniforms.uForestTime.value=t;fire.tick(t);},prepare:materials.upload,dispose(){materials.dispose();}};
 }
