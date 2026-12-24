@@ -14,9 +14,11 @@ export function createPlanting(root,items,models,materials,{near=16,reach=1}={})
  for(const item of items){if(!kinds.has(item.kind))kinds.set(item.kind,[]);kinds.get(item.kind).push(item);}
  const groups=[];let drawn=0;
  for(const [kind,list] of kinds){
-  const total=list.length,matrices=new Float32Array(total*16),tints=new Float32Array(total*3),centres=new Float32Array(total*4),[round,middle]=ROUND[kind]||[1,.3];
+  const total=list.length,matrices=new Float32Array(total*16),tints=new Float32Array(total*3),centres=new Float32Array(total*4),beyond=new Float32Array(total),[round,middle]=ROUND[kind]||[1,.3];
   list.forEach((item,i)=>{
    place.set(item.x,item.y,item.z);turn.setFromEuler(euler.set(item.lean,item.turn,item.lean*.6,'YXZ'));size.setScalar(item.size);matrix.compose(place,turn,size).toArray(matrices,i*16);
+   // What stands on top of the falls draws the skyline from the clearing.
+   if(item.z<-41&&item.y>3)beyond[i]=30;
    // A little warmer or cooler, lighter or darker, each its own.
    const warm=Math.sin(item.x*12.9+item.z*7.7)*.09;tints.set([item.shade*(1+warm),item.shade,item.shade*(1-warm)],i*3);
    centres.set([item.x,item.y+middle*item.size,item.z,round*item.size],i*4);
@@ -29,7 +31,7 @@ export function createPlanting(root,items,models,materials,{near=16,reach=1}={})
     mesh.name=`${kind}-${level}-${surface}`;mesh.frustumCulled=false;mesh.userData.dynamic=true;mesh.count=0;root.add(mesh);return mesh;
    });
   });
-  groups.push({total,matrices,tints,centres,layers,reach:(REACH[kind]||48)*reach,near:layers[1]?near*(kind==='fern'||kind==='shrub'?.7:1):1e9,seen:new Int32Array(total),distance:new Float32Array(total)});
+  groups.push({total,matrices,tints,centres,beyond,layers,reach:(REACH[kind]||48)*reach,near:layers[1]?near*(kind==='fern'||kind==='shrub'?.7:1):1e9,seen:new Int32Array(total),distance:new Float32Array(total)});
  }
  const view=new T.Matrix4(),inverse=new T.Matrix4(),frustum=new T.Frustum(),eye=new T.Vector3(),last=new T.Matrix4(),lastProjection=new T.Matrix4();let first=true;
  // `camera` in world space; the scenario may be parked elsewhere while a
@@ -41,10 +43,10 @@ export function createPlanting(root,items,models,materials,{near=16,reach=1}={})
   frustum.setFromProjectionMatrix(view.premultiply(camera.projectionMatrix));eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse);
   drawn=0;const planes=frustum.planes;
   for(const group of groups){
-   const {centres,seen,distance,matrices,tints}=group;let n=0;
+   const {centres,beyond,seen,distance,matrices,tints}=group;let n=0;
    for(let i=0;i<group.total;i++){
     const k=i*4,x=centres[k],y=centres[k+1],z=centres[k+2],r=centres[k+3]+.6,d=Math.hypot(x-eye.x,y-eye.y,z-eye.z);
-    if(d-r>group.reach)continue;let inside=true;
+    if(d-r>group.reach+beyond[i])continue;let inside=true;
     for(let p=0;p<5;p++){const {normal:m,constant}=planes[p];if(m.x*x+m.y*y+m.z*z+constant<-r){inside=false;break;}}
     if(inside){seen[n++]=i;distance[i]=d;}
    }

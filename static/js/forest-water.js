@@ -67,7 +67,7 @@ export function createCreekMaterial({uniforms,shared}){
    float bank=1.-smoothstep(.015,.05,vEdges.x-.05*froth+.01);
    float collar=1.-smoothstep(.0,.045,abs(vEdges.y-.05-.05*froth+.02*sin(t*2.+vForest.x*9.))-.02);
    collar*=step(.33,froth);
-   float streak=smoothstep(.54,.6,wave(vec2(vFlow.x*6.+.5*a,vFlow.y*.8+t*1.9))*.68+lace*.34)*smoothstep(.12,.6,rapid);
+   float streak=smoothstep(.54,.6,wave(vec2(vFlow.x*3.1+1.3*a,vFlow.y*.7+t*1.7))*.42+wave(vec2(vFlow.x*8.3+.9*b+5.,vFlow.y*1.1+t*2.2))*.32+lace*.3)*smoothstep(.12,.6,rapid);
    float boil=smoothstep(.5,.56,froth*.5+lace*.35+.62-fall*.42)*pool;
    float ring=smoothstep(.72,.8,sin(fall*4.6-t*3.4+froth*1.6)*.5+.5)*smoothstep(3.4,1.2,fall)*step(.42,lace)*pool;
    float foam=clamp(max(max(bank*.5*step(.3,lace+froth*.5),collar*.7),max(streak*.9,max(boil,ring*.6))),0.,1.);
@@ -96,7 +96,7 @@ export function createFallsMaterial({uniforms,shared}){
    float edge=smoothstep(inset,inset+.1+.12*long1,u)*smoothstep(far,far+.1+.12*long2,1.-u);
    // Knobs of rock part the water into strands, each at its own place.
    float knob=wave(vec2(u*5.2+1.7,d*.62+2.))*smoothstep(.8,2.2,d)*smoothstep(7.4,5.2,d);
-   float split=smoothstep(.2,.34,body+edge*.42-.12-.42*smoothstep(.55,.9,knob));
+   float split=smoothstep(.2,.34,body+edge*.42-.12-.42*smoothstep(.62,.95,knob));
    // Three flat tones, as a painter would lay them.
    vec3 tone=mix(vec3(.3,.6,.62),vec3(.6,.83,.84),smoothstep(.44,.48,body));tone=mix(tone,vec3(.93,.99,.98),smoothstep(.57,.61,body+.05*smoothstep(1.,6.,d)));
    float base=smoothstep(5.2,6.8,d+long2*1.2);tone=mix(tone,vec3(.95,1.,1.),base*.8);
