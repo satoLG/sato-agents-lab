@@ -88,8 +88,9 @@ export function createSeaMaterial({uniforms,shared}){
    vec3 white=mix(${linear('#5f77a8')},${linear('#fbfaf2')},day)*mix(.8,1.,sun);
    colour=mix(colour,white,foam);alpha=max(alpha,foam*.95);
    // Glints: the sun's by day, scattered; by night a path under the moon.
-   float glint=wave(vec2(p.x*1.1+t*.2,p.y*3.1-t*.35))*wave(vec2(p.x*2.3-t*.26,p.y*5.7+t*.3)+9.);
-   float sparkle=smoothstep(.62,.72,glint)*smoothstep(120.,20.,away)*smoothstep(3.,9.,away)*day*.5*(1.-foam);
+   vec2 bent=p+.35*vec2(sin(p.y*2.3+t*.7),sin(p.x*1.9-t*.5));
+   float glint=wave(vec2(bent.x*1.1+t*.2,bent.y*3.1-t*.35))*wave(vec2(bent.x*2.3-t*.26,bent.y*5.7+t*.3)+9.);
+   float sparkle=smoothstep(.6,.8,glint)*smoothstep(110.,20.,away)*smoothstep(5.,13.,away)*smoothstep(.25,.9,depth)*day*.45*(1.-foam);
    vec2 flatEye=normalize(-eye.xz),moon=normalize(vec2(${MOON.x.toFixed(4)},${MOON.z.toFixed(4)}));float path=pow(max(0.,dot(flatEye,moon)),90.)+.4*pow(max(0.,dot(flatEye,moon)),700.);
    float moonlit=smoothstep(.3,.62,glint+.16*path+.12*(1.-near))*path*smoothstep(4.,20.,away)*uForestNight;
    colour+=vec3(1.,.97,.86)*sparkle+vec3(.72,.76,.7)*moonlit;

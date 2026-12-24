@@ -35,13 +35,14 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0027](0027-mapeador-e-planejador-agem-no-chat.md) | O Mapeador reescreve a proposta e o Planejador combina o plano pelo chat | Aceito |
 | [0028](0028-perfil-publico-para-buscadores-e-agentes.md) | Perfil público (/sobre, llms.txt, JSON-LD, sitemap) para buscadores e agentes de IA | Aceito |
 | [0029](0029-entregas-e-experimentos-curados.md) | Entregas e experimentos curados pelo Léo no chat e no perfil público | Aceito |
-| [0030](0030-quarto-modelado-no-blender.md) | Móveis do quarto modelados no Blender e carregados em glTF | Aceito |
-| [0031](0031-luz-assada-no-cycles.md) | Luz da mesa assada no Cycles, em texturas de dia e de noite | Aceito |
+| [0030](0030-quarto-modelado-no-blender.md) | Móveis do quarto modelados no Blender e carregados em glTF | Substituído por 0037 |
+| [0031](0031-luz-assada-no-cycles.md) | Luz da mesa assada no Cycles, em texturas de dia e de noite | Substituído por 0037 |
 | [0032](0032-manto-do-robo-simulado-no-navegador.md) | Manto do robô simulado como tecido no navegador | Aceito |
 | [0033](0033-floresta-de-um-mapa-so.md) | Floresta gerada de um mapa só, com modelos do Blender e luz do dossel assada | Aceito |
 | [0034](0034-grama-na-gpu-e-troca-gradual.md) | Grama gerada na placa de vídeo e troca gradual de detalhe na floresta | Aceito |
 | [0035](0035-som-da-floresta-por-lugar.md) | Som da floresta mixado no navegador, cada fonte no seu lugar | Aceito |
 | [0036](0036-robo-menor-cenarios-em-dobro.md) | O robô com metade do tamanho: os cenários dobram em volta dele | Aceito |
+| [0037](0037-casa-a-beira-mar.md) | Uma casa à beira-mar no lugar do quarto, pintada e com a luz assada, no mundo da floresta | Aceito |
 
 ## Modelo
 

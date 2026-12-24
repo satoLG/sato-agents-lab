@@ -9,7 +9,7 @@
     "build:typewriter": "node tools/build-typewriter.mjs",
     "build:chat-markdown": "node tools/build-chat-markdown.mjs",
     "build:joint": "node tools/build-joint.mjs",
-    "build:room-furniture": "node tools/blender/build-room-furniture.mjs",
+    "build:seaside": "node tools/blender/build-seaside.mjs",
     "build:companion-cloak": "node tools/blender/build-companion-cloak.mjs",
     "build:forest": "node tools/blender/build-forest.mjs"
   },

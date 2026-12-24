@@ -85,15 +85,15 @@ test('forest front view keeps its framing; exploring starts farther and the whee
  expect(errors).toEqual([]);
 });
 
-test('the bedroom is explorable and offers the computer within reach',async({page})=>{
+test('the house by the sea is explorable and offers the computer within reach',async({page})=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'room');
  await expect(page.locator('#home-art')).toHaveCSS('opacity','0');
  const interact=page.locator('#home-interact');await expect(interact).toBeHidden();
  await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
  await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toBeVisible();await expect(interact).toContainText('Ligar o computador');
  await page.evaluate(()=>__homeQA.place(-2,4));await expect(interact).toBeHidden();
- // Walls and furniture stop the robot inside the room.
- await hold(page,'a',4000);const left=await sample(page);expect(left.position[0]).toBeGreaterThan(-12);
+ // Walls and furniture stop the robot inside the house.
+ await hold(page,'a',4000);const left=await sample(page);expect(left.position[0]).toBeGreaterThan(-9.6);
  // E at the computer: the gamepad becomes the X in the corner and the story
  // starts straight away. Leaving the game goes back to the playable mode, not
  // the chat; only pause ends that.
@@ -121,7 +121,7 @@ test('LED eyes follow all pointer quadrants and stay on the visor',async({page},
 
 test('wallpaper bounces, displaces neighbors, restores and ignores composer input',async({page},info)=>{
  // The drawn wallpaper is the default scenario, with nothing 3D behind the robot; a few drawings take a 2x2 block.
- let roomRequests=0;page.on('request',request=>{if(request.url().includes('/js/home-room.js'))roomRequests++;});
+ let roomRequests=0;page.on('request',request=>{if(request.url().includes('/js/home-seaside.js'))roomRequests++;});
  await setup(page,'black');await expect(page.locator('#home-art>canvas')).toBeVisible();await expect(page.locator('#home-art')).toHaveCSS('opacity','0.16');await expect(page.locator('#home-explore')).toBeHidden();expect(roomRequests).toBe(0);
  const drawings=()=>page.evaluate(()=>window.__wallpaperQA.drawings()),origins=await drawings();
  const big=origins.filter(d=>d.size>1).length;expect(big).toBeGreaterThan(0);expect(big).toBeLessThan(origins.length*.15);

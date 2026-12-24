@@ -131,7 +131,7 @@ def write(folder):
     rng = np.random.default_rng(29)
     # (x, base, width, height) in pixels: 17 to a degree.
     towers = [(760, 70, 760, 150), (1740, 90, 700, 170), (210, 62, 820, 330), (1130, 70, 900, 430), (1660, 52, 560, 230),
-              (640, 480, 330, 110), (1500, 640, 420, 130), (150, 700, 260, 80)]
+              (620, 330, 330, 104), (1500, 372, 420, 116), (1940, 420, 230, 66)]
     far = [(x, 20 + 12 * math.sin(x * 0.02), rng.uniform(170, 420), rng.uniform(34, 96)) for x in np.arange(60, WIDTH, 172) + rng.uniform(-40, 40, 12)[: len(np.arange(60, WIDTH, 172))]]
     sheet = np.zeros((HEIGHT, WIDTH, 4), "f4")
     for (top, height), clouds, detail in zip(STRIPS, (towers, far), (26, 48)):

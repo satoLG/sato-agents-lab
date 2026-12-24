@@ -5,7 +5,7 @@ import {getLang} from './i18n.js';
 import {STORY,ENDINGS,START,wrap} from './story-script.js';
 import {applyTrack,beat,glide,smooth,snapshot,viewFrom} from './game-cutscene.js';
 
-// The old computer on the room's desk runs an 8-bit story: 256x192 pixels
+// The old computer on the desk by the window runs an 8-bit story: 256x192 pixels
 // with a coloured border and a 15-colour palette, all drawn in code (no image
 // assets) onto the CRT's own screen in 3D, while the camera zooms in on it.
 // Each story node draws a small pixel scene with a 16x16 robot, types its

@@ -1,6 +1,6 @@
 # 0031. Luz da mesa assada no Cycles, em texturas de dia e de noite
 
-- Status: Aceito
+- Status: Substituído por 0037
 - Data: 2026-12-22
 
 ## Contexto

@@ -1,6 +1,6 @@
 # 0030. Móveis do quarto modelados no Blender, em glTF
 
-- Status: Aceito
+- Status: Substituído por 0037
 - Data: 2026-12-17
 
 ## Contexto

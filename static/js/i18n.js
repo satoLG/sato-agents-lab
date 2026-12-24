@@ -95,7 +95,7 @@ const EN={
  'Entre para acessar suas conversas.':'Sign in to see your conversations.',
  '{n} mensagem':'{n} message','{n} mensagens':'{n} messages','Respondendo…':'Answering…',
  // settings
- 'Cenário':'Scene','Padrão':'Default','Quarto':'Bedroom','Laboratório':'Lab','Floresta':'Forest',
+ 'Cenário':'Scene','Padrão':'Default','Casa':'House','Laboratório':'Lab','Floresta':'Forest',
  'Cor do chat':'Chat color','Azul':'Blue','Verde':'Green','Vermelho':'Red','Âmbar':'Amber',
  'Som':'Sound','Geral':'Master','Efeitos':'Effects','Ambiente':'Ambience','Silenciar som':'Mute sound','Ativar som':'Turn on sound',
  'Silenciar efeitos':'Mute effects','Ativar efeitos':'Turn on effects','Silenciar ambiente':'Mute ambience','Ativar ambiente':'Turn on ambience',

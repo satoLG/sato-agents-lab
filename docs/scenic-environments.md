@@ -4,7 +4,8 @@ Uma clareira de mata atlântica com o acampamento de um sobrevivente: um abrigo 
 de folhas grandes, com cama de samambaia, fogueira com lagartos no espeto e um arco de galho
 encostado no toco. Dali uma trilha acompanha um córrego transparente, cruza a água por pedras e
 termina na praia de uma cachoeira. Atrás da queda há uma gruta com a ruína de um pequeno templo.
-Só a home usa este cenário.
+Só a home usa este cenário. O solo, as plantas, a água sob o robô e o som também servem à
+[casa à beira-mar](casa-a-beira-mar.md).
 
 Os cenários aparecem com o dobro do tamanho em volta do robô (`SCENE_SCALE`, ADR 0036). As medidas
 deste documento e do código de cada cenário são as do próprio cenário, antes de dobrar.
@@ -20,7 +21,8 @@ fechado, o toco e o arco são só cenário.
 | `static/js/home-forest.js` | Monta a cena: terreno, modelos, raios de sol, interações |
 | `static/js/forest-materials.js` | Chão, madeira, pedra e folhas: texturas, luz assada, vento, brilho da água no leito |
 | `static/js/forest-water.js` | Córrego, ondinhas sob o robô, cachoeira e névoa |
-| `static/js/forest-sound.js` | O que se ouve de onde o robô está e o que ele faz soar |
+| `static/js/forest-sound.js` | O que se ouve de onde o robô está e o que ele faz soar; quem toca é `scenic-sound.js` |
+| `static/js/scenic-terrain.js`, `static/js/forest-models.js` | O terreno em malha e o carregador das plantas, comuns aos dois cenários |
 | `static/js/forest-fire.js` | Brasas, línguas de fogo e fagulhas |
 | `static/js/forest-planting.js` | Desenha só as plantas que aparecem; a troca para a versão leve acontece aos poucos, folha a folha |
 | `static/js/forest-grass.js` | A grama: lâminas geradas na placa de vídeo, só onde o chão é verde e na cor dele |

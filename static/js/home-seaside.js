@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import {BOUNDS,COFFEE,COMPUTER,CRT,HOUSE,LAMPS,LIGHT_MAP,PADS,SEA,SEA_LEVEL_GLSL,SUN,SWIM,cameraBlock,cameraRoom,groundHeight,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable} from './seaside-layout.js';
-import {loadForestMaterials} from './forest-materials.js';
+import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {createPlanting,foliage} from './forest-planting.js';
 import {createGrass} from './forest-grass.js';
@@ -46,6 +46,14 @@ export const TERRAIN={X0:-40,Z0:-36,X1:40,Z1:60,groundHeight,soilAt,
  // The house stands on its own foundations.
  skip:(x,z,size)=>inHouse(x,z,-size*.75-.1)};
 
+// In the forest the canopy hides the palms' dry stalks; against the sky they
+// look like something left hanging there.
+function without(geometry,layer){
+ const {surface}=geometry.attributes,skip=LAYERS.indexOf(layer),kept=[],{array}=geometry.index;
+ for(let i=0;i<array.length;i+=3)if(surface.getX(array[i])!==skip)kept.push(array[i],array[i+1],array[i+2]);
+ geometry.setIndex(kept);return geometry;
+}
+
 const canvasMaterial=options=>{const material=new T.MeshBasicMaterial({fog:false,toneMapped:false,...options});material.userData.keepsLight=true;return material;};
 
 export async function createHomeSeaside(root,art){
@@ -56,6 +64,7 @@ export async function createHomeSeaside(root,art){
  const {uniforms}=materials,put=(name,geometry,material,order=0)=>{const mesh=new T.Mesh(geometry,material);mesh.name=name;mesh.userData.dynamic=true;mesh.renderOrder=order;root.add(mesh);return mesh;};
  put('seaside-terrain',await inSlices(terrainSteps(TERRAIN)),materials.ground);await pause();
  const items=await inSlices(plantSteps());await pause();
+ const palm=models.get('jucara');if(palm)palm.solid=without(palm.solid,'stick');
  const planting=createPlanting(root,items,models,materials,{near:software?0:small?14:21,reach:software?.32:small?.8:1,
   // Trees and boulders draw the outline of the land from far away.
   beyond:item=>/^(rock|fig|jequitiba|jucara|cecropia)/.test(item.kind)&&item.size>.6?26:0,cover:()=>-1e9});

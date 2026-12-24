@@ -181,7 +181,7 @@ export const BOUNDS={minX:-24,maxX:17,minZ:-34,maxZ:32};
 // are in, more of the outside the farther out they are.
 export function cameraRoom(x,z){
  const {x0,x1,z0,z1}=HOUSE,wide={minX:x-14,maxX:x+14,minZ:z-14,maxZ:z+14};
- const outZ=smoothstep(z-z1,-.7,.6),outX=smoothstep(x0-x,-.7,.6),away=max(smoothstep(z-z1,.3,2.4),smoothstep(x0-x,.3,2.4),inHouse(x,z,.4)?0:1);
+ const outZ=smoothstep(z-z1,-.7,.6),outX=smoothstep(x0-x,-.7,.6),away=max(smoothstep(z-z1,.3,2.4),smoothstep(x0-x,.3,2.4),smoothstep(x-x1,-.4,.2),smoothstep(z0-z,-.4,.2));
  return {minX:lerp(x0+.12,wide.minX,max(outX,away)),maxX:lerp(x1-.12,wide.maxX,away),minZ:lerp(z0+.12,wide.minZ,away),maxZ:lerp(z1-.12,wide.maxZ,max(outZ,away)),
   // Both halves of the ceiling, as lines from wall to ridge: [x, y, x, y].
   slopes:[x0,x1].map(x=>[x,HOUSE.eave-.1+14*away,HOUSE.mid,HOUSE.ridge-.1+14*away])};

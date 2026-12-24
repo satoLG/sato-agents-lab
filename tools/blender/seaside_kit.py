@@ -207,10 +207,10 @@ def tube(points, r, tint="#8a5a38", layer="smooth", sides=7, taper=None, **kw):
     """A bent bar through points."""
     pts = [P(*p) for p in points]
     bm, rings = bmesh.new(), []
-    up = Vector((0, 0, 1))
+    s = None  # carried along the bar, so that it never twists
     for i, p in enumerate(pts):
         d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-        s = d.cross(up if abs(d.z) < 0.95 else Vector((1, 0, 0))).normalized()
+        s = (s - d * s.dot(d) if s else d.cross(Vector((0, 0, 1)) if abs(d.z) < 0.95 else Vector((1, 0, 0)))).normalized()
         t = s.cross(d)
         w = r if taper is None else r + (taper - r) * i / (len(pts) - 1)
         rings.append([bm.verts.new(p + (s * math.cos(a) + t * math.sin(a)) * w) for a in (2 * math.pi * k / sides for k in range(sides))])
