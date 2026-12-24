@@ -15,9 +15,11 @@ svg{width:22px;height:22px;stroke:#222;fill:none;stroke-width:2;stroke-linecap:r
 <!-- Dev only: the companion's entrance (tube, loose parts, cloth cloak,
      reveal) on its own, with the home's lights and front camera, to check it
      without the Flask app (it also runs from a static copy of the repository,
-     as the imports are relative). Not linked from the site. The button plays
-     it again; the first tap also turns the sound on. -->
+     as the imports are relative). Not linked from the site. The first button
+     plays it again (the first tap also turns the sound on); the second makes
+     the robot walk around, to see the cloth in motion, and stops it. -->
 <nav>
+ <button id="walk" aria-label="Andar"><svg viewBox="0 0 24 24"><path d="M5 17c3-6 6 2 9-4s4-3 5-4"/><circle cx="19" cy="8" r="1.5"/></svg></button>
  <button id="again" aria-label="De novo"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/></svg></button>
 </nav>
 <script type="module">
@@ -43,6 +45,7 @@ const audio=createCompanionAudio();
 let spawn,start=0,time=0;
 function play(){for(const mesh of looseArms)mesh.visible=false;cloak.group.visible=false;rig.root.position.set(0,0,0);spawn=createSpawn({rig,chute,cloak,looseArms,home:new T.Vector3(),onCue:(kind,pitch)=>audio.ui(kind,{pitch})});start=time;}
 document.getElementById('again').onclick=play;
+let walking=false,walkTime=0;document.getElementById('walk').onclick=()=>{walking=!walking;};
 // The home's front framing (home-scene.js applyResize).
 function resize(){
  const width=innerWidth,height=innerHeight,stage=Math.max(height*.35,height-98),span=width<600?5.4:5.6,aim=span/2-.13;
@@ -54,9 +57,13 @@ addEventListener('resize',resize);resize();
 const clock=new T.Clock();play();
 renderer.setAnimationLoop(()=>{
  const dt=Math.min(clock.getDelta(),.06);time+=dt;const age=time-start;
- poseCompanion(rig,time,dt,{});rig.root.rotation.set(0,.12,0);
+ // Walking: a loop in front of the camera, facing where it goes.
+ let speed=0;const at=new T.Vector3();
+ if(walking&&!spawn){walkTime+=dt;at.set(Math.sin(walkTime*.7)*1.6,0,Math.sin(walkTime*1.4)*.7);const vx=Math.cos(walkTime*.7)*.7*1.6,vz=Math.cos(walkTime*1.4)*1.4*.7;speed=Math.hypot(vx,vz);rig.root.rotation.set(0,Math.atan2(vx,vz),0);}
+ else if(!walking){walkTime=0;rig.root.rotation.set(0,.12,0);}
+ poseCompanion(rig,time,dt,{speed});
  if(spawn&&age<SPAWN_SECONDS)spawn.update(age);
- else{if(spawn){spawn.finish();spawn=null;}rig.root.position.y=Math.sin(time*1.65)*.045;cloak.glow=rig.face.power;}
+ else{if(spawn){spawn.finish();spawn=null;}rig.root.position.set(at.x,Math.sin(time*1.65)*.045,at.z);cloak.glow=rig.face.power;}
  rig.root.updateMatrixWorld(true);
  if(cloak.group.visible&&rig.root.visible)cloak.update(dt,{floor:0,arms:looseArms.filter(mesh=>mesh.visible)});
  renderer.render(world,camera);

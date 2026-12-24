@@ -232,10 +232,11 @@ def build_robe():
         if i < HOOD_ROWS:
             phi = phi_of(i)
             if phi < 0.6:
-                return 0.14  # the tip, soft but never folded inside out
+                return 0.3  # the tip, soft but never folded inside out
             if phi > 2.2:
-                return 0.4  # the neck: what the robe hangs from
-            return 0.5 if rim and phi > 0.9 and phi < 2.1 else 0.26
+                return 0.5  # the neck: what the robe hangs from
+            # The hood barely moves on its own: a light sway, never a tremble.
+            return 0.7 if rim and phi > 0.9 and phi < 2.1 else 0.55
         t = (i - HOOD_ROWS + 1) / (ROBE_ROWS - 1)
         # Held at the neck, then nearly free: it hangs on the body and swings.
         return 0.012 * (1 - t) ** 2
@@ -267,8 +268,9 @@ def rope_path(theta, y, radius):
 
 def build_tie(material):
     """The tie: one knot in front of the cowl, a little to the robot's
-    left, where it closes the cloak, and two cords hanging from it, each with
-    a knot and a frayed tassel. The page carries it with the head."""
+    left, where it closes the cloak, with the rope tucked into the cowl on
+    each side. The page sews it onto the cowl and hangs the two cords from it
+    (simulated there, so they swing)."""
     knot_theta = -0.16
     knot = rope_path(knot_theta, 0.85, 0.69)
     paths = []
@@ -276,15 +278,6 @@ def build_tie(material):
     # and disappears into its folds: it holds the two sides of the cloak together.
     for sign in (-1, 1):
         paths.append(([knot, rope_path(knot_theta + sign * 0.11, 0.855, 0.675), rope_path(knot_theta + sign * 0.2, 0.86, 0.6)], 0.014))
-    # The two hanging cords.
-    side = Vector((math.cos(knot_theta), 0, -math.sin(knot_theta)))
-    cords = []
-    out = Vector((math.sin(knot_theta), 0, math.cos(knot_theta)))
-    for k, (drop, splay) in enumerate([(0.36, -0.035), (0.3, 0.04)]):
-        # Down over the cowl and the capelet, so they lie on the cloth.
-        cord = [knot + side * splay * f + Vector((0, -drop * f, 0)) + out * (0.06 * math.sin(f * math.pi * 0.8) + 0.2 * f * f) for f in (0, 0.3, 0.6, 1.0)]
-        paths.append((cord, 0.016))
-        cords.append(cord[-1])
     objects = []
     for k, (path, depth) in enumerate(paths):
         curve = bpy.data.curves.new(f"tie-{k}", "CURVE")
@@ -303,28 +296,8 @@ def build_tie(material):
         obj = bpy.data.objects.new(f"tie-{k}", curve)
         bpy.context.scene.collection.objects.link(obj)
         objects.append(obj)
-    # Frayed tassels: a few thin threads splaying out under each cord.
-    for k, end in enumerate(cords):
-        for f in range(5):
-            a = f / 5 * 2 * math.pi + k
-            thread = [end, end + Vector((0.012 * math.cos(a), -0.035, 0.012 * math.sin(a))), end + Vector((0.02 * math.cos(a), -0.06 - 0.01 * (f % 2), 0.02 * math.sin(a)))]
-            curve = bpy.data.curves.new(f"thread-{k}-{f}", "CURVE")
-            curve.dimensions = "3D"
-            curve.bevel_depth = 0.004
-            curve.bevel_resolution = 0
-            curve.resolution_u = 2
-            spline = curve.splines.new("NURBS")
-            spline.points.add(2)
-            for point, p in zip(spline.points, thread):
-                b = to_blender(p)
-                point.co = (b.x, b.y, b.z, 1.0)
-            spline.use_endpoint_u = True
-            spline.order_u = 3
-            obj = bpy.data.objects.new(curve.name, curve)
-            bpy.context.scene.collection.objects.link(obj)
-            objects.append(obj)
-    # Knots: the big one, and one above each tassel.
-    for centre, radius in [(knot, 0.042), (cords[0], 0.02), (cords[1], 0.02)]:
+    # The knot itself.
+    for centre, radius in [(knot, 0.042)]:
         bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=radius, location=to_blender(centre))
         objects.append(bpy.context.active_object)
     for obj in bpy.context.selected_objects:

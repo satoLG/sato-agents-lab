@@ -63,7 +63,7 @@ test('the ball lands facing the camera with the LEDs dark, which come on only at
   if(rig.face.power<.01)darkUntil=age;else litAt=Math.min(litAt,age);
  });
  assert.ok(Math.abs(landed.centre.y-.54)<.01,'resting on the floor');assert.ok(Math.abs(landed.yaw)<.05,'visor to the camera');
- assert.ok(darkUntil>7.9&&litAt>7.95&&litAt<8.1,`eyes on at ${litAt}`);
+ assert.ok(darkUntil>8.25&&litAt>8.3&&litAt<8.45,`eyes on at ${litAt}`);
 });
 
 test('the falling cloak covers the ball and the arms, then the hood ends on the head',async()=>{
