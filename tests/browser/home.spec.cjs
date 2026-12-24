@@ -448,21 +448,23 @@ test('arms reshape between ball and paddle, point and spin on request @scene',as
 });
 
 test('ambient audio follows the scenario, mutes and resumes without duplicate loops @scene',async({page})=>{
- await chatRoutes(page);await page.route('**/js/home-audio.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('return {startTyping,stopTyping,','window.__homeAudioQA={loops,buses:()=>buses,buffers,context:()=>context,forest:()=>forest};return {startTyping,stopTyping,')});});await ready(page);await page.locator('#home-settings-toggle').click();
+ await chatRoutes(page);await page.route('**/js/home-audio.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('return {startTyping,stopTyping,','window.__homeAudioQA={loops,buses:()=>buses,buffers,context:()=>context,place:()=>place};return {startTyping,stopTyping,')});});await ready(page);await page.locator('#home-settings-toggle').click();
  await selectScene(page,'lab');await page.waitForFunction(()=>__homeAudioQA.loops.has('hum'));
  expect(await page.evaluate(()=>{const {loops,context}=__homeAudioQA,voice=loops.get('hum');return {size:loops.size,loop:voice.source.loop,state:context().state,buffer:!!voice.source.buffer};})).toEqual({size:1,loop:true,state:'running',buffer:true});
  // The forest brings its own mixer: wind, crickets (the page is dark, so it is
  // night there) and creek from the clearing.
- await selectScene(page,'forest');await page.waitForFunction(()=>['leaves','night','creek'].every(name=>__homeAudioQA.forest()?.loops.get(name)?.source.buffer));expect(await page.evaluate(()=>__homeAudioQA.loops.size)).toBe(0);
- await openSettings(page);await expect(page.locator('#home-sound')).toHaveAttribute('aria-pressed','true');await page.locator('#home-sound').click();await expect(page.locator('#home-sound')).toHaveAttribute('aria-pressed','false');expect(await page.evaluate(()=>__homeAudioQA.forest())).toBe(null);
- await page.locator('#home-sound').click();await page.waitForFunction(()=>__homeAudioQA.forest()?.loops.has('creek'));
+ await selectScene(page,'forest');await page.waitForFunction(()=>['leaves','night','creek'].every(name=>__homeAudioQA.place()?.loops.get(name)?.source.buffer));expect(await page.evaluate(()=>__homeAudioQA.loops.size)).toBe(0);
+ await openSettings(page);await expect(page.locator('#home-sound')).toHaveAttribute('aria-pressed','true');await page.locator('#home-sound').click();await expect(page.locator('#home-sound')).toHaveAttribute('aria-pressed','false');expect(await page.evaluate(()=>__homeAudioQA.place())).toBe(null);
+ await page.locator('#home-sound').click();await page.waitForFunction(()=>__homeAudioQA.place()?.loops.has('creek'));
+ // The house by the sea has the same mixer: the open sea instead of the creek.
+ await selectScene(page,'room');await page.waitForFunction(()=>{const loops=__homeAudioQA.place()?.loops;return loops?.get('sea')?.source.buffer&&!loops.has('creek');});await openSettings(page);
  // Effects and ambience have their own volume; one leaves the other alone.
  const gains=()=>page.evaluate(()=>{const buses=__homeAudioQA.buses();return Object.fromEntries(Object.keys(buses).map(kind=>[kind,buses[kind].gain.value]));});
  await page.locator('#home-ambience').click();await expect(page.locator('#home-ambience')).toHaveAttribute('aria-pressed','false');await expect.poll(async()=>(await gains()).ambient).toBeLessThan(.01);expect((await gains()).effects).toBeGreaterThan(.9);
  await page.locator('#home-ambience').click();await expect.poll(async()=>(await gains()).ambient).toBeGreaterThan(.9);
  await page.locator('#home-effects-level').fill('0');await expect(page.locator('#home-effects')).toHaveAttribute('aria-pressed','false');await expect.poll(async()=>(await gains()).effects).toBeLessThan(.01);
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sato-sound-levels')).effects.v)).toBe(0);
- await page.locator('[name="home-scenario"][value="black"]').check();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await page.waitForFunction(()=>!__homeAudioQA.forest()&&!__homeAudioQA.loops.size&&![...__homeAudioQA.buffers.keys()].some(key=>key.startsWith('forest-')));
+ await page.locator('[name="home-scenario"][value="black"]').check();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await page.waitForFunction(()=>!__homeAudioQA.place()&&!__homeAudioQA.loops.size&&![...__homeAudioQA.buffers.keys()].some(key=>key.startsWith('scenic-')));
 });
 
 for(const viewport of [{width:1440,height:1000},{width:393,height:852}])test(`input clears with its balloon before a delayed acknowledgement ${viewport.width}`,async({page})=>{
