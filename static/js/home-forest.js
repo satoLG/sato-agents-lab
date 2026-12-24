@@ -129,6 +129,14 @@ function createSunbeams({uniforms},spots,order){
  const mesh=new T.Mesh(geometry,material);mesh.name='forest-sunbeams';mesh.userData.dynamic=true;mesh.renderOrder=order;return mesh;
 }
 
+// How much foliage a body at (x,z) brushes, 0 to 1.
+const LEAFY={shrub:.62,'shrub-tall':.7,philodendron:.75,heliconia:.7,fern:.6,treefern:.35};
+function foliage(items){
+ const cells=new Map(),key=(x,z)=>`${Math.floor(x/2)}:${Math.floor(z/2)}`;
+ for(const p of items)if(LEAFY[p.kind]){const k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);}
+ return (x,z)=>{let most=0;for(const i of [-2,0,2])for(const j of [-2,0,2])for(const p of cells.get(key(x+i,z+j))||[])most=Math.max(most,Math.min(1,(.75+LEAFY[p.kind]*p.size-Math.hypot(p.x-x,p.z-z))/.5));return Math.max(0,most);};
+}
+
 export async function createHomeForest(root,art){
  // Phones get smaller tiles and a shorter view; a browser that draws in
  // software (test runners) gets the light models only.
@@ -171,7 +179,7 @@ export async function createHomeForest(root,art){
  for(const [surface,geometry] of Object.entries(models.get('bow')||{})){geometry.applyMatrix4(new T.Matrix4().makeTranslation(STUMP_AT.x,stumpY,STUMP_AT.z));bowRest.add(put(`forest-bow-${surface}`,geometry,materials[surface]));}
  const fire=createFire(),fireY=groundHeight(CAMPFIRE.x,CAMPFIRE.z);fire.group.position.set(CAMPFIRE.x,fireY,CAMPFIRE.z);root.add(fire.group);
  const FIRE=new T.Vector3(CAMPFIRE.x,fireY+.75,CAMPFIRE.z);
- const here=new T.Vector3();
+ const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);
  return {navigation:{...BOUNDS,obstacles:forestObstacles(items,{range:RANGE_OPEN}),inside:walkable,room:cameraRoom},groundHeight:walkHeight,
   interactions:RANGE_OPEN?[{id:'archery',position:new T.Vector3(STUMP_AT.x,stumpY+.5,STUMP_AT.z),radius:1.9}]:[],game:RANGE_OPEN?'archery':null,
   // Night: moonlit blue, the sky deepens and the campfire lights the clearing.
@@ -186,5 +194,8 @@ export async function createHomeForest(root,art){
   view(camera){planting.update(camera);lawn.update(camera,root);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);},
   tick(t){uniforms.uForestTime.value=t;fire.tick(t);},
   // Where the robot is: it stirs the water it floats over.
-  visit(position){here.copy(position);root.worldToLocal(here);ripples.visit(here,uniforms.uForestTime.value);},prepare:materials.upload,dispose(){materials.dispose();}};
+  visit(position){here.copy(position);root.worldToLocal(here);ripples.visit(here,uniforms.uForestTime.value);},
+  // What there is to hear (forest-sound.js): the robot's place, which way the
+  // camera looks and how much foliage is against the robot.
+  hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z)};},prepare:materials.upload,dispose(){materials.dispose();}};
 }

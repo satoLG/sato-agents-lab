@@ -54,7 +54,7 @@ export async function createMiniEnvironment(kind,art){
  const paintSky=()=>skybox.material.forEach(material=>material.color.copy(skyTint).multiplyScalar(level));
  return {root,skybox,navigation:nature?.navigation,groundHeight:nature?.groundHeight,interactions:nature?.interactions||[],game:nature?.game||null,
   setPixelScale(scale,width,height){nature?.setPixelScale?.(scale,width,height);},
-  highlight(id){nature?.highlight?.(id);},view(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},visit(position){nature?.visit?.(position);},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
+  highlight(id){nature?.highlight?.(id);},view(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},visit(position){nature?.visit?.(position);},hearing(camera){return nature?.hearing?.(camera)||null;},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
   night:nature?.night||null,
   setNight(amount,t){skyTint.setRGB(1,1,1).lerp(skyNight,amount);paintSky();nature?.setNight?.(amount,t);},
   // Hands the scenario's large textures to the GPU a piece a frame.

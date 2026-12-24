@@ -96,7 +96,9 @@
     <fieldset class="lang-field"><legend data-i18n>Idioma</legend><div class="lang-options">
       {% for value, label in [('pt','Português'),('en','English')] %}<label class="lang-option"><input type="radio" name="home-lang" value="{{ value }}" {% if value == 'pt' %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
     </div></fieldset>
-    <div class="settings-sound"><strong data-i18n>Som do robô</strong><button id="home-sound" class="icon-button" type="button" aria-pressed="false" aria-label="Ativar som do robô" title="Som do robô"><span class="sound-waves">{{ icon('volume-2') }}</span><span class="sound-muted">{{ icon('volume-x') }}</span></button></div>
+    <fieldset class="sound-field"><legend data-i18n>Som</legend>
+      {% for kind, label, ident in [('all','Geral','home-sound'),('effects','Efeitos','home-effects'),('ambient','Ambiente','home-ambience')] %}<div class="sound-row" data-level="{{ kind }}"><button id="{{ ident }}" class="icon-button" type="button" aria-pressed="false" aria-label="{{ label }}"><span class="sound-waves">{{ icon('volume-2') }}</span><span class="sound-muted">{{ icon('volume-x') }}</span></button><label for="{{ ident }}-level" data-i18n>{{ label }}</label><input id="{{ ident }}-level" type="range" min="0" max="100" step="1" value="70"></div>{% endfor %}
+    </fieldset>
   </dialog>
   <dialog id="game-dialog" class="glass" aria-labelledby="game-title">
     <header><h1 id="game-title">Tiro ao alvo</h1><button id="game-close" class="icon-button" type="button" aria-label="Fechar" data-i18n-attr="aria-label">{{ icon('x') }}</button></header>

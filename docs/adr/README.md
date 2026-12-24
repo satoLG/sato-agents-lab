@@ -40,6 +40,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0032](0032-manto-do-robo-simulado-no-navegador.md) | Manto do robô simulado como tecido no navegador | Aceito |
 | [0033](0033-floresta-de-um-mapa-so.md) | Floresta gerada de um mapa só, com modelos do Blender e luz do dossel assada | Aceito |
 | [0034](0034-grama-na-gpu-e-troca-gradual.md) | Grama gerada na placa de vídeo e troca gradual de detalhe na floresta | Aceito |
+| [0035](0035-som-da-floresta-por-lugar.md) | Som da floresta mixado no navegador, cada fonte no seu lugar | Aceito |
 
 ## Modelo
 

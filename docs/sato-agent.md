@@ -114,11 +114,13 @@ com a expansão dele. O chão entre a câmera e o rasgo, e o que estiver sobre e
 também cede ao próximo cenário enquanto o rasgo cresce, com uma linha de blocos
 no estilo do portal na borda; na chegada nada fica recortado. A cena
 preenche todo o viewport, inclusive atrás do chat. O cenário salvo é preparado
-durante o loading e revelado suavemente. Com o som ativo, laboratório e floresta
-tocam loops locais: o laboratório usa o arquivo `amb_machinery_factory_lp_01.wav`
-enviado pelo usuário, convertido para Ogg e em volume baixo. A floresta mantém
-o loop de natureza com volume menor e filtro suave nas frequências agudas,
-reduzindo o destaque dos pássaros. O controle de som também silencia a digitação.
+durante o loading e revelado suavemente. Com o som ativo, o laboratório toca um loop
+local e a floresta tem som próprio, posicionado na cena. O laboratório usa o arquivo `amb_machinery_factory_lp_01.wav`
+enviado pelo usuário, convertido para Ogg e em volume baixo. O som da
+floresta está em `docs/scenic-environments.md`. As configurações têm
+três volumes: geral, efeitos (cliques, digitação, voz do robô e o que acontece nas cenas) e ambiente
+(floresta e laboratório). Cada um tem controle deslizante e botão de silenciar, guardados no navegador
+(`static/js/sound-levels.js`). O geral desligado também para a digitação.
 
 ## Exploração (Play/Stop)
 
