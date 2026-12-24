@@ -238,7 +238,8 @@ def cave(layout):
             else:
                 a = math.pi * (j - below) / over
                 fx, fy = -math.cos(a), math.sin(a) ** 0.72
-                p = v3(x0 + wide * fx, ground + (high + floor - ground) * fy, z)
+                # The sill reaches the pool; walls and roof start behind the falls.
+                p = v3(x0 + wide * fx, ground + (high + floor - ground) * fy, min(z, -43.95))
                 lump = 0.34 * float(noise3(p * 0.9, 21)) + 0.14 * float(noise3(p * 2.7, 8))
                 push = min(1, wide / 1.6) * min(1, (j - below) / 2) * min(1, (cols - 1 - j) / 2)
                 p = p + v3(fx, fy * 0.8, 0) * lump * push * (0.35 if z > -44.6 else 1)

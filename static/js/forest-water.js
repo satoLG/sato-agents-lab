@@ -129,7 +129,7 @@ export function createFallsMaterial({uniforms,shared}){
    vForest=position;vFall=uv;vVeil=veil;
    float run=fallRun(uv.y),loose=smoothstep(.2,2.4,uv.y);
    // Heavy folds roll down it, and it opens out as it falls.
-   transformed.z+=((wave(vec2(uv.x*3.6+veil*5.,run*.7))-.4)*.5+(wave(vec2(uv.x*9.,run*1.4+veil*3.))-.5)*.22)*loose*sin(3.1416*uv.x);
+   transformed.z+=((wave(vec2(uv.x*3.6+veil*5.,run*.7))-.28)*.6+(wave(vec2(uv.x*9.,run*1.4+veil*3.))-.5)*.22)*loose*sin(3.1416*uv.x);
    transformed.x+=(uv.x-.5)*.55*smoothstep(1.,6.5,uv.y);`);
   shader.fragmentShader=`varying vec2 vFall;varying float vVeil;${shared}${noise}${falling}
   float curtain(vec2 p){return wave(p*vec2(8.,.85))*.46+wave(p*vec2(19.,1.7)+4.)*.3+wave(p*vec2(43.,3.1)+9.)*.17+wave(p*vec2(88.,6.)+2.)*.1;}
@@ -141,14 +141,14 @@ export function createFallsMaterial({uniforms,shared}){
    float rag=wave(vec2(vFall.x*4.+3.,run*1.1)),edge=smoothstep(0.,.05+.15*rag,vFall.x-.03*rag)*smoothstep(0.,.05+.15*rag,1.-vFall.x-.03*rag);
    // Lit across the folds, dark and green between them, white where it breaks.
    float fold=clamp(.5+(body-beside)*5.5,0.,1.),broken=smoothstep(3.8,6.4,d+rag*1.6);
-   vec3 tone=mix(vec3(.15,.3,.33),vec3(.5,.68,.71),smoothstep(.28,.52,body));tone=mix(tone,vec3(.95,1.,1.),smoothstep(.5,.74,body+.3*(fold-.5)+.07*broken));
-   tone*=.72+.42*fold;tone=mix(tone,vec3(.86,.95,.95),broken*.3);
+   vec3 tone=mix(vec3(.15,.3,.33),vec3(.5,.68,.71),smoothstep(.31,.56,body));tone=mix(tone,vec3(.95,1.,1.),smoothstep(.53,.78,body+.34*(fold-.5)+.06*broken));
+   tone*=.72+.42*fold;tone=mix(tone,vec3(.86,.95,.95),broken*.2);
    float sheet=edge*mix(.86,.98,smoothstep(.3,.55,body)),torn=edge*smoothstep(.54,.72,body+.05*broken)*.7;
    // From the cave the day shines through it.
-   if(!gl_FrontFacing){tone=tone*.75+vec3(.16,.24,.22)*day;sheet*=.86;}
+   if(!gl_FrontFacing){tone=tone*.62+vec3(.03,.1,.1)*day;sheet*=.9;}
    diffuseColor=vec4(tone*mix(.74,1.12,forestLight.r),mix(sheet,torn,vVeil)*smoothstep(0.,.3,d+.12*rag));`);
  };
- material.customProgramCacheKey=()=>'forest-falls-v2';return material;
+ material.customProgramCacheKey=()=>'forest-falls-v3';return material;
 }
 
 // The smoke of water at the foot of the falls: a bank of soft, billowing puffs

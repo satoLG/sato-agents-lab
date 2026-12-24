@@ -529,8 +529,9 @@ def cliff(layout):
         for i in f:
             if i not in copies:
                 copies[i] = len(skin["v"])
-                for key in ("v", "uv", "c"):
-                    skin[key].append(skin[key][i])
+                skin["v"].append(np.asarray(skin["v"][i]) + v3(0, 0, -0.03))
+                skin["uv"].append(skin["uv"][i])
+                skin["c"].append(skin["c"][i])
                 skin["n"].append(None if skin["n"][i] is None else -np.asarray(skin["n"][i]))
     skin["f"] += [tuple(copies[i] for i in reversed(f)) for f in behind]
     import forest_ruins

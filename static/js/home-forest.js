@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {ARCHERY,BOUNDS,CAMPFIRE,CAVE,SHELTER,SKYLIGHT,STUMP_AT,cameraRoom,caveHeight,creekLevel,forestObstacles,groundHeight,openGround,plantSteps,shoreDistance,soilAt,walkHeight,walkable} from './forest-layout.js';
+import {ARCHERY,BOUNDS,CAMPFIRE,CAVE,SHELTER,SKYLIGHT,STUMP_AT,cameraRoom,caveHeight,creekLevel,FALLS,forestObstacles,groundHeight,openGround,plantSteps,shoreDistance,soilAt,walkHeight,walkable} from './forest-layout.js';
 import {LAYERS,SHAFT,loadForestMaterials} from './forest-materials.js';
 import {POOL_LEVEL,createCreekMaterial,createFallsMaterial,createRipples,createSpray,creekGeometry,fallsGeometry} from './forest-water.js';
 import {createFire} from './forest-fire.js';
@@ -7,7 +7,7 @@ import {createPlanting} from './forest-planting.js';
 import {createGrass} from './forest-grass.js';
 import {inSlices,pause,whole} from './in-slices.js';
 
-// The forest: a clearing with a hut and a campfire, closed in by Atlantic
+// The forest: a clearing with a lean-to and a campfire, closed in by Atlantic
 // forest, and a trail that follows a clear creek, over stepping stones, to a
 // waterfall with a ruin in the cave behind it. The map is forest-layout.js; models, textures and the baked
 // light come from Blender (tools/blender/build_forest.py).
@@ -105,6 +105,7 @@ export function joinSurfaces(parts){
 // Slanting bars of light where the canopy opens: over the clearing, along
 // the creek and by the falls. By day only.
 const SUNBEAMS=[[-4.6,-3.4,1.5,8],[4.2,-7.4,1.1,8],[-1.4,-7.6,.8,7],[2.4,-13.6,1,7],[-1.6,-21,1.3,8],[2.4,-27,.9,7],[5.4,-35,1.4,9],[.4,-37.6,1.6,9],[-7,3.6,1.3,8]];
+const seenFrom=new T.Vector3();
 const CAVE_BEAM=[[SHAFT.x,SHAFT.z,.8,4.6,SHAFT.y,2.1]];
 function createSunbeams({uniforms},spots,order){
  const geometry=new T.InstancedBufferGeometry(),foot=new Float32Array(spots.length*4),height=new Float32Array(spots.length*2);
@@ -152,7 +153,11 @@ export async function createHomeForest(root,art){
  }
  await pause();
  put('forest-river',creekGeometry(rocks,software?{rows:200,across:8}:{}),createCreekMaterial(materials),1);
- const falls=models.get('falls')?.water;if(falls)put('forest-falls',fallsGeometry(falls),createFallsMaterial(materials),2);
+ const falls=models.get('falls')?.water;if(falls){
+  // Seen from the cave, the water comes before everything that glows outside.
+  const curtain=put('forest-falls',fallsGeometry(falls),createFallsMaterial(materials),2);
+  curtain.onBeforeRender=(_,__,camera)=>{curtain.renderOrder=curtain.worldToLocal(seenFrom.setFromMatrixPosition(camera.matrixWorld)).z<FALLS.z-1?7:2;};
+ }
  await pause();
  root.add(createSpray(materials,POOL_LEVEL,small||software),createSunbeams(materials,SUNBEAMS,6),createSunbeams(materials,CAVE_BEAM,1.5));
  const ripples=createRipples(materials);

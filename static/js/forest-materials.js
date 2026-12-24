@@ -66,7 +66,7 @@ float aboveGround(vec3 p){return max(0.,p.y-textureLod(uGround,lightAt(p.xz),0.)
 vec3 caveLight(vec3 p){
  float held=smoothstep(43.5,45.2,-p.z)*step(p.y,${(CAVE.floor+4.75).toFixed(2)})*step(abs(p.x-${CAVE.x.toFixed(2)}),4.6);
  vec2 off=p.xz-vec2(${SHAFT.x.toFixed(2)},${SHAFT.z.toFixed(2)})-uSun.xz/uSun.y*(p.y-${SHAFT.y.toFixed(2)});float d=length(off);
- return vec3(smoothstep(1.05,.5,d)*1.15,.3+.75*exp(-(-p.z-43.6)*.5)+.5*exp(-d*d*.22),held);
+ return vec3(smoothstep(1.05,.5,d)*1.15,.44+.95*exp(-(-p.z-43.6)*.42)+.5*exp(-d*d*.22),held);
 }
 // The lawn's colour, broad patches of it: the ground and the blades share it.
 vec3 meadow(vec2 p){
