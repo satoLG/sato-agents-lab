@@ -133,7 +133,7 @@ def plaid():
     c = base
     for t in (X, Y):
         for at in (0.0, 0.5):
-            c = mix(c, hexc("#e9a93f"), 0.62 * band(t, at + 0.12, 0.055))
+            c = mix(c, hexc("#f0cb62"), 0.62 * band(t, at + 0.12, 0.055))
             c = mix(c, hexc("#2f8c92"), 0.72 * band(t, at + 0.33, 0.02))
             c = mix(c, hexc("#2f8c92"), 0.5 * band(t, at + 0.40, 0.009))
     return np.clip(c * (0.95 + 0.1 * strokes(63, 50, 5, 1300, 0.5))[..., None], 0, 1)
