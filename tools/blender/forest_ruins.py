@@ -259,6 +259,7 @@ def cave(layout):
             pts[i, j] = p
             cs[i, j] = (k * 1.02, k, k * 0.95, min(1, max(0, green)))
     pts[:, -1] = pts[:, 0]
+    pts[-1] = v3(x0, floor + 0.8, rows[-1][0] - 0.05)  # the end closes to a point
     uvs[:, 1:, 0] = np.cumsum(np.linalg.norm(np.diff(pts, axis=1), axis=2).mean(0))[None] / 1.4
     uvs[1:, :, 1] = np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=2).mean(1))[:, None] / 1.4
     # Seen from inside: the skin faces its own axis.
