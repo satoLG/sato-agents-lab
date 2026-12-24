@@ -5,7 +5,7 @@ Cada cenário da home ganha um minigame, com ranking público
 
 | Cenário | Jogo | Estado |
 |---|---|---|
-| Floresta | Tiro ao alvo (`static/js/game-archery.js`) | Pronto |
+| Floresta | Tiro ao alvo (`static/js/game-archery.js`) | Pronto, fora da cena por enquanto (`RANGE_OPEN`, em `home-forest.js`) |
 | Laboratório | Teste de combate (`static/js/game-combat.js`) | Pronto |
 | Padrão (quarto) | Código-Fonte, história com escolhas no livro (`static/js/game-story.js`) | Pronto |
 

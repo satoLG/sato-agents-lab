@@ -58,7 +58,7 @@ test('front view stays visible beside walls and laboratory equipment',async({pag
 
 test('forest works all around, stops at shore/hedges and returns to the robot',async({page},info)=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'forest');await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();
- await hold(page,'d',5000);let pos=(await sample(page)).position;expect(pos[0]).toBeLessThan(6.4);expect(pos[0]).toBeGreaterThan(-10.4);
+ await hold(page,'d',5000);let pos=(await sample(page)).position;expect(pos[0]).toBeLessThan(7.8);expect(pos[0]).toBeGreaterThan(-10.4);
  for(let i=0;i<4;i++){await drag(page,1100,400,-262,0);await page.waitForTimeout(500);const view=await sample(page);expect(Math.hypot(view.camera[0]-view.position[0],view.camera[1]-view.position[1]-1.15,view.camera[2]-view.position[2])).toBeGreaterThan(1.5);expect(Math.abs(view.center[0])).toBeLessThan(.5);expect(Math.abs(view.center[1])).toBeLessThan(.85);}
  await page.getByRole('button',{name:'Parar exploração',exact:true}).click();await page.waitForTimeout(1700);const stopped=await sample(page);expect(stopped.position[0]).toBeCloseTo(pos[0],2);
  await scenario(page,'Padrão','black');await expect(page.locator('#home-explore')).toBeHidden();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);

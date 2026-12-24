@@ -165,12 +165,12 @@ def bark():
     tone = warp(tint[who, 0], wander, 0)
     fibre = noise(5, 1.5, 9, 1, 3)
     crack = 1 - step(edge + (noise(6, 1.6, 5, 1, 4) - 0.5) * 0.35, -0.02, 0.34)
-    h = np.clip(0.76 - crack * 0.62 + (fibre - 0.5) * 0.5 + (tone - 0.5) * 0.16, 0, 1)
-    c = ramp(h, (0.05, "#2a1e15"), (0.35, "#503c2b"), (0.65, "#776150"), (0.95, "#968472"))
-    c = mix(c, hexc("#8f8a7c"), 0.45 * step(noise(7, 2), 0.52, 0.72) * step(h, 0.45, 0.75))
+    h = np.clip(0.72 - crack * 0.42 + (fibre - 0.5) * 0.24 + (tone - 0.5) * 0.14, 0, 1)
+    c = ramp(h, (0.05, "#5c4a3a"), (0.35, "#75604b"), (0.65, "#8c7660"), (0.95, "#a3907a"))
+    c = mix(c, hexc("#a09a88"), 0.35 * step(noise(7, 2), 0.52, 0.72) * step(h, 0.45, 0.75))
     lichen = step(noise(8, 1.7, 1, 1, 3), 0.62, 0.7) * step(h, 0.4, 0.65)
-    c = mix(c, hexc("#b9c2a4"), lichen * 0.65)
-    return c, h, 7
+    c = mix(c, hexc("#b9c2a4"), lichen * 0.2)
+    return c, h, 3
 
 
 def pale():
@@ -182,8 +182,8 @@ def pale():
     h = np.clip(0.72 - scar * 0.4 + (noise(14, 1.6, 6, 1, 3) - 0.5) * 0.28, 0, 1)
     c = ramp(h, (0.2, "#5a5144"), (0.55, "#958c7c"), (0.9, "#bab3a4"))
     c = mix(c, hexc("#dcdccc"), 0.6 * step(noise(15, 1.9, 1, 1, 2), 0.58, 0.68))
-    c = mix(c, hexc("#7c8560"), 0.4 * step(noise(16, 2), 0.55, 0.75))
-    return c, h, 4
+    c = mix(c, hexc("#8c9a66"), 0.35 * step(noise(16, 2), 0.55, 0.75))
+    return c, h, 2.6
 
 
 def moss():
@@ -191,9 +191,9 @@ def moss():
     tuft = np.clip(1 - warp(d1, (noise(22, 2) - 0.5) * 30, (noise(23, 2) - 0.5) * 30), 0, 1)
     fine = noise(24, 0.7, 1, 1, 30)
     h = np.clip(0.25 + tuft * 0.5 + (fine - 0.5) * 0.5 + (noise(25, 2) - 0.5) * 0.4, 0, 1)
-    c = ramp(h, (0.1, "#1c2a0c"), (0.4, "#3f5a1a"), (0.7, "#6d8a2c"), (0.95, "#a3b84a"))
-    c = mix(c, hexc("#87902f"), 0.4 * step(noise(26, 2.2), 0.5, 0.7))
-    return c, h, 5
+    c = ramp(h, (0.1, "#46641f"), (0.4, "#64882c"), (0.7, "#83a53a"), (0.95, "#a9c052"))
+    c = mix(c, hexc("#9aa840"), 0.35 * step(noise(26, 2.2), 0.5, 0.7))
+    return c, h, 3
 
 
 def rock():
@@ -201,11 +201,11 @@ def rock():
     d1, d2, who, tint = cells(5, 32)
     split = 1 - step(warp(d2 - d1, (noise(33, 2) - 0.5) * 120, (noise(34, 2) - 0.5) * 120), 0.0, 0.07)
     grit = noise(35, 0.8, 1, 1, 24)
-    h = np.clip(0.62 + (big - 0.5) * 0.9 + (grit - 0.5) * 0.22 - split * 0.35, 0, 1)
-    c = ramp(h, (0.1, "#33383a"), (0.45, "#666c69"), (0.7, "#8b8f86"), (0.95, "#b2b3a6"))
-    c = mix(c, hexc("#8a7760"), 0.4 * step(noise(36, 2), 0.52, 0.74))
-    c = mix(c, hexc("#c4c9b4"), 0.55 * step(noise(37, 1.5, 1, 1, 4), 0.64, 0.7))
-    return c * (0.9 + 0.2 * grit[..., None]), h, 5
+    h = np.clip(0.62 + (big - 0.5) * 0.7 + (grit - 0.5) * 0.16 - split * 0.3, 0, 1)
+    c = ramp(h, (0.1, "#5f6766"), (0.45, "#868d89"), (0.7, "#a3a79d"), (0.95, "#c0c1b2"))
+    c = mix(c, hexc("#a3937a"), 0.35 * step(noise(36, 2), 0.52, 0.74))
+    c = mix(c, hexc("#c9cdb8"), 0.35 * step(noise(37, 1.5, 1, 1, 4), 0.64, 0.7))
+    return c * (0.95 + 0.1 * grit[..., None]), h, 4.4
 
 
 def pebbles():
@@ -238,9 +238,9 @@ def litter(photo):
     grey = src.mean(-1)
     h = np.clip(0.5 + (blur(grey, 1) - blur(grey, 14)) * 2.2, 0, 1)
     # Even out the photograph's own light, then warm it a little.
-    c = np.clip(src / (blur(src, 60) + 0.05) * np.array([0.36, 0.27, 0.17]), 0, 1)
-    c = mix(c, hexc("#5a6a2c"), 0.35 * step(noise(71, 1.9), 0.55, 0.72))
-    return c, h, 5
+    c = np.clip(src / (blur(src, 60) + 0.05) * np.array([0.42, 0.33, 0.2]), 0, 1)
+    c = mix(c, hexc("#6d8434"), 0.55 * step(noise(71, 1.9), 0.45, 0.68))
+    return c, h, 3.6
 
 
 def earth():

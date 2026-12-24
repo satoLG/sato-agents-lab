@@ -9,10 +9,10 @@ test('forest shaders compile, the creek is see-through, the plants are instanced
   // The clock every forest material shares, read through the water's own hook.
   const shader={uniforms:{},vertexShader:ShaderLib.basic.vertexShader,fragmentShader:ShaderLib.basic.fragmentShader};water.material.onBeforeCompile(shader,renderer);window.forestClock=shader.uniforms.uForestTime;
   const plants=[];world.traverse(o=>{if(o.isInstancedMesh&&/-(near|far)-/.test(o.name))plants.push(o);});
-  return {transparent:water.material.transparent,falls:!!world.getObjectByName('forest-falls'),fire:!!world.getObjectByName('forest-fire'),drawn:plants.reduce((n,o)=>n+o.count,0),
+  return {transparent:water.material.transparent,falls:!!world.getObjectByName('forest-falls'),fire:!!world.getObjectByName('forest-fire'),grass:!!world.getObjectByName('forest-grass-near'),drawn:plants.reduce((n,o)=>n+o.count,0),
    calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,programs:renderer.info.programs.every(p=>p.diagnostics?.runnable!==false)};
  });
- expect(initial.programs).toBe(true);expect(initial.transparent).toBe(true);expect(initial.falls).toBe(true);expect(initial.fire).toBe(true);
+ expect(initial.programs).toBe(true);expect(initial.transparent).toBe(true);expect(initial.falls).toBe(true);expect(initial.fire).toBe(true);expect(initial.grass).toBe(true);
  // Thousands of plants stand in the wood; only those in view are drawn, a few draws in all.
  expect(initial.drawn).toBeGreaterThan(100);expect(initial.calls).toBeLessThan(110);expect(initial.triangles).toBeLessThan(260000);
  const time=()=>page.evaluate(()=>forestClock.value);

@@ -1,5 +1,16 @@
 import * as T from '../vendor/three.module.min.js';
 
+// A step straight into something round goes around it instead of stopping.
+export function slideAround(x,z,dx,dz,area,radius=.65){
+ let nx=x+dx,nz=z+dz;const step=Math.hypot(dx,dz);if(step<1e-6)return null;
+ for(const o of area.obstacles){
+  if(!o.radius)continue;const reach=o.radius+radius+1e-3,d=Math.hypot(nx-o.x,nz-o.z);
+  if(d>=reach||d<1e-6)continue;nx=o.x+(nx-o.x)/d*reach;nz=o.z+(nz-o.z)/d*reach;
+ }
+ const moved=Math.hypot(nx-x,nz-z);if(moved>step*1.5||(nx-x)*dx+(nz-z)*dz<=0)return null;
+ return allowedPosition(nx,nz,area,radius)?{x:nx,z:nz}:null;
+}
+
 // Sliding circle collision: both robot and camera remain inside the authored room.
 export function allowedPosition(x,z,area,radius=.65){
  if(!area||x<area.minX+radius||x>area.maxX-radius||z<area.minZ+radius||z>area.maxZ-radius)return false;
@@ -96,13 +107,14 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  function update(dt){
   const environment=getEnvironment();speed=0;if(held)return speed;
   if(active&&environment){
-   const area=environment.navigation,view=cameraArea(area),a=controls()?axis.x+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')):0;
+   const area=environment.navigation,view=area.room?.(rig.root.position.x,rig.root.position.z)||cameraArea(area),a=controls()?axis.x+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')):0;
    const b=controls()?axis.y+Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')):0;
    const magnitude=Math.min(1,Math.hypot(a,b)),normal=Math.max(1,Math.hypot(a,b));
    const dx=(Math.cos(yaw)*a-Math.sin(yaw)*b)/normal*2.5*dt,dz=(-Math.sin(yaw)*a-Math.cos(yaw)*b)/normal*2.5*dt;
    const oldX=rig.root.position.x,oldZ=rig.root.position.z;
    if(allowedPosition(oldX+dx,oldZ,area,.9))rig.root.position.x+=dx;
    if(allowedPosition(rig.root.position.x,oldZ+dz,area,.9))rig.root.position.z+=dz;
+   if((dx||dz)&&rig.root.position.x===oldX&&rig.root.position.z===oldZ){const around=slideAround(oldX,oldZ,dx,dz,area,.9);if(around){rig.root.position.x=around.x;rig.root.position.z=around.z;}}
    speed=Math.hypot(rig.root.position.x-oldX,rig.root.position.z-oldZ)/dt;
    if(speed>.01){const heading=Math.atan2(rig.root.position.x-oldX,rig.root.position.z-oldZ),delta=Math.atan2(Math.sin(heading-rig.root.rotation.y),Math.cos(heading-rig.root.rotation.y));rig.root.rotation.y+=delta*(1-Math.exp(-dt*10));travelAngle=Math.atan2(Math.sin(heading-rig.root.rotation.y),Math.cos(heading-rig.root.rotation.y));}
    rig.root.position.y=environment.groundHeight?.(rig.root.position.x,rig.root.position.z)||0;

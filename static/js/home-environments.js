@@ -8,7 +8,7 @@ import {addNight} from './scene-night.js';
 // Small cube faces form a real skybox, with a continuous horizon on every side.
 function createSkybox(kind){
  const size=kind==='room'?4:128,faces=[];
- const tones={lab:['#e1e6e9','#f4f5f5','#cbd2d7'],forest:['#a5cfcb','#8fb39b','#8fb39b'],room:['#010302','#010302','#010302']}[kind];
+ const tones={lab:['#e1e6e9','#f4f5f5','#cbd2d7'],forest:['#7fc0e6','#b3d6cf','#b3d6cf'],room:['#010302','#010302','#010302']}[kind];
  const zenith=new T.Color(tones[0]),horizon=new T.Color(tones[1]),ground=new T.Color(tones[2]);
  const cloud=new T.Color('#ffffff'),color=new T.Color(),direction=new T.Vector3();
  for(let face=0;face<6;face++){
@@ -54,7 +54,7 @@ export async function createMiniEnvironment(kind,art){
  const paintSky=()=>skybox.material.forEach(material=>material.color.copy(skyTint).multiplyScalar(level));
  return {root,skybox,navigation:nature?.navigation,groundHeight:nature?.groundHeight,interactions:nature?.interactions||[],game:nature?.game||null,
   setPixelScale(scale,width,height){nature?.setPixelScale?.(scale,width,height);},
-  highlight(id){nature?.highlight?.(id);},view(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
+  highlight(id){nature?.highlight?.(id);},view(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},visit(position){nature?.visit?.(position);},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
   night:nature?.night||null,
   setNight(amount,t){skyTint.setRGB(1,1,1).lerp(skyNight,amount);paintSky();nature?.setNight?.(amount,t);},
   // Hands the scenario's large textures to the GPU a piece a frame.

@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../static/vendor/three.module.min.js';
-import {createForestTerrain,joinSurfaces} from '../static/js/home-forest.js';
-import {creekGeometry} from '../static/js/forest-water.js';
+import {createForestTerrain,joinSurfaces,overCave} from '../static/js/home-forest.js';
+import {creekGeometry,createRipples,rippleUniforms} from '../static/js/forest-water.js';
 import {createPlanting} from '../static/js/forest-planting.js';
-import {ARCHERY,BEACH,CREEK,CREEK_LEVEL_GLSL,CROSSING,HUT,STONES,creekAt,creekLevel,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,trailAt,walkHeight,walkable} from '../static/js/forest-layout.js';
+import {ARCHERY,BEACH,BOUNDS,CAMPFIRE,CREEK,CREEK_LEVEL_GLSL,CROSSING,CAVE,HOVER,RUIN,SHELTER,STONES,cameraRoom,caveFloor,creekAt,creekLevel,inCave,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,soilAt,trailAt,walkHeight,walkable} from '../static/js/forest-layout.js';
 import {allowedPosition} from '../static/js/home-navigation.js';
 
 const items=plantForest(),obstacles=forestObstacles(items);
-const area={minX:-13.5,maxX:12,minZ:-39.5,maxZ:10.5,obstacles,inside:walkable},free=(x,z)=>allowedPosition(x,z,area,.9);
+const area={...BOUNDS,obstacles,inside:walkable},free=(x,z)=>allowedPosition(x,z,area,.9);
 // Everywhere the robot can get to from the middle of the clearing, on a grid.
 const reached=(()=>{
  const seen=new Set(['0,0']),queue=[[0,0]];
@@ -32,15 +32,27 @@ test('cells of different sizes meet without cracks',()=>{
  // Inside the map every edge belongs to exactly two triangles.
  const geometry=createForestTerrain(),index=geometry.index.array,p=geometry.attributes.position,edges=new Map();
  for(let i=0;i<index.length;i+=3)for(let k=0;k<3;k++){const a=index[i+k],b=index[i+(k+1)%3],key=a<b?`${a}:${b}`:`${b}:${a}`;edges.set(key,(edges.get(key)||0)+1);}
- for(const [key,n] of edges){if(n===2)continue;const [a,b]=key.split(':'),rim=v=>[-32,36].includes(p.getX(v))||[-62,30].includes(p.getZ(v));assert.ok(n===1&&rim(a)&&rim(b),`open edge at ${p.getX(a)}, ${p.getZ(a)}`);}
+ for(const [key,n] of edges){if(n===2)continue;const [a,b]=key.split(':'),rim=v=>[-32,36].includes(p.getX(v))||[-62,30].includes(p.getZ(v))||overCave(CAVE.x+(p.getX(v)-CAVE.x)*.8,-44.8+(p.getZ(v)+44.8)*.8);assert.ok(n===1&&rim(a)&&rim(b),`open edge at ${p.getX(a)}, ${p.getZ(a)}`);}
  assert.ok(index.length/3<30000);
 });
 
-test('the robot can walk from the clearing, over the stones, to the waterfall',()=>{
+test('the robot can go from the clearing to the waterfall, over the water and into the cave',()=>{
  assert.ok(reached.some(([x,z])=>Math.hypot(x-BEACH.x,z-BEACH.z)<1.2),'the trail is blocked');
- const crossing=reached.filter(([,z])=>z>CROSSING.from&&z<CROSSING.to);assert.ok(crossing.some(([x,z])=>shoreDistance(x,z)<0),'the stones are the only way over');
- // It never stands in the water anywhere else, and never sinks over it.
- for(const [x,z] of reached){if(z<CROSSING.from||z>CROSSING.to)assert.ok(shoreDistance(x,z)>0,`wet feet at ${x}, ${z}`);if(shoreDistance(x,z)<0)assert.ok(walkHeight(x,z)>creekLevel(z),`sinks at ${x}, ${z}`);}
+ // It floats over the creek from the clearing's bend up to the pool, always
+ // clear of the surface, with no step in the way it rises and falls.
+ const afloat=reached.filter(([x,z])=>shoreDistance(x,z)<-.2);
+ for(let z=6;z>-41;z-=4)assert.ok(afloat.some(p=>Math.abs(p[1]-z)<1.2),`the water is closed near ${z}`);
+ for(const [x,z] of reached){
+  if(shoreDistance(x,z)<0&&z>-42.6)assert.ok(walkHeight(x,z)>=creekLevel(z)+HOVER*.8,`sinks at ${x}, ${z}`);
+  for(const [a,b] of [[.1,0],[0,.1]])if(walkable(x+a,z+b,.9))assert.ok(Math.abs(walkHeight(x+a,z+b)-walkHeight(x,z))<.16,`a step at ${x}, ${z}`);
+ }
+ assert.ok(CROSSING.from<CROSSING.to);
+ // Behind the falls: through the passage, up the temple's steps, never into a column.
+ assert.ok(reached.some(([x,z])=>inCave(x,z)&&z<-48.1),'the cave is closed');assert.ok(Math.abs(caveFloor(CAVE.x,-49)-CAVE.floor-CAVE.step)<1e-6);
+ for(const c of RUIN)assert.ok(!free(c.x,c.z));
+ // The camera follows into the cave without a jump and stays inside it there.
+ let before=cameraRoom(CAVE.x,-38);for(let z=-38;z>-50;z-=.1){const room=cameraRoom(CAVE.x,z);assert.ok(room.minZ<z&&room.maxZ>z,`no room for the camera at ${z}`);for(const k of ['minX','maxX','minZ','maxZ'])assert.ok(Math.abs(room[k]-before[k])<1.6,`${k} jumps at ${z}`);before=room;}
+ assert.ok(before.maxZ<-43&&before.ceiling<CAVE.floor+3.6);
  for(const {x,z} of STONES)assert.ok(Math.abs(x-trailAt(z))<.5);
  // Straight down the middle of the trail nothing makes it step aside.
  for(let z=-6;z>-34;z-=.25)assert.ok(free(trailAt(z),z),`something on the trail at ${z}`);
@@ -55,7 +67,7 @@ test('the archery stand, its pick-up spot and the camp are clear of the woods',(
   if(!['fig','jequitiba','cecropia','treefern'].includes(o.kind))continue;const dx=spot.x-stand.x,dz=spot.z-stand.z,t=((o.x-stand.x)*dx+(o.z-stand.z)*dz)/(dx*dx+dz*dz);
   if(t>.05&&t<.97&&!ARCHERY.peek.some(p=>p.tree.x===o.x))assert.ok(Math.hypot(stand.x+dx*t-o.x,stand.z+dz*t-o.z)>.45,`${o.kind} in the line of fire at ${o.x}, ${o.z}`);
  }
- assert.ok(!free(HUT.x,HUT.z));
+ assert.ok(!free(SHELTER.x,SHELTER.z));
 });
 
 test('trunks and shrubs stay off the paths, and the wood closes around them',()=>{
@@ -88,6 +100,29 @@ test('only plants in view are drawn, near ones first, far ones with the light mo
  camera.rotation.y+=Math.PI;camera.updateMatrixWorld();planting.update(camera);assert.equal(near.count,1);
 });
 
+test('a plant trades places with its light twin little by little, never at once',()=>{
+ const root=new T.Group(),box=()=>new T.BoxGeometry(),models=new Map([['fig',{solid:box()}],['fig-far',{solid:box()}]]);
+ const planting=createPlanting(root,[{kind:'fig',x:0,z:0,y:0,size:1,turn:0,lean:0,shade:1}],models,{solid:new T.MeshBasicMaterial()},{near:16}),camera=new T.PerspectiveCamera(50,1,.1,200),[near,far]=root.children;root.updateMatrixWorld();
+ const shown=mesh=>{if(!mesh.count)return 0;const v=mesh.geometry.attributes.melt.array[0];return v>=0?1-v:-v;};
+ let last=null,both=0;
+ for(let d=70;d>6;d-=.2){
+  camera.position.set(0,4.5,d);camera.updateMatrixWorld();planting.update(camera);const now=[shown(near),shown(far)];
+  if(last)for(const k of [0,1])assert.ok(Math.abs(now[k]-last[k])<.12,`a jump at ${d.toFixed(1)} m`);
+  if(now[0]>0&&now[1]>0)both++;if(d<21&&d>16)assert.ok(now[0]+now[1]>=.99,`thin at ${d.toFixed(1)} m`);last=now;
+ }
+ assert.ok(both>10);assert.deepEqual(last,[1,0]);
+});
+
+test('grass grows on green ground only: not in the water, on the path or by the fire',()=>{
+ const green=(x,z)=>soilAt(x,z)[2];
+ for(let x=-14;x<12;x+=.7)for(let z=-41;z<11;z+=.7){const s=soilAt(x,z);assert.ok(s.every(v=>v>=0)&&s.reduce((a,b)=>a+b)<1.001,`soils at ${x}, ${z}`);if(shoreDistance(x,z)<0)assert.ok(s[2]<.05,`grass in the creek at ${x}, ${z}`);}
+ for(let z=-7;z>-33;z-=.5)assert.ok(green(trailAt(z),z)<.6,`grass over the trail at ${z}`);
+ // The camp is trodden earth; grass keeps to the rest of the clearing.
+ for(const spot of [CAMPFIRE,SHELTER,{x:-1,z:-4.4}])assert.ok(green(spot.x,spot.z)<.1&&soilAt(spot.x,spot.z)[0]>.5,`the camp is green at ${spot.x}, ${spot.z}`);
+ let lawn=0,open=0;for(let x=-7;x<6;x+=.5)for(let z=-1;z<8;z+=.5)if(openGround(x,z)>0&&shoreDistance(x,z)>1){open++;if(green(x,z)>.6)lawn++;}
+ assert.ok(lawn/open>.35&&lawn/open<.85,`${lawn} of ${open} spots are green`);
+});
+
 test('surfaces of a model join into one geometry that remembers its tiles',()=>{
  const part=surface=>{const geometry=new T.BoxGeometry(),n=geometry.attributes.position.count;geometry.setAttribute('color',new T.BufferAttribute(new Float32Array(n*4).fill(.5),4));return {surface,geometry,matrix:new T.Matrix4().makeTranslation(0,2,0)};};
  const joined=joinSurfaces([part('bark'),part('stick')]),tiles=new Set(joined.attributes.surface.array);
@@ -95,3 +130,11 @@ test('surfaces of a model join into one geometry that remembers its tiles',()=>{
 });
 
 test('plants stand on the ground',()=>{for(const p of items)if(p.kind!=='stone-step')assert.ok(Math.abs(p.y-groundHeight(p.x,p.z))<.6,p.kind);});
+
+test('floating over the creek leaves rings on it, standing on the ground none',()=>{
+ const uniforms=rippleUniforms(),ripples=createRipples({uniforms}),live=()=>uniforms.uRipples.value.filter(v=>v.w>0).length,z=-10,x=creekAt(z).center;
+ ripples.visit({x:trailAt(z),z},1);assert.equal(live(),0);assert.equal(uniforms.uFloating.value.z,0);
+ for(let i=0;i<20;i++)ripples.visit({x,z:z-i*.1},1+i*.05);assert.equal(uniforms.uFloating.value.z,1);assert.ok(live()>=3&&live()<=5,`${live()} rings`);
+ // With the clock stopped (reduced motion) the water stays still.
+ const still=rippleUniforms();createRipples({uniforms:still}).visit({x,z},0);assert.ok(still.uRipples.value.every(v=>v.w===0));
+});
