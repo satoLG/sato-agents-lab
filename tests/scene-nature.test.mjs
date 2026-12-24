@@ -1,38 +1,97 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../static/vendor/three.module.min.js';
-import {createForestTerrain,forestWaterProfile,FOREST_WATER_HEIGHT} from '../static/js/home-forest.js';
-import {waterRibbon} from '../static/js/scene-water.js';
-import {createFoliageCloud} from '../static/js/folio-foliage.js';
+import {createForestTerrain,joinSurfaces} from '../static/js/home-forest.js';
+import {creekGeometry} from '../static/js/forest-water.js';
+import {createPlanting} from '../static/js/forest-planting.js';
+import {ARCHERY,BEACH,CREEK,CREEK_LEVEL_GLSL,CROSSING,HUT,STONES,creekAt,creekLevel,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,trailAt,walkHeight,walkable} from '../static/js/forest-layout.js';
+import {allowedPosition} from '../static/js/home-navigation.js';
 
-test('lake and creek remain above the actual interpolated terrain triangles',()=>{
- const geometry=createForestTerrain(),ground=new T.Mesh(geometry,new T.MeshBasicMaterial({side:T.DoubleSide})),ray=new T.Raycaster();
- ground.updateMatrixWorld();
- for(let z=-1.5;z>=-30;z-=.43){
-  const {center,width}=forestWaterProfile(z);
-  for(const ratio of [-.95,-.5,0,.5,.95]){
-   ray.set(new T.Vector3(center+width*ratio,2,z),new T.Vector3(0,-1,0));const hit=ray.intersectObject(ground)[0];
-   assert.ok(hit,`missing ground at ${z}`);assert.ok(hit.point.y<FOREST_WATER_HEIGHT-.005,`buried water at ${z}, ${ratio}: ${hit.point.y}`);
+const items=plantForest(),obstacles=forestObstacles(items);
+const area={minX:-13.5,maxX:12,minZ:-39.5,maxZ:10.5,obstacles,inside:walkable},free=(x,z)=>allowedPosition(x,z,area,.9);
+// Everywhere the robot can get to from the middle of the clearing, on a grid.
+const reached=(()=>{
+ const seen=new Set(['0,0']),queue=[[0,0]];
+ while(queue.length){const [i,j]=queue.pop();for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=`${i+a},${j+b}`;if(!seen.has(k)&&free((i+a)*.2,(j+b)*.2)){seen.add(k);queue.push([i+a,j+b]);}}}
+ return [...seen].map(k=>k.split(',').map(v=>v*.2));
+})();
+
+test('the creek stays above its bed, over the actual terrain triangles',()=>{
+ const geometry=createForestTerrain(),ground=new T.Mesh(geometry,new T.MeshBasicMaterial()),ray=new T.Raycaster();ground.updateMatrixWorld();
+ for(let z=9;z>-41;z-=1.13){
+  const {center,width,level}=creekAt(z);
+  for(const ratio of [-.6,0,.6]){
+   ray.set(new T.Vector3(center+width*ratio,30,z),new T.Vector3(0,-1,0));const hit=ray.intersectObject(ground)[0];
+   assert.ok(hit,`hole in the ground at ${z}`);assert.ok(hit.point.y<level-.01,`dry creek at ${z.toFixed(1)}, ${ratio}: ${hit.point.y} over ${level}`);
   }
  }
- geometry.dispose();ground.material.dispose();
+ geometry.dispose();
 });
 
-test('water contour widths remain in world units in both ribbon orientations',()=>{
- for(const axis of ['x','z']){
-  const g=waterRibbon({axis,start:-8,end:8,height:.15,profile:t=>({center:Math.sin(t),width:1.2+.3*Math.cos(t)})});
-  const p=g.attributes.position,uv=g.attributes.uv,w=g.attributes.waterWidth;
-  assert.equal(p.count,w.count);assert.equal(p.count,uv.count);
-  for(let i=0;i<p.count;i++){assert.ok(Number.isFinite(p.getX(i)+p.getZ(i)));assert.ok(Math.abs(p.getY(i)-.15)<1e-7);assert.ok(w.getX(i)>.89);}
-  g.dispose();
- }
+test('cells of different sizes meet without cracks',()=>{
+ // Inside the map every edge belongs to exactly two triangles.
+ const geometry=createForestTerrain(),index=geometry.index.array,p=geometry.attributes.position,edges=new Map();
+ for(let i=0;i<index.length;i+=3)for(let k=0;k<3;k++){const a=index[i+k],b=index[i+(k+1)%3],key=a<b?`${a}:${b}`:`${b}:${a}`;edges.set(key,(edges.get(key)||0)+1);}
+ for(const [key,n] of edges){if(n===2)continue;const [a,b]=key.split(':'),rim=v=>[-32,36].includes(p.getX(v))||[-62,30].includes(p.getZ(v));assert.ok(n===1&&rim(a)&&rim(b),`open edge at ${p.getX(a)}, ${p.getZ(a)}`);}
+ assert.ok(index.length/3<30000);
 });
 
-test('foliage is the reference leaf-card cloud with radial normals, not a solid crown',()=>{
- for(const count of [20,80]){
-  const g=createFoliageCloud(count),n=g.attributes.normal;
-  assert.equal(g.attributes.position.count,count*4);assert.equal(g.index.count,count*6);
-  for(let i=0;i<n.count;i++)assert.ok(Math.abs(Math.hypot(n.getX(i),n.getY(i),n.getZ(i))-1)<1e-6);
-  g.dispose();
- }
+test('the robot can walk from the clearing, over the stones, to the waterfall',()=>{
+ assert.ok(reached.some(([x,z])=>Math.hypot(x-BEACH.x,z-BEACH.z)<1.2),'the trail is blocked');
+ const crossing=reached.filter(([,z])=>z>CROSSING.from&&z<CROSSING.to);assert.ok(crossing.some(([x,z])=>shoreDistance(x,z)<0),'the stones are the only way over');
+ // It never stands in the water anywhere else, and never sinks over it.
+ for(const [x,z] of reached){if(z<CROSSING.from||z>CROSSING.to)assert.ok(shoreDistance(x,z)>0,`wet feet at ${x}, ${z}`);if(shoreDistance(x,z)<0)assert.ok(walkHeight(x,z)>creekLevel(z),`sinks at ${x}, ${z}`);}
+ for(const {x,z} of STONES)assert.ok(Math.abs(x-trailAt(z))<.5);
+ // Straight down the middle of the trail nothing makes it step aside.
+ for(let z=-6;z>-34;z-=.25)assert.ok(free(trailAt(z),z),`something on the trail at ${z}`);
+ // Trees keep their feet dry.
+ for(const p of items)if(/^(fig|jequitiba|cecropia|jucara|treefern)$/.test(p.kind))assert.ok(shoreDistance(p.x,p.z)>.4,`${p.kind} in the creek at ${p.x}, ${p.z}`);
 });
+
+test('the archery stand, its pick-up spot and the camp are clear of the woods',()=>{
+ const {stand,stump}=ARCHERY;assert.ok(free(stand.x,stand.z));assert.ok(free(stump.x,2.95),'beside the stump');
+ // Nothing solid between the stand and any place a target shows.
+ for(const spot of [...ARCHERY.pop,...ARCHERY.move.flatMap(m=>[m.a,m.b])])for(const o of items){
+  if(!['fig','jequitiba','cecropia','treefern'].includes(o.kind))continue;const dx=spot.x-stand.x,dz=spot.z-stand.z,t=((o.x-stand.x)*dx+(o.z-stand.z)*dz)/(dx*dx+dz*dz);
+  if(t>.05&&t<.97&&!ARCHERY.peek.some(p=>p.tree.x===o.x))assert.ok(Math.hypot(stand.x+dx*t-o.x,stand.z+dz*t-o.z)>.45,`${o.kind} in the line of fire at ${o.x}, ${o.z}`);
+ }
+ assert.ok(!free(HUT.x,HUT.z));
+});
+
+test('trunks and shrubs stay off the paths, and the wood closes around them',()=>{
+ for(const p of items)if(/^(fig|jequitiba|cecropia|shrub|heliconia|philodendron)/.test(p.kind))assert.ok(openGround(p.x,p.z)<0||ARCHERY.peek.some(t=>t.tree.x===p.x),`${p.kind} on the path at ${p.x}, ${p.z}`);
+ // From the clearing, every direction ends in leaves well before the fog does.
+ const bushes=items.filter(p=>/^(shrub|philodendron|heliconia|treefern|fig|jequitiba)/.test(p.kind));
+ for(let i=0;i<36;i++){const a=i/36*Math.PI*2;assert.ok(bushes.some(p=>{const along=p.x*Math.sin(a)+p.z*Math.cos(a),across=Math.abs(p.x*Math.cos(a)-p.z*Math.sin(a));return along>4&&along<22&&across<1.2;}),`a gap in the woods at ${i*10} degrees`);}
+});
+
+test('the shader reads the same water level as the page',()=>{
+ const run=new Function('smoothstep',`${CREEK_LEVEL_GLSL.replace('float creekLevel(float z)','return z=>')}`)((a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t);});
+ for(let z=CREEK.start;z>CREEK.end;z-=.7)assert.ok(Math.abs(run(z)-creekLevel(z))<1e-3);
+});
+
+test('the water surface knows its depth, its banks and its stones',()=>{
+ const rocks=[{x:creekAt(-9).center,z:-9,reach:.4}],g=creekGeometry(rocks),p=g.attributes.position,edges=g.attributes.edges;
+ for(const name of ['position','depth','edges','flow'])for(const v of g.attributes[name].array)assert.ok(Number.isFinite(v),name);
+ let touched=0;for(let i=0;i<p.count;i++){assert.ok(Math.abs(p.getY(i)-creekLevel(p.getZ(i)))<1e-6);if(edges.getY(i)<.1)touched++;}
+ assert.ok(touched>0&&touched<40);g.dispose();
+});
+
+test('only plants in view are drawn, near ones first, far ones with the light model',()=>{
+ const root=new T.Group(),box=()=>new T.BoxGeometry(),models=new Map([['fig',{solid:box()}],['fig-far',{solid:box()}]]);
+ const list=[[0,-8],[1,-4],[0,-30],[0,20]].map(([x,z])=>({kind:'fig',x,z,y:0,size:1,turn:0,lean:0,shade:1}));
+ const planting=createPlanting(root,list,models,{solid:new T.MeshBasicMaterial()},{near:16}),camera=new T.PerspectiveCamera(50,1,.1,100);
+ camera.position.set(0,1.6,6);camera.lookAt(0,1.6,-10);camera.updateMatrixWorld();root.updateMatrixWorld();
+ assert.equal(planting.update(camera),true);const [near,far]=root.children;
+ assert.equal(near.count,2);assert.equal(near.instanceMatrix.array[14],-4,'the nearest first');assert.equal(far.count,1);
+ assert.equal(planting.update(camera),false,'a still view costs nothing');
+ camera.rotation.y+=Math.PI;camera.updateMatrixWorld();planting.update(camera);assert.equal(near.count,1);
+});
+
+test('surfaces of a model join into one geometry that remembers its tiles',()=>{
+ const part=surface=>{const geometry=new T.BoxGeometry(),n=geometry.attributes.position.count;geometry.setAttribute('color',new T.BufferAttribute(new Float32Array(n*4).fill(.5),4));return {surface,geometry,matrix:new T.Matrix4().makeTranslation(0,2,0)};};
+ const joined=joinSurfaces([part('bark'),part('stick')]),tiles=new Set(joined.attributes.surface.array);
+ assert.equal(joined.attributes.position.count,48);assert.deepEqual([...tiles],[0,5]);assert.ok(joined.boundingSphere.center.y>1.9);assert.ok(Math.max(...joined.index.array)===47);
+});
+
+test('plants stand on the ground',()=>{for(const p of items)if(p.kind!=='stone-step')assert.ok(Math.abs(p.y-groundHeight(p.x,p.z))<.6,p.kind);});

@@ -1,159 +1,167 @@
 import * as T from '../vendor/three.module.min.js';
-import {loadFoliageTexture} from './folio-foliage.js';
-import {createTreeGrove,createContactShadows,seededRandom,createGroveResources,createShrubs} from './scene-grove.js';
-import {createWaterMaterial,waterRibbon} from './scene-water.js';
-import {createHomeGrass} from './home-grass.js';
+import {ARCHERY,BOUNDS,CAMPFIRE,FALLS,HUT,STUMP_AT,clamp,creekLevel,forestObstacles,groundHeight,laneDistance,openGround,plantForest,shoreDistance,smoothstep,trailDistance,walkHeight,walkable} from './forest-layout.js';
+import {LAYERS,loadForestMaterials} from './forest-materials.js';
+import {POOL_LEVEL,createCreekMaterial,createFallsMaterial,createSpray,creekGeometry} from './forest-water.js';
+import {createFire} from './forest-fire.js';
+import {createPlanting} from './forest-planting.js';
 
-export const FOREST_WATER_HEIGHT=-.10;
-export function forestWaterProfile(z){
- const cap=Math.sqrt(Math.max(0,1-Math.pow((z+5.8)/5.1,2)));
- const creek=.46+.13*Math.sin(z*.7);
- return {center:3.7+Math.sin((z+5)*.22)*.85,width:z>-.7||z< -32?0:Math.max(cap*3.15*(1+.035*Math.sin(z*2)),creek*T.MathUtils.smoothstep(-z,3,9))};
-}
-export function forestGroundHeight(x,z){
- const {center,width}=forestWaterProfile(z),distance=Math.abs(x-center)-width;
- const relief=-.025+.075*Math.sin(x*.45+z*.3)+.065*Math.cos(z*.55-x*.28);
- if(width<=0)return relief;
- // The extra submerged border covers the interpolation between terrain vertices.
- const bank=T.MathUtils.smoothstep(distance,.05,.95);
- return T.MathUtils.lerp(FOREST_WATER_HEIGHT-.32,relief,bank);
-}
+// The forest: a clearing with a hut and a campfire, closed in by Atlantic
+// forest, and a trail that follows a clear creek, over stepping stones, to a
+// waterfall. The map is forest-layout.js; models, textures and the baked
+// light come from Blender (tools/blender/build_forest.py).
+export {ARCHERY};
+export const FOREST_MODELS=new URL('../models/forest/forest.glb',import.meta.url).href;
 
+// The ground in square cells, small where feet, water and light need the
+// detail and large under the far trees. A cell next to smaller ones takes
+// their corners in, so no crack opens between sizes.
 export function createForestTerrain(){
- const geometry=new T.PlaneGeometry(120,120,192,192);geometry.rotateX(-Math.PI/2);geometry.translate(0,0,-12);
- const positions=geometry.attributes.position,colors=[],color=new T.Color();
- for(let i=0;i<positions.count;i++){
-  const x=positions.getX(i),z=positions.getZ(i);positions.setY(i,forestGroundHeight(x,z));
-  const shore=forestWaterProfile(z),bank=Math.abs(x-shore.center)-shore.width;
-  color.set(shore.width>0&&bank<1.2?'#e5b079':'#838340');colors.push(color.r,color.g,color.b);
+ const X0=-32,Z0=-62,X1=36,Z1=30,ROOT=4,UNIT=.25,cells=[],corners=new Map(),key=(i,j)=>i*100003+j;
+ const detail=(x,z,size)=>{
+  const shore=Math.abs(shoreDistance(x,z)),open=-openGround(x,z),reach=size*.75;
+  if(z<-36&&z>-47&&Math.abs(x-2)<10)return .5;
+  return shore<1.5+reach?.25:open<.6+reach?.5:open<5+reach||shore<5+reach?1:open<11+reach?2:4;
+ };
+ for(let x=X0;x<X1;x+=ROOT)for(let z=Z0;z<Z1;z+=ROOT)(function split(x,z,size){
+  if(size>detail(x+size/2,z+size/2,size)+1e-6){const h=size/2;split(x,z,h);split(x+h,z,h);split(x,z+h,h);split(x+h,z+h,h);return;}
+  const i=Math.round((x-X0)/UNIT),j=Math.round((z-Z0)/UNIT),n=Math.round(size/UNIT);cells.push([i,j,n]);
+  for(const [a,b] of [[i,j],[i+n,j],[i,j+n],[i+n,j+n]])if(!corners.has(key(a,b)))corners.set(key(a,b),-1);
+ })(x,z,ROOT);
+ const positions=[],normals=[],soils=[],indices=[],normal=new T.Vector3();
+ function vertex(i,j,store=true){
+  const k=key(i,j);if(store&&corners.get(k)>=0)return corners.get(k);
+  const x=X0+i*UNIT,z=Z0+j*UNIT,y=groundHeight(x,z),e=.12,id=positions.length/3;positions.push(x,y,z);
+  normal.set(groundHeight(x-e,z)-groundHeight(x+e,z),2*e,groundHeight(x,z-e)-groundHeight(x,z+e)).normalize();normals.push(normal.x,normal.y,normal.z);
+  soils.push(...soilAt(x,z,y,normal.y));if(store)corners.set(k,id);return id;
  }
- geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();
- return geometry;
+ for(const [i,j,n] of cells){
+  // Walk the four sides, picking up any corner a smaller neighbour left.
+  const ring=[];
+  for(let s=0;s<n;s++)if(s===0||corners.has(key(i,j+s)))ring.push([i,j+s]);
+  for(let s=0;s<n;s++)if(s===0||corners.has(key(i+s,j+n)))ring.push([i+s,j+n]);
+  for(let s=0;s<n;s++)if(s===0||corners.has(key(i+n,j+n-s)))ring.push([i+n,j+n-s]);
+  for(let s=0;s<n;s++)if(s===0||corners.has(key(i+n-s,j)))ring.push([i+n-s,j]);
+  const ids=ring.map(([a,b])=>vertex(a,b));
+  if(ids.length===4){indices.push(ids[0],ids[1],ids[2],ids[0],ids[2],ids[3]);continue;}
+  const middle=vertex(i+n/2,j+n/2,false);for(let s=0;s<ids.length;s++)indices.push(middle,ids[s],ids[(s+1)%ids.length]);
+ }
+ const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(positions.length/3*2),2));geometry.setAttribute('soils',new T.Float32BufferAttribute(soils,4));geometry.setIndex(indices);return geometry;
+}
+// How much earth, pebbles, moss and rock shows at a spot; the rest is leaf litter.
+function soilAt(x,z,y,up){
+ const shore=shoreDistance(x,z),trail=trailDistance(x,z),open=openGround(x,z),n=.5+.5*Math.sin(x*1.9+Math.sin(z*1.3)*2)*Math.cos(z*1.7-x*.6);
+ const pebbles=smoothstep(shore,.55+.35*n,.02),rock=Math.max(smoothstep(up,.8,.6),smoothstep(Math.hypot((x-FALLS.x)/1.6,(z-FALLS.z+3)/2.4),1.3,.8))*(1-pebbles);
+ const worn=Math.max(smoothstep(trail,1.25,.35)*.85*(z<-3?1:0),smoothstep(Math.hypot(x-.3,z),4.6,1.2)*.62,smoothstep(Math.hypot(x-CAMPFIRE.x,z-CAMPFIRE.z),2.6,.9)*.9,smoothstep(laneDistance(x,z),.2,-1)*.45);
+ const earth=clamp(worn*(.7+.5*n),0,1)*(1-pebbles)*(1-rock);
+ // Out among the bushes the ground is green too, so no bare hill shows.
+ const moss=clamp(smoothstep(-open,4,9)*.85+smoothstep(shore,2.6,.5)*.75*n+smoothstep(-open,-.4,1.6)*.5*n,0,1)*(1-pebbles)*(1-rock)*(1-earth);
+ return [earth,pebbles,moss,rock];
 }
 
-// The archery range (see game-archery.js): the robot shoots from the stand
-// toward the hedge; targets pop up behind bushes, slide behind the hedge or
-// peek out from behind trunks. Heights are the target centre when up.
-const range=(x,z,lift)=>({x,z,y:forestGroundHeight(x,z)+lift});
-export const ARCHERY={
- stand:{x:-1.6,z:.4},aim:{x:-3,z:-6.5},stump:{x:-2.7,z:1.6},
- bushes:[[-5.7,-4.3,1.05],[-3.3,-4.9,.95],[-.9,-4.1,.85],[-6.2,-6.9,1.1],[-.6,-6.9,.95]],
- pop:[range(-5.75,-4.95,1.65),range(-3.3,-5.55,1.6),range(-.95,-4.7,1.5),range(-6.25,-7.6,1.7),range(-.6,-7.55,1.6),range(-3.7,-9.1,2.2)],
- move:[{a:range(-5.4,-9,2.2),b:range(-.9,-9.35,2.2)},{a:range(-5.6,-5.1,1.65),b:range(-3.4,-5.6,1.6)}],
- peek:[{tree:range(-4.9,-3.1,0),y:1.35},{tree:range(-2.7,-7.3,0),y:1.4}],
-};
-
-// The floor shader multiplies by mix(1, photo, .23); the grass uses the
-// photo's average colour (linear) in the same proportion.
-function floorAverage(map){
- const canvas=document.createElement('canvas');canvas.width=canvas.height=8;const ctx=canvas.getContext('2d');ctx.drawImage(map.image,0,0,8,8);
- const data=ctx.getImageData(0,0,8,8).data,sum=[0,0,0];for(let i=0;i<data.length;i+=4)for(let c=0;c<3;c++)sum[c]+=data[i+c]/255;
- const average=new T.Color().setRGB(sum[0]/64,sum[1]/64,sum[2]/64,T.SRGBColorSpace);
- return new T.Color(1,1,1).lerp(average,.23);
+// forest.glb holds one mesh per model and surface, named `model|surface`.
+// Surfaces other than leaves share one material, so they become one geometry
+// that knows which tile each vertex shows.
+async function loadModels(){
+ const {GLTFLoader,MeshoptDecoder}=await import('../vendor/gltf-loader.module.js');
+ const {scene}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(FOREST_MODELS),parts=new Map();
+ scene.updateMatrixWorld(true);
+ scene.traverse(object=>{
+  if(!object.isMesh)return;const [model,surface]=(object.name.includes('|')?object.name:object.parent?.name||'').split('|');if(!surface)return;
+  if(!parts.has(model))parts.set(model,[]);parts.get(model).push({surface,geometry:object.geometry,matrix:object.matrixWorld});object.material.dispose?.();
+ });
+ const models=new Map();
+ for(const [model,list] of parts){
+  const made={},solids=list.filter(p=>LAYERS.includes(p.surface));
+  if(solids.length)made.solid=joinSurfaces(solids);
+  for(const p of list)if(!LAYERS.includes(p.surface))made[p.surface==='leaf'?'leaves':p.surface]=joinSurfaces([p]);
+  models.set(model,made);
+ }
+ return models;
 }
+// Plain floats for places, small integers for the rest.
+export function joinSurfaces(parts){
+ const total=parts.reduce((n,p)=>n+p.geometry.attributes.position.count,0),count=parts.reduce((n,p)=>n+p.geometry.index.count,0);
+ const position=new Float32Array(total*3),normal=new Int8Array(total*4),uv=new Float32Array(total*2),color=new Uint8Array(total*4),surface=new Uint8Array(total),index=new (total>65535?Uint32Array:Uint16Array)(count);
+ const point=new T.Vector3(),turned=new T.Matrix3();let v=0,f=0;
+ for(const {geometry,matrix,surface:name} of parts){
+  const {position:p,normal:n,uv:u,color:c}=geometry.attributes;turned.getNormalMatrix(matrix);
+  for(let i=0;i<p.count;i++){
+   const k=v+i;point.fromBufferAttribute(p,i).applyMatrix4(matrix).toArray(position,k*3);
+   point.fromBufferAttribute(n,i).applyMatrix3(turned).normalize();normal[k*4]=point.x*127;normal[k*4+1]=point.y*127;normal[k*4+2]=point.z*127;
+   uv[k*2]=u.getX(i);uv[k*2+1]=u.getY(i);color[k*4]=c.getX(i)*255+.5;color[k*4+1]=c.getY(i)*255+.5;color[k*4+2]=c.getZ(i)*255+.5;color[k*4+3]=c.getW(i)*255+.5;
+   surface[k]=Math.max(0,LAYERS.indexOf(name));
+  }
+  for(let i=0;i<geometry.index.count;i++)index[f+i]=geometry.index.getX(i)+v;
+  v+=p.count;f+=geometry.index.count;geometry.dispose();
+ }
+ const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(position,3));geometry.setAttribute('normal',new T.BufferAttribute(normal,4,true));
+ geometry.setAttribute('uv',new T.BufferAttribute(uv,2));geometry.setAttribute('color',new T.BufferAttribute(color,4,true));geometry.setAttribute('surface',new T.BufferAttribute(surface,1));geometry.setIndex(new T.BufferAttribute(index,1));geometry.computeBoundingSphere();return geometry;
+}
+
+// Slanting bars of light where the canopy opens: over the clearing, along
+// the creek and by the falls. By day only.
+function createSunbeams({uniforms}){
+ const spots=[[-4.6,-3.4,1.5,8],[4.2,-7.4,1.1,8],[-1.4,-7.6,.8,7],[2.4,-13.6,1,7],[-1.6,-21,1.3,8],[2.4,-27,.9,7],[5.4,-35,1.4,9],[.4,-37.6,1.6,9],[-7,3.6,1.3,8]];
+ const geometry=new T.InstancedBufferGeometry(),foot=new Float32Array(spots.length*4),height=new Float32Array(spots.length);
+ geometry.setAttribute('position',new T.Float32BufferAttribute([-1,0,0,1,0,0,1,1,0,-1,1,0],3));geometry.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));geometry.setIndex([0,1,2,0,2,3]);
+ spots.forEach(([x,z,w,h],i)=>{foot.set([x,groundHeight(x,z)-.1,z,w],i*4);height[i]=h;});
+ geometry.setAttribute('foot',new T.InstancedBufferAttribute(foot,4));geometry.setAttribute('high',new T.InstancedBufferAttribute(height,1));geometry.instanceCount=spots.length;geometry.boundingSphere=new T.Sphere(new T.Vector3(0,3,-16),34);
+ const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,fog:false});
+ material.userData.keepsLight=true;
+ material.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,uniforms);
+  shader.vertexShader=`attribute vec4 foot;attribute float high;uniform vec3 uSun,cameraLocal;varying vec2 vBeam;varying float vSeed,vNear;\n${shader.vertexShader}`.replace('#include <begin_vertex>',`
+   vBeam=uv;vSeed=foot.x*3.7+foot.z;vec3 axis=uSun*(high/uSun.y),middle=foot.xyz+axis*.4;
+   vec3 side=normalize(cross(axis,cameraLocal-middle));vNear=distance(cameraLocal,middle);
+   vec3 transformed=foot.xyz+axis*position.y+side*position.x*foot.w;`);
+  shader.fragmentShader=`uniform float uForestNight,uForestTime;varying vec2 vBeam;varying float vSeed,vNear;\n${shader.fragmentShader}`.replace('#include <color_fragment>',`
+   float x=vBeam.x*2.-1.,rays=.55+.25*sin(vBeam.x*17.+vSeed+uForestTime*.21)+.2*sin(vBeam.x*41.-uForestTime*.13+vSeed*2.);
+   float a=pow(1.-x*x,2.)*rays*smoothstep(0.,.12,vBeam.y)*smoothstep(1.,.45,vBeam.y)*smoothstep(2.,6.,vNear)*smoothstep(34.,18.,vNear);
+   diffuseColor=vec4(vec3(1.,.95,.76)*a*.055*(1.-uForestNight),1.);`);
+ };
+ material.customProgramCacheKey=()=>'forest-sunbeams-v1';
+ const mesh=new T.Mesh(geometry,material);mesh.name='forest-sunbeams';mesh.userData.dynamic=true;mesh.renderOrder=6;return mesh;
+}
+
 export async function createHomeForest(root,art){
- await loadFoliageTexture();
- const map=await new T.TextureLoader().loadAsync(new URL('../textures/polyhaven/forest-floor.jpg',import.meta.url).href);
- map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(22,24);map.anisotropy=4;
- const geometry=createForestTerrain(),color=new T.Color();
- const groundMaterial=new T.MeshStandardMaterial({map,roughness:1,vertexColors:true,color:'#d1d5b0'});
- // Broad dappled shade gives the floor depth without a home shadow-map pass.
- groundMaterial.onBeforeCompile=shader=>{
-  shader.vertexShader='varying vec2 vForestGround;\n'+shader.vertexShader;
-  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvForestGround=position.xz;');
-  shader.fragmentShader='varying vec2 vForestGround;\n'+shader.fragmentShader;
-  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','diffuseColor.rgb*=mix(vec3(1.),texture2D(map,vMapUv).rgb,.23);');
-  shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   float shade=sin(vForestGround.x*1.2+sin(vForestGround.y*.8))*sin(vForestGround.y*1.5-vForestGround.x*.5);
-   diffuseColor.rgb*=.78+.22*smoothstep(-.6,.6,shade);`);
- };groundMaterial.customProgramCacheKey=()=> 'forest-dapple-v1';
- const terrain=art.mesh(root,geometry,groundMaterial);terrain.name='forest-terrain';
- const water=createWaterMaterial(),lake=art.mesh(root,waterRibbon({start:-.7,end:-32,profile:forestWaterProfile,height:FOREST_WATER_HEIGHT}),water);lake.name='forest-river';lake.userData.dynamic=true;
- const random=seededRandom(4091),trees=[];
- const add=(x,z,height,radius)=>trees.push({x,z,y:forestGroundHeight(x,z),height,radius});
- // An open foreground and a curved shore frame the companion; irregular groves
- // recede into cool fog instead of a flat background photograph.
- add(-4.9,-3.1,6.4,2);add(7.7,-6.8,8.2,2.5);add(-2.7,-7.3,4.1,1.35);
- add(-8,-7,7.4,2.1);add(-.1,-11,6.6,2);add(7.2,-12,5.3,1.75);
- for(let row=0;row<5;row++)for(let i=0;i<8;i++){
-  const x=-21+i*6+(random()-.5)*3,z=-12-row*5.8-random()*3,p=forestWaterProfile(z);
-  if(Math.abs(x-p.center)<p.width+1.5)continue;
-  add(x,z,4.1+random()*6.7,1.3+random()*1.8);
+ // Phones get smaller tiles and a shorter view; a browser that draws in
+ // software (test runners) gets the light models only.
+ const small=matchMedia('(pointer:coarse)').matches,software=!!art.software;
+ const [materials,models]=await Promise.all([loadForestMaterials({small:small||software}),loadModels()]);
+ const {uniforms}=materials;
+ const put=(name,geometry,material,order=0)=>{const mesh=new T.Mesh(geometry,material);mesh.name=name;mesh.userData.dynamic=true;mesh.renderOrder=order;root.add(mesh);return mesh;};
+ put('forest-terrain',createForestTerrain(),materials.ground);
+ const items=plantForest(),rocks=items.filter(p=>p.kind.startsWith('rock')||p.kind==='stone-step').map(p=>{
+  // Where the stone cuts the surface, not how wide it is at its middle.
+  const up=(creekLevel(p.z)-p.y)/(p.size*(p.kind==='stone-step'?.42:.72));return {x:p.x,z:p.z,reach:up>.72||up<-1?-9:p.size*.95*Math.sqrt(1-up*up)};
+ }).filter(p=>p.reach>0);
+ const planting=createPlanting(root,items,models,materials,{near:software?0:small?10.5:16,reach:software?.45:small?.75:1});
+ // The camp and the wall of the falls stand once each. The shaders work in
+ // the scenario's own space, so their places are baked into the geometry.
+ for(const [name,at] of [['hut',HUT],['campfire',CAMPFIRE],['stump',STUMP_AT],['cliff',null]])for(const [surface,geometry] of Object.entries(models.get(name)||{})){
+  if(at)geometry.applyMatrix4(new T.Matrix4().makeRotationY(at.yaw||0).setPosition(at.x,groundHeight(at.x,at.z),at.z));
+  put(`forest-${name}-${surface}`,geometry,materials[surface]);
  }
- // Continue the grove around the clearing, including behind the default camera.
- for(let i=0;i<68;i++){
-  const angle=i/68*Math.PI*2,radius=13+random()*18,x=Math.cos(angle)*radius,z=Math.sin(angle)*radius,p=forestWaterProfile(z);
-  if(p.width>0&&Math.abs(x-p.center)<p.width+1.5)continue;
-  add(x,z,5+random()*5,1.7+random()*1.7);
- }
- const resources=createGroveResources(true);
- createTreeGrove(root,trees,{seed:627,detail:true,shadows:false,resources});
- createContactShadows(root,trees);
- // Round-topped tufts in the ground's own colour: the same tint, soil photo
- // average and dappled shade, lit with the terrain's normal, so the grass
- // reads as the floor rising into blades.
- const floorTint=floorAverage(map),base=new T.Color('#838340').multiply(new T.Color('#d1d5b0')).multiply(floorTint),tuft=new T.Color();
- const dapple=(x,z)=>{const shade=Math.sin(x*1.2+Math.sin(z*.8))*Math.sin(z*1.5-x*.5);return .78+.22*T.MathUtils.smoothstep(shade,-.6,.6);};
- const groundNormal=(x,z)=>new T.Vector3(forestGroundHeight(x-.05,z)-forestGroundHeight(x+.05,z),.1,forestGroundHeight(x,z-.05)-forestGroundHeight(x,z+.05)).normalize();
- const grass=createHomeGrass(root,{heightAt:forestGroundHeight,waterAt:forestWaterProfile,density:150,widthScale:2.6,heightScale:1.15,rounded:true,velvet:true,tipShade:[1,1.06],
-  colorAt:(x,z)=>tuft.copy(base).multiplyScalar(dapple(x,z)),normalAt:groundNormal});
- const shrubs=[];
- for(let i=0;i<54;i++){
-  const z=-2-random()*25,p=forestWaterProfile(z),x=i%3===0?-4-random()*8:p.center+(i%2?1:-1)*(p.width+1.3+random()*2.2);
-  if(Math.abs(x)<1.8&&z>-7||x>-7&&x<.5&&z>-6.5&&z<2.5)continue;
-  shrubs.push({x,z,y:forestGroundHeight(x,z),size:.38+random()*.72,tint:['#b4b536','#aaa62a','#d58b37','#c28296'][i%4]});
- }
- const obstacles=[];
- // A dense, visible hedge blocks passage well before the fog-hidden terrain edge.
- for(let i=0;i<76;i++){
-  const angle=i/76*Math.PI*2,x=-2+Math.cos(angle)*9,z=Math.sin(angle)*8.5;
-  const shore=forestWaterProfile(z);if(shore.width>0&&Math.abs(x-shore.center)<shore.width+.55)continue;
-  shrubs.push({x,z,y:forestGroundHeight(x,z),size:1.35+random()*.45,tint:i%3?'#829847':'#b0ae44'});
-  obstacles.push({x,z,radius:.95});
- }
- // Range cover, and a stump by the stand with the bow on it.
- for(const [x,z,size] of ARCHERY.bushes){shrubs.push({x,z,y:forestGroundHeight(x,z),size,tint:'#8f9f45'});obstacles.push({x,z,radius:size*.75});}
- const {stump}=ARCHERY,stumpY=forestGroundHeight(stump.x,stump.z),bark=new T.MeshStandardMaterial({color:'#6b4f36',roughness:1,flatShading:true}),rings=new T.MeshStandardMaterial({color:'#c8a873',roughness:1});
- const stumpMesh=new T.Mesh(new T.CylinderGeometry(.34,.42,.5,9),[bark,rings,rings]);stumpMesh.position.set(stump.x,stumpY+.22,stump.z);stumpMesh.name='archery-stump';root.add(stumpMesh);
- const bowRest=new T.Mesh(new T.TorusGeometry(.42,.022,5,14,1.9),new T.MeshStandardMaterial({color:'#8a5a2e',roughness:.8}));bowRest.rotation.set(-Math.PI/2,0,.4);bowRest.position.set(stump.x-.05,stumpY+.49,stump.z);bowRest.name='archery-bow-rest';root.add(bowRest);
- obstacles.push({x:stump.x,z:stump.z,radius:.42,low:true});
- // Shore and trunks inside the playable clearing are solid too.
- for(const tree of trees)if(tree.x>-12&&tree.x<9&&tree.z>-11&&tree.z<11)obstacles.push({x:tree.x,z:tree.z,radius:.3});
- for(let z=-9;z<-.7;z+=.35){const p=forestWaterProfile(z);obstacles.push({minX:p.center-p.width-.35,maxX:p.center+p.width+.35,minZ:z-.2,maxZ:z+.2});}
- createShrubs(root,shrubs,resources);
- const stones=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({color:'#89938b',roughness:1,flatShading:true}),68),dummy=new T.Object3D();
- for(let i=0;i<68;i++){
-  const z=-1.5-random()*24,p=forestWaterProfile(z),x=p.center+(i%2?1:-1)*(p.width+.55+random()*.65),r=.10+Math.pow(random(),3)*.55;
-  dummy.position.set(x,forestGroundHeight(x,z)+r*.25,z);dummy.rotation.set(random()*.6,random()*6,random()*.5);dummy.scale.set(r*1.5,r*.75,r);dummy.updateMatrix();stones.setMatrixAt(i,dummy.matrix);stones.setColorAt(i,color.setHSL(.11+random()*.07,.08,.48+random()*.18));
- }
- stones.name='shore-stones';root.add(stones);
- // A campfire in the middle of the clearing, lit at night: a ring of stones,
- // crossed logs, embers and three flickering flames.
- const fire={x:.4,z:-2.4},fireY=forestGroundHeight(fire.x,fire.z),camp=new T.Group();camp.position.set(fire.x,fireY,fire.z);camp.name='forest-campfire';root.add(camp);
- const rock=new T.MeshStandardMaterial({color:'#7d817c',roughness:1,flatShading:true}),log=new T.MeshStandardMaterial({color:'#5a3d27',roughness:1,flatShading:true});
- for(let i=0;i<10;i++){const a=i/10*Math.PI*2,stone=new T.Mesh(new T.IcosahedronGeometry(.13,0),rock);stone.position.set(Math.cos(a)*.5,.05,Math.sin(a)*.5);stone.scale.set(1.2,.7,1);stone.rotation.y=a*3;camp.add(stone);}
- for(let i=0;i<4;i++){const a=i/4*Math.PI*2+.4,wood=new T.Mesh(new T.CylinderGeometry(.055,.07,.85,6),log);wood.position.set(Math.cos(a)*.16,.2,Math.sin(a)*.16);wood.rotation.set(Math.sin(a)*.95,0,-Math.cos(a)*.95);camp.add(wood);}
- const emberFinish=new T.MeshStandardMaterial({color:'#2a1408',emissive:'#ff5a1a',emissiveIntensity:0,roughness:1});emberFinish.userData.keepsLight=true;
- const embers=new T.Mesh(new T.CylinderGeometry(.3,.34,.06,10),emberFinish);embers.position.y=.04;embers.name='forest-embers';embers.userData.dynamic=true;camp.add(embers);
- const flames=[['#ffb347',.22,.75,0,0],['#ff7a26',.17,.55,.09,.05],['#ffd36b',.12,.45,-.08,-.04]].map(([color,radius,height,x,z],i)=>{
-  const finish=new T.MeshBasicMaterial({color,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.9,fog:false});finish.userData.keepsLight=true;
-  const flame=new T.Mesh(new T.ConeGeometry(radius,height,7,1,true),finish);flame.geometry.translate(0,height/2,0);flame.position.set(x,.06,z);flame.name=`forest-flame-${i}`;flame.userData.dynamic=true;flame.visible=false;camp.add(flame);return flame;});
- obstacles.push({x:fire.x,z:fire.z,radius:.75,low:true});
- const FIRE=new T.Vector3(fire.x,fireY+.6,fire.z);
- return {navigation:{minX:-11,maxX:7,minZ:-8.5,maxZ:8.5,obstacles},groundHeight:forestGroundHeight,
-  interactions:[{id:'archery',position:new T.Vector3(stump.x,stumpY+.5,stump.z),radius:1.9}],game:'archery',
+ put('forest-river',creekGeometry(rocks,software?{rows:200,across:8}:{}),createCreekMaterial(materials),1);
+ const falls=models.get('falls')?.water;if(falls)put('forest-falls',falls,createFallsMaterial(materials),2);
+ root.add(createSpray(materials,POOL_LEVEL),createSunbeams(materials));
+ // The archery bow rests on the stump (see game-archery.js).
+ const stumpY=groundHeight(STUMP_AT.x,STUMP_AT.z),bowRest=new T.Mesh(new T.TorusGeometry(.42,.022,5,14,1.9),new T.MeshLambertMaterial({color:'#8a5a2e'}));
+ bowRest.rotation.set(-Math.PI/2,0,.4);bowRest.position.set(STUMP_AT.x-.05,stumpY+.5,STUMP_AT.z);bowRest.name='archery-bow-rest';bowRest.userData.dynamic=true;root.add(bowRest);
+ const fire=createFire(),fireY=groundHeight(CAMPFIRE.x,CAMPFIRE.z);fire.group.position.set(CAMPFIRE.x,fireY,CAMPFIRE.z);root.add(fire.group);
+ const FIRE=new T.Vector3(CAMPFIRE.x,fireY+.75,CAMPFIRE.z);
+ return {navigation:{...BOUNDS,obstacles:forestObstacles(items),inside:walkable},groundHeight:walkHeight,
+  interactions:[{id:'archery',position:new T.Vector3(STUMP_AT.x,stumpY+.5,STUMP_AT.z),radius:1.9}],game:'archery',
   // Night: moonlit blue, the sky deepens and the campfire lights the clearing.
   night:{
-   look:{sky:.2,skyColor:'#3d4c78',ground:'#0b100e',sun:'#8ea6ff',key:.5,fill:.06,rim:.35,exposure:1.15,fog:'#0a1220'},
-   tint:'#15203a',emissive:.2,sky:'#0e1730',
-   glow:{position:FIRE,color:'#ffb070',range:7.5},
-   lights:[{position:FIRE,color:'#ff8a3a',distance:16,intensity:(n,t)=>n*(16+3*Math.sin(t*13)+2*Math.sin(t*7.3+1))}],
+   look:{sky:.95,skyColor:'#5f7cb4',ground:'#16241f',sun:'#9ab4ff',key:1.15,fill:.12,rim:.6,exposure:1.15,fog:'#12242f'},
+   tint:'#6f8bc0',emissive:.2,sky:'#1d3346',
+   glow:{position:FIRE,color:'#ffb070',range:12},
+   lights:[{position:FIRE,color:'#ff8a3a',distance:17,intensity:(n,t)=>(3+15*n)*(1+.12*Math.sin(t*13)+.09*Math.sin(t*7.3+1)+.05*Math.sin(t*23))}],
   },
-  setNight(n,t){
-   const lit=Math.max(0,(n-.25)/.75),live=root.getObjectByName('forest-embers');
-   if(live)live.material.emissiveIntensity=lit*(1.6+.4*Math.sin(t*5));
-   flames.forEach((flame,i)=>{const mesh=root.getObjectByName(`forest-flame-${i}`);if(!mesh)return;mesh.visible=lit>.01;
-    const flicker=1+.18*Math.sin(t*(11+i*3)+i)+.1*Math.sin(t*(23+i*5));mesh.scale.set(lit*(1-.08*Math.sin(t*9+i)),lit*flicker,lit);mesh.rotation.y=t*(.8+i*.3);});
-  },
-  tick(t){water.userData.waterTime.value=t;grass.tick(t);}};
+  setNight(n){uniforms.uForestNight.value=n;fire.setNight(n);},
+  // Before every draw: which plants this camera sees, from where it stands.
+  view(camera){planting.update(camera);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);},
+  tick(t){uniforms.uForestTime.value=t;fire.tick(t);},dispose(){materials.dispose();}};
 }
