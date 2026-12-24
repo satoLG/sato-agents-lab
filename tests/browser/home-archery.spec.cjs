@@ -15,7 +15,7 @@ async function setup(page,{claim,range=true}={}){
  await page.route('**/api/games/archery/leaderboard*',route=>route.fulfill({json:{game:'archery',entries:api.scores.length?[{rank:1,name:'Robô Azul',score:api.scores[0].score}]:[]}}));
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
-  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig.root.position.toArray();},place(x,z){rig.root.position.set(x,0,z);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},get bow(){return !!rig.root.getObjectByName('archery-bow');}};`;
+  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig.root.position.toArray();},place(x,z){rig.root.position.set(x*2,0,z*2);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},get bow(){return !!rig.root.getObjectByName('archery-bow');}};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="forest"]').check();
@@ -75,7 +75,7 @@ test('play from the forest: aim, draw, hit, then the score shows and the playabl
  expect(api.scores).toEqual([]);expect(api.claims).toEqual([]);
  await expect(page.locator('#home')).not.toHaveAttribute('data-game',/./);await expect(page.locator('#home-interact')).toBeVisible();
  expect(await page.evaluate(()=>__gameQA.game)).toBe(null);
- const [x,,z]=await page.evaluate(()=>__gameQA.rig);expect(Math.hypot(x+2.7,z-2.8)).toBeLessThan(1.5);
+ const [x,,z]=await page.evaluate(()=>__gameQA.rig);expect(Math.hypot(x/2+2.7,z/2-2.8)).toBeLessThan(1.5);
  expect(errors).toEqual([]);
 });
 

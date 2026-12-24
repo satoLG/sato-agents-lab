@@ -8,7 +8,7 @@ async function setup(page,scenario='lab'){
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
   const sample=`window.__homeSample={position:rig.root.position.toArray(),heading:rig.root.rotation.y,camera:camera.position.toArray(),eye:[rig.face.gaze.x,rig.face.gaze.y],head:rig.head.rotation.toArray(),scenario:currentScenario,active:navigation.active,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,center:rig.root.localToWorld(new T.Vector3(0,1.2,0)).project(camera).toArray(),fov:camera.fov};`;
-  const helpers=`window.__homeQA={place(x,z){rig.root.position.set(x,0,z);},occluded(){
+  const helpers=`window.__homeQA={place(x,z){rig.root.position.set(x*2,0,z*2);},occluded(){
    const set=sets.get(currentScenario),ray=new T.Raycaster();
    return [-.3,0,.3].some(x=>{const end=rig.root.localToWorld(new T.Vector3(x,1.2,0)),direction=end.clone().sub(camera.position);ray.set(camera.position,direction.clone().normalize());ray.far=direction.length()-.3;return ray.intersectObject(set.root,true).length>0;});
   }};`;
@@ -38,11 +38,11 @@ test('play, movement, orbit, wall collision and a front view at the stopped loca
  const before=await sample(page);await hold(page,'w',2400);const moved=await sample(page);expect(Math.hypot(moved.position[0]-before.position[0],moved.position[2]-before.position[2])).toBeGreaterThan(.6);
  await drag(page,1100,400,-350,70);await page.waitForTimeout(700);const orbited=await sample(page);expect(Math.hypot(orbited.camera[0]-moved.camera[0],orbited.camera[2]-moved.camera[2])).toBeGreaterThan(2);
 
- await hold(page,'s',6500);const boundary=await sample(page);expect(Math.abs(boundary.position[0])).toBeLessThan(8.2);expect(Math.abs(boundary.position[2])).toBeLessThan(9.2);
+ await hold(page,'s',6500);const boundary=await sample(page);expect(Math.abs(boundary.position[0])).toBeLessThan(17);expect(Math.abs(boundary.position[2])).toBeLessThan(19);
  await page.keyboard.press('Escape');await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','false');await expect(page.locator('#home-form')).toBeVisible();await page.waitForTimeout(1700);const stopped=await sample(page);
  expect(stopped.position[0]).toBeCloseTo(boundary.position[0],2);expect(stopped.position[2]).toBeCloseTo(boundary.position[2],2);
  const dx=stopped.camera[0]-stopped.position[0],dz=stopped.camera[2]-stopped.position[2];expect((Math.sin(stopped.heading)*dx+Math.cos(stopped.heading)*dz)/Math.hypot(dx,dz)).toBeGreaterThan(.95);expect(await page.evaluate(()=>__homeQA.occluded())).toBe(false);
- expect(stopped.camera[0]).toBeGreaterThan(-8.8);expect(stopped.camera[0]).toBeLessThan(8.8);expect(Math.abs(stopped.camera[2])).toBeLessThan(9.8);
+ expect(Math.abs(stopped.camera[0])).toBeLessThan(17.6);expect(Math.abs(stopped.camera[2])).toBeLessThan(19.6);
  expect(Math.abs(stopped.center[0])).toBeLessThan(.5);expect(Math.abs(stopped.center[1])).toBeLessThan(.85);expect(errors).toEqual([]);
 });
 
@@ -58,7 +58,7 @@ test('front view stays visible beside walls and laboratory equipment',async({pag
 
 test('forest works all around, stops at shore/hedges and returns to the robot',async({page},info)=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'forest');await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();
- await hold(page,'d',5000);let pos=(await sample(page)).position;expect(pos[0]).toBeLessThan(7.8);expect(pos[0]).toBeGreaterThan(-10.4);
+ await hold(page,'d',5000);let pos=(await sample(page)).position;expect(pos[0]).toBeLessThan(15.6);expect(pos[0]).toBeGreaterThan(-20.8);
  for(let i=0;i<4;i++){await drag(page,1100,400,-262,0);await page.waitForTimeout(500);const view=await sample(page);expect(Math.hypot(view.camera[0]-view.position[0],view.camera[1]-view.position[1]-1.15,view.camera[2]-view.position[2])).toBeGreaterThan(1.5);expect(Math.abs(view.center[0])).toBeLessThan(.5);expect(Math.abs(view.center[1])).toBeLessThan(.85);}
  await page.getByRole('button',{name:'Parar exploração',exact:true}).click();await page.waitForTimeout(1700);const stopped=await sample(page);expect(stopped.position[0]).toBeCloseTo(pos[0],2);
  await scenario(page,'Padrão','black');await expect(page.locator('#home-explore')).toBeHidden();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);
@@ -93,7 +93,7 @@ test('the bedroom is explorable and offers the computer within reach',async({pag
  await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toBeVisible();await expect(interact).toContainText('Ligar o computador');
  await page.evaluate(()=>__homeQA.place(-2,4));await expect(interact).toBeHidden();
  // Walls and furniture stop the robot inside the room.
- await hold(page,'a',4000);const left=await sample(page);expect(left.position[0]).toBeGreaterThan(-6);
+ await hold(page,'a',4000);const left=await sample(page);expect(left.position[0]).toBeGreaterThan(-12);
  // E at the computer: the gamepad becomes the X in the corner and the story
  // starts straight away. Leaving the game goes back to the playable mode, not
  // the chat; only pause ends that.

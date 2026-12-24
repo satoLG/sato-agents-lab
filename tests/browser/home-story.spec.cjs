@@ -12,7 +12,7 @@ async function setup(page){
  await page.route('**/api/games/*/leaderboard*',route=>route.fulfill({json:{entries:[]}}));
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
-  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x,0,z);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},};`;
+  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x*2,0,z*2);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
@@ -72,7 +72,7 @@ test('the 8-bit screen boots, types the story and branches to a ranked ending',a
  await qa(page,()=>__gameQA.game.qa.skip());await qa(page,()=>__gameQA.game.qa.skip());
  expect((await story(page)).found).toEqual([1,2]);
  // The 3D robot stands beside the desk; the story is drawn on the computer's own screen.
- const robot=await qa(page,()=>__gameQA.rig.root.position.toArray());expect(robot[0]).toBeCloseTo(2.05,1);expect(robot[2]).toBeCloseTo(-1.55,1);
+ const robot=await qa(page,()=>__gameQA.rig.root.position.toArray());expect(robot[0]).toBeCloseTo(4.7,1);expect(robot[2]).toBeCloseTo(-3.05,1);
  await page.locator('#game-quit').click();await expect(page.locator('.story-screen')).toHaveCount(0);await expect(page.locator('#game-layer')).toBeHidden();
  expect(errors).toEqual([]);
 });

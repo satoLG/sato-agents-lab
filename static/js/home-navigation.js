@@ -32,8 +32,8 @@ function cameraArea(area){
 }
 // Exploring, the wheel and a two-finger pinch move the camera in and out.
 // Play starts pulled back, so the robot is seen whole with room around it.
-export const ZOOM={start:7.4,min:2.6,max:10};
-const PITCH=.34;
+export const ZOOM={start:9.6,min:2.6,max:15};
+const PITCH=.34,PACE=3.6;
 
 export function createHomeNavigation(container,rig,camera,{getEnvironment,onChange}){
  const home=container.closest('#home'),stick=document.getElementById('home-joystick'),knob=stick.firstElementChild;
@@ -110,7 +110,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    const area=environment.navigation,view=area.room?.(rig.root.position.x,rig.root.position.z)||cameraArea(area),a=controls()?axis.x+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')):0;
    const b=controls()?axis.y+Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')):0;
    const magnitude=Math.min(1,Math.hypot(a,b)),normal=Math.max(1,Math.hypot(a,b));
-   const dx=(Math.cos(yaw)*a-Math.sin(yaw)*b)/normal*2.5*dt,dz=(-Math.sin(yaw)*a-Math.cos(yaw)*b)/normal*2.5*dt;
+   const dx=(Math.cos(yaw)*a-Math.sin(yaw)*b)/normal*PACE*dt,dz=(-Math.sin(yaw)*a-Math.cos(yaw)*b)/normal*PACE*dt;
    const oldX=rig.root.position.x,oldZ=rig.root.position.z;
    if(allowedPosition(oldX+dx,oldZ,area,.9))rig.root.position.x+=dx;
    if(allowedPosition(rig.root.position.x,oldZ+dz,area,.9))rig.root.position.z+=dz;

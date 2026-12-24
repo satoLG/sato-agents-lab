@@ -56,11 +56,11 @@ export function createCreekMaterial({uniforms,shared}){
    vec2 stir=vec2(0.);float line=0.;
    for(int i=0;i<${RIPPLES};i++){
     vec4 drop=uRipples[i];float age=t-drop.z;if(drop.w<=0.||age<0.||age>2.8)continue;
-    vec2 from=vForest.xz-drop.xy;float d=length(from)+.03*sin(atan(from.y,from.x)*6.+drop.z*9.);if(d>3.6)continue;
-    float off=d-.34-age*1.02,fade=drop.w*pow(1.-age/2.8,1.6);
+    vec2 from=vForest.xz-drop.xy;float d=length(from)+.03*sin(atan(from.y,from.x)*6.+drop.z*9.);if(d>2.4)continue;
+    float off=d-.18-age*.72,fade=drop.w*pow(1.-age/2.8,1.6);
     stir+=from/max(d,.05)*sin(off*15.)*exp(-off*off*22.)*fade;line=max(line,smoothstep(.05,.015,abs(off))*fade);line=max(line,smoothstep(.035,.01,abs(off+.24))*fade*.5);
    }
-   tilt+=stir*.8;float under=smoothstep(.8,.15,length(vForest.xz-uFloating.xy))*uFloating.z;
+   tilt+=stir*.8;float under=smoothstep(.42,.08,length(vForest.xz-uFloating.xy))*uFloating.z;
    vec3 n=normalize(vec3(tilt.x,1.,tilt.y)),eye=normalize(cameraLocal-vForest),mirror=reflect(-eye,n);
    float fresnel=.05+.95*pow(1.-max(0.,dot(eye,n)),4.);
    // What it mirrors: leaves with light between them, brighter overhead.
@@ -79,6 +79,8 @@ export function createCreekMaterial({uniforms,shared}){
    float collar=1.-smoothstep(.0,.045,abs(vEdges.y-.05-.05*froth+.02*sin(t*2.+vForest.x*9.))-.02);
    collar*=step(.33,froth);
    float streak=smoothstep(.54,.6,wave(vec2(vFlow.x*3.1+1.3*a,vFlow.y*.7+t*1.7))*.42+wave(vec2(vFlow.x*8.3+.9*b+5.,vFlow.y*1.1+t*2.2))*.32+lace*.3)*smoothstep(.12,.6,rapid);
+   // White water up close is lace, not a sheet.
+   streak*=.12+.88*smoothstep(.4,.6,froth*.4+wave(vForest.xz*14.+vec2(a*3.,t*2.1))*.6);
    float boil=smoothstep(.46,.6,froth*.5+lace*.35+.86-fall*.4)*pool;
    float ring=smoothstep(.72,.8,sin(fall*4.6-t*3.4+froth*1.6)*.5+.5)*smoothstep(3.4,1.2,fall)*step(.42,lace)*pool;
    float foam=clamp(max(line*.6,max(max(bank*.5*step(.3,lace+froth*.5),collar*.7),max(streak*.9,max(boil,ring*.6)))),0.,1.);
@@ -87,19 +89,19 @@ export function createCreekMaterial({uniforms,shared}){
    // The sheet ends where it meets the ground, softly.
    diffuseColor.a*=smoothstep(-.02,.035,vDepth);`);
  };
- material.customProgramCacheKey=()=>'forest-creek-v2';return material;
+ material.customProgramCacheKey=()=>'forest-creek-v3';return material;
 }
 
 // Rings on the water under the robot: the last few places it stirred, kept in
-// the creek's own uniforms. Moving it leaves one every half a metre, still it
+// the creek's own uniforms. Moving it leaves one every 40 cm, still it
 // bobs and sends one out now and then.
 export function createRipples({uniforms}){
  const drops=uniforms.uRipples.value,last={x:1e9,z:1e9,t:-9};let next=0;
  return {visit({x,z},t){
   const wet=z>CREEK.end-.6&&shoreDistance(x,z)<0;uniforms.uFloating.value.set(x,z,wet?1:0);
   if(!wet||t<=0){last.t=-9;last.x=1e9;return;}
-  const moved=Math.hypot(x-last.x,z-last.z);if(moved<.5&&t-last.t<1.25&&t>=last.t)return;
-  drops[next].set(x,z,t,moved<.5?.55:1);next=(next+1)%RIPPLES;last.x=x;last.z=z;last.t=t;
+  const moved=Math.hypot(x-last.x,z-last.z);if(moved<.4&&t-last.t<1.25&&t>=last.t)return;
+  drops[next].set(x,z,t,moved<.4?.55:1);next=(next+1)%RIPPLES;last.x=x;last.z=z;last.t=t;
  }};
 }
 export const rippleUniforms=()=>({uRipples:{value:Array.from({length:RIPPLES},()=>new T.Vector4(0,0,0,0))},uFloating:{value:new T.Vector3()}});
@@ -175,7 +177,7 @@ export function createSpray({uniforms,shared},level,light=false){
    }else{float up=2.+seed.z*1.7;size=.02+.02*seed.x;transformed+=vec3(side*1.7+side*life*.7,up*life-3.4*life*life,.15+life*(.8+seed.x*1.3));}
    vForest=transformed;vMist=vec3(transformed.y+uv.y*size-${level.toFixed(3)},seed.x*17.+seed.y*5.,size);`).replace('#include <project_vertex>',`
    vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
-   mvPosition.xy+=uv*vMist.z;gl_Position=projectionMatrix*mvPosition;`);
+   mvPosition.xy+=uv*vMist.z*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*mvPosition;`);
   shader.fragmentShader=`varying vec2 vPuff;varying vec3 vMist;varying float vLife,vKind;${shared}${noise}\n${shader.fragmentShader}`.replace('#include <color_fragment>',`
    float r=length(vPuff);
    vec2 q=vPuff*1.5+vMist.y+vec2(0.,-uForestTime*.12);float cloud=wave(q)*.55+wave(q*2.3+3.)*.3+wave(q*4.9+7.)*.15;
@@ -185,7 +187,7 @@ export function createSpray({uniforms,shared},level,light=false){
    vec3 tone=mix(vec3(.72,.85,.87),vec3(.98,1.,.99),clamp(.45+.4*vPuff.y+.5*(cloud-.4),0.,1.));
    diffuseColor=vec4(tone*mix(vec3(1.),vec3(.16,.23,.34),uForestNight),mix(drop,puff,vKind));`);
  };
- material.customProgramCacheKey=()=>'forest-spray-v3';
+ material.customProgramCacheKey=()=>'forest-spray-v4';
  const mesh=new T.Mesh(geometry,material);mesh.name='falls-spray';mesh.userData.dynamic=true;mesh.renderOrder=3;return mesh;
 }
 export const POOL_LEVEL=creekAt(POOL.z).level;

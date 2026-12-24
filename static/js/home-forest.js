@@ -134,7 +134,7 @@ const LEAFY={shrub:.62,'shrub-tall':.7,philodendron:.75,heliconia:.7,fern:.6,tre
 function foliage(items){
  const cells=new Map(),key=(x,z)=>`${Math.floor(x/2)}:${Math.floor(z/2)}`;
  for(const p of items)if(LEAFY[p.kind]){const k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);}
- return (x,z)=>{let most=0;for(const i of [-2,0,2])for(const j of [-2,0,2])for(const p of cells.get(key(x+i,z+j))||[])most=Math.max(most,Math.min(1,(.75+LEAFY[p.kind]*p.size-Math.hypot(p.x-x,p.z-z))/.5));return Math.max(0,most);};
+ return (x,z)=>{let most=0;for(const i of [-2,0,2])for(const j of [-2,0,2])for(const p of cells.get(key(x+i,z+j))||[])most=Math.max(most,Math.min(1,(.4+LEAFY[p.kind]*p.size-Math.hypot(p.x-x,p.z-z))/.5));return Math.max(0,most);};
 }
 
 export async function createHomeForest(root,art){

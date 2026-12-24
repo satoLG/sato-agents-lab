@@ -27,7 +27,7 @@ export function createFire(){
    shader.vertexShader=`uniform float uFireTime;${attributes}${varyings}\n${shader.vertexShader}`.replace('#include <begin_vertex>',vertex);
    shader.fragmentShader=`uniform float uFireTime,uFireNight;${varyings}${noise}\n${shader.fragmentShader}`.replace('#include <color_fragment>',fragment);
   };
-  material.customProgramCacheKey=()=>`forest-${name}-v1`;
+  material.customProgramCacheKey=()=>`forest-${name}-v2`;
   const mesh=new T.Mesh(geometry,material);mesh.name=`forest-${name}`;mesh.userData.dynamic=true;mesh.renderOrder=order;group.add(mesh);return mesh;
  }
  // Embers: a glowing disc that breathes, seen between the logs.
@@ -42,14 +42,14 @@ export function createFire(){
  // A round glow behind it all, faint by day.
  const halo=card();halo.instanceCount=1;halo.setAttribute('sheet',new T.InstancedBufferAttribute(new Float32Array([0]),1));
  layer('glow',halo,3,{additive:true,varyings:'varying vec2 vFlame;',vertex:`vFlame=vec2(uv.x,uv.y*2.-1.);${facing}
-  vec3 transformed=transpose(mat3(modelMatrix))*(across*position.x*1.9+vec3(0.,position.y*3.8-1.3,0.)-ahead*.2);`,fragment:`
+  vec3 transformed=transpose(mat3(modelMatrix)/length(modelMatrix[0].xyz))*(across*position.x*1.9+vec3(0.,position.y*3.8-1.3,0.)-ahead*.2);`,fragment:`
   float r=length(vFlame),beat=.86+.08*sin(uFireTime*9.)+.06*sin(uFireTime*13.7+1.);
   diffuseColor=vec4(vec3(1.,.5,.16)*pow(max(0.,1.-r),2.2)*mix(.16,.62,uFireNight)*beat,1.);`});
 
  // Flames. Each sheet: half width, height, how far it stands off, its moment.
  const flames=card();flames.setAttribute('sheet',new T.InstancedBufferAttribute(new Float32Array([.56,1.5,-.12,1, .5,1.32,.1,0]),4));flames.instanceCount=2;
  layer('flames',flames,4,{attributes:'attribute vec4 sheet;',varyings:'varying vec2 vFlame;varying float vMoment;',vertex:`vFlame=uv;vMoment=sheet.w;${facing}
-  vec3 transformed=transpose(mat3(modelMatrix))*(across*position.x*sheet.x*1.6+vec3(0.,.03+position.y*sheet.y,0.)+ahead*sheet.z);`,fragment:`
+  vec3 transformed=transpose(mat3(modelMatrix)/length(modelMatrix[0].xyz))*(across*position.x*sheet.x*1.6+vec3(0.,.03+position.y*sheet.y,0.)+ahead*sheet.z);`,fragment:`
   float t=uFireTime+vMoment*9.3,x=vFlame.x*1.6,y=vFlame.y,back=vMoment;
   // The whole fire leans and swells; its tips whip more than its foot.
   x+=y*y*(.34*sin(t*1.7)+.2*sin(t*3.1+1.3))+y*.12*sin(t*5.3-y*6.);
@@ -82,7 +82,7 @@ export function createFire(){
   float turn=seed.z*6.28+life*(3.+4.*seed.w),out1=.1+.3*seed.x+.35*life;
   vec3 spot=vec3(cos(turn)*out1+.25*sin(uFireTime*.7+seed.w*6.)*life,.25+life*(1.5+1.5*seed.w),sin(turn)*out1);
   float s=.016*(1.-life*.6)*(.7+.6*seed.z);
-  vec3 transformed=spot+transpose(mat3(modelMatrix))*(across*position.x*s+vec3(0.,(position.y*2.-1.)*s*1.5,0.));`,fragment:`
+  vec3 transformed=spot+transpose(mat3(modelMatrix)/length(modelMatrix[0].xyz))*(across*position.x*s+vec3(0.,(position.y*2.-1.)*s*1.5,0.));`,fragment:`
   float on=smoothstep(1.,.4,length(vFlame))*smoothstep(1.,.7,vLife)*smoothstep(0.,.06,vLife)*(.65+.35*sin(uFireTime*21.+vLife*50.));
   diffuseColor=vec4(mix(vec3(1.,.72,.25),vec3(1.,.28,.05),vLife)*on*mix(.75,1.3,uFireNight),1.);`});
  return {group,tick(t){uniforms.uFireTime.value=t;},setNight(n){uniforms.uFireNight.value=n;}};

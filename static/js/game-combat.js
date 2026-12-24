@@ -247,7 +247,9 @@ export function createCombatGame({world,camera,rig,art,area,layer,entry=null,red
  function spawnPoint(){
   const p=new T.Vector3();
   for(let i=0;i<30;i++){
-   p.set(T.MathUtils.lerp(bounds.minX+.6,bounds.maxX-.6,Math.random()),0,T.MathUtils.lerp(bounds.minZ+.6,bounds.maxZ-.6,Math.random()));
+   // The chamber is wide for a small robot: they come down within sight of it.
+   const near=(at,from,to)=>T.MathUtils.lerp(Math.max(from,at-8),Math.min(to,at+8),Math.random());
+   p.set(near(player.pos.x,bounds.minX+.6,bounds.maxX-.6),0,near(player.pos.z,bounds.minZ+.6,bounds.maxZ-.6));
    if(p.distanceTo(player.pos)<4.5)continue;if(obstacles.some(o=>Math.hypot(p.x-o.x,p.z-o.z)<o.radius+1))continue;
    if(enemies.some(e=>e.state!=='idle'&&e.pos.distanceTo(p)<1.5))continue;return p;
   }

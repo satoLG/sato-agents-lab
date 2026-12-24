@@ -4,6 +4,7 @@ import {batchStatic} from './lab-batch.js';
 import {pixelateTextures} from './retro-textures.js';
 import {addSeeThrough} from './see-through.js';
 import {addNight} from './scene-night.js';
+import {SCENE_SCALE,inWorld,navigationInWorld} from './scene-scale.js';
 
 // Small cube faces form a real skybox, with a continuous horizon on every side.
 function createSkybox(kind){
@@ -48,11 +49,14 @@ export async function createMiniEnvironment(kind,art){
  // around the companion can be added to them in place.
  addNight(root);addSeeThrough(root);
  const skybox=createSkybox(kind);
+ // Built in the scenario's own metres, shown around a robot half that size.
+ root.scale.setScalar(SCENE_SCALE);skybox.scale.setScalar(SCENE_SCALE);const ground=nature?.groundHeight;
  // The sky darkens toward its night tint as the theme turns dark; the
  // crossing's own level multiplies it.
  const skyNight=new T.Color(nature?.night?.sky||'#ffffff'),skyTint=new T.Color(1,1,1);let level=0;
  const paintSky=()=>skybox.material.forEach(material=>material.color.copy(skyTint).multiplyScalar(level));
- return {root,skybox,navigation:nature?.navigation,groundHeight:nature?.groundHeight,interactions:nature?.interactions||[],game:nature?.game||null,
+ return {root,skybox,navigation:navigationInWorld(nature?.navigation),groundHeight:ground&&((x,z)=>ground(x/SCENE_SCALE,z/SCENE_SCALE)*SCENE_SCALE),
+  interactions:(nature?.interactions||[]).map(({position,radius,...item})=>({...item,position:position.clone().multiplyScalar(SCENE_SCALE),radius:inWorld(radius)})),game:nature?.game||null,
   setPixelScale(scale,width,height){nature?.setPixelScale?.(scale,width,height);},
   highlight(id){nature?.highlight?.(id);},view(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},visit(position){nature?.visit?.(position);},hearing(camera){return nature?.hearing?.(camera)||null;},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
   night:nature?.night||null,

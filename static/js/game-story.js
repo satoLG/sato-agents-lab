@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
-import {CRT,PADS} from './home-room.js';
+import {CRT as SCREEN_AT,PADS as BUTTONS_AT} from './home-room.js';
+import {SCENE_SCALE as S,inWorld} from './scene-scale.js';
 import {getLang} from './i18n.js';
 import {STORY,ENDINGS,START,wrap} from './story-script.js';
 import {applyTrack,beat,glide,smooth,snapshot,viewFrom} from './game-cutscene.js';
@@ -17,7 +18,9 @@ export const SCREEN={width:256,height:192,scene:112};
 export const PALETTE=['#000000','#0000d7','#d70000','#d700d7','#00d700','#00d7d7','#d7d700','#d7d7d7','#000000','#0000ff','#ff0000','#ff00ff','#00ff00','#00ffff','#ffff00','#ffffff'];
 const K=0,B=1,R=2,M=3,G=4,C=5,Y=6,Wn=7,BB=9,BR=10,BM=11,BG=12,BC=13,BY=14,BW=15;
 const W=SCREEN.width,H=SCREEN.height,SH=SCREEN.scene,CHOICE_SECONDS=10,TYPE_RATE=45,STORE='sato-story-endings',TIMER_STORE='sato-story-timer';
-const STAND=new T.Vector3(2.05,0,-1.55),DESK_YAW=Math.atan2(CRT.x-STAND.x,CRT.z-STAND.z),FRAME={w:288,h:216,x:16,y:12};
+// The desk is taller than the robot: it floats up beside it to reach the buttons.
+const CRT=inWorld(SCREEN_AT),PADS=inWorld(BUTTONS_AT),LIFT=1.5;
+const STAND=new T.Vector3(4.7,0,-3.05),DESK_YAW=Math.atan2(CRT.x-STAND.x,CRT.z-STAND.z),FRAME={w:288,h:216,x:16,y:12};
 
 // 5x7 capitals; accents are drawn as separate marks above (or below) them.
 const GLYPHS={
@@ -326,13 +329,13 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
  // The camera leaves the exploration view and zooms in on the computer: the
  // screen and the button box fill the frame, the robot stands beside the desk
  // and turns to the camera when it talks to whoever is on the other side.
- const cameraAt=new T.Vector3(),lookAt=new T.Vector3(CRT.x,1.27,CRT.z),fromAt=camera.position.clone(),fromLook=new T.Vector3(),view=new T.Vector3(),point=new T.Vector3();
+ const cameraAt=new T.Vector3(),lookAt=new T.Vector3(CRT.x,1.27*S,CRT.z),fromAt=camera.position.clone(),fromLook=new T.Vector3(),view=new T.Vector3(),point=new T.Vector3();
  camera.getWorldDirection(fromLook);fromLook.multiplyScalar(4).add(fromAt);
  let size={w:1,h:1};
  function frame(w,h){
   size={w,h};const aspect=w/h,wide=aspect>1.2;camera.clearViewOffset();camera.fov=wide?40:56;camera.aspect=aspect;camera.updateProjectionMatrix();
   // Wide screens fit the whole computer; tall ones fit the screen across.
-  const half=Math.tan(T.MathUtils.degToRad(camera.fov/2)),distance=Math.max(.6/half,(aspect>=1?.63:.44)/(half*aspect));
+  const half=Math.tan(T.MathUtils.degToRad(camera.fov/2)),distance=Math.max(.6/half,(aspect>=1?.63:.44)/(half*aspect))*S;
   cameraAt.set(0,.2,1).normalize().multiplyScalar(distance).add(lookAt);
   cutSize.width=w;cutSize.height=h;gameView=viewFrom(cameraAt,lookAt,camera.fov);if(cut?.kind==='intro')cut.keys.at(-1)[1]=gameView;
   place();
@@ -341,7 +344,7 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
   if(cut){if(cut.keys.at(-1)[1])applyTrack(camera,cut.keys,cut.time,cutSize);return;}
   const t=reduced()?1:T.MathUtils.smoothstep(zoom,0,1);
   camera.position.lerpVectors(fromAt,cameraAt,t);view.lerpVectors(fromLook,lookAt,t);
-  if(time<shakeUntil){camera.position.x+=(Math.random()-.5)*.03;camera.position.y+=(Math.random()-.5)*.03;}
+  if(time<shakeUntil){camera.position.x+=(Math.random()-.5)*.03*S;camera.position.y+=(Math.random()-.5)*.03*S;}
   camera.lookAt(view);camera.updateMatrixWorld(true);
  }
  // The transparent buttons follow their 3D places on screen.
@@ -363,17 +366,18 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
  // pulls back while the robot turns round. The scene owns the way home.
  const drive={speed:0},cutSize={width:1,height:1},toScreen=new T.Vector3(CRT.x-STAND.x,0,CRT.z-STAND.z).normalize(),across=new T.Vector3(-toScreen.z,0,toScreen.x);
  let gameView=null,cut=null,startQueued=false;
- function shoulderShot(back,up,side){const position=STAND.clone().addScaledVector(toScreen,-back).addScaledVector(across,side);position.y=up;return viewFrom(position,new T.Vector3(CRT.x,1.15,CRT.z),50);}
+ function shoulderShot(back,up,side){const position=STAND.clone().addScaledVector(toScreen,-back).addScaledVector(across,side);position.y=up;return viewFrom(position,new T.Vector3(CRT.x,1.15*S,CRT.z),50);}
  if(entry&&!reduced()){
   cut={kind:'intro',time:0,duration:3,from:new T.Vector3(entry.robot.x,0,entry.robot.z),yaw:entry.robot.yaw,pressed:false,
-   keys:[[0,{...entry.view}],[1.2,shoulderShot(1.75,1.75,-.5)],[1.65,shoulderShot(1.4,1.6,-.42)],[3,null]]};
+   keys:[[0,{...entry.view}],[1.2,shoulderShot(3.1,4,-2.1)],[1.65,shoulderShot(2.7,3.8,-1.8)],[3,null]]};
   layer.dataset.cutscene='true';
  }
  function playIntro(dt){
   const c=cut;if(!c.keys.at(-1)[1])return;const t=c.time+=dt;
   if(t<1.2){drive.speed=glide(rig,c.from,STAND,beat(t,0,1.2),{startYaw:c.yaw,endYaw:DESK_YAW,duration:1.2});yaw=rig.root.rotation.y;}
   else{drive.speed=0;rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;}
-  if(t>=1.15&&t<1.75)rig.setArms('right',{spot:new T.Vector3(.2,-.2,1),shape:.2,aim:'out',reach:1.15+.25*smooth(beat(t,1.15,1.45))});
+  rig.root.position.y+=LIFT*smooth(beat(t,.55,1.25));
+  if(t>=1.15&&t<1.75)rig.setArms('right',{spot:new T.Vector3(.2,-.2,1),shape:.2,aim:'out',reach:1.15+.95*smooth(beat(t,1.15,1.45))});
   if(!c.pressed&&t>=1.45){c.pressed=true;pressed[0]=.22;sound('click');if(startQueued){startQueued=false;boot();}}
   if(c.pressed&&t>=1.75&&t-dt<1.75)rig.gesture('sides');
   if(t>=c.duration){cut=null;zoom=1;drive.speed=0;delete layer.dataset.cutscene;if(startQueued){startQueued=false;boot();}}
@@ -381,7 +385,7 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
  function leave(){
   if(reduced()||phase==='idle')return 0;
   clearMenu();setPhase('leaving');live.textContent='';
-  const end=shoulderShot(2.4,1.9,-.7);cut={kind:'outro',time:0,duration:1.8,turnTo:Math.atan2(end.position.x-STAND.x,end.position.z-STAND.z),keys:[[0,snapshot(camera)],[.35,snapshot(camera)],[1.7,end]]};
+  const end=shoulderShot(4.4,3.2,-1.2);cut={kind:'outro',time:0,duration:1.8,turnTo:Math.atan2(end.position.x-STAND.x,end.position.z-STAND.z),keys:[[0,snapshot(camera)],[.35,snapshot(camera)],[1.7,end]]};
   sound('out');return cut.duration;
  }
  function powerOff(t){
@@ -392,7 +396,7 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
  }
  function playOutro(dt){
   const c=cut,t=c.time+=dt;
-  rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;
+  rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;rig.root.position.y+=LIFT*(1-smooth(beat(t,.7,1.7)));
   const turn=smooth(beat(t,.55,1.4));rig.root.rotation.y=yaw+Math.atan2(Math.sin(c.turnTo-yaw),Math.cos(c.turnTo-yaw))*turn;
   if(t>=1.1&&t-dt<1.1)rig.face.mood('happy',1.2);
   powerOff(t);place();
@@ -400,7 +404,7 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
  function update(dt){
   dt=Math.min(dt,.1);time+=dt;
   if(cut?.kind==='outro'){playOutro(dt);return;}
-  rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;
+  rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;if(!cut)rig.root.position.y+=LIFT;
   const faceCamera=phase==='node'&&node.look,target=faceCamera?Math.atan2(cameraAt.x-STAND.x,cameraAt.z-STAND.z):DESK_YAW;
   yaw+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*Math.min(1,dt*4);rig.root.rotation.y=yaw;
   if(phase==='boot'){
