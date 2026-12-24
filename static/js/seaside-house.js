@@ -48,6 +48,8 @@ export async function loadHouse({small=false,software=false}={}){
  };
  // The line: every shape once more, inside out and a hair larger.
  const ink=new T.MeshBasicMaterial({color:'#2c1a12',side:T.BackSide,toneMapped:false});ink.userData.keepsLight=true;
+ // The window around the robot takes the line first, or its inside would show.
+ ink.userData.holeScale=1.5;
  ink.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
   shader.vertexShader=`uniform vec2 uPixel;\n${shader.vertexShader}`.replace('#include <project_vertex>',`#include <project_vertex>
