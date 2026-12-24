@@ -117,7 +117,7 @@ function createSunbeams({uniforms}){
   shader.fragmentShader=`uniform float uForestNight,uForestTime;varying vec2 vBeam;varying float vSeed,vNear;\n${shader.fragmentShader}`.replace('#include <color_fragment>',`
    float x=vBeam.x*2.-1.,rays=.55+.25*sin(vBeam.x*17.+vSeed+uForestTime*.21)+.2*sin(vBeam.x*41.-uForestTime*.13+vSeed*2.);
    float a=pow(1.-x*x,2.)*rays*smoothstep(0.,.12,vBeam.y)*smoothstep(1.,.45,vBeam.y)*smoothstep(2.,6.,vNear)*smoothstep(34.,18.,vNear);
-   diffuseColor=vec4(vec3(1.,.93,.7)*a*.2*(1.-uForestNight),1.);`);
+   diffuseColor=vec4(vec3(1.,.93,.7)*a*.075*(1.-uForestNight),1.);`);
  };
  material.customProgramCacheKey=()=>'forest-sunbeams-v1';
  const mesh=new T.Mesh(geometry,material);mesh.name='forest-sunbeams';mesh.userData.dynamic=true;mesh.renderOrder=6;return mesh;

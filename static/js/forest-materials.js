@@ -59,8 +59,8 @@ vec3 underwater(vec3 colour,float depth,float sun){
 `;
 // Bends the normal by the relief, from screen derivatives: no tangents.
 const relief=`
-vec3 bend(vec3 n,vec2 slope,vec2 dx,vec2 dy){
- vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition),q1p=cross(q1,n),q0p=cross(n,q0);
+vec3 bend(vec3 n,vec3 eye,vec2 slope,vec2 dx,vec2 dy){
+ vec3 q0=dFdx(eye),q1=dFdy(eye),q1p=cross(q1,n),q0p=cross(n,q0);
  vec3 t=q1p*dx.x+q0p*dy.x,b=q1p*dx.y+q0p*dy.y;float d=max(dot(t,t),dot(b,b)),s=d==0.?0.:inversesqrt(d);
  return normalize(t*slope.x*s-b*slope.y*s+n);
 }
@@ -110,7 +110,7 @@ export async function loadForestMaterials({small=false}={}){
    ${add('vSoils.w','rock','.5','1.2')}
    diffuseColor.rgb=colour/max(sum,1e-5);slope/=max(sum,1e-5);
    diffuseColor.rgb=underwater(diffuseColor.rgb,depth,forestLight.r);`)
-   .replace('#include <normal_fragment_maps>','normal=bend(normal,slope*.9,dx,dy);')
+   .replace('#include <normal_fragment_maps>','normal=bend(normal,-vViewPosition,slope*.9,dx,dy);')
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>\n${shade}`);
  });
 
@@ -131,7 +131,7 @@ export async function loadForestMaterials({small=false}={}){
    diffuseColor.rgb=colour*vColor.rgb*2.;
    diffuseColor.rgb=underwater(diffuseColor.rgb,creekLevel(vForest.z)-vForest.y,forestLight.r);`)
    .replace('#include <color_fragment>','')
-   .replace('#include <normal_fragment_maps>','normal=bend(normal,slope,dx,dy);')
+   .replace('#include <normal_fragment_maps>','normal=bend(normal,-vViewPosition,slope,dx,dy);')
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>\n${shade}`);
  });
  solid.userData.holeScale=1.25;
@@ -160,7 +160,7 @@ export async function loadForestMaterials({small=false}={}){
    // The map holds the canopy's own shadow: up there, leaves see the sun.
    float high=smoothstep(2.2,7.,above),sun=mix(baked.b,.92,high),sky=mix(baked.g,1.,high*.9);
    float facing=dot(leafNormal,uSun);
-   vLeafLight=mix(vec3(.17,.27,.2),vec3(.56,.74,.68),leafNormal.y*.5+.5)*mix(.5,1.,sky)+vec3(1.5,1.32,.92)*smoothstep(-.35,1.,facing)*sun;
+   vLeafLight=mix(vec3(.12,.2,.15),vec3(.4,.54,.48),leafNormal.y*.5+.5)*mix(.4,1.,sky)+vec3(1.02,.92,.62)*smoothstep(-.35,1.,facing)*sun;
    vGlow=sun*(.35+.65*smoothstep(.4,-.8,facing));`);
  },shader=>{
   shader.fragmentShader=`varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.fragmentShader}`
@@ -175,7 +175,7 @@ export async function loadForestMaterials({small=false}={}){
    .replace('#include <opaque_fragment>',`
    vec3 leaf=diffuseColor.rgb*vColor.rgb*2.;
    float behind=pow(max(0.,dot(normalize(vForest-cameraLocal),uSun)*.5+.5),3.);
-   outgoingLight=leaf*vLeafLight+leaf*vec3(1.35,1.5,.45)*vGlow*behind*1.3;
+   outgoingLight=leaf*vLeafLight+leaf*vec3(1.2,1.35,.35)*vGlow*behind*.9;
    #include <opaque_fragment>`);
   shader.fragmentShader=`uniform vec3 cameraLocal;varying float vViewDepth;\n${shader.fragmentShader}`;
   shader.vertexShader=`varying float vViewDepth;\n${shader.vertexShader}`.replace('#include <project_vertex>','#include <project_vertex>\nvViewDepth=-mvPosition.z;');
