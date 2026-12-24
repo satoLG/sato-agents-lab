@@ -223,7 +223,7 @@ export async function loadForestMaterials({small=false,software=false}={}){
    // leaves right in front of the lens melt away.
    vec2 texel=vMapUv*vec2(2048.,1024.);float mip=max(0.,.5*log2(max(dot(dFdx(texel),dFdx(texel)),dot(dFdy(texel),dFdy(texel)))));
    diffuseColor.a*=1.+mip*.28;
-   float lens=smoothstep(1.7,2.5,vViewDepth),grain=grainAt(gl_FragCoord.xy);
+   float lens=smoothstep(2.4,3.6,vViewDepth),grain=grainAt(gl_FragCoord.xy);
    if(diffuseColor.a<alphaTest||lens<grain)discard;
    if(vMelt!=0.)${melted('vec3(vMapUv*vec2(46.,23.),vSeed*997.)')}`)
    .replace('#include <opaque_fragment>',`

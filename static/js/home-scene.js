@@ -9,6 +9,7 @@ import {createPortal,riftRadii} from './home-portal.js';
 import {createPortalPower} from './portal-power.js';
 import {aimSeeThrough} from './see-through.js';
 import {sceneNight} from './scene-night.js';
+import {SCENE_SCALE} from './scene-scale.js';
 import {validMimicPlan} from './robot-mimic.js';
 import {createMimicPerformer} from './mimic-performer.js';
 
@@ -55,7 +56,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // point lights in the world, dark when unused, so the number of lights, and
  // with it every shader, stays the same from one scenario to another.
  const practicals=[0,1].map(()=>{const light=new T.PointLight('#ffffff',0,10,2);world.add(light);return light;});
- const camera=new T.PerspectiveCamera(42,1,.1,160),art=createSceneArt();art.software=software;
+ const camera=new T.PerspectiveCamera(42,1,.2,160*SCENE_SCALE),art=createSceneArt();art.software=software;
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  const rig=createCompanionBot(art,{reduced:()=>reducedMotion.matches});rig.root.name='sato-companion';rig.root.rotation.y=.12;rig.root.visible=false;world.add(rig.root);
  const performer=createMimicPerformer(rig);
@@ -335,9 +336,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // Lights, exposure and fog of each scenario; the crossing renders both.
  const looks={
   black:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:null},
-  room:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:new T.FogExp2('#010302',.03)},
-  lab:{sky:1.4,ground:'#536775',sun:'#fff3e5',key:2.6,fill:.8,rim:1,exposure:1.1,fog:new T.FogExp2('#c0d2df',.017)},
-  forest:{sky:1.35,ground:'#43552f',sun:'#ffeccb',key:3.1,fill:.35,rim:.5,exposure:1.08,fog:new T.FogExp2('#b3d6cf',.024)},
+  room:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:new T.FogExp2('#010302',.03/SCENE_SCALE)},
+  lab:{sky:1.4,ground:'#536775',sun:'#fff3e5',key:2.6,fill:.8,rim:1,exposure:1.1,fog:new T.FogExp2('#c0d2df',.017/SCENE_SCALE)},
+  forest:{sky:1.35,ground:'#43552f',sun:'#ffeccb',key:3.1,fill:.35,rim:.5,exposure:1.08,fog:new T.FogExp2('#b3d6cf',.024/SCENE_SCALE)},
  };
  for(const look of Object.values(looks))if(look.fog)look.fogDay=look.fog.color.clone();
  // Day and night follow the page's theme: `night` eases toward its target and
@@ -351,9 +352,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   tone(key.color,look.sun,dark.sun);key.intensity=blend(look.key,dark.key);fill.intensity=blend(look.fill,dark.fill);rim.intensity=blend(look.rim,dark.rim);
   renderer.toneMappingExposure=blend(look.exposure,dark.exposure);world.fog=look.fog;if(look.fog)tone(look.fog.color,look.fogDay,dark.fog);
   sceneNight.uNight.value=n;sceneNight.uNightTint.value.set(spec?.tint||'#ffffff');sceneNight.uNightEmissive.value=spec?.emissive??1;
-  const glow=spec?.glow;sceneNight.uGlowRange.value=glow?glow.range:0;
+  const glow=spec?.glow;sceneNight.uGlowRange.value=glow?glow.range*SCENE_SCALE:0;
   if(glow){set.root.localToWorld(sceneNight.uGlowPos.value.copy(glow.position));sceneNight.uGlowColor.value.set(glow.color);}
-  practicals.forEach((light,i)=>{const lamp=spec?.lights?.[i];if(!lamp){light.intensity=0;return;}light.color.set(lamp.color);light.distance=lamp.distance||0;light.intensity=lamp.intensity(n,time);set.root.localToWorld(light.position.copy(lamp.position));});
+  practicals.forEach((light,i)=>{const lamp=spec?.lights?.[i];if(!lamp){light.intensity=0;return;}light.color.set(lamp.color);light.distance=(lamp.distance||0)*SCENE_SCALE;light.intensity=lamp.intensity(n,time)*SCENE_SCALE**2;set.root.localToWorld(light.position.copy(lamp.position));});
   set?.setNight?.(n,time);
  }
  function updateNight(dt){if(night===nightTarget)return;const step=reduced.matches?1:dt/1.8;night=nightTarget>night?Math.min(nightTarget,night+step):Math.max(nightTarget,night-step);}
@@ -455,7 +456,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   applyLook(currentScenario);next?.setLevel(0);from?.setLevel(1);portal.group.visible=true;power.group.visible=powered;portal.eraser.visible=currentScenario==='black';portal.glitch.visible=portal.flash>.001;rig.root.visible=tr.inFrom;
   if(tr.reveal>0){
    reveal.forEach((plane,i)=>{plane.copy(revealShape[i]);revealKeep[i].copy(plane).negate();});
-   revealFloor.position.set(portal.group.position.x,tr.floorFrom,portal.group.position.z);revealFloor.scale.set(80,1,80);
+   revealFloor.position.set(portal.group.position.x,tr.floorFrom,portal.group.position.z);revealFloor.scale.set(160,1,160);
    revealFloor.visible=true;
   }
   renderer.autoClear=false;renderer.clearDepth();if(tr.cut>0)sweep.setFromNormalAndCoplanarPoint(sweepPoint.copy(tr.back).negate(),tr.sweepAt);

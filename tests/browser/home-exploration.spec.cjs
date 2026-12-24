@@ -8,7 +8,7 @@ async function setup(page,scenario='lab'){
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
   const sample=`window.__homeSample={position:rig.root.position.toArray(),heading:rig.root.rotation.y,camera:camera.position.toArray(),eye:[rig.face.gaze.x,rig.face.gaze.y],head:rig.head.rotation.toArray(),scenario:currentScenario,active:navigation.active,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,center:rig.root.localToWorld(new T.Vector3(0,1.2,0)).project(camera).toArray(),fov:camera.fov};`;
-  const helpers=`window.__homeQA={place(x,z){rig.root.position.set(x,0,z);},occluded(){
+  const helpers=`window.__homeQA={place(x,z){rig.root.position.set(x*2,0,z*2);},occluded(){
    const set=sets.get(currentScenario),ray=new T.Raycaster();
    return [-.3,0,.3].some(x=>{const end=rig.root.localToWorld(new T.Vector3(x,1.2,0)),direction=end.clone().sub(camera.position);ray.set(camera.position,direction.clone().normalize());ray.far=direction.length()-.3;return ray.intersectObject(set.root,true).length>0;});
   }};`;

@@ -126,7 +126,7 @@ export function createForestSound(context,buses,load,random=Math.random){
   }
   strideLeft-=step;
   if(strideLeft<0&&speed>.3){
-   const kind=underfoot(x,z),quick=min(1,speed/2.5);strideLeft=kind==='glide'?.62:kind==='gravel'?.36:.46;
+   const kind=underfoot(x,z),quick=min(1,speed/1.8);strideLeft=kind==='glide'?.62:kind==='gravel'?.36:.46;
    play(kind,{loud:(kind==='glide'?.42:kind==='gravel'?.28:.34)*(.55+.45*quick),pan:random()*.3-.15,pitch:vary(1,.12),echo:inside*.7});
    if(random()<.3)play('cloth',{loud:.14,pitch:vary(1,.15),echo:inside*.4});
   }

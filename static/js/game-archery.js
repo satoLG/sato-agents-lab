@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
-import {ARCHERY} from './home-forest.js';
+import {ARCHERY as LAYOUT} from './home-forest.js';
+import {SCENE_SCALE as S,inWorld} from './scene-scale.js';
 import {applyTrack,beat,glide,smooth,snapshot,viewFrom} from './game-cutscene.js';
 
 // Forest archery: the robot stands still on the range with a bow and shoots
@@ -11,7 +12,9 @@ import {applyTrack,beat,glide,smooth,snapshot,viewFrom} from './game-cutscene.js
 // the draw. Keyboard: arrows aim, hold and release Space. Arrows fly with
 // gravity and land where the reticle stood.
 export const ROUND_SECONDS=60;
-const COUNTDOWN=3,GRAVITY=9.8,RADIUS=.5,MIN_POWER=.15,RELOAD=.3,DRAW_SECONDS=.9,PATH_DOTS=22,UP=new T.Vector3(0,1,0),FORWARD=new T.Vector3(0,0,1);
+// The range is the scenario's, so its places and targets come at its scale.
+const ARCHERY=inWorld(LAYOUT);
+const COUNTDOWN=3,GRAVITY=9.8,RADIUS=.5*S,MIN_POWER=.15,RELOAD=.3,DRAW_SECONDS=.9,PATH_DOTS=22,UP=new T.Vector3(0,1,0),FORWARD=new T.Vector3(0,0,1);
 // Rings from the centre (fraction of the radius) and their points.
 const RINGS=[[.2,10],[.45,7],[.7,5],[1,3]],KIND_BONUS={pop:1,peek:1.5,move:2};
 
@@ -30,7 +33,7 @@ function targetTexture(){
 export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=null,reduced=()=>false,sound=()=>{},onHud=()=>{},onHit=()=>{},onEnd=()=>{}}){
  const group=new T.Group();group.name='archery-game';world.add(group);
  // Thinner fog while playing, so far targets stay readable.
- const fog=world.fog,fogDensity=fog?.density;if(fog?.isFogExp2)fog.density=Math.min(fogDensity,.03);
+ const fog=world.fog,fogDensity=fog?.density;if(fog?.isFogExp2)fog.density=Math.min(fogDensity,.03/S);
  const stand=new T.Vector3(ARCHERY.stand.x,groundHeight(ARCHERY.stand.x,ARCHERY.stand.z),ARCHERY.stand.z);
  const baseYaw=Math.atan2(ARCHERY.aim.x-stand.x,ARCHERY.aim.z-stand.z),baseDir=new T.Vector3(Math.sin(baseYaw),0,Math.cos(baseYaw));
  const wood=new T.MeshStandardMaterial({color:'#8a5a2e',roughness:.75}),dark=new T.MeshStandardMaterial({color:'#3b2a1c',roughness:.9});
@@ -53,11 +56,11 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
  const bowRest=world.getObjectByName('archery-bow-rest'),restVisible=bowRest?.visible??false;if(bowRest&&!entry)bowRest.visible=false;
 
  const ringMap=targetTexture(),face=new T.MeshStandardMaterial({map:ringMap,roughness:.8}),rim=new T.MeshStandardMaterial({color:'#c8b48a',roughness:.9});
- const discGeometry=new T.CylinderGeometry(RADIUS,RADIUS,.07,24);discGeometry.rotateX(Math.PI/2);
+ const discGeometry=new T.CylinderGeometry(RADIUS,RADIUS,.07*S,24);discGeometry.rotateX(Math.PI/2);
  const targets=[],arrows=[];
  function makeTarget(){
-  const root=new T.Group(),disc=new T.Mesh(discGeometry,[rim,face,rim]),post=new T.Mesh(new T.BoxGeometry(.06,1.6,.05),dark);
-  post.position.set(0,-.8-RADIUS*.7,-.05);root.add(disc,post);root.visible=false;group.add(root);
+  const root=new T.Group(),disc=new T.Mesh(discGeometry,[rim,face,rim]),post=new T.Mesh(new T.BoxGeometry(.06*S,1.6*S,.05*S),dark);
+  post.position.set(0,-.8*S-RADIUS*.7,-.05*S);root.add(disc,post);root.visible=false;group.add(root);
   return {root,disc,state:'idle'};
  }
  for(let i=0;i<5;i++)targets.push(makeTarget());
@@ -74,7 +77,7 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
  const pathMaterial=new T.PointsMaterial({color:'#fff6d8',size:5,sizeAttenuation:false,transparent:true,opacity:.6,depthWrite:false,fog:false});
  const path=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(PATH_DOTS*3),3)),pathMaterial);
  path.frustumCulled=false;path.visible=false;path.renderOrder=4;group.add(path);
- function defaultAim(){const p=stand.clone().addScaledVector(baseDir,10);p.y+=1.3;p.project(camera);return {x:(p.x+1)*width/2,y:(1-p.y)*height/2};}
+ function defaultAim(){const p=stand.clone().addScaledVector(baseDir,10*S);p.y+=1.3*S;p.project(camera);return {x:(p.x+1)*width/2,y:(1-p.y)*height/2};}
  function frame(w,h){
   width=w;height=h;size.width=w;size.height=h;camera.clearViewOffset();camera.aspect=w/h;
   // About 70 degrees across, whatever the screen shape.
@@ -84,7 +87,7 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
   // Narrow (portrait) screens move the camera farther back and higher so the robot fits.
   const wide=Math.min(1,camera.aspect/1.4);
   camera.position.copy(stand).addScaledVector(baseDir,-3.4-1.8*(1-wide)).addScaledVector(side,-.75-wide);camera.position.y+=2.45+.6*(1-wide);
-  camera.lookAt(stand.clone().addScaledVector(baseDir,11).addScaledVector(side,.6-wide).setY(stand.y+.75));camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+  camera.lookAt(stand.clone().addScaledVector(baseDir,11*S).addScaledVector(side,.6-wide).setY(stand.y+.75*S));camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
   if(!input.mode||input.mode==='hold'&&!input.draw){const d=defaultAim();if(!aim.set){aim.x=d.x;aim.y=d.y;}}
   gameView=snapshot(camera);if(cut?.kind==='intro')cut.keys.at(-1)[1]=gameView;
  }
@@ -103,8 +106,8 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
   // (about where targets stand): the arrow is sent there, not along the ray.
   const at=landing();ndc.set(at.x/width*2-1,1-at.y/height*2);ray.setFromCamera(ndc,camera);
   const [hit]=ray.intersectObjects(targets.filter(t=>t.state==='up'||t.state==='rise').map(t=>t.disc),false);
-  plane.setFromNormalAndCoplanarPoint(baseDir,stand.clone().addScaledVector(baseDir,7));
-  if(hit)aimPoint.copy(hit.point);else if(!ray.ray.intersectPlane(plane,aimPoint))aimPoint.copy(stand).addScaledVector(baseDir,7);
+  plane.setFromNormalAndCoplanarPoint(baseDir,stand.clone().addScaledVector(baseDir,7*S));
+  if(hit)aimPoint.copy(hit.point);else if(!ray.ray.intersectPlane(plane,aimPoint))aimPoint.copy(stand).addScaledVector(baseDir,7*S);
   const from=stand.clone();from.y+=1.2;const d=aimPoint.clone().sub(from);
   yaw=baseYaw+turn(Math.atan2(d.x,d.z));pitch=T.MathUtils.clamp(Math.atan2(d.y,Math.hypot(d.x,d.z)),-.35,.55);
  }
@@ -116,15 +119,15 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
   if(kind==='pop')return {key:pick,from:new T.Vector3(pick.x,pick.y,pick.z),to:null};
   if(kind==='move'){const flip=Math.random()<.5,a=flip?pick.b:pick.a,b=flip?pick.a:pick.b;return {key:pick,from:new T.Vector3(a.x,a.y,a.z),to:new T.Vector3(b.x,b.y,b.z)};}
   // Peek: hidden right behind the trunk, then slides out to one side.
-  const {tree,y}=pick,back=toStand(tree.x,tree.z).negate(),side=new T.Vector3(-back.z,0,back.x).multiplyScalar(Math.random()<.5?.8:-.8);
-  const from=new T.Vector3(tree.x,tree.y+y,tree.z).addScaledVector(back,.45);return {key:pick,from,to:from.clone().add(side)};
+  const {tree,y}=pick,back=toStand(tree.x,tree.z).negate(),side=new T.Vector3(-back.z,0,back.x).multiplyScalar(Math.random()<.5?.8*S:-.8*S);
+  const from=new T.Vector3(tree.x,tree.y+y,tree.z).addScaledVector(back,.45*S);return {key:pick,from,to:from.clone().add(side)};
  }
  function spawn(progress){
   const active=targets.filter(t=>t.state!=='idle').length,limit=progress<.3?2:progress<.7?3:4;if(active>=limit)return;
   const roll=Math.random(),kind=roll<.5-progress*.15?'pop':roll<.78?'move':'peek';
   const target=targets.find(t=>t.state==='idle'),place=spot(kind);if(!target||!place)return;
   Object.assign(target,place,{kind,state:'rise',age:0,stay:(kind==='move'?2.6:2.3)-progress*.8,hit:false,fall:0});
-  target.root.position.copy(place.from);target.root.position.y-=1.7;target.root.rotation.set(0,0,0);target.root.visible=true;
+  target.root.position.copy(place.from);target.root.position.y-=1.7*S;target.root.rotation.set(0,0,0);target.root.visible=true;
   for(const child of [...target.root.children])if(child.userData.stuck)recycle(child);
   sound('targetUp');
  }
@@ -134,14 +137,14 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
    if(target.state==='idle')continue;target.age+=dt;const p=target.root.position;
    if(target.state==='rise'){
     const k=Math.min(1,target.age/.32),back=1.70158,e=1+(back+1)*Math.pow(k-1,3)+back*Math.pow(k-1,2);
-    p.copy(target.from);p.y+=-1.7*(1-e);if(k>=1){target.state='up';target.age=0;}
+    p.copy(target.from);p.y+=-1.7*S*(1-e);if(k>=1){target.state='up';target.age=0;}
    }else if(target.state==='up'){
     if(target.to){const k=Math.min(1,target.age/(target.kind==='peek'?.35:target.stay)),e=k*k*(3-2*k);p.lerpVectors(target.from,target.to,e);}
     if(target.age>target.stay+(target.kind==='peek'?.6:0)){target.state='drop';target.age=0;target.base=p.y;}
    }else if(target.state==='drop'||target.state==='hit'){
     const k=Math.min(1,target.age/(target.state==='hit'?.55:.28));
     if(target.state==='hit')target.disc.rotation.x=-1.3*Math.min(1,target.age/.18);
-    p.y=target.base-1.8*k*k;if(k>=1){target.state='idle';target.root.visible=false;target.disc.rotation.x=0;}
+    p.y=target.base-1.8*S*k*k;if(k>=1){target.state='idle';target.root.visible=false;target.disc.rotation.x=0;}
    }
    faceStand(target);
   }
@@ -164,7 +167,7 @@ export function createArcheryGame({world,camera,rig,groundHeight,layer,entry=nul
  // and flatter. Even an empty draw is fast enough to reach the whole range.
  const launchDir=new T.Vector3();
  function launch(from,power){
-  const speed=20+18*power,d=aimPoint.clone().sub(from),reach=Math.max(.01,Math.hypot(d.x,d.z)),square=speed**4-GRAVITY*(GRAVITY*reach*reach+2*d.y*speed*speed);
+  const speed=(20+18*power)*1.5,d=aimPoint.clone().sub(from),reach=Math.max(.01,Math.hypot(d.x,d.z)),square=speed**4-GRAVITY*(GRAVITY*reach*reach+2*d.y*speed*speed);
   const angle=square>=0?Math.atan((speed*speed-Math.sqrt(square))/(GRAVITY*reach)):pitch,heading=baseYaw+turn(Math.atan2(d.x,d.z));
   return new T.Vector3(Math.sin(heading)*Math.cos(angle),Math.sin(angle),Math.cos(heading)*Math.cos(angle)).multiplyScalar(speed);
  }

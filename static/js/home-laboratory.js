@@ -20,7 +20,7 @@ function panelTexture(base,seam,light){
 function tileNight(material){
  material.onBeforeCompile=shader=>{
   shader.uniforms.uLabNight=sceneNight.uNight;
-  shader.vertexShader='varying vec3 vLabTile;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvLabTile=(modelMatrix*vec4(transformed,1.)).xyz;');
+  shader.vertexShader='varying vec3 vLabTile;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvLabTile=(modelMatrix*vec4(transformed,1.)).xyz/length(modelMatrix[0].xyz);');
   shader.fragmentShader='varying vec3 vLabTile;\nuniform float uLabNight;\n'+shader.fragmentShader
    .replace('#include <map_fragment>',`#include <map_fragment>
     vec3 labCell=floor(vLabTile+.001);
@@ -29,7 +29,7 @@ function tileNight(material){
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.07,.075,.085),labFlip);`)
    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance=totalEmissiveRadiance*(1.-labFlip)+vec3(.2,.75,1.)*labFlip*(1.-labFlip)*1.2;');
  };
- material.customProgramCacheKey=()=>'lab-tile-night-v2';
+ material.customProgramCacheKey=()=>'lab-tile-night-v3';
 }
 // Where the combat test starts and where the robot stands for it.
 export const COMBAT={console:{x:-2.6,z:1.4},start:{x:0,z:0}};

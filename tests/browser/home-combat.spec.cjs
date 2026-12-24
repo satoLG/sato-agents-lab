@@ -12,7 +12,7 @@ async function setup(page){
  await page.route('**/api/games/combat/leaderboard*',route=>route.fulfill({json:{game:'combat',entries:api.scores.map((s,i)=>({rank:i+1,name:s.name,score:s.score}))}}));
  await page.route('**/js/home-scene.js',async route=>{
   const response=await route.fetch(),source=await response.text();
-  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x,0,z);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},};`;
+  const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x*2,0,z*2);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
  await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="lab"]').check();
