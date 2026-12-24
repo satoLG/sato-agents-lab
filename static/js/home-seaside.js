@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {BOUNDS,COFFEE,COMPUTER,CRT,HOUSE,LIGHT_MAP,PADS,SEA,SEA_LEVEL_GLSL,SUN,SWIM,cameraBlock,cameraRoom,groundHeight,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable} from './seaside-layout.js';
+import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,PADS,SEA,SEA_LEVEL_GLSL,SUN,SWIM,cameraBlock,cameraRoom,groundHeight,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable} from './seaside-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {createPlanting,foliage} from './forest-planting.js';
@@ -77,7 +77,7 @@ export async function createHomeSeaside(root,art){
 
  // The computer keeps what moves: its screen, the halo it throws by night and
  // the two big buttons. The names are the story game's (game-story.js).
- const crt=put('room-crt-screen',new T.PlaneGeometry(CRT.width,CRT.height),canvasMaterial({map:idleScreen()}));crt.position.set(CRT.x,CRT.y,CRT.z);
+ const idle=idleScreen(),crt=put('room-crt-screen',new T.PlaneGeometry(CRT.width,CRT.height),canvasMaterial({map:idle}));crt.position.set(CRT.x,CRT.y,CRT.z);
  const halo=put('room-crt-backlight',new T.PlaneGeometry(CRT.width*2.4,CRT.height*2.6),canvasMaterial({map:softPatch({inset:.27,blur:14,hole:[1/2.4,1/2.6]}),color:'#5d7bff',transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false}),3);
  halo.position.set(CRT.x,CRT.y,CRT.z+.03);halo.visible=false;
  const pads=[['red','#e0283a','#6a0812'],['blue','#2a62e8','#0c2470']].map(([side,color,emissive])=>{
@@ -106,7 +106,7 @@ export async function createHomeSeaside(root,art){
   view(camera){planting.update(camera);lawn.update(camera,root);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);},
   tick(t){
    uniforms.uForestTime.value=t;sky.tick(t);steam.tick(t);
-   crt.material.map.userData.paint(Math.floor(t*(close?4:2))%2===0,close);for(const pad of pads)pad.material.emissiveIntensity=close?1.6+Math.sin(t*3)*.6:1;
+   if(crt.material.map===idle)idle.userData.paint(Math.floor(t*(close?4:2))%2===0,close);for(const pad of pads)pad.material.emissiveIntensity=close?1.6+Math.sin(t*3)*.6:1;
    // The ship crosses the bay in a quarter of an hour, and comes back.
    const way=Math.sin(t/290+.35);ship.position.set(way*78+6,SEA-.15+.12*Math.sin(t*.5),-128);ship.rotation.set(.012*Math.sin(t*.7),Math.cos(t/290+.35)>0?Math.PI:0,.014*Math.sin(t*.45));
   },
