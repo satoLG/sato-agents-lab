@@ -15,7 +15,7 @@ const {hypot,min,max}=Math,STOVE=FURNITURE.heater;
 export const indoors=(x,z)=>smoothstep(min(x-HOUSE.x0,HOUSE.x1-x,z-HOUSE.z0,HOUSE.z1-z),-.5,1.3);
 // The loudness of each bed at a spot, 0 to 1.
 export function bedsAt(x,z,night=0){
- const inside=indoors(x,z),water=max(0,shoreDistance(x,z)),open=1-.62*inside;
+ const inside=indoors(x,z),water=max(0,shoreDistance(x,z)),open=1-.32*inside;
  return {inside,sea:(.55+.45*near(water,14,1.5))*open,surf:near(water,4.6,1.7)*open,
   leaves:(.5+.3*smoothstep(z,8,24))*(1-.3*night)*(1-.85*inside),day:(1-night)*.55*(1-.8*inside)*(1-.7*near(water,7)),night:night*(1-.75*inside)*(1-.6*near(water,7)),
   fire:near(hypot(x-STOVE.x,z-STOVE.z),1.8)*inside,places:{surf:{x:COVE.x,z:COVE.z-7},fire:STOVE}};
@@ -32,7 +32,7 @@ const wetAt=({x,z})=>underfoot(x,z)==='glide';
 const SCORE={bits:BITS,edge:EDGE,loops:{...LOOPS,leaves:WOOD.leaves,day:WOOD.day,night:WOOD.night,fire:WOOD.fire},beds:bedsAt,underfoot,
  level:{sea:.62,surf:.85,leaves:.36,day:.3,night:.34,fire:.42},wide:{surf:.7},
  // Walls take the hiss; so does the way up from the beach.
- tone:(name,{inside,surf})=>name==='fire'?14000:(name==='surf'?1800+13000*min(1,surf*1.4):name==='sea'?9000:15000)*(1-.84*inside),
+ tone:(name,{inside,surf})=>name==='fire'?14000:(name==='surf'?1800+13000*min(1,surf*1.4):name==='sea'?9000:15000)*(1-.7*inside),
  send:()=>0,strides:{glide:.62,gravel:.36,plank:.52,sand:.48},loud:{glide:.4,gravel:.24,plank:.3,sand:.3,grass:.3},
  next:{gull:3,sill:14},
  chance(next,{x,z,night=0},beds,play,{random,vary}){
