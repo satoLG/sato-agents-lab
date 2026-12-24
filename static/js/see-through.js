@@ -27,8 +27,8 @@ float seeBayer(vec2 p){
  return (m[i]+.5)/16.;
 }
 `;
-const fragmentBody=scale=>`
-if(uHoleRadius>0.&&gl_FragCoord.z<uHoleDepth&&vSeeWorld.y>uHoleFloor){
+const fragmentBody=(scale,behind)=>`
+if(uHoleRadius>0.&&gl_FragCoord.z<uHoleDepth+${behind.toFixed(5)}&&vSeeWorld.y>uHoleFloor){
  float open=smoothstep(uHoleRadius*${scale.toFixed(2)},uHoleRadius*${(scale*(scale>2?.84:.62)).toFixed(2)},distance(gl_FragCoord.xy,uHoleCenter));
  if(open>seeBayer(gl_FragCoord.xy))discard;
 }
@@ -43,7 +43,7 @@ export function addSeeThrough(root){
    if(done.has(m)||m.isShaderMaterial||m.userData.staysWhole)continue;done.add(m);
    // Dense cover (leaves) asks for a wider window than a wall does, with a
    // narrow rim: over so many edges a wide one reads as a screen of dots.
-   const compile=m.onBeforeCompile,key=m.customProgramCacheKey(),scale=m.userData.holeScale||1;
+   const compile=m.onBeforeCompile,key=m.customProgramCacheKey(),scale=m.userData.holeScale||1,behind=m.userData.holeBehind||0;
    m.onBeforeCompile=(shader,renderer)=>{
     compile.call(m,shader,renderer);
     if(!shader.vertexShader.includes('#include <project_vertex>')||!shader.fragmentShader.includes('void main() {'))return;
@@ -51,10 +51,10 @@ export function addSeeThrough(root){
     shader.vertexShader=vertexHead+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>'+vertexBody);
     // What blends (water, falling or not) thins out instead of dithering.
     shader.fragmentShader=fragmentHead+(m.transparent
-     ?shader.fragmentShader.replace('#include <opaque_fragment>',fragmentBody(scale).replace('if(open>seeBayer(gl_FragCoord.xy))discard;','diffuseColor.a*=1.-open;')+'#include <opaque_fragment>')
-     :shader.fragmentShader.replace('void main() {','void main() {'+fragmentBody(scale)));
+     ?shader.fragmentShader.replace('#include <opaque_fragment>',fragmentBody(scale,behind).replace('if(open>seeBayer(gl_FragCoord.xy))discard;','diffuseColor.a*=1.-open;')+'#include <opaque_fragment>')
+     :shader.fragmentShader.replace('void main() {','void main() {'+fragmentBody(scale,behind)));
    };
-   m.customProgramCacheKey=()=>`${key}-see-v3-${scale}-${m.transparent}`;m.needsUpdate=true;
+   m.customProgramCacheKey=()=>`${key}-see-v4-${scale}-${behind}-${m.transparent}`;m.needsUpdate=true;
   }
  });
 }
