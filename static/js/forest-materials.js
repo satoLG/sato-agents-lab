@@ -192,7 +192,7 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    vec2 dx=dFdx(vTile),dy=dFdy(vTile);float surface=floor(vSurface+.5);
    vec3 r=texture(uRelief,vec3(vTile,surface)).xyz,colour=texture(uSurface,vec3(vTile,surface)).rgb;vec2 slope=r.xy*2.-1.;
    // Moss settles on what stands out first and fills the cracks last.
-   float moss=smoothstep(.34,.52,vColor.a+(r.z-.5)*.3);
+   float moss=smoothstep(.34,.52,vColor.a+(r.z-.5)*.3)*${(place.moss??1).toFixed(2)};
    if(moss>.01){vec3 m=texture(uRelief,vec3(vTile*1.3,${layer.moss})).xyz;colour=mix(colour,texture(uSurface,vec3(vTile*1.3,${layer.moss})).rgb,moss);slope=mix(slope,m.xy*2.-1.,moss);}
    diffuseColor.rgb=colour*vColor.rgb*2.;
    diffuseColor.rgb=underwater(diffuseColor.rgb,waterLevel(vForest.xz)-vForest.y,forestLight.r);`)

@@ -28,7 +28,7 @@ export async function loadHouse({small=false,software=false}={}){
 
  // `where` is the pair of light maps, or null for what is far out at sea.
  const finish=(where,art)=>{
-  const material=new T.MeshBasicMaterial({color:'#ffffff'}),own=where?{uLightDay:{value:maps[`light-${where}-day`]},uLightNight:{value:maps[`light-${where}-night`]}}:{};
+  const material=new T.MeshBasicMaterial({color:'#ffffff',toneMapped:false}),own=where?{uLightDay:{value:maps[`light-${where}-day`]},uLightNight:{value:maps[`light-${where}-night`]}}:{};
   // It carries its own night.
   material.userData.keepsLight=true;
   material.onBeforeCompile=shader=>{
@@ -38,14 +38,16 @@ export async function loadHouse({small=false,software=false}={}){
    shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uPainted;uniform sampler2D uArt,uLightDay,uLightNight;uniform float uNight;varying vec4 vPaint;varying vec2 vTile,vLit;varying float vSurface;\n${shader.fragmentShader}`
     .replace('#include <color_fragment>',`
     vec3 paint=${art?'texture2D(uArt,vTile).rgb':'texture(uPainted,vec3(vTile,floor(vSurface+.5))).rgb'}*vPaint.rgb;
-    vec3 day=${where?`texture2D(uLightDay,vLit).rgb*${LIGHT_SCALE.day.toFixed(1)}`:'mix(vec3(.62,.7,.8),vec3(1.5,1.4,1.2),clamp(vLit.y*.5+.5-vLit.x*.4,0.,1.))'};
+    vec3 day=${where?`texture2D(uLightDay,vLit).rgb*${(LIGHT_SCALE.day*(where==='in'?1.45:1.05)).toFixed(2)}`:'mix(vec3(.62,.7,.8),vec3(1.5,1.4,1.2),clamp(vLit.y*.5+.5-vLit.x*.4,0.,1.))'};
     vec3 dark=${where?`texture2D(uLightNight,vLit).rgb*${LIGHT_SCALE.night.toFixed(1)}`:'vec3(.05,.07,.13)'};
-    diffuseColor.rgb=paint*mix(day,dark,uNight)+vPaint.rgb*vPaint.a*mix(.22,1.5,uNight);`);
+    diffuseColor.rgb=paint*mix(day,dark,uNight)+vPaint.rgb*vPaint.a*mix(.22,1.5,uNight);
+    // The brightest tones bend instead of burning out.
+    diffuseColor.rgb=mix(diffuseColor.rgb,1.-.42*exp(-(diffuseColor.rgb-.58)/.42),step(.58,diffuseColor.rgb));`);
   };
-  material.customProgramCacheKey=()=>`seaside-${where?'lit':'far'}-${art?'art':'painted'}-v1`;return material;
+  material.customProgramCacheKey=()=>`seaside-${where?'lit':'far'}-${art?'art':'painted'}-v2`;return material;
  };
  // The line: every shape once more, inside out and a hair larger.
- const ink=new T.MeshBasicMaterial({color:'#2c1a12',side:T.BackSide});ink.userData.keepsLight=true;
+ const ink=new T.MeshBasicMaterial({color:'#2c1a12',side:T.BackSide,toneMapped:false});ink.userData.keepsLight=true;
  ink.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
   shader.vertexShader=`uniform vec2 uPixel;\n${shader.vertexShader}`.replace('#include <project_vertex>',`#include <project_vertex>

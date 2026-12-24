@@ -65,18 +65,18 @@ export function createSeaMaterial({uniforms,shared}){
    float fresnel=.03+.97*pow(1.-max(0.,dot(eye,n)),5.);
    // Colours by depth, laid on in soft patches as with a wide brush.
    float deep=smoothstep(.1,1.5,depth+.5*(swell-.45)),abyss=smoothstep(1.4,5.,depth+2.6*(swell-.4))*smoothstep(14.,60.,away+20.*swell);
-   vec3 body=mix(${linear('#6fd0c6')},${linear('#2fa3b4')},deep);body=mix(body,${linear('#1f7fae')},abyss);
+   vec3 body=mix(${linear('#63cfc4')},${linear('#1f9ab2')},deep);body=mix(body,${linear('#1270ab')},abyss);
    body=mix(body,body*1.22,smoothstep(.5,.72,a)*.55);body*=mix(.72,1.,sun);
    vec3 sky=mix(${linear('#d5edf0')},${linear('#6db4e2')},smoothstep(.02,.5,mirror.y));
    vec3 nightBody=mix(${linear('#1d4558')},${linear('#10264a')},max(deep,abyss)),nightSky=mix(${linear('#3d5285')},${linear('#16244f')},smoothstep(.0,.45,mirror.y));
    body=mix(nightBody,body,day);sky=mix(nightSky,sky,day);
    float clear=mix(.16,.9,smoothstep(.05,1.7,depth));
-   vec3 colour=mix(body,sky,clamp(fresnel*.85,0.,.8));float alpha=mix(clear,1.,clamp(fresnel,0.,.85));alpha=max(alpha,smoothstep(18.,40.,away));
+   vec3 colour=mix(body,sky,clamp(fresnel*.7,0.,.6));float alpha=mix(clear,1.,clamp(fresnel,0.,.85));alpha=max(alpha,smoothstep(18.,40.,away));
    // Crests: far out, short strokes of white that come and go; near the shore,
    // long rounded lines that roll in over the shallows and break into lace.
    float lace=wave(p*3.4+vec2(t*.13,-t*.1)),torn=wave(p*7.+3.);
    vec2 stroke=vec2(p.x*.2,p.y*.95+t*.16)+swell*3.;
-   float crest=smoothstep(.79,.86,wave(stroke)+.12*torn-.05)*smoothstep(8.,22.,away)*smoothstep(1.,2.4,depth)*smoothstep(170.,60.,away)*.6;
+   float crest=smoothstep(.79,.86,wave(stroke)+.12*torn-.085)*smoothstep(8.,22.,away)*smoothstep(1.,2.4,depth)*smoothstep(150.,50.,away)*.34;
    float run=depth*4.6+t*.5+1.3*fbm(p*.33),turnOf=fract(run),wavelet=smoothstep(.0,.1,turnOf)*smoothstep(.34,.1,turnOf);
    float roll=wavelet*smoothstep(1.5,.75,depth)*smoothstep(.04,.2,depth)*smoothstep(.2,.55,wave(p*.55+floor(run)*7.3)+.18);
    roll*=mix(1.,smoothstep(.32,.62,lace*.6+torn*.4),smoothstep(.05,.26,turnOf));

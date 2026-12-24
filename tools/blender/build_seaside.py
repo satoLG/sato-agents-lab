@@ -44,7 +44,7 @@ OUT = os.path.join(HERE, "out")
 TEX = os.path.join(ROOT, "static", "textures", "seaside")
 option = lambda name, default: next((a.split("=", 1)[1] for a in sys.argv if a.startswith(f"--{name}=")), default)
 ONLY = option("only", "textures,clouds,models,light,ground").split(",")
-SAMPLES, SIZE = int(option("samples", "160")), int(option("size", "2048"))
+SAMPLES, SIZE = int(option("samples", "64")), int(option("size", "2048"))
 BLEND = os.path.join(OUT, "seaside.blend")
 SCALE = {"day": 3.0, "night": 1.5}  # what a light map's white stands for
 GLOW_NIGHT = 3.2
@@ -435,8 +435,8 @@ def ground_mesh(layout):
     return o
 
 
-def denoise(rgb, mask):
-    """Fill the gaps between islands, then let Blender's denoiser at it."""
+def spread(rgb, mask):
+    """Fill the gaps between islands from their edges."""
     fill, have = rgb * mask[..., None], mask.astype("f4")
     for _ in range(6):
         total, weight = fill.copy(), have.copy()
@@ -449,20 +449,44 @@ def denoise(rgb, mask):
     return fill
 
 
-def smooth(rgb, mask, passes=3, keep=0.13):
-    """Edge-aware smoothing inside the islands: takes the grain, not the
-    shadows."""
-    out = rgb.astype("f4")
-    for _ in range(passes):
-        acc, total = out.copy(), np.ones(out.shape[:2], "f4")
-        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1), (0, 2), (0, -2), (2, 0), (-2, 0)):
-            n, nm = np.roll(out, (dy, dx), (0, 1)), np.roll(mask, (dy, dx), (0, 1))
-            d = np.abs(n - out).sum(-1) / (out.sum(-1) + 0.04)
-            w = np.exp(-(d / keep) ** 2) * nm
-            acc += n * w[..., None]
-            total += w
-        out = acc / total[..., None]
-    return out
+def oidn(rgb):
+    """Cycles' own denoiser on a light map: the map on a glowing plane, taken by
+    a flat camera, one pixel to a texel."""
+    h, w = rgb.shape[:2]
+    src = bpy.data.images.new("noisy", w, h, alpha=False, float_buffer=True)
+    src.colorspace_settings.name = "Non-Color"
+    src.pixels.foreach_set(np.dstack([rgb, np.ones((h, w), "f4")]).astype("f4").ravel())
+    src.pack()
+    scene = bpy.data.scenes.new("denoise")
+    r, c = scene.render, scene.cycles
+    r.engine, r.resolution_x, r.resolution_y, r.resolution_percentage = "CYCLES", w, h, 100
+    c.samples, c.use_adaptive_sampling, c.use_denoising, c.denoiser = 1, False, True, "OPENIMAGEDENOISE"
+    c.pixel_filter_type, c.filter_width = "BOX", 0.01
+    me = bpy.data.meshes.new("denoise")
+    me.from_pydata([(-0.5, -0.5 * h / w, 0), (0.5, -0.5 * h / w, 0), (0.5, 0.5 * h / w, 0), (-0.5, 0.5 * h / w, 0)], [], [(0, 1, 2, 3)])
+    me.uv_layers.new().data.foreach_set("uv", [0, 0, 1, 0, 1, 1, 0, 1])
+    m = bpy.data.materials.new("denoise")
+    m.use_nodes = True
+    n, link = m.node_tree.nodes, m.node_tree.links.new
+    n.clear()
+    tex, glow, end = n.new("ShaderNodeTexImage"), n.new("ShaderNodeEmission"), n.new("ShaderNodeOutputMaterial")
+    tex.image, tex.interpolation = src, "Closest"
+    link(tex.outputs[0], glow.inputs[0]), link(glow.outputs[0], end.inputs[0])
+    me.materials.append(m)
+    cam = bpy.data.objects.new("denoise", bpy.data.cameras.new("denoise"))
+    cam.data.type, cam.data.ortho_scale, cam.location = "ORTHO", 1 if w >= h else h / w, (0, 0, 1)
+    for o in (bpy.data.objects.new("denoise", me), cam):
+        scene.collection.objects.link(o)
+    scene.camera, scene.view_settings.view_transform = cam, "Raw"
+    r.image_settings.file_format, r.image_settings.color_depth, r.filepath = "OPEN_EXR", "32", os.path.join(OUT, f"denoised-{os.getpid()}.exr")
+    bpy.ops.render.render(write_still=True, scene=scene.name)
+    out = bpy.data.images.load(r.filepath)
+    out.colorspace_settings.name = "Non-Color"
+    px = np.empty(w * h * 4, "f")
+    out.pixels.foreach_get(px)
+    os.remove(r.filepath)
+    bpy.data.images.remove(out), bpy.data.images.remove(src), bpy.data.scenes.remove(scene)
+    return np.maximum(0, px.reshape(h, w, 4)[..., :3])
 
 
 def bake_house(layout, objects):
@@ -494,7 +518,7 @@ def bake_house(layout, objects):
             image.pixels.foreach_get(px)
             px = px.reshape(size, size, 4)
             mask = px[..., 3] > 0.5
-            rgb = denoise(smooth(px[..., :3], mask.astype("f4")), mask)
+            rgb = oidn(spread(px[..., :3], mask))
             print("SEASIDE light", name, when, "used", round(float(mask.mean()), 3), "median", np.median(rgb[mask], 0).round(3), "99%", np.percentile(rgb[mask], 99, 0).round(2))
             pic = (linear_to_srgb(np.clip(rgb / SCALE[when], 0, 1)) * 255 + 0.5).astype("uint8")[::-1]
             path = os.path.join(TEX, f"light-{name}-{when}.webp")
@@ -573,6 +597,7 @@ def bake_ground(layout, objects):
         px = np.empty(m["pixelsX"] * m["pixelsZ"] * 4, "f")
         image.pixels.foreach_get(px)
         a = px.reshape(m["pixelsZ"], m["pixelsX"], 4)[::-1, :, 0]
+        a = oidn(np.repeat(a[..., None], 3, 2).astype("f4"))[..., 0] if kind == "sky" else a
         print("SEASIDE ground", kind, float(a.min()), float(np.median(a)), float(a.max()))
         out.append(a)
     # As much sun as level ground gets: the page's own light does the slopes.

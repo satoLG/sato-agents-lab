@@ -253,6 +253,8 @@ def sheet(grid, layer, tint, thick=0.0, uv=None, **kw):
         bm.normal_update()
         made = bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=thick)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    else:  # one-sided: seen from where the rows run down and the points to the right
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
     return add(bm, layer, tint, uv="own", **kw)
 
 

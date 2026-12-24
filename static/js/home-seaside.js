@@ -25,10 +25,12 @@ export {CRT,PADS,COFFEE} from './seaside-layout.js';
 // forest-materials.js): sunlit meadow, sand, and a level that breathes.
 const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',import.meta.url).href,map:LIGHT_MAP,groundHeight,soilAt,sun:new T.Vector3(...SUN).normalize(),cell:.36,
  water:SEA_LEVEL_GLSL,
+
+ moss:.3,
  cave:'vec3 caveLight(vec3 p){return vec3(1.,1.,0.);}',
  meadow:`vec3 meadow(vec2 p){
  float a=.5+.5*sin(p.x*.31+1.7*sin(p.y*.23))*cos(p.y*.37-p.x*.12),b=.5+.5*sin(p.x*1.3+2.*sin(p.y*.9))*sin(p.y*1.1-p.x*.4);
- return mix(mix(vec3(.17,.36,.05),vec3(.31,.49,.07),a),vec3(.47,.55,.1),b*b*.5);
+ return mix(mix(vec3(.13,.31,.045),vec3(.23,.4,.06),a),vec3(.35,.45,.08),b*b*.45);
 }`,
  // Sand: pale and warm, combed by the wind, with a few darker grains.
  base:(soil,layer)=>`{float w=max(0.,1.-vSoils.x-vSoils.y-vSoils.z-vSoils.w);if(w>.004){

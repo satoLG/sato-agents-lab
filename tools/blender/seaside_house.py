@@ -152,7 +152,8 @@ class House:
             for z in (z0 + 0.02, z1 - 0.02):
                 box(0.17, self.eave - 0.3, 0.17, x, (self.eave + 0.3) / 2, z, "wood", OAK, 0.03)
         for z in (z0 - 0.01, z1 + 0.01):
-            box(x1 - x0, 0.15, 0.08, (x0 + x1) / 2, self.eave + 0.08, z, "wood", OAK, 0.025)
+            for a, b in ((x0, x1),) if z > 0 else ((x0, self.win["x0"] - 0.12), (self.win["x1"] + 0.12, x1)):
+                box(b - a, 0.15, 0.08, (a + b) / 2, self.eave + 0.08, z, "wood", OAK, 0.025)
             for x in (self.mid - 2.4, self.mid + 2.4):
                 rod((x, self.eave + 0.1, z), (self.mid + (0.55 if x > self.mid else -0.55), top(self.mid + 0.55) - 0.2, z), 0.055, OAK)
         self.roof(top)

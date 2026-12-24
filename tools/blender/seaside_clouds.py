@@ -45,9 +45,9 @@ def heap(rng, x, base, width, height):
             r *= rng.uniform(0.76, 0.93)
             if r < height * 0.05:
                 break
-    for generation, (share, size) in enumerate(((5, 0.46), (5, 0.42))):
+    for generation, (share, size) in enumerate(((9, 0.5), (7, 0.44), (4, 0.42))):
         grown = []
-        for bx, by, bz, br in balls if generation == 0 else balls[-len(balls) * 2 // 3:]:
+        for bx, by, bz, br in balls if generation == 0 else balls[-min(len(balls) * 2 // 3, 420):]:
             for _ in range(share):
                 a, e = rng.uniform(-0.25, math.pi + 0.25), rng.uniform(-0.2, 0.9)
                 r = br * size * rng.uniform(0.6, 1.15)
@@ -88,10 +88,13 @@ def paint(rng, height, clouds, detail):
             normal[rr, cc] = np.stack([dx[win], dy[win], nz[win]], -1)
         have = z > -1e8
         n = normal / np.maximum(1e-4, np.linalg.norm(normal, axis=2, keepdims=True))
+        # Neighbouring balls run into one another, as wet paint does.
+        weight = np.maximum(blur(have.astype("f4"), 7), 1e-3)[..., None]
+        n = 0.5 * n + 0.5 * np.dstack([blur(n[..., k] * have, 7) for k in range(3)]) / weight
         up = (h - np.arange(h)[:, None] - base) / tall
         lit = (n * sun).sum(-1)
         # One soft step between sun and shade, deeper towards the base.
-        body = np.clip(0.5 + 0.62 * lit + 0.34 * (up - 0.42) + 0.16 * grain, 0, 1)
+        body = np.clip(0.44 + 0.66 * lit + 0.42 * (up - 0.42) + 0.16 * grain, 0, 1)
         body = blur(np.where(have, body, 0), 2) / np.maximum(blur(have.astype("f4"), 2), 1e-3)
         # Crowded hollows between the balls lie in shade.
         mean = blur(np.where(have, z, 0), 14) / np.maximum(blur(have.astype("f4"), 14), 1e-3)
