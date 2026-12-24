@@ -17,19 +17,35 @@ export function createCompanionAudio(onState){
   let seed=17;for(let click=0;click<18;click++){const at=Math.floor((click*.109+.008*(click%3))*context.sampleRate);for(let n=0;n<context.sampleRate*.026&&at+n<data.length;n++){seed=(seed*16807)%2147483647;data[at+n]=(seed/2147483647*2-1)*Math.exp(-n/(context.sampleRate*.004));}}
   const source=context.createBufferSource(),gain=context.createGain(),filter=context.createBiquadFilter();source.buffer=buffer;source.loop=true;filter.type='lowpass';filter.frequency.value=3200;gain.gain.value=.055;source.connect(filter).connect(gain).connect(context.destination);typingVoice={source,gain,filter};source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};source.start();
  }
- function stopAmbient(){for(const voice of loops.values())try{voice.source.stop();}catch{}loops.clear();}
+ function stopAmbient(){for(const voice of loops.values())try{voice.source.stop();}catch{}loops.clear();stopForest();}
+ // One decoded sound, fetched once.
+ function sound(key,path){
+  if(!buffers.has(key))buffers.set(key,(async()=>{const response=await fetch(new URL(path,import.meta.url),{signal:requests.signal});if(!response.ok)throw new Error('Ambient audio unavailable');return context.decodeAudioData(await response.arrayBuffer());})().catch(()=>{buffers.delete(key);return null;}));
+  return buffers.get(key);
+ }
+ // The forest has its own mixer (forest-sound.js), loaded with the scenario;
+ // `hear` tells it, some twenty times a second, where the robot is.
+ let forest=null,forestTurn=0,heardFor=0;
+ function stopForest(){forestTurn++;forest?.stop();forest=null;}
+ async function startForest(){
+  if(forest)return;const turn=++forestTurn,{createForestSound}=await import('./forest-sound.js');
+  if(turn!==forestTurn||scenario!=='forest'||!enabled||disposed||document.hidden||context.state!=='running')return;
+  forest=createForestSound(context,context.destination,name=>sound(`forest-${name}`,`../audio/forest/${name}.mp3`));
+ }
+ function hear(pose,dt){heardFor+=dt;if(!forest||heardFor<.05)return;forest.hear(pose,heardFor);heardFor=0;}
  async function ambient(){
-  const current=++revision,kind=scenario==='lab'?'hum':scenario==='forest'?'nature':null;
+  const current=++revision,kind=scenario==='lab'?'hum':null;
   for(const [key,voice]of loops)if(key!==kind){voice.gain.gain.setTargetAtTime(0,context.currentTime,.18);voice.source.stop(context.currentTime+.8);loops.delete(key);}
-  if(!kind||!enabled||!context||context.state!=='running'||document.hidden||disposed)return;
-  const path=kind==='hum'?'../audio/amb_machinery_factory_lp_01.ogg':`../audio/portal2/${kind}.wav`;
-  if(!buffers.has(kind))buffers.set(kind,(async()=>{const response=await fetch(new URL(path,import.meta.url),{signal:requests.signal});if(!response.ok)throw new Error('Ambient audio unavailable');return context.decodeAudioData(await response.arrayBuffer());})().catch(()=>{buffers.delete(kind);return null;}));
-  const buffer=await buffers.get(kind);if(!buffer||current!==revision||!enabled||disposed||document.hidden||context.state!=='running')return;
+  if(scenario!=='forest'){stopForest();for(const key of buffers.keys())if(key.startsWith('forest-'))buffers.delete(key);}
+  if(!enabled||!context||context.state!=='running'||document.hidden||disposed)return;
+  if(scenario==='forest'){startForest().catch(()=>{});return;}
+  if(!kind)return;
+  const buffer=await sound(kind,'../audio/amb_machinery_factory_lp_01.ogg');if(!buffer||current!==revision||!enabled||disposed||document.hidden||context.state!=='running')return;
   if(!loops.has(kind)){
-   const source=context.createBufferSource(),gain=context.createGain(),filter=context.createBiquadFilter();source.buffer=buffer;source.loop=true;gain.gain.value=0;filter.type='lowpass';filter.frequency.value=kind==='nature'?1700:20000;filter.Q.value=.4;source.connect(filter).connect(gain).connect(context.destination);
+   const source=context.createBufferSource(),gain=context.createGain(),filter=context.createBiquadFilter();source.buffer=buffer;source.loop=true;gain.gain.value=0;filter.type='lowpass';filter.frequency.value=20000;filter.Q.value=.4;source.connect(filter).connect(gain).connect(context.destination);
    const voice={source,gain,filter};loops.set(kind,voice);source.onended=()=>{source.disconnect();gain.disconnect();filter.disconnect();if(loops.get(kind)===voice)loops.delete(kind);};source.start();
   }
-  loops.get(kind).gain.gain.setTargetAtTime(kind==='hum'?.028:.025,context.currentTime,.35);
+  loops.get(kind).gain.gain.setTargetAtTime(.028,context.currentTime,.35);
  }
  // Crunchy UI foley: short pitched blips for body, and noise transients pushed
  // through a stepped waveshaper for the bit-crushed "crunch" on top.
@@ -144,5 +160,5 @@ export function createCompanionAudio(onState){
  document.addEventListener('pointerdown',gesture);document.addEventListener('keydown',gesture);
  function visibility(){if(!context)return;if(document.hidden){revision++;stopAmbient();stopTyping();context.suspend();}else if(enabled)resume();}
  document.addEventListener('visibilitychange',visibility);
- return {startTyping,stopTyping,ui,cue(kind='hello'){if(!enabled||disposed)return;if(!play(kind)){pending=kind;resume();}},setScenario(kind){scenario=kind;ambient();},toggle(){enabled=!(enabled&&context?.state==='running');if(enabled){pending='hello';resume();}else{pending=null;revision++;stopAmbient();stopTyping();context?.suspend();onState?.(false);}return enabled;},get enabled(){return enabled;},dispose(){disposed=true;revision++;requests.abort();stopAmbient();stopTyping();document.removeEventListener('pointerdown',gesture);document.removeEventListener('keydown',gesture);document.removeEventListener('visibilitychange',visibility);context?.close();}};
+ return {startTyping,stopTyping,ui,hear,cue(kind='hello'){if(!enabled||disposed)return;if(!play(kind)){pending=kind;resume();}},setScenario(kind){scenario=kind;ambient();},toggle(){enabled=!(enabled&&context?.state==='running');if(enabled){pending='hello';resume();}else{pending=null;revision++;stopAmbient();stopTyping();context?.suspend();onState?.(false);}return enabled;},get enabled(){return enabled;},dispose(){disposed=true;revision++;requests.abort();stopAmbient();stopTyping();document.removeEventListener('pointerdown',gesture);document.removeEventListener('keydown',gesture);document.removeEventListener('visibilitychange',visibility);context?.close();}};
 }

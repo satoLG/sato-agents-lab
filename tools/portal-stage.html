@@ -36,9 +36,11 @@ const virtual=stamp=>virtual0+(stamp-real0)*rate;
 window.requestAnimationFrame=callback=>raf(stamp=>callback(virtual(stamp)));
 document.getElementById('slow').onclick=event=>{const now=performance.now();virtual0=virtual(now);real0=now;rate=rate===1?.25:1;event.currentTarget.setAttribute('aria-pressed',String(rate!==1));};
 const {createCompanionScene}=await import('../static/js/home-scene.js');
-const scene=await createCompanionScene(document.getElementById('home-scene'),{});
+const {createCompanionAudio}=await import('../static/js/home-audio.js');
+const audio=createCompanionAudio();
+const scene=await createCompanionScene(document.getElementById('home-scene'),{onHear:audio.hear});window.__portalAudio=audio;
 window.__portalStage=scene;await scene.arrive();
-for(const button of document.querySelectorAll('[data-kind]'))button.onclick=()=>scene.setScenario(button.dataset.kind).catch(console.error);
+for(const button of document.querySelectorAll('[data-kind]'))button.onclick=()=>{audio.setScenario(button.dataset.kind);audio.cue();scene.setScenario(button.dataset.kind).catch(console.error);};
 </script>
 </body>
 </html>
