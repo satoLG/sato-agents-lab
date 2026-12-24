@@ -13,9 +13,10 @@ pedras e termina na praia de uma cachoeira. Só a home usa este cenário.
 | `static/js/forest-materials.js` | Chão, madeira, pedra e folhas: texturas, luz assada, vento, brilho da água no leito |
 | `static/js/forest-water.js` | Córrego, cachoeira e respingos |
 | `static/js/forest-fire.js` | Brasas, línguas de fogo e fagulhas |
-| `static/js/forest-planting.js` | Desenha só as plantas que aparecem, as distantes na versão leve |
+| `static/js/forest-planting.js` | Desenha só as plantas que aparecem; a troca para a versão leve acontece aos poucos, folha a folha |
+| `static/js/forest-grass.js` | A grama: lâminas geradas na placa de vídeo, só onde o chão é verde e na cor dele |
 | `tools/blender/build-forest.mjs` | Gera modelos, texturas e luz com o Blender |
-| `tools/forest-stage.html` | Página de desenvolvimento: a floresta sem o robô, com vistas prontas (`?view=falls`, `?night`) |
+| `tools/forest-stage.html` | Página de desenvolvimento: a floresta sem o robô, com vistas prontas (`?view=falls`, `?night`, `?phone`) |
 
 ## Gerar de novo
 
@@ -29,6 +30,18 @@ Os modelos, as folhas e as cascas são nossos, desenhados pelos scripts acima. A
 é a base da serrapilheira, [Forest Floor](https://polyhaven.com/a/forest_floor) do Poly Haven
 (CC0), que já estava no repositório.
 
+A grama segue a ideia do `Grass.js` do [folio-2025](https://github.com/brunosimon/folio-2025), de Bruno
+Simon (MIT, licença em `static/vendor/FOLIO-2025-LICENSE.txt`). As copas em tufos redondos partem da
+mesma referência, com folhas e modelos nossos.
+
+## Grama
+
+`soilAt`, no mapa, diz quanto de cada ponto é terra, seixo, grama ou pedra. O chão pinta com isso
+e a grama lê a mesma conta numa textura, então não nasce lâmina na trilha, na água nem na
+fogueira. As lâminas usam a cor (`meadow`, em `forest-materials.js`), a inclinação e a luz do chão.
+São dois tapetes que andam com a câmera, um denso e curto e um ralo e longo; com a distância a
+lâmina afunda no chão da mesma cor, por isso não se vê onde a grama acaba.
+
 ## Luz
 
 O sol que passa pelo dossel é assado no Cycles numa imagem vista de cima: no vermelho o sol, no
@@ -37,9 +50,11 @@ a própria sombra. De noite a mesma imagem vira luar e a fogueira ilumina a clar
 
 ## Desempenho
 
-- A mata tem cerca de 3300 plantas e pedras; a cada quadro são desenhadas as que estão na câmera, em
+- A mata tem cerca de 2300 plantas e pedras; a cada quadro são desenhadas as que estão na câmera, em
   até 110 desenhos.
-- Celular recebe texturas pela metade e troca para a versão leve mais perto. Sem placa de vídeo
+- Entre a versão completa e a leve há alguns metros em que as duas aparecem e trocam de lugar folha
+  a folha; no fim do alcance a planta some do mesmo jeito, já dentro da névoa.
+- Celular recebe texturas pela metade, menos grama e troca para a versão leve mais perto. Sem placa de vídeo
   (testes no CI), só as versões leves.
 - O vento, a água e o fogo rodam na placa de vídeo, com um relógio só. Com movimento reduzido ele para.
 - A floresta é montada em pedaços de poucos milissegundos (`static/js/in-slices.js`), as texturas

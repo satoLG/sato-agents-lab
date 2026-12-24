@@ -2,7 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import {randomFrom} from './forest-layout.js';
 
 // Procedural grass: blades that turn to the camera, with wind only at the tip
-// (after folio-2025's Grass.js, by Bruno Simon). They stand only where the
+// (after folio-2025's Grass.js, by Bruno Simon, MIT: vendor/FOLIO-2025-LICENSE.txt). They stand only where the
 // ground is green (soilAt in forest-layout.js, read from the ground map) and
 // take the ground's own colour, normal and baked light, so the lawn reads as
 // the floor rising into blades.

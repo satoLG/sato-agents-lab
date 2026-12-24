@@ -135,10 +135,10 @@ export function soilAt(x,z,up=1){
  const shore=shoreDistance(x,z),trail=trailDistance(x,z),open=openGround(x,z),n=.5+.5*sin(x*1.9+sin(z*1.3)*2)*cos(z*1.7-x*.6);
  const pebbles=smoothstep(shore,.55+.35*n,.02),rock=max(smoothstep(up,.8,.6),smoothstep(hypot((x-FALLS.x)/1.6,(z-FALLS.z+3)/2.4),1.3,.8))*(1-pebbles);
  const worn=max(smoothstep(trail,1.15,.3)*.9*(z<-3?1:0),smoothstep(hypot(x-CAMPFIRE.x,z-CAMPFIRE.z),2.5,1)*.95,smoothstep(hypot(x-HUT.x,z-HUT.z),3,2.1)*.85,smoothstep(hypot(x-LANE.stand.x,z-LANE.stand.z),1.1,.3)*.5);
- const earth=clamp(worn*(.75+.4*n),0,1)*(1-pebbles)*(1-rock);
+ const bare=1-pebbles-rock,earth=clamp(worn*(.75+.4*n),0,1)*bare;
  // Far out among the bushes the ground is green too, so no bare hill shows.
  const green=max(smoothstep(open,-3.4,-.5)*smoothstep(n,.0,.06),smoothstep(-open,4,9),smoothstep(shore,3.2,.7));
- return [earth,pebbles,green*(1-pebbles)*(1-rock)*(1-earth),rock];
+ return [earth,pebbles,green*(bare-earth),rock];
 }
 
 // Everything that grows or lies on the ground. `kind` is the model's name in

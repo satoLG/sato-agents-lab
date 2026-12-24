@@ -4,7 +4,7 @@ import * as T from '../static/vendor/three.module.min.js';
 import {createForestTerrain,joinSurfaces} from '../static/js/home-forest.js';
 import {creekGeometry} from '../static/js/forest-water.js';
 import {createPlanting} from '../static/js/forest-planting.js';
-import {ARCHERY,BEACH,CREEK,CREEK_LEVEL_GLSL,CROSSING,HUT,STONES,creekAt,creekLevel,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,trailAt,walkHeight,walkable} from '../static/js/forest-layout.js';
+import {ARCHERY,BEACH,CAMPFIRE,CREEK,CREEK_LEVEL_GLSL,CROSSING,HUT,STONES,creekAt,creekLevel,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,soilAt,trailAt,walkHeight,walkable} from '../static/js/forest-layout.js';
 import {allowedPosition} from '../static/js/home-navigation.js';
 
 const items=plantForest(),obstacles=forestObstacles(items);
@@ -86,6 +86,28 @@ test('only plants in view are drawn, near ones first, far ones with the light mo
  assert.equal(near.count,2);assert.equal(near.instanceMatrix.array[14],-4,'the nearest first');assert.equal(far.count,1);
  assert.equal(planting.update(camera),false,'a still view costs nothing');
  camera.rotation.y+=Math.PI;camera.updateMatrixWorld();planting.update(camera);assert.equal(near.count,1);
+});
+
+test('a plant trades places with its light twin little by little, never at once',()=>{
+ const root=new T.Group(),box=()=>new T.BoxGeometry(),models=new Map([['fig',{solid:box()}],['fig-far',{solid:box()}]]);
+ const planting=createPlanting(root,[{kind:'fig',x:0,z:0,y:0,size:1,turn:0,lean:0,shade:1}],models,{solid:new T.MeshBasicMaterial()},{near:16}),camera=new T.PerspectiveCamera(50,1,.1,200),[near,far]=root.children;root.updateMatrixWorld();
+ const shown=mesh=>{if(!mesh.count)return 0;const v=mesh.geometry.attributes.melt.array[0];return v>=0?1-v:-v;};
+ let last=null,both=0;
+ for(let d=70;d>6;d-=.2){
+  camera.position.set(0,4.5,d);camera.updateMatrixWorld();planting.update(camera);const now=[shown(near),shown(far)];
+  if(last)for(const k of [0,1])assert.ok(Math.abs(now[k]-last[k])<.12,`a jump at ${d.toFixed(1)} m`);
+  if(now[0]>0&&now[1]>0)both++;if(d<21&&d>16)assert.ok(now[0]+now[1]>=.99,`thin at ${d.toFixed(1)} m`);last=now;
+ }
+ assert.ok(both>10);assert.deepEqual(last,[1,0]);
+});
+
+test('grass grows on green ground only: not in the water, on the path or by the fire',()=>{
+ const green=(x,z)=>soilAt(x,z)[2];
+ for(let x=-14;x<12;x+=.7)for(let z=-41;z<11;z+=.7){const s=soilAt(x,z);assert.ok(s.every(v=>v>=0)&&s.reduce((a,b)=>a+b)<1.001,`soils at ${x}, ${z}`);if(shoreDistance(x,z)<0)assert.ok(s[2]<.05,`grass in the creek at ${x}, ${z}`);}
+ for(let z=-7;z>-33;z-=.5)assert.ok(green(trailAt(z),z)<.6,`grass over the trail at ${z}`);
+ assert.ok(green(CAMPFIRE.x,CAMPFIRE.z)<.3);assert.ok(green(HUT.x,HUT.z)<.6);
+ let lawn=0,open=0;for(let x=-7;x<6;x+=.5)for(let z=-1;z<8;z+=.5)if(openGround(x,z)>0&&shoreDistance(x,z)>1){open++;if(green(x,z)>.6)lawn++;}
+ assert.ok(lawn/open>.8,`only ${lawn} of ${open} spots are green`);
 });
 
 test('surfaces of a model join into one geometry that remembers its tiles',()=>{
