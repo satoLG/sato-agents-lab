@@ -186,10 +186,11 @@ class Garden:
             if abs(a) < 0.35 and abs(b) < 0.7 and k % 3:
                 continue
             ball(q.uniform(0.24, 0.42), x + a * w / 2 * 1.08, 2.46 + q.uniform(-0.04, 0.1), z + b * d / 2 * 1.06, "leafy", q.choice(GREENS), (1.15, 0.55, 1.15), 2, 0.12, k, tile=0.6)
-        for k in range(30):
+        for k in range(26):
             a, b = q.uniform(-1.05, 1.05), q.uniform(-1.05, 1.05)
-            n, tone = q.uniform(0.24, 0.42), q.choice(["#b79ad6", "#c9b2e2", "#9f86c9"])
-            turned([(0, -n), (0.025, -n * 0.85), (0.06, -n * 0.45), (0.075, -n * 0.12), (0.04, 0.0), (0, 0.02)], x + a * w / 2, 2.3, z + b * d / 2, "leafy", tone, 8, tile=0.3)
+            n, tone = q.uniform(0.9, 1.35), q.choice(["#b79ad6", "#c9b2e2", "#a990d2"])
+            for r, y in ((0.08, 0.0), (0.07, 0.09), (0.052, 0.17), (0.034, 0.235)):
+                ball(r * n, x + a * w / 2 + q.uniform(-0.01, 0.01), 2.27 - y * n, z + b * d / 2 + q.uniform(-0.01, 0.01), "leafy", tone, (1, 0.95, 1), 1, 0.1, k, tile=0.3)
         for a, b in ((-1, -1), (1, 1)):
             pts = [(x + a * w / 2 + 0.09 * math.sin(t * 9), -0.1 + 2.4 * t, z + b * d / 2 + 0.09 * math.cos(t * 9)) for t in (k / 16 for k in range(17))]
             tube(pts, 0.028, "#8a6a48", "wood", 6)
@@ -505,8 +506,8 @@ def rowing(x, y, z):
         tube([r[side] for r in rows], 0.035, CORAL, "wood", 7)
     tube([rows[k][6] for k in range(n + 1)], 0.03, CORAL, "wood", 6)
     r = rows[0]
-    faces([[(0, 0.3, r[0][2] + 0.01), r[k], r[k + 1]] for k in range(12)], "planks", CORAL, lambda a, b, c: (b, a))
-    faces([[(0, 0.3, r[0][2] + 0.03), r[k + 1], r[k]] for k in range(12)], "planks", CORAL, lambda a, b, c: (b, a))
+    faces([[(0, 0.3, r[0][2] + 0.01), r[k + 1], r[k]] for k in range(12)], "planks", CORAL, lambda a, b, c: (b, a))
+    faces([[(0, 0.3, r[0][2] + 0.03), r[k], r[k + 1]] for k in range(12)], "planks", CORAL, lambda a, b, c: (b, a))
     for t in (0.22, 0.48, 0.72):
         zz = -1.35 + 2.75 * t
         half = 0.52 * (1 - max(0, (t - 0.45) / 0.55) ** 2.2) * (0.8 + 0.2 * min(1, t / 0.3))

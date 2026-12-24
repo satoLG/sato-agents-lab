@@ -277,7 +277,7 @@ class House:
         for at in (z1 + w + 0.02,):
             into("out", 1.0)
             turned([(0.0, 0.0), (0.3, 0.0), (0.3, 0.03), (0.42, 0.05), (0.44, 0.0), (0.44, -0.05)], self.mid, 3.62, at, "wood", WHITE, 20, rot=(math.pi / 2, 0, 0))
-            turned([(0, 0.012), (0.29, 0.012)], self.mid, 3.62, at, "smooth", "#466f86", 20, rot=(math.pi / 2, 0, 0))
+            turned([(0.29, 0.012), (0, 0.0125)], self.mid, 3.62, at, "smooth", "#466f86", 20, rot=(math.pi / 2, 0, 0))
             box(0.6, 0.035, 0.03, self.mid, 3.62, at + 0.03, "wood", WHITE, 0.01)
             box(0.035, 0.6, 0.03, self.mid, 3.62, at + 0.03, "wood", WHITE, 0.01)
         # Flower boxes and shutters outside.
@@ -316,7 +316,7 @@ class House:
             for k in (-1, 1):
                 box(0.44, h, 0.03, dx + k * 0.27, y, dz + 0.035, "wood", "#d8952f", 0.03)
         turned([(0, 0.0), (0.25, 0.0), (0.25, 0.03), (0.33, 0.035), (0.34, 0.0)], dx, 1.45, dz + 0.035, "wood", OAK, 18, rot=(math.pi / 2, 0, 0))
-        turned([(0, 0.012), (0.25, 0.012)], dx, 1.45, dz + 0.035, "smooth", "#8fc3c4", 18, rot=(math.pi / 2, 0, 0))
+        turned([(0.25, 0.012), (0, 0.0125)], dx, 1.45, dz + 0.035, "smooth", "#8fc3c4", 18, rot=(math.pi / 2, 0, 0))
         ball(0.04, dx + 0.52, 1.02, dz + 0.08, "smooth", BRASS)
         # Two glazed leaves folded back over the deck.
         for side in (-1, 1):
@@ -451,7 +451,7 @@ class House:
         pts = rows
         size = TILE["plaid"]
         flat = [0.001, 0.2, 0.42, 0.56, 0.605, 0.67, 0.77, 0.87]
-        sheet(pts, "plaid", "#ffffff", 0.0, uv=lambda i, j: (flat[i] * math.sin(2 * math.pi * j / 66) / size, flat[i] * math.cos(2 * math.pi * j / 66) / size))
+        sheet(pts, "plaid", "#ffffff", 0.0, flip=True, uv=lambda i, j: (flat[i] * math.sin(2 * math.pi * j / 66) / size, flat[i] * math.cos(2 * math.pi * j / 66) / size))
         # A vase of garden flowers, a teapot and two cups, oranges.
         turned([(0, 0), (0.05, 0), (0.085, 0.06), (0.08, 0.13), (0.04, 0.2), (0.045, 0.25), (0.036, 0.25), (0.03, 0.2), (0, 0.18)], x - 0.05, 0.745, z - 0.12, "smooth", "#3f78a6", 16)
         for k in range(11):
@@ -543,7 +543,7 @@ class House:
                 rod((x + a * 0.25, 0.04, z + b * 0.22), (x + a * 0.2, 0.24, z + b * 0.18), 0.028, IRON, "smooth", top=0.035)
         turned([(0, 0), (0.29, 0), (0.33, 0.05), (0.31, 0.12), (0.31, 0.5), (0.34, 0.54), (0.34, 0.58), (0.2, 0.62), (0, 0.62)], x, 0.22, z, "smooth", "#4a4d55", 20)
         turned([(0, 0.0), (0.17, 0.0), (0.17, 0.02), (0.2, 0.03), (0.21, 0.0)], x - 0.305, 0.53, z, "smooth", IRON, 14, rot=(0, 0, math.pi / 2))
-        turned([(0, 0.012), (0.15, 0.012)], x - 0.31, 0.53, z, "smooth", "#ff9a4a", 14, rot=(0, 0, math.pi / 2), glow=1.0)
+        turned([(0.15, 0.012), (0, 0.0125)], x - 0.31, 0.53, z, "smooth", "#ff9a4a", 14, rot=(0, 0, math.pi / 2), glow=1.0)
         rod((x, 0.8, z), (x, self.ceiling(x) + 0.1, z), 0.075, IRON, "smooth", 12, cap=0)
         for y in (1.5, 2.3):
             turned([(0.075, 0), (0.088, 0.01), (0.088, 0.04), (0.075, 0.05)], x, y, z, "smooth", "#5b5e66", 12)

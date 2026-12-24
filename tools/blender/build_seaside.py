@@ -130,6 +130,12 @@ def material(layer):
     glow.operation, glow.name = "MULTIPLY", "glow"
     glow.inputs[1].default_value = 0
     link(attr.outputs["Alpha"], glow.inputs[0]), link(glow.outputs[0], bsdf.inputs["Emission Strength"])
+    # Lampshades let the light of their lamp out.
+    path, shade, through, clear, out = n.new("ShaderNodeLightPath"), n.new("ShaderNodeMath"), n.new("ShaderNodeMath"), n.new("ShaderNodeBsdfTransparent"), n.new("ShaderNodeMixShader")
+    shade.operation, through.operation = "GREATER_THAN", "MULTIPLY"
+    shade.inputs[1].default_value = 0.3
+    link(attr.outputs["Alpha"], shade.inputs[0]), link(shade.outputs[0], through.inputs[0]), link(path.outputs["Is Shadow Ray"], through.inputs[1])
+    link(through.outputs[0], out.inputs[0]), link(bsdf.outputs[0], out.inputs[1]), link(clear.outputs[0], out.inputs[2]), link(out.outputs[0], n["Material Output"].inputs[0])
     return m
 
 
@@ -382,7 +388,7 @@ def rig(layout, when):
             scene.collection.objects.link(o)
     if not day:
         for x, y, z, color, strength in layout["lamps"]:
-            light("POINT", 62 * strength, color, at=(x, y, z), size=0.09)
+            light("POINT", 95 * strength, color, at=(x, y, z), size=0.09)
         c = layout["crt"]
         d = bpy.data.lights.new("rig", "AREA")
         d.shape, d.size, d.size_y, d.energy, d.color = "RECTANGLE", c["width"], c["height"], 5.0, lin("#7f88ff")

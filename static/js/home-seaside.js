@@ -83,7 +83,7 @@ export async function createHomeSeaside(root,art){
   // lights are for the robot; the house has its own in the light maps.
   night:{
    look:{sky:.95,skyColor:'#6f8acb',ground:'#1b2740',sun:'#a9bfff',key:.95,fill:.12,rim:.6,exposure:1.2,fog:HAZE.night},
-   tint:'#6f88c4',emissive:.3,
+   tint:'#5c74b2',emissive:.3,
    lights:[
     {position:indoors,color:'#ffb868',distance:9,intensity:n=>n*7},
     {position:new T.Vector3(CRT.x,CRT.y,CRT.z+.4),color:'#7c88ff',distance:4.5,intensity:(n,t)=>n*(1.8+.2*Math.sin(t*9)+.12*Math.sin(t*23))},

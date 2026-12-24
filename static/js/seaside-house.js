@@ -38,8 +38,8 @@ export async function loadHouse({small=false,software=false}={}){
    shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uPainted;uniform sampler2D uArt,uLightDay,uLightNight;uniform float uNight;varying vec4 vPaint;varying vec2 vTile,vLit;varying float vSurface;\n${shader.fragmentShader}`
     .replace('#include <color_fragment>',`
     vec3 paint=${art?'texture2D(uArt,vTile).rgb':'texture(uPainted,vec3(vTile,floor(vSurface+.5))).rgb'}*vPaint.rgb;
-    vec3 day=${where?`texture2D(uLightDay,vLit).rgb*${(LIGHT_SCALE.day*(where==='in'?1.45:1.05)).toFixed(2)}`:'mix(vec3(.62,.7,.8),vec3(1.5,1.4,1.2),clamp(vLit.y*.5+.5-vLit.x*.4,0.,1.))'};
-    vec3 dark=${where?`texture2D(uLightNight,vLit).rgb*${LIGHT_SCALE.night.toFixed(1)}`:'vec3(.05,.07,.13)'};
+    vec3 day=${where?`texture2D(uLightDay,vLit).rgb*${(LIGHT_SCALE.day*(where==='in'?1.65:1.08)).toFixed(2)}`:'mix(vec3(.62,.7,.8),vec3(1.5,1.4,1.2),clamp(vLit.y*.5+.5-vLit.x*.4,0.,1.))'};
+    vec3 dark=${where?`texture2D(uLightNight,vLit).rgb*${(LIGHT_SCALE.night*(where==='in'?1.7:1.4)).toFixed(2)}${where==='in'?'+vec3(.012,.012,.022)':'+vec3(.004,.008,.02)'}`:'vec3(.05,.07,.13)'};
     diffuseColor.rgb=paint*mix(day,dark,uNight)+vPaint.rgb*vPaint.a*mix(.22,1.5,uNight);
     // The brightest tones bend instead of burning out.
     diffuseColor.rgb=mix(diffuseColor.rgb,1.-.42*exp(-(diffuseColor.rgb-.58)/.42),step(.58,diffuseColor.rgb));`);

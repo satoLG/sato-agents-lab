@@ -182,6 +182,9 @@ def turned(profile, x, y, z, layer="smooth", tint="#ffffff", segs=20, rot=(0, 0,
             for loop, (_, i, s) in zip(f.loops, ring):
                 loop[uvl].uv = (i / segs * around, s / size)
         run += step
+    # Drawn from its foot up, a profile faces out; from its top down, in.
+    if sum((p[0] + q[0]) ** 2 * (q[1] - p[1]) for p, q in zip(profile, profile[1:])) < -1e-9:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
     return add(bm, layer, tint, matrix(x, y, z, rot), uv="own", **kw)
 
 
@@ -230,7 +233,7 @@ def ball(r, x, y, z, layer="smooth", tint="#ffffff", scale=(1, 1, 1), detail=2, 
     return add(bm, layer, tint, matrix(x, y, z, rot), **kw)
 
 
-def sheet(grid, layer, tint, thick=0.0, uv=None, **kw):
+def sheet(grid, layer, tint, thick=0.0, uv=None, flip=False, **kw):
     """A surface from rows of points (the page's). `uv(i, j)` in repeats, from
     0 to 1 across the sheet when not given with uv='span'."""
     bm = bmesh.new()
@@ -253,7 +256,7 @@ def sheet(grid, layer, tint, thick=0.0, uv=None, **kw):
         bm.normal_update()
         made = bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=thick)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    else:  # one-sided: seen from where the rows run down and the points to the right
+    elif not flip:  # one-sided: seen from where the rows run down and the points to the right
         bmesh.ops.reverse_faces(bm, faces=bm.faces)
     return add(bm, layer, tint, uv="own", **kw)
 

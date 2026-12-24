@@ -77,8 +77,8 @@ export function createSeaMaterial({uniforms,shared}){
    float lace=wave(p*3.4+vec2(t*.13,-t*.1)),torn=wave(p*7.+3.);
    vec2 stroke=vec2(p.x*.2,p.y*.95+t*.16)+swell*3.;
    float crest=smoothstep(.79,.86,wave(stroke)+.12*torn-.085)*smoothstep(8.,22.,away)*smoothstep(1.,2.4,depth)*smoothstep(150.,50.,away)*.34;
-   float run=depth*4.6+t*.5+1.3*fbm(p*.33),turnOf=fract(run),wavelet=smoothstep(.0,.1,turnOf)*smoothstep(.34,.1,turnOf);
-   float roll=wavelet*smoothstep(1.5,.75,depth)*smoothstep(.04,.2,depth)*smoothstep(.2,.55,wave(p*.55+floor(run)*7.3)+.18);
+   float run=depth*4.6+t*.42+2.1*fbm(p*.27),turnOf=fract(run),wavelet=smoothstep(.0,.1,turnOf)*smoothstep(.34,.1,turnOf);
+   float roll=wavelet*smoothstep(1.25,.45,depth)*smoothstep(.04,.2,depth)*smoothstep(.38,.62,wave(p*.42+floor(run)*7.3));
    roll*=mix(1.,smoothstep(.32,.62,lace*.6+torn*.4),smoothstep(.05,.26,turnOf));
    // The edge on the sand: a bright line, and a net of foam left behind it.
    float edge=smoothstep(.085+.03*torn,.03,depth)*smoothstep(-.02,.012,depth);
