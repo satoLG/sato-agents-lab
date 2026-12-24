@@ -85,8 +85,10 @@ def face_gap(phi):
     As on the concept art the opening is lopsided: the brim droops over the
     top of the visor and its torn right side hangs over part of it."""
     closed = 0.0  # the two edges meet exactly: the page welds them into one
-    right = closed if phi < 0.98 else mix(closed, 0.6, smooth(0.98, 1.45, phi))
-    left = closed if phi < 0.92 else mix(closed, 1.04, smooth(0.92, 1.32, phi))
+    # Both sides open at the same row and quickly, so the top of the
+    # opening is a round arch, not a point hanging into the visor.
+    right = closed if phi < 0.95 else mix(closed, 0.6, smooth(0.95, 1.18, phi))
+    left = closed if phi < 0.95 else mix(closed, 1.04, smooth(0.95, 1.22, phi))
     if phi > 2.0:
         right = mix(right, 0.18, smooth(2.0, 2.35, phi))
         left = mix(left, 0.22, smooth(2.0, 2.35, phi))
@@ -106,7 +108,7 @@ def hood_point(phi, theta, j=0):
     p += Vector((0.26 * tip ** 1.4, 0.12 * tip, -0.1 * tip))
     # The brim droops over the visor, more on the right, where it is torn.
     brim = smooth(0.6, 1.0, phi) * (1 - smooth(1.05, 1.6, phi)) * max(0.0, math.cos(theta))
-    p += Vector((0.0, -0.07 - 0.05 * max(0.0, sway), 0.05)) * brim
+    p += Vector((0.0, -0.035 - 0.025 * max(0.0, sway), 0.04)) * brim
     return p
 
 
