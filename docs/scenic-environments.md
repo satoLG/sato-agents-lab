@@ -6,6 +6,9 @@ encostado no toco. Dali uma trilha acompanha um córrego transparente, cruza a �
 termina na praia de uma cachoeira. Atrás da queda há uma gruta com a ruína de um pequeno templo.
 Só a home usa este cenário.
 
+Os cenários aparecem com o dobro do tamanho em volta do robô (`SCENE_SCALE`, ADR 0036). As medidas
+deste documento e do código de cada cenário são as do próprio cenário, antes de dobrar.
+
 O tiro ao alvo está guardado: `RANGE_OPEN`, em `home-forest.js`, traz o jogo de volta. Com ele
 fechado, o toco e o arco são só cenário.
 

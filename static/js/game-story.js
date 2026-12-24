@@ -369,7 +369,7 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
  function shoulderShot(back,up,side){const position=STAND.clone().addScaledVector(toScreen,-back).addScaledVector(across,side);position.y=up;return viewFrom(position,new T.Vector3(CRT.x,1.15*S,CRT.z),50);}
  if(entry&&!reduced()){
   cut={kind:'intro',time:0,duration:3,from:new T.Vector3(entry.robot.x,0,entry.robot.z),yaw:entry.robot.yaw,pressed:false,
-   keys:[[0,{...entry.view}],[1.2,shoulderShot(3,3.5,-1)],[1.65,shoulderShot(2.5,3.3,-.8)],[3,null]]};
+   keys:[[0,{...entry.view}],[1.2,shoulderShot(3.1,4,-2.1)],[1.65,shoulderShot(2.7,3.8,-1.8)],[3,null]]};
   layer.dataset.cutscene='true';
  }
  function playIntro(dt){
