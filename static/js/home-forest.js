@@ -128,7 +128,7 @@ export async function createHomeForest(root,art){
  // Phones get smaller tiles and a shorter view; a browser that draws in
  // software (test runners) gets the light models only.
  const small=matchMedia('(pointer:coarse)').matches,software=!!art.software;
- const [materials,models]=await Promise.all([loadForestMaterials({small:small||software}),loadModels()]);
+ const [materials,models]=await Promise.all([loadForestMaterials({small:small||software,software}),loadModels()]);
  const {uniforms}=materials;
  const put=(name,geometry,material,order=0)=>{const mesh=new T.Mesh(geometry,material);mesh.name=name;mesh.userData.dynamic=true;mesh.renderOrder=order;root.add(mesh);return mesh;};
  put('forest-terrain',createForestTerrain(),materials.ground);
@@ -136,7 +136,7 @@ export async function createHomeForest(root,art){
   // Where the stone cuts the surface, not how wide it is at its middle.
   const up=(creekLevel(p.z)-p.y)/(p.size*(p.kind==='stone-step'?.42:.72));return {x:p.x,z:p.z,reach:up>.72||up<-1?-9:p.size*.95*Math.sqrt(1-up*up)};
  }).filter(p=>p.reach>0);
- const planting=createPlanting(root,items,models,materials,{near:software?0:small?10.5:16,reach:software?.45:small?.75:1});
+ const planting=createPlanting(root,items,models,materials,{near:software?0:small?10.5:16,reach:software?.32:small?.75:1});
  // The camp and the wall of the falls stand once each. The shaders work in
  // the scenario's own space, so their places are baked into the geometry.
  for(const [name,at] of [['hut',HUT],['campfire',CAMPFIRE],['stump',STUMP_AT],['cliff',null]])for(const [surface,geometry] of Object.entries(models.get(name)||{})){

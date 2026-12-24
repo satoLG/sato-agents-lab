@@ -30,9 +30,9 @@ function groundMap(){
  for(let j=0;j<h;j++)for(let i=0;i<w;i++)data[j*w+i]=T.DataUtils.toHalfFloat(groundHeight(minX+(i+.5)/w*width,minZ+(j+.5)/h*depth));
  const map=new T.DataTexture(data,w,h,T.RedFormat,T.HalfFloatType);map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;return map;
 }
-function tiles(data,size,colour){
+function tiles(data,size,colour,anisotropy){
  const map=new T.DataArrayTexture(data,size,size,LAYERS.length);map.format=T.RGBAFormat;map.type=T.UnsignedByteType;if(colour)map.colorSpace=T.SRGBColorSpace;
- map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.anisotropy=4;map.needsUpdate=true;return map;
+ map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.anisotropy=anisotropy;map.needsUpdate=true;return map;
 }
 
 const shared=`
@@ -72,11 +72,11 @@ const shade=`
  reflectedLight.directDiffuse*=mix(sunny,.55+.45*open,uForestNight);reflectedLight.indirectDiffuse*=open;
 `;
 
-export async function loadForestMaterials({small=false}={}){
+export async function loadForestMaterials({small=false,software=false}={}){
  const size=small?256:SIZE,loader=new T.TextureLoader();
  const [surfaces,reliefs,leaves,light]=await Promise.all([strip(at('surfaces'),size),strip(at('relief'),size),loader.loadAsync(at('leaves')),loader.loadAsync(at('light'))]);
- const colour=tiles(surfaces,size,true),bumps=tiles(reliefs,size,false),height=groundMap();
- leaves.colorSpace=T.SRGBColorSpace;leaves.flipY=false;leaves.anisotropy=4;leaves.userData.keepDetail=true;
+ const sharp=software?1:4,colour=tiles(surfaces,size,true,sharp),bumps=tiles(reliefs,size,false,sharp),height=groundMap();
+ leaves.colorSpace=T.SRGBColorSpace;leaves.flipY=false;leaves.anisotropy=sharp;leaves.userData.keepDetail=true;
  light.flipY=false;light.generateMipmaps=false;light.minFilter=T.LinearFilter;
  const uniforms={uSurface:{value:colour},uRelief:{value:bumps},uLight:{value:light},uGround:{value:height},uSun:{value:SUN},uForestNight:{value:0},uForestTime:{value:0}};
  // three has no way to know the arrays belong to a material; this lets the
