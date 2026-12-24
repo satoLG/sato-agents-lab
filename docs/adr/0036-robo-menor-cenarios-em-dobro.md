@@ -20,7 +20,7 @@ robô quase igual a antes, para que o tamanho dele só fique claro dentro da cen
 ## Consequências
 
 - Manto, tubo de chegada, portal, balões e combate seguem iguais, porque são feitos na medida do robô.
-- Jogos presos a um móvel convertem os lugares dele com `inWorld`: o computador do quarto (a mesa ficou
+- Jogos presos a um móvel convertem os lugares dele com `inWorld`: o computador da casa (a mesa ficou
   mais alta que o robô, que flutua até os botões) e o tiro ao alvo.
 - Shader que usa metros do mundo precisa dividir pela escala de `modelMatrix`.
 

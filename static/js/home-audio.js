@@ -27,28 +27,36 @@ export function createCompanionAudio(onState){
   let seed=17;for(let click=0;click<18;click++){const at=Math.floor((click*.109+.008*(click%3))*context.sampleRate);for(let n=0;n<context.sampleRate*.026&&at+n<data.length;n++){seed=(seed*16807)%2147483647;data[at+n]=(seed/2147483647*2-1)*Math.exp(-n/(context.sampleRate*.004));}}
   const source=context.createBufferSource(),gain=context.createGain(),filter=context.createBiquadFilter();source.buffer=buffer;source.loop=true;filter.type='lowpass';filter.frequency.value=3200;gain.gain.value=.055;source.connect(filter).connect(gain).connect(mix().effects);typingVoice={source,gain,filter};source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};source.start();
  }
- function stopAmbient(){for(const voice of loops.values())try{voice.source.stop();}catch{}loops.clear();stopForest();}
+ function stopAmbient(){for(const voice of loops.values())try{voice.source.stop();}catch{}loops.clear();stopPlace();}
  // One decoded sound, fetched once.
  function sound(key,path){
   if(!buffers.has(key))buffers.set(key,(async()=>{const response=await fetch(new URL(path,import.meta.url),{signal:requests.signal});if(!response.ok)throw new Error('Ambient audio unavailable');return context.decodeAudioData(await response.arrayBuffer());})().catch(()=>{buffers.delete(key);return null;}));
   return buffers.get(key);
  }
- // The forest has its own mixer (forest-sound.js), loaded with the scenario;
- // `hear` tells it, some twenty times a second, where the robot is.
- let forest=null,forestTurn=0,heardFor=0;
- function stopForest(){forestTurn++;forest?.stop();forest=null;}
- async function startForest(){
-  if(forest)return;const turn=++forestTurn,{createForestSound}=await import('./forest-sound.js');
-  if(turn!==forestTurn||scenario!=='forest'||!enabled||disposed||document.hidden||context.state!=='running')return;
-  forest=createForestSound(context,mix(),name=>sound(`forest-${name}`,`../audio/forest/${name}.mp3`));
+ // The forest and the house by the sea have a mixer of their own
+ // (scenic-sound.js), loaded with the scenario; `hear` tells it, some twenty
+ // times a second, where the robot is.
+ const SCENIC={
+  forest:async()=>{const {createForestSound}=await import('./forest-sound.js');return {create:createForestSound,file:name=>`forest/${name}`};},
+  room:async()=>{const {createSeasideSound,seasideFile}=await import('./seaside-sound.js');return {create:createSeasideSound,file:seasideFile};},
+ };
+ let place=null,placeKind=null,placeTurn=0,heardFor=0;
+ function stopPlace(){placeTurn++;place?.stop();place=placeKind=null;}
+ async function startPlace(kind){
+  if(placeKind===kind)return;stopPlace();placeKind=kind;const turn=placeTurn;
+  try{
+   const {create,file}=await SCENIC[kind]();
+   if(turn!==placeTurn)return;if(scenario!==kind||!enabled||disposed||document.hidden||context.state!=='running'){placeKind=null;return;}
+   place=create(context,mix(),name=>sound(`scenic-${file(name)}`,`../audio/${file(name)}.mp3`));
+  }catch(error){if(turn===placeTurn)placeKind=null;throw error;}
  }
- function hear(pose,dt){heardFor+=dt;if(!forest||heardFor<.05)return;forest.hear({...pose,quiet:quiet()},heardFor);heardFor=0;}
+ function hear(pose,dt){heardFor+=dt;if(!place||heardFor<.05)return;place.hear({...pose,quiet:quiet()},heardFor);heardFor=0;}
  async function ambient(){
   const current=++revision,kind=scenario==='lab'&&!quiet()?'hum':null;
   for(const [key,voice]of loops)if(key!==kind){voice.gain.gain.setTargetAtTime(0,context.currentTime,.18);voice.source.stop(context.currentTime+.8);loops.delete(key);}
-  if(scenario!=='forest'){stopForest();for(const key of buffers.keys())if(key.startsWith('forest-'))buffers.delete(key);}
+  if(placeKind&&placeKind!==scenario)stopPlace();if(!SCENIC[scenario])for(const key of buffers.keys())if(key.startsWith('scenic-'))buffers.delete(key);
   if(!enabled||!context||context.state!=='running'||document.hidden||disposed)return;
-  if(scenario==='forest'){startForest().catch(()=>{});return;}
+  if(SCENIC[scenario]){startPlace(scenario).catch(()=>{});return;}
   if(!kind)return;
   const buffer=await sound(kind,'../audio/amb_machinery_factory_lp_01.ogg');if(!buffer||current!==revision||!enabled||disposed||document.hidden||context.state!=='running')return;
   if(!loops.has(kind)){

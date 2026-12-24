@@ -18,7 +18,7 @@ const TRADE=.36,LEAVE=.24;
 // Rough radius around the middle of each model, for the view test.
 const ROUND={fig:[5.5,4.5],jequitiba:[6,5.5],jucara:[5,4.6],cecropia:[4.6,4.2],treefern:[2.8,1.8],'shrub-tall':[1.9,1.4],shrub:[1.3,.7],heliconia:[1.9,1],philodendron:[1.3,.7],log:[2,.3]};
 
-export function createPlanting(root,items,models,materials,{near=24,reach=1}={}){
+export function createPlanting(root,items,models,materials,{near=24,reach=1,beyond:farther=item=>item.z<-41&&item.y>3?30:0,cover:hidden=eye=>inCave(eye.x,eye.z)?CAVE.mouth:-1e9}={}){
  const kinds=new Map(),matrix=new T.Matrix4(),turn=new T.Quaternion(),euler=new T.Euler(),place=new T.Vector3(),size=new T.Vector3();
  for(const item of items){if(!kinds.has(item.kind))kinds.set(item.kind,[]);kinds.get(item.kind).push(item);}
  const groups=[];let drawn=0;
@@ -27,7 +27,7 @@ export function createPlanting(root,items,models,materials,{near=24,reach=1}={})
   list.forEach((item,i)=>{
    place.set(item.x,item.y,item.z);turn.setFromEuler(euler.set(item.lean,item.turn,item.lean*.6,'YXZ'));size.setScalar(item.size);matrix.compose(place,turn,size).toArray(matrices,i*16);
    // What stands on top of the falls draws the skyline from the clearing.
-   if(item.z<-41&&item.y>3)beyond[i]=30;
+   beyond[i]=farther(item);
    // A little warmer or cooler, lighter or darker, each its own.
    const warm=Math.sin(item.x*12.9+item.z*7.7)*.09;tints.set([item.shade*(1+warm),item.shade,item.shade*(1-warm)],i*3);
    centres.set([item.x,item.y+middle*item.size,item.z,round*item.size],i*4);
@@ -52,7 +52,7 @@ export function createPlanting(root,items,models,materials,{near=24,reach=1}={})
   frustum.setFromProjectionMatrix(view.premultiply(camera.projectionMatrix));eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse);
   drawn=0;const planes=frustum.planes;
   // In the cave the hill over it hides what grows there.
-  const cover=inCave(eye.x,eye.z)?CAVE.mouth:-1e9;
+  const cover=hidden(eye);
   for(const group of groups){
    const {centres,beyond,seen,distance,matrices,tints}=group;let n=0;
    for(let i=0;i<group.total;i++){
@@ -84,3 +84,11 @@ export function createPlanting(root,items,models,materials,{near=24,reach=1}={})
  return {update,eye,get drawn(){return drawn;}};
 }
 function same(a,b,slack){for(let i=0;i<16;i++)if(Math.abs(a.elements[i]-b.elements[i])>(i>11?slack*4:slack))return false;return true;}
+
+// How much foliage a body at (x,z) brushes, 0 to 1.
+const LEAFY={shrub:.62,'shrub-tall':.7,philodendron:.75,heliconia:.7,fern:.6,treefern:.35};
+export function foliage(items){
+ const cells=new Map(),key=(x,z)=>`${Math.floor(x/2)}:${Math.floor(z/2)}`;
+ for(const p of items)if(LEAFY[p.kind]){const k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);}
+ return (x,z)=>{let most=0;for(const i of [-2,0,2])for(const j of [-2,0,2])for(const p of cells.get(key(x+i,z+j))||[])most=Math.max(most,Math.min(1,(.4+LEAFY[p.kind]*p.size-Math.hypot(p.x-x,p.z-z))/.5));return Math.max(0,most);};
+}

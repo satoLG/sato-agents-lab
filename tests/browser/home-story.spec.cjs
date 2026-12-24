@@ -19,7 +19,7 @@ async function setup(page){
  await toRoom(page);
  return api;
 }
-// The story's computer is in the bedroom, chosen in the settings (the site opens on the wallpaper).
+// The story's computer is in the house by the sea, chosen in the settings (the site opens on the wallpaper).
 async function toRoom(page){await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="room"]').check();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','room',{timeout:30000});}
 const qa=(page,fn,arg)=>page.evaluate(fn,arg);
 const story=page=>qa(page,()=>{const q=__gameQA.game.qa;return {phase:q.phase,node:q.node,menu:q.menu,index:q.index,found:q.found,typing:q.typing};});

@@ -26,8 +26,8 @@ export function creekGeometry(rocks,{rows=400,across=12}={}){
  geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
 }
 
-const RIPPLES=8;
-const noise=`
+export const RIPPLES=8;
+export const noise=`
 float hash(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float wave(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 `;
@@ -95,10 +95,10 @@ export function createCreekMaterial({uniforms,shared}){
 // Rings on the water under the robot: the last few places it stirred, kept in
 // the creek's own uniforms. Moving it leaves one every 40 cm, still it
 // bobs and sends one out now and then.
-export function createRipples({uniforms}){
+export function createRipples({uniforms},afloat=(x,z)=>z>CREEK.end-.6&&shoreDistance(x,z)<0){
  const drops=uniforms.uRipples.value,last={x:1e9,z:1e9,t:-9};let next=0;
  return {visit({x,z},t){
-  const wet=z>CREEK.end-.6&&shoreDistance(x,z)<0;uniforms.uFloating.value.set(x,z,wet?1:0);
+  const wet=afloat(x,z);uniforms.uFloating.value.set(x,z,wet?1:0);
   if(!wet||t<=0){last.t=-9;last.x=1e9;return;}
   const moved=Math.hypot(x-last.x,z-last.z);if(moved<.4&&t-last.t<1.25&&t>=last.t)return;
   drops[next].set(x,z,t,moved<.4?.55:1);next=(next+1)%RIPPLES;last.x=x;last.z=z;last.t=t;

@@ -7,12 +7,12 @@ Cada cenário da home ganha um minigame, com ranking público
 |---|---|---|
 | Floresta | Tiro ao alvo (`static/js/game-archery.js`) | Pronto, fora da cena por enquanto (`RANGE_OPEN`, em `home-forest.js`) |
 | Laboratório | Teste de combate (`static/js/game-combat.js`) | Pronto |
-| Padrão (quarto) | Código-Fonte, história com escolhas no livro (`static/js/game-story.js`) | Pronto |
+| Casa | Código-Fonte, história com escolhas no livro (`static/js/game-story.js`) | Pronto |
 
 ## Como funciona
 
 - **Entrada**: só dentro da cena. A barra do chat tem apenas o botão de explorar; o objeto que abre
-  o jogo (toco com o arco, console vermelho do lab, computador do quarto) não tem seta nem marcador
+  o jogo (toco com o arco, console vermelho do lab, computador da casa) não tem seta nem marcador
   em cima, e perto dele `E`/toque abre o diálogo.
 - **Diálogo**: duas linhas de resumo, de propósito misteriosas, nome e ranking. Os controles aparecem
   como dica durante o jogo.

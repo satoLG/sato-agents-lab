@@ -612,7 +612,7 @@ test('default wallpaper sits behind the transparent canvas and is absent in lab 
  const layer=await page.evaluate(()=>{const {renderer,world,camera}=__companionQA;renderer.render(world,camera);const gl=renderer.getContext(),pixel=new Uint8Array(4);gl.readPixels(2,2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);return {art:Number(getComputedStyle(document.getElementById('home-art')).zIndex),scene:Number(getComputedStyle(document.getElementById('home-scene')).zIndex),alpha:pixel[3]};});expect(layer.scene).toBeGreaterThan(layer.art);expect(layer.alpha).toBe(0);
  for(const button of await page.locator('#home button,#home a').all()){if(await button.isVisible()){await button.evaluate(el=>el.focus());await expect(button).toHaveCSS('outline-style','none');}}
  await page.keyboard.press('Tab');expect(await page.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle)).toBe('none');
- await page.locator('#home-settings-toggle').click();await expect(page.locator('.scene-option')).toHaveText(['Padrão','Quarto','Laboratório','Floresta']);
+ await page.locator('#home-settings-toggle').click();await expect(page.locator('.scene-option')).toHaveText(['Padrão','Casa','Laboratório','Floresta']);
  // Four round icons in one row, like the colours, and the chosen one has no ring around it.
  const boxes=await page.locator('.scene-option').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));expect(new Set(boxes).size).toBe(1);
  await expect(page.locator('.scene-option:has(input:checked) .scene-preview')).toHaveCSS('outline-style','none');await expect(page.locator('.theme-option:has(input:checked) .theme-swatch')).toHaveCSS('outline-style','none');
