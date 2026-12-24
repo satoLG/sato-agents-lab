@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import {CREEK_LEVEL_GLSL,LIGHT_MAP,groundHeight} from './forest-layout.js';
+import {inSlices,pause} from './in-slices.js';
 
 // Every surface of the forest is drawn by three materials: `ground` (blends
 // tiling soils by weight), `solid` (trunks, rocks, wood, thatch) and `leaves`
@@ -13,26 +14,35 @@ const layer=Object.fromEntries(LAYERS.map((name,i)=>[name,`${i}.`])),SIZE=512;
 const SUN=new T.Vector3(-1.7,6,2.6).normalize();
 const at=name=>new URL(`../textures/forest/${name}.webp`,import.meta.url).href;
 
+// A picture decoded off the page's thread, its colours untouched by its alpha.
+// Safari's bitmaps don't keep that promise; it decodes an image instead.
+async function picture(url){
+ if(typeof createImageBitmap==='function'&&!/^((?!chrome|android).)*safari/i.test(navigator.userAgent)){
+  const response=await fetch(url);if(!response.ok)throw new Error(`${response.status} ${url}`);
+  return createImageBitmap(await response.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+ }
+ const image=new Image();image.src=url;await image.decode();return image;
+}
 async function strip(url,size){
  // One tall image, a tile under another, read a tile at a time so that no
  // single step holds the page for long.
- const image=await new T.ImageLoader().loadAsync(url),canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+ const image=await picture(url),canvas=document.createElement('canvas');canvas.width=canvas.height=size;
  const context=canvas.getContext('2d',{willReadFrequently:true}),data=new Uint8Array(size*size*4*LAYERS.length);
  for(let i=0;i<LAYERS.length;i++){
   context.drawImage(image,0,i*SIZE,SIZE,SIZE,0,0,size,size);data.set(context.getImageData(0,0,size,size).data,i*size*size*4);
-  if(i%3===2)await new Promise(done=>setTimeout(done));
+  await pause();
  }
- return data;
+ image.close?.();return data;
 }
 // The ground's height as a texture, coarse but smooth.
-function groundMap(){
+function* groundMap(){
  const {minX,minZ,width,depth}=LIGHT_MAP,w=100,h=156,data=new Uint16Array(w*h);
- for(let j=0;j<h;j++)for(let i=0;i<w;i++)data[j*w+i]=T.DataUtils.toHalfFloat(groundHeight(minX+(i+.5)/w*width,minZ+(j+.5)/h*depth));
+ for(let j=0;j<h;j++,yield)for(let i=0;i<w;i++)data[j*w+i]=T.DataUtils.toHalfFloat(groundHeight(minX+(i+.5)/w*width,minZ+(j+.5)/h*depth));
  const map=new T.DataTexture(data,w,h,T.RedFormat,T.HalfFloatType);map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;return map;
 }
-function tiles(data,size,colour){
+function tiles(data,size,colour,anisotropy){
  const map=new T.DataArrayTexture(data,size,size,LAYERS.length);map.format=T.RGBAFormat;map.type=T.UnsignedByteType;if(colour)map.colorSpace=T.SRGBColorSpace;
- map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.anisotropy=4;map.needsUpdate=true;return map;
+ map.wrapS=map.wrapT=T.RepeatWrapping;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.anisotropy=anisotropy;map.needsUpdate=true;return map;
 }
 
 const shared=`
@@ -72,11 +82,12 @@ const shade=`
  reflectedLight.directDiffuse*=mix(sunny,.55+.45*open,uForestNight);reflectedLight.indirectDiffuse*=open;
 `;
 
-export async function loadForestMaterials({small=false}={}){
- const size=small?256:SIZE,loader=new T.TextureLoader();
- const [surfaces,reliefs,leaves,light]=await Promise.all([strip(at('surfaces'),size),strip(at('relief'),size),loader.loadAsync(at('leaves')),loader.loadAsync(at('light'))]);
- const colour=tiles(surfaces,size,true),bumps=tiles(reliefs,size,false),height=groundMap();
- leaves.colorSpace=T.SRGBColorSpace;leaves.flipY=false;leaves.anisotropy=4;leaves.userData.keepDetail=true;
+export async function loadForestMaterials({small=false,software=false}={}){
+ const size=small?256:SIZE;
+ const [surfaces,reliefs,leafAtlas,baked]=await Promise.all([strip(at('surfaces'),size),strip(at('relief'),size),picture(at('leaves')),picture(at('light'))]);
+ const leaves=new T.Texture(leafAtlas),light=new T.Texture(baked);leaves.needsUpdate=light.needsUpdate=true;
+ const sharp=software?1:4,colour=tiles(surfaces,size,true,sharp),bumps=tiles(reliefs,size,false,sharp),height=await inSlices(groundMap());
+ leaves.colorSpace=T.SRGBColorSpace;leaves.flipY=false;leaves.anisotropy=sharp;leaves.userData.keepDetail=true;
  light.flipY=false;light.generateMipmaps=false;light.minFilter=T.LinearFilter;
  const uniforms={uSurface:{value:colour},uRelief:{value:bumps},uLight:{value:light},uGround:{value:height},uSun:{value:SUN},uForestNight:{value:0},uForestTime:{value:0}};
  // three has no way to know the arrays belong to a material; this lets the
@@ -181,5 +192,13 @@ export async function loadForestMaterials({small=false}={}){
   shader.vertexShader=`varying float vViewDepth;\n${shader.vertexShader}`.replace('#include <project_vertex>','#include <project_vertex>\nvViewDepth=-mvPosition.z;');
  });
  uniforms.cameraLocal={value:new T.Vector3()};foliage.userData.holeScale=2.1;
- return {ground,solid,leaves:foliage,uniforms,shared,dispose(){owned.forEach(texture=>texture.dispose());}};
+ // To the GPU one tile a frame, where all of them at once would drop some.
+ async function upload(renderer){
+  const frame=()=>new Promise(done=>requestAnimationFrame(done));
+  for(const texture of [colour,bumps])for(let i=0;i<LAYERS.length;i++){
+   texture.addLayerUpdate(i);texture.needsUpdate=true;renderer.initTexture(texture);await frame();
+  }
+  for(const texture of [leaves,light,height]){renderer.initTexture(texture);await frame();}
+ }
+ return {ground,solid,leaves:foliage,uniforms,shared,upload,dispose(){owned.forEach(texture=>texture.dispose());}};
 }

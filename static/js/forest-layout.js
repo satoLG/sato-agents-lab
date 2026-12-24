@@ -129,7 +129,9 @@ export const ARCHERY={
 
 // Everything that grows or lies on the ground. `kind` is the model's name in
 // forest.glb; `far` thins the wood where it can only be seen through fog.
-export function plantForest(){
+export const plantForest=()=>{const steps=plantSteps();for(;;){const step=steps.next();if(step.done)return step.value;}};
+// The same, put down now and then so that the page can draw (in-slices.js).
+export function* plantSteps(){
  const random=randomFrom(90217),items=[],cells=new Map();
  const near=(x,z,r,group)=>{for(let i=Math.floor((x-r)/2);i<=Math.floor((x+r)/2);i++)for(let j=Math.floor((z-r)/2);j<=Math.floor((z+r)/2);j++)for(const p of cells.get(`${group}:${i}:${j}`)||[])if(hypot(p.x-x,p.z-z)<r)return true;return false;};
  const keep=(p,group)=>{const key=`${group}:${Math.floor(p.x/2)}:${Math.floor(p.z/2)}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(p);};
@@ -137,14 +139,14 @@ export function plantForest(){
  const steep=(x,z)=>hypot(groundHeight(x+.4,z)-groundHeight(x-.4,z),groundHeight(x,z+.4)-groundHeight(x,z-.4))/.8;
  // A jittered walk over the map; `fits` gets how far outside the open ground
  // a spot is, how far from the water, and may refuse it.
- function scatter(kind,step,reach,fits){
-  for(let z=-54;z<26;z+=step)for(let x=-24;x<28;x+=step){
+ function* scatter(kind,step,reach,fits){
+  for(let z=-54;z<26;z+=step){yield;for(let x=-24;x<28;x+=step){
    const px=x+random()*step,pz=z+random()*step,out=-openGround(px,pz),shore=shoreDistance(px,pz),lane=laneDistance(px,pz);
    const roll=random();if(out>reach||shore<.1||lane<0)continue;
    const options=fits(px,pz,out,shore,roll,lane);if(!options)continue;
    if(options.space&&near(px,pz,options.space,options.group||kind))continue;
    put(typeof options.kind==='string'?options.kind:kind,px,pz,options);
-  }
+  }}
  }
  const hut=(x,z)=>hypot(x-HUT.x,z-HUT.z),cliff=(x,z)=>hypot((x-POOL.x)/1.12,z-POOL.z)<8.6&&z<-38;
  // Trees that frame the views, placed by hand.
@@ -156,34 +158,37 @@ export function plantForest(){
  ])put(kind,x,z,{size,turn,group:'tree',sink:.05});
  // Peeking targets hide behind these two trunks.
  for(const {tree} of ARCHERY.peek)put('jequitiba',tree.x,tree.z,{size:.72,group:'tree',sink:.05,turn:1});
- scatter('jequitiba',2.1,18,(x,z,out,shore,roll,lane)=>{
+ yield* scatter('jequitiba',2.1,18,(x,z,out,shore,roll,lane)=>{
   if(out<1.7||shore<1.3||lane<.9||hut(x,z)<3.2||cliff(x,z)||roll>.95)return null;
   const pick=random(),deep=out>9;if(steep(x,z)>1.1)return null;
   return {kind:deep?(pick<.6?'jequitiba':'fig'):pick<.38?'jequitiba':pick<.6?'fig':pick<.86?'jucara':'cecropia',size:.82+random()*.42,space:pick>.6&&!deep?1.8:2.6,group:'tree',lean:(random()-.5)*.1,sink:.06};
  });
- scatter('treefern',2.6,9,(x,z,out,shore,roll,lane)=>out<1||shore<.7||lane<.6||hut(x,z)<2.8||cliff(x,z)||roll>.5?null:{size:.65+random()*.5,space:1.5,group:'tree',lean:(random()-.5)*.2,sink:.05});
+ yield* scatter('treefern',2.6,9,(x,z,out,shore,roll,lane)=>out<1||shore<.7||lane<.6||hut(x,z)<2.8||cliff(x,z)||roll>.5?null:{size:.65+random()*.5,space:1.5,group:'tree',lean:(random()-.5)*.2,sink:.05});
  // The understory closes the view between the trunks.
- scatter('shrub',1.05,15,(x,z,out,shore,roll,lane)=>{
+ yield* scatter('shrub',1.05,15,(x,z,out,shore,roll,lane)=>{
   if(out<.55||shore<.45||lane<.25||hut(x,z)<2.4||cliff(x,z)||roll>(out<6?.9:.62))return null;const pick=random();
   // Far out the tall ones stand in for the leaves that hide the horizon.
   const tall=out>7?.4:.62;
   return {kind:pick<tall?'shrub':pick<.84?'shrub-tall':'philodendron',size:(.8+random()*.65)*(out<1.5?.72:out>7?1.5:out>5?1.25:1),space:.72,group:'low'};
  });
- scatter('heliconia',1.3,7,(x,z,out,shore,roll,lane)=>out<.5||lane<.4||hut(x,z)<2.4||cliff(x,z)||roll>(shore<3?.6:.24)||shore<.35?null:{size:.75+random()*.5,space:.9,group:'low'});
- scatter('fern',.82,10,(x,z,out,shore,roll,lane)=>out<-.25&&!(shore<.9&&shore>.3)||hypot(x-CAMPFIRE.x,z-CAMPFIRE.z)<1.6||hut(x,z)<2.1||shore<.25||cliff(x,z)||trailDistance(x,z)<1.15&&z<-5&&z>-34||roll>(out<2.5?.62:.3)?null:{size:.55+random()*.6,space:.5});
- scatter('bromeliad',1.7,4,(x,z,out,shore,roll,lane)=>out<.1||lane<.3||shore<.4||hut(x,z)<2.2||cliff(x,z)||roll>.3?null:{size:.6+random()*.5,space:.8,group:'low'});
+ yield* scatter('heliconia',1.3,7,(x,z,out,shore,roll,lane)=>out<.5||lane<.4||hut(x,z)<2.4||cliff(x,z)||roll>(shore<3?.6:.24)||shore<.35?null:{size:.75+random()*.5,space:.9,group:'low'});
+ yield* scatter('fern',.82,10,(x,z,out,shore,roll,lane)=>out<-.25&&!(shore<.9&&shore>.3)||hypot(x-CAMPFIRE.x,z-CAMPFIRE.z)<1.6||hut(x,z)<2.1||shore<.25||cliff(x,z)||trailDistance(x,z)<1.15&&z<-5&&z>-34||roll>(out<2.5?.62:.3)?null:{size:.55+random()*.6,space:.5});
+ yield* scatter('bromeliad',1.7,4,(x,z,out,shore,roll,lane)=>out<.1||lane<.3||shore<.4||hut(x,z)<2.2||cliff(x,z)||roll>.3?null:{size:.6+random()*.5,space:.8,group:'low'});
  // Short grass and clover: only in the clearing and at the sunny edges.
  for(let i=0;i<2600;i++){
+  if(i%200===0)yield;
   const x=-9+random()*17,z=-9.5+random()*19.5,open=openGround(x,z),shore=shoreDistance(x,z),patch=sin(x*.9+sin(z*.7)*1.4)*cos(z*.8-x*.25);
   if(open<-.6||shore<.35||patch<-.05+.5*smoothstep(open,1.2,4.5)||hypot(x,z)<1.3||hypot(x-CAMPFIRE.x,z-CAMPFIRE.z)<1.35||hut(x,z)<2||trailDistance(x,z)<.8&&z<-4)continue;
   put('grass',x,z,{size:.55+random()*.6});
  }
+ yield;
  for(let i=0;i<700;i++){
   const z=-6-random()*28,side=random()<.5?-1:1,x=trailX(z)+side*(1+random()*1.3);if(shoreDistance(x,z)<.2)continue;put('grass',x,z,{size:.4+random()*.5});
  }
  // Rocks: a rocky bed, banks lined with stones and boulders at the falls.
  const rock=(x,z,size,sink=.32)=>put(`rock-${1+Math.floor(random()*3)}`,x,z,{size,sink:size*sink,group:'rock'});
  for(let z=20;z>-42;z-=.36){
+  yield;
   const c=creekAt(z);if(c.width<=0)continue;
   for(const side of [-1,1]){
    const s=slope(creekX,z),edge=c.width+(random()-.35)*.75,x=c.center+side*edge*sqrt(1+s*s);let size=.13+random()**2.4*.62;

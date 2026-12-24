@@ -42,6 +42,9 @@ a própria sombra. De noite a mesma imagem vira luar e a fogueira ilumina a clar
 - Celular recebe texturas pela metade e troca para a versão leve mais perto. Sem placa de vídeo
   (testes no CI), só as versões leves.
 - O vento, a água e o fogo rodam na placa de vídeo, com um relógio só. Com movimento reduzido ele para.
+- A floresta é montada em pedaços de poucos milissegundos (`static/js/in-slices.js`), as texturas
+  sobem uma camada por quadro e os shaders compilam fora da página, para que carregá-la em segundo
+  plano não trave o que está na tela.
 - O ritmo é o da home: 30 quadros por segundo parado, 60 andando ou jogando (72 em tela de 144 Hz).
 
 Medido num notebook com placa dedicada, 1920×869: 3,3 ms de CPU por quadro, na clareira, na

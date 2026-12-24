@@ -56,5 +56,7 @@ export async function createMiniEnvironment(kind,art){
   setPixelScale(scale,width,height){nature?.setPixelScale?.(scale,width,height);},
   highlight(id){nature?.highlight?.(id);},view(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
   night:nature?.night||null,
-  setNight(amount,t){skyTint.setRGB(1,1,1).lerp(skyNight,amount);paintSky();nature?.setNight?.(amount,t);},dispose(){nature?.dispose?.();}};
+  setNight(amount,t){skyTint.setRGB(1,1,1).lerp(skyNight,amount);paintSky();nature?.setNight?.(amount,t);},
+  // Hands the scenario's large textures to the GPU a piece a frame.
+  prepare(renderer){return nature?.prepare?.(renderer);},dispose(){nature?.dispose?.();}};
 }

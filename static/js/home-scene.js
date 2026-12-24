@@ -200,6 +200,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // Each new scenario is instead drawn into a single pixel, a few materials at
  // a time over several frames, before its portal opens.
  const warming=[];let wanted=null;
+ const clippedProbe=new T.Mesh(new T.PlaneGeometry(.01,.01),new T.MeshBasicMaterial({clippingPlanes:reveal,clipIntersection:true}));clippedProbe.visible=false;world.add(clippedProbe);
  // The companion, the rift and its pieces are drawn in every world, so they
  // are warmed with each world's fog too.
  const drawables=(...roots)=>{const list=[];for(const root of roots)root.traverse(o=>{if(o.isMesh||o.isPoints||o.isLine)list.push(o);});return list;};
@@ -481,6 +482,10 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(!pendingSets.has(kind))pendingSets.set(kind,(async()=>{
    const {createMiniEnvironment}=await import('./home-environments.js');if(disposed)return;
    const set=await createMiniEnvironment(kind,art);if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale,bufferWidth,bufferHeight);world.add(set.root,set.skybox);
+   await set.prepare(renderer);if(disposed){disposeSet(set);return;}
+   // Built off the page's thread, and with the planes its materials carry:
+   // compileAsync keeps whatever clipping the last draw left (see warmSet).
+   warmDraw([clippedProbe],looks[kind].fog);
    const fog=world.fog;world.fog=looks[kind].fog;const compiled=renderer.compileAsync(set.root,camera,world);world.fog=fog;
    await compiled;if(disposed){disposeSet(set);return;}
    await warmSet(kind,set);if(disposed){disposeSet(set);return;}sets.set(kind,set);return set;
