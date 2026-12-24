@@ -156,6 +156,9 @@ def leaf_cloud(m, r, centre, radius, count, size, tiles, squash=0.8, crown=None,
     They take the ball's light, not their own, so it reads as one soft mass
     with a bright top and a cool underside (after Bruno Simon's folio-2025)."""
     centre = np.asarray(centre, float)
+    # Each clump its own green, from deep to sunny.
+    warm = r.uniform(-0.1, 0.16)
+    tone = tone * r.uniform(0.86, 1.1) * v3(1 + warm, 1 + 0.2 * warm, 1 - 0.8 * warm)
     heart = centre - v3(0, 0.18 * radius, 0)
     if crown is not None:
         heart = heart * 0.75 + np.asarray(crown, float) * 0.25
@@ -172,7 +175,7 @@ def leaf_cloud(m, r, centre, radius, count, size, tiles, squash=0.8, crown=None,
         turn = r.random() * TAU
         up, right = side * math.sin(turn) + rise * math.cos(turn), side * math.cos(turn) - rise * math.sin(turn)
         s = size * r.uniform(0.85, 1.15)
-        tint = tuple(np.array(shade_of(r, 0.93, 1.07, 0.05)) * tone * (0.7 + 0.3 * q) * (0.9 + 0.12 * y))
+        tint = tuple(np.array(shade_of(r, 0.93, 1.07, 0.05)) * tone * (0.62 + 0.38 * q) * (0.86 + 0.18 * y))
         m.card(r.choice(tiles), at - up * s * 0.5, up, right, s, s, tint, sway=(0.75, 0.75), round=heart)
 
 
@@ -235,7 +238,7 @@ def liana(m, r, a, b, sag, thick=0.022, leaves=0, sides=4):
         m.card("philodendron", at, d, np.cross(d, v3(0, 1, 0.2)), 0.3, 0.28, shade_of(r), sway=(0.3, 0.7), normal=v3(d[0], 0.7, d[2]))
 
 
-def canopy_tree(name, seed, height, radius, roots, flare, spread, crown_y, crown_r, clouds, cards, size, tiles, tint, far=False, climbers=12, lianas=4):
+def canopy_tree(name, seed, height, radius, roots, flare, spread, crown_y, crown_r, clouds, cards, size, tiles, tint, far=False, climbers=7, lianas=4):
     m, r = Model(name + ("-far" if far else "")), random.Random(seed)
     axis = trunk(m, r, height, radius, roots, flare, spread, far, tint=tint)
     crown = axis(crown_y + (height - crown_y) * 0.55) + v3(0, 0.3, 0)
@@ -273,7 +276,7 @@ def fig(far=False):
 
 
 def jequitiba(far=False):
-    return canopy_tree("jequitiba", 9, 10.5, 0.36, 5, 0.95, 1.1, 5.6, 3.3, 9, 30, 0.95, ["legume", "branch"], (1.05, 0.95, 0.86), far, climbers=9, lianas=3)
+    return canopy_tree("jequitiba", 9, 10.5, 0.36, 5, 0.95, 1.1, 5.6, 3.3, 9, 30, 0.95, ["legume", "branch"], (1.05, 0.95, 0.86), far, climbers=5, lianas=3)
 
 
 def crown_of(m, r, at, count, tile, length, width, segs, rise, droop, tint=(1, 1, 1), fold=0.35):
@@ -505,7 +508,7 @@ def cliff(layout):
             wet = chute * 0.6 + 0.4 * max(0, 1 - (y - y0) / 1.4)
             ledge = max(0, 1 - (layer % 1) / 0.3)
             k = 1.0 - 0.38 * wet
-            cs[i, j] = (k, k * 1.0, k * 1.02, min(1, 0.25 + 0.9 * ledge * (1 - 0.5 * wet) + 0.25 * float(noise3(q * 1.7, 12)) + 0.5 * max(0, t - 0.85)))
+            cs[i, j] = (k, k * 1.0, k * 1.02, min(1, 0.22 + 0.9 * ledge * (0.4 + 0.75 * max(0, float(noise3(q * 0.9, 31)) + 0.55)) * (1 - 0.5 * wet) + 0.25 * float(noise3(q * 1.7, 12)) + 0.5 * max(0, t - 0.85)))
     # Texture runs with the real distance along the rock, both ways.
     uvs[:, 1:, 0] = np.cumsum(np.linalg.norm(np.diff(pts, axis=1), axis=2).mean(0))[None] / 1.5
     uvs[1:, :, 1] = np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=2), axis=0) / 1.5

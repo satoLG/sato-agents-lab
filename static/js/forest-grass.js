@@ -13,7 +13,7 @@ import {randomFrom} from './forest-layout.js';
 // dense, the large one thin; both sink into the ground with distance, and as
 // they share its colour no edge shows.
 const CARPETS={
- full:[{side:120,size:17,reach:14},{side:130,size:40,reach:32}],
+ full:[{side:112,size:16,reach:13},{side:108,size:38,reach:31}],
  small:[{side:78,size:13,reach:11},{side:80,size:30,reach:24}],
  software:[{side:40,size:20,reach:16}],
 };
@@ -48,7 +48,7 @@ export const BLADE_VERTEX={
   grown*=1.-smoothstep(carpet.y*.42,carpet.y,away+rank*carpet.y*.22);
   grown*=smoothstep(.5,1.5,distance(cameraLocal,vec3(stand.x,soil.r+.1,stand.y)));
   float wild=.62+.38*sin(stand.x*.39+sin(stand.y*.3))*cos(stand.y*.42);
-  float tall=(.13+.17*blade.w)*(.55+.75*wild)*grown,wide=(.02+.016*rank)*(1.+away*.07)*smoothstep(0.,.3,grown);
+  float tall=(.13+.17*blade.w)*(.55+.75*wild)*grown,wide=(.016+.013*rank)*(1.+away*.1)*smoothstep(0.,.3,grown);
   vec3 objectNormal=normalize(vec3(soil.r-textureLod(uGround,lightAt(stand+vec2(.4,0.)),0.).r,.4,soil.r-textureLod(uGround,lightAt(stand+vec2(0.,.4)),0.).r));`,
  place:`
   float yaw=(fract(blade.w*7.3)-.5)*1.1;vec2 face=toEye/max(away,.001);face=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*face;

@@ -37,7 +37,7 @@ export function createPlanting(root,items,models,materials,{near=24,reach=1}={})
     mesh.name=`${kind}-${level}-${surface}`;mesh.frustumCulled=false;mesh.userData.dynamic=true;mesh.count=0;root.add(mesh);return mesh;
    });
   });
-  groups.push({total,matrices,tints,centres,beyond,layers,reach:(REACH[kind]||60)*reach,near:!layers[1]?1e9:near*(kind==='fern'?.75:1),seen:new Int32Array(total),distance:new Float32Array(total)});
+  groups.push({total,matrices,tints,centres,beyond,layers,reach:(REACH[kind]||60)*reach,near:!layers[1]?1e9:near*(kind==='fern'||kind==='shrub'?.75:1),seen:new Int32Array(total),distance:new Float32Array(total)});
  }
  const view=new T.Matrix4(),inverse=new T.Matrix4(),frustum=new T.Frustum(),eye=new T.Vector3(),last=new T.Matrix4(),lastProjection=new T.Matrix4();let first=true;
  // `camera` in world space; the scenario may be parked elsewhere while a

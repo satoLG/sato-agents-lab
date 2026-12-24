@@ -168,7 +168,7 @@ export async function loadForestMaterials({small=false,software=false}={}){
   shader.vertexShader=`${BLADE_VERTEX.head}${shared}\n${shader.vertexShader}`.replace('#include <beginnormal_vertex>',BLADE_VERTEX.normal).replace('#include <begin_vertex>',BLADE_VERTEX.place);
  },shader=>{
   shader.fragmentShader=`varying float vTip;${shared}\n${shader.fragmentShader}`
-   .replace('#include <map_fragment>','vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));\ndiffuseColor.rgb=meadow(vForest.xz)*mix(.9,1.14,vTip);')
+   .replace('#include <map_fragment>','vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));\ndiffuseColor.rgb=meadow(vForest.xz)*mix(.84,1.2,vTip*vTip);')
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>\n${shade}`);
  });
 
@@ -197,7 +197,7 @@ export async function loadForestMaterials({small=false,software=false}={}){
    float high=smoothstep(2.2,7.,above),sun=mix(baked.b,.74,high),sky=mix(baked.g,1.,high*.9);
    float facing=dot(leafNormal,uSun);
    // Cool in the shade, warm in the sun, one soft step between them.
-   vLeafLight=mix(vec3(.2,.31,.3),vec3(.42,.56,.5),leafNormal.y*.5+.5)*mix(.5,1.,sky)+vec3(1.02,.94,.6)*smoothstep(-.15,.95,facing)*sun;
+   vLeafLight=mix(vec3(.15,.25,.25),vec3(.4,.54,.48),leafNormal.y*.5+.5)*mix(.5,1.,sky)+vec3(1.16,1.04,.58)*smoothstep(-.1,1.,facing)*sun;
    vGlow=sun*(.35+.65*smoothstep(.4,-.8,facing));`);
  },shader=>{
   shader.fragmentShader=`varying vec3 vLeafLight;varying float vGlow,vMelt;${shared}\n${shader.fragmentShader}`

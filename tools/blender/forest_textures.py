@@ -166,11 +166,11 @@ def bark():
     fibre = noise(5, 1.5, 9, 1, 3)
     crack = 1 - step(edge + (noise(6, 1.6, 5, 1, 4) - 0.5) * 0.35, -0.02, 0.34)
     h = np.clip(0.72 - crack * 0.42 + (fibre - 0.5) * 0.24 + (tone - 0.5) * 0.14, 0, 1)
-    c = ramp(h, (0.05, "#4a382a"), (0.35, "#6a5340"), (0.65, "#8a7159"), (0.95, "#a68f76"))
+    c = ramp(h, (0.05, "#5c4a3a"), (0.35, "#75604b"), (0.65, "#8c7660"), (0.95, "#a3907a"))
     c = mix(c, hexc("#a09a88"), 0.35 * step(noise(7, 2), 0.52, 0.72) * step(h, 0.45, 0.75))
     lichen = step(noise(8, 1.7, 1, 1, 3), 0.62, 0.7) * step(h, 0.4, 0.65)
-    c = mix(c, hexc("#b9c2a4"), lichen * 0.35)
-    return c, h, 3.6
+    c = mix(c, hexc("#b9c2a4"), lichen * 0.2)
+    return c, h, 3
 
 
 def pale():
@@ -201,11 +201,11 @@ def rock():
     d1, d2, who, tint = cells(5, 32)
     split = 1 - step(warp(d2 - d1, (noise(33, 2) - 0.5) * 120, (noise(34, 2) - 0.5) * 120), 0.0, 0.07)
     grit = noise(35, 0.8, 1, 1, 24)
-    h = np.clip(0.62 + (big - 0.5) * 0.7 + (grit - 0.5) * 0.08 - split * 0.2, 0, 1)
+    h = np.clip(0.62 + (big - 0.5) * 0.7 + (grit - 0.5) * 0.16 - split * 0.3, 0, 1)
     c = ramp(h, (0.1, "#5f6766"), (0.45, "#868d89"), (0.7, "#a3a79d"), (0.95, "#c0c1b2"))
     c = mix(c, hexc("#a3937a"), 0.35 * step(noise(36, 2), 0.52, 0.74))
     c = mix(c, hexc("#c9cdb8"), 0.35 * step(noise(37, 1.5, 1, 1, 4), 0.64, 0.7))
-    return c * (0.95 + 0.1 * grit[..., None]), h, 3
+    return c * (0.95 + 0.1 * grit[..., None]), h, 4.4
 
 
 def pebbles():

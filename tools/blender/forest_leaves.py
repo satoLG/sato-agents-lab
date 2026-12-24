@@ -106,8 +106,8 @@ def draw(sheet):
             sheet.leaf(x - math.cos(a) * l / 2, y - math.sin(a) * l / 2, a, l, breadth * r.uniform(0.9, 1.15), r.choice(colours), z=0.02 + 0.1 * i / count, bend=r.uniform(-0.12, 0.12), fold=0.18, lift=0.15, nl=8, veins=0.25, shape=lambda t: math.sin(math.pi * min(1, 0.04 + 0.95 * t) ** 0.85) ** 0.75)
 
     greens = ["#6c9a37", "#77a33b", "#82ab3f", "#6f9e3b", "#8db446"]
-    spray("branch", 34, 0.2, 0.05, greens)
-    spray("legume", 60, 0.13, 0.034, greens + ["#97ba4c"], 0.42)
+    spray("branch", 58, 0.145, 0.037, greens, 0.42)
+    spray("legume", 88, 0.108, 0.029, greens + ["#97ba4c"], 0.42)
 
     # Embaúba: a hand of long lobes, paler underneath.
     ox, oy, w, h = tile("cecropia")

@@ -137,7 +137,7 @@ export function soilAt(x,z,up=1){
  const worn=max(smoothstep(trail,1.15,.3)*.9*(z<-3?1:0),smoothstep(hypot(x-CAMPFIRE.x,z-CAMPFIRE.z),2.5,1)*.95,smoothstep(hypot(x-HUT.x,z-HUT.z),3,2.1)*.85,smoothstep(hypot(x-LANE.stand.x,z-LANE.stand.z),1.1,.3)*.5);
  const earth=clamp(worn*(.75+.4*n),0,1)*(1-pebbles)*(1-rock);
  // Far out among the bushes the ground is green too, so no bare hill shows.
- const green=max(smoothstep(open,-3.4,-.5)*smoothstep(n,.0,.16),smoothstep(-open,4,9),smoothstep(shore,3.2,.7));
+ const green=max(smoothstep(open,-3.4,-.5)*smoothstep(n,.0,.06),smoothstep(-open,4,9),smoothstep(shore,3.2,.7));
  return [earth,pebbles,green*(1-pebbles)*(1-rock)*(1-earth),rock];
 }
 
