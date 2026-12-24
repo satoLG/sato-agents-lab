@@ -1,9 +1,10 @@
 import * as T from '../vendor/three.module.min.js';
-import {ARCHERY,BOUNDS,CAMPFIRE,FALLS,HUT,STUMP_AT,clamp,creekLevel,forestObstacles,groundHeight,laneDistance,openGround,plantForest,shoreDistance,smoothstep,trailDistance,walkHeight,walkable} from './forest-layout.js';
+import {ARCHERY,BOUNDS,CAMPFIRE,FALLS,HUT,STUMP_AT,clamp,creekLevel,forestObstacles,groundHeight,laneDistance,openGround,plantSteps,shoreDistance,smoothstep,trailDistance,walkHeight,walkable} from './forest-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {POOL_LEVEL,createCreekMaterial,createFallsMaterial,createSpray,creekGeometry} from './forest-water.js';
 import {createFire} from './forest-fire.js';
 import {createPlanting} from './forest-planting.js';
+import {inSlices,pause,whole} from './in-slices.js';
 
 // The forest: a clearing with a hut and a campfire, closed in by Atlantic
 // forest, and a trail that follows a clear creek, over stepping stones, to a
@@ -15,18 +16,19 @@ export const FOREST_MODELS=new URL('../models/forest/forest.glb',import.meta.url
 // The ground in square cells, small where feet, water and light need the
 // detail and large under the far trees. A cell next to smaller ones takes
 // their corners in, so no crack opens between sizes.
-export function createForestTerrain(){
+export const createForestTerrain=()=>whole(terrainSteps());
+function* terrainSteps(){
  const X0=-32,Z0=-62,X1=36,Z1=30,ROOT=4,UNIT=.25,cells=[],corners=new Map(),key=(i,j)=>i*100003+j;
  const detail=(x,z,size)=>{
   const shore=Math.abs(shoreDistance(x,z)),open=-openGround(x,z),reach=size*.75;
   if(z<-36&&z>-47&&Math.abs(x-2)<10)return .5;
   return shore<1.5+reach?.25:open<.6+reach?.5:open<5+reach||shore<5+reach?1:open<11+reach?2:4;
  };
- for(let x=X0;x<X1;x+=ROOT)for(let z=Z0;z<Z1;z+=ROOT)(function split(x,z,size){
+ for(let x=X0;x<X1;x+=ROOT){for(let z=Z0;z<Z1;z+=ROOT)(function split(x,z,size){
   if(size>detail(x+size/2,z+size/2,size)+1e-6){const h=size/2;split(x,z,h);split(x+h,z,h);split(x,z+h,h);split(x+h,z+h,h);return;}
   const i=Math.round((x-X0)/UNIT),j=Math.round((z-Z0)/UNIT),n=Math.round(size/UNIT);cells.push([i,j,n]);
   for(const [a,b] of [[i,j],[i+n,j],[i,j+n],[i+n,j+n]])if(!corners.has(key(a,b)))corners.set(key(a,b),-1);
- })(x,z,ROOT);
+ })(x,z,ROOT);yield;}
  const positions=[],normals=[],soils=[],indices=[],normal=new T.Vector3();
  function vertex(i,j,store=true){
   const k=key(i,j);if(store&&corners.get(k)>=0)return corners.get(k);
@@ -34,7 +36,9 @@ export function createForestTerrain(){
   normal.set(groundHeight(x-e,z)-groundHeight(x+e,z),2*e,groundHeight(x,z-e)-groundHeight(x,z+e)).normalize();normals.push(normal.x,normal.y,normal.z);
   soils.push(...soilAt(x,z,y,normal.y));if(store)corners.set(k,id);return id;
  }
+ let laid=0;
  for(const [i,j,n] of cells){
+  if(++laid%64===0)yield;
   // Walk the four sides, picking up any corner a smaller neighbour left.
   const ring=[];
   for(let s=0;s<n;s++)if(s===0||corners.has(key(i,j+s)))ring.push([i,j+s]);
@@ -72,6 +76,7 @@ async function loadModels(){
  });
  const models=new Map();
  for(const [model,list] of parts){
+  await pause();
   const made={},solids=list.filter(p=>LAYERS.includes(p.surface));
   if(solids.length)made.solid=joinSurfaces(solids);
   for(const p of list)if(!LAYERS.includes(p.surface))made[p.surface==='leaf'?'leaves':p.surface]=joinSurfaces([p]);
@@ -131,20 +136,24 @@ export async function createHomeForest(root,art){
  const [materials,models]=await Promise.all([loadForestMaterials({small:small||software,software}),loadModels()]);
  const {uniforms}=materials;
  const put=(name,geometry,material,order=0)=>{const mesh=new T.Mesh(geometry,material);mesh.name=name;mesh.userData.dynamic=true;mesh.renderOrder=order;root.add(mesh);return mesh;};
- put('forest-terrain',createForestTerrain(),materials.ground);
- const items=plantForest(),rocks=items.filter(p=>p.kind.startsWith('rock')||p.kind==='stone-step').map(p=>{
+ put('forest-terrain',await inSlices(terrainSteps()),materials.ground);await pause();
+ const items=await inSlices(plantSteps());await pause();
+ const rocks=items.filter(p=>p.kind.startsWith('rock')||p.kind==='stone-step').map(p=>{
   // Where the stone cuts the surface, not how wide it is at its middle.
   const up=(creekLevel(p.z)-p.y)/(p.size*(p.kind==='stone-step'?.42:.72));return {x:p.x,z:p.z,reach:up>.72||up<-1?-9:p.size*.95*Math.sqrt(1-up*up)};
  }).filter(p=>p.reach>0);
  const planting=createPlanting(root,items,models,materials,{near:software?0:small?10.5:16,reach:software?.32:small?.75:1});
+ await pause();
  // The camp and the wall of the falls stand once each. The shaders work in
  // the scenario's own space, so their places are baked into the geometry.
  for(const [name,at] of [['hut',HUT],['campfire',CAMPFIRE],['stump',STUMP_AT],['cliff',null]])for(const [surface,geometry] of Object.entries(models.get(name)||{})){
   if(at)geometry.applyMatrix4(new T.Matrix4().makeRotationY(at.yaw||0).setPosition(at.x,groundHeight(at.x,at.z),at.z));
   put(`forest-${name}-${surface}`,geometry,materials[surface]);
  }
+ await pause();
  put('forest-river',creekGeometry(rocks,software?{rows:200,across:8}:{}),createCreekMaterial(materials),1);
  const falls=models.get('falls')?.water;if(falls)put('forest-falls',falls,createFallsMaterial(materials),2);
+ await pause();
  root.add(createSpray(materials,POOL_LEVEL),createSunbeams(materials));
  // The archery bow rests on the stump (see game-archery.js).
  const stumpY=groundHeight(STUMP_AT.x,STUMP_AT.z),bowRest=new T.Mesh(new T.TorusGeometry(.42,.022,5,14,1.9),new T.MeshLambertMaterial({color:'#8a5a2e'}));
@@ -163,5 +172,5 @@ export async function createHomeForest(root,art){
   setNight(n){uniforms.uForestNight.value=n;fire.setNight(n);},
   // Before every draw: which plants this camera sees, from where it stands.
   view(camera){planting.update(camera);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);},
-  tick(t){uniforms.uForestTime.value=t;fire.tick(t);},dispose(){materials.dispose();}};
+  tick(t){uniforms.uForestTime.value=t;fire.tick(t);},prepare:materials.upload,dispose(){materials.dispose();}};
 }
