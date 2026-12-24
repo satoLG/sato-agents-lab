@@ -26,7 +26,7 @@ export async function loadCloak(url=CLOAK_MODEL){
 const HEAD=new T.Vector3(0,1.2,0);
 // Steps follow the frame (144 Hz screens take one short step a frame, 30 Hz
 // two), so the cloth never lags the robot by a frame and then catches up.
-const STEP=1/60,MAX_DT=.066,ITERATIONS=4,GRAVITY=9.8;
+const STEP=1/60,MAX_DT=.05,ITERATIONS=4,GRAVITY=9.8;
 const BALL_RADIUS=.575,ARM_RADIUS=.075,ARM_HALF=.17,GLOW_RADIUS=.45;
 const WORN_AIR=.985,BEND=.32,TUBE_AIR=.996,OPEN_SPEED=.9;
 const ROPE_POINTS=8,ROPE_RADIUS=.016,ROPE_SIDES=6;
@@ -215,17 +215,24 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    if(d>r){const k=r/d;pos[ix]=pos[ax]+dx*k;pos[ix+1]=pos[ax+1]+dy*k;pos[ix+2]=pos[ax+2]+dz*k;}
   }
  }
+ // Per particle weights for a step, kept until attach or the step changes.
+ const pinDamp=new Float32Array(count),pinPull=new Float32Array(count);let weightsFor='';
+ function weights(attach,r){
+  const key=attach+','+r;if(key===weightsFor)return;weightsFor=key;
+  for(let i=0;i<count;i++){const hold=pin[i]*attach;pinDamp[i]=Math.pow(1-.4*hold,r);pinPull[i]=hold>=.99?1:hold>0?1-Math.pow(1-hold,r):0;inv[i]=hold>=.99?0:1;}
+ }
  function step(h){
   // r: this step against the 60 Hz step that the weights were tuned for.
   const r=h/STEP,ratio=h/state.lastStep;state.lastStep=h;state.clock+=h;
   const air=Math.pow(state.air,r),inTube=Math.pow(TUBE_AIR,r),g=GRAVITY*h*h,attach=state.attach,t=state.clock,wind=state.wind*h*h,limp=state.limp,tube=state.tube;
+  weights(attach,Math.round(r*1000)/1000);
   for(let i=0;i<count;i++){
    const ix=i*3,x=pos[ix],y=pos[ix+1],z=pos[ix+2],free=1-pin[i];
    // A slow breeze that only the loose fabric feels.
    const gust=free*free*wind*(.55+.45*Math.sin(t*.7));
    // The firmer the fabric (the hood) the more its own motion dies out, so it
    // follows the head without trembling; the loose hem keeps swinging.
-   let damp=(tube&&y>tube.y?inTube:air)*Math.pow(1-.4*pin[i]*attach,r)*ratio;
+   const damp=(tube&&y>tube.y?inTube:air)*pinDamp[i]*ratio;
    let vx=(x-prev[ix])*damp,vy=(y-prev[ix+1])*damp,vz=(z-prev[ix+2])*damp;
    // Out of the mouth: a little push outwards, so the cloak opens as it goes.
    if(tube&&!out[i]&&y<tube.y){out[i]=1;const dx=x-tube.x,dz=z-tube.z,d=Math.hypot(dx,dz)||1;vx+=dx/d*OPEN_SPEED*h;vz+=dz/d*OPEN_SPEED*h;vy*=.55;}
@@ -233,8 +240,8 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    pos[ix+1]+=vy-g;
    pos[ix+2]+=vz+gust*Math.cos(t*.9+x*2.7)*.9;
    prev[ix]=x;prev[ix+1]=y;prev[ix+2]=z;
-   const hold=pin[i]*attach;inv[i]=hold>=.99?0:1;
-   if(hold>0){const k=hold>=.99?1:1-Math.pow(1-hold,r);pos[ix]+=(target[ix]-pos[ix])*k;pos[ix+1]+=(target[ix+1]-pos[ix+1])*k;pos[ix+2]+=(target[ix+2]-pos[ix+2])*k;}
+   const k=pinPull[i];
+   if(k>0){pos[ix]+=(target[ix]-pos[ix])*k;pos[ix+1]+=(target[ix+1]-pos[ix+1])*k;pos[ix+2]+=(target[ix+2]-pos[ix+2])*k;}
   }
   for(let it=0;it<ITERATIONS;it++){
    for(let s=0;s<springCount;s++){
