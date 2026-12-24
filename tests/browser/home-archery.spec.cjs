@@ -3,7 +3,10 @@ test.describe('forest archery @scene',()=>{
 
 // The ranking API is mocked: these tests cover the game and its page; the
 // server rules have their own tests (tests/test_games.py).
-async function setup(page,{claim}={}){
+async function setup(page,{claim,range=true}={}){
+ // The range is closed for now (RANGE_OPEN in home-forest.js); the game keeps
+ // its tests, played with it open.
+ if(range)await page.route('**/js/home-forest.js*',async route=>{const response=await route.fetch(),body=(await response.text()).replace('RANGE_OPEN=false','RANGE_OPEN=true');expect(body).toContain('RANGE_OPEN=true');await route.fulfill({response,body});});
  await page.route('**/api/lab/hermes-chat/session',route=>route.fulfill({json:{available:false,authenticated:false}}));
  const api={scores:[],claims:[]};
  await page.route('**/api/games/player',route=>{const body=route.request().postDataJSON();api.claims.push(body);return claim?claim(route,body):route.fulfill({json:{name:body.name,token:'token-1'}});});
@@ -125,6 +128,12 @@ test('exploring to the stump offers the game',async({page})=>{
  await page.evaluate(()=>__gameQA.place(-2.7,2.8));
  const interact=page.locator('#home-interact');await expect(interact).toBeVisible();await expect(interact).toContainText('Jogar tiro ao alvo');
  await page.keyboard.press('e');await expect(page.locator('#game-layer')).toBeVisible();
+});
+test('for now the stump and its bow are only scenery: no game is offered',async({page})=>{
+ await setup(page,{range:false});
+ await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.evaluate(()=>__gameQA.place(-2.7,2.8));
+ await expect.poll(()=>page.evaluate(()=>__gameQA.rig[2])).toBeGreaterThan(2);await page.waitForTimeout(600);
+ await expect(page.locator('#home-interact')).toBeHidden();await page.keyboard.press('e');await expect(page.locator('#game-layer')).toBeHidden();
 });
 test.describe('with motion on',()=>{
  test.use({reducedMotion:'no-preference'});

@@ -549,7 +549,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(!game&&!leaving)blend.restore=blendCamera();
   dressCloak(dt);
   aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0});
-  warmStep();sets.get(currentScenario)?.view(camera);drawPortal();
+  warmStep();if(!transition)sets.get(currentScenario)?.visit(rig.root.position);sets.get(currentScenario)?.view(camera);drawPortal();
   renderer.render(world,camera);report();
  }
  // A scenario's mini game takes over the robot, the camera and the input

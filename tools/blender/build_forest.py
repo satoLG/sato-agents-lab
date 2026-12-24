@@ -126,7 +126,7 @@ def occlusion(name, parts, samples=48):
         o = bpy.data.objects.new(layer, mesh)
         scene.collection.objects.link(o)
         objects.append(o)
-    if name != "cliff" and not name.startswith("rock"):
+    if name not in ("cliff", "cave", "temple") and not name.startswith("rock"):
         bpy.ops.mesh.primitive_plane_add(size=30, location=(0, 0, -0.02))
     for o, layer in zip(objects, solid):
         attr = o.data.color_attributes.new("AO", "FLOAT_COLOR", "POINT")
@@ -283,11 +283,12 @@ def plant(layout, models, white, far=None):
 
     for i in layout["items"]:
         stand(i["kind"], (i["x"], i["y"], i["z"]), i["turn"], i["size"], i["lean"])
-    h, c, s = layout["hut"], layout["campfire"], layout["stump"]
-    stand("hut", (h["x"], h["y"], h["z"]), h["yaw"])
+    h, c, s = layout["shelter"], layout["campfire"], layout["stump"]
+    stand("shelter", (h["x"], h["y"], h["z"]), h["yaw"])
     stand("campfire", (c["x"], c["y"], c["z"]))
     stand("stump", (s["x"], s["y"], s["z"]))
-    stand("cliff", (0, 0, 0))
+    for name in ("cliff", "cave", "temple"):
+        stand(name, (0, 0, 0))
 
 
 def ground(layout, mat):

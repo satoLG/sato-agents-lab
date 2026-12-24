@@ -96,7 +96,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  function update(dt){
   const environment=getEnvironment();speed=0;if(held)return speed;
   if(active&&environment){
-   const area=environment.navigation,view=cameraArea(area),a=controls()?axis.x+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')):0;
+   const area=environment.navigation,view=area.room?.(rig.root.position.x,rig.root.position.z)||cameraArea(area),a=controls()?axis.x+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')):0;
    const b=controls()?axis.y+Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')):0;
    const magnitude=Math.min(1,Math.hypot(a,b)),normal=Math.max(1,Math.hypot(a,b));
    const dx=(Math.cos(yaw)*a-Math.sin(yaw)*b)/normal*2.5*dt,dz=(-Math.sin(yaw)*a-Math.cos(yaw)*b)/normal*2.5*dt;

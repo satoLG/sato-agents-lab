@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
-import {CREEK_LEVEL_GLSL,LIGHT_MAP,groundHeight,soilAt} from './forest-layout.js';
+import {CAVE,CREEK_LEVEL_GLSL,LIGHT_MAP,SKYLIGHT,groundHeight,soilAt} from './forest-layout.js';
 import {BLADE_VERTEX} from './forest-grass.js';
+import {rippleUniforms} from './forest-water.js';
 import {inSlices,pause} from './in-slices.js';
 
 // Every surface of the forest is drawn by three materials: `ground` (blends
@@ -13,6 +14,8 @@ import {inSlices,pause} from './in-slices.js';
 export const LAYERS=['bark','pale','moss','rock','pebbles','stick','thatch','litter','earth'];
 const layer=Object.fromEntries(LAYERS.map((name,i)=>[name,`${i}.`])),SIZE=512;
 const SUN=new T.Vector3(-1.7,6,2.6).normalize();
+// Where the skylight's shaft of sun lands: on the temple's steps.
+export const SHAFT={y:CAVE.floor+CAVE.step,x:SKYLIGHT[0]+1.7/6*(4.3-CAVE.step),z:SKYLIGHT[1]-2.6/6*(4.3-CAVE.step)};
 const at=name=>new URL(`../textures/forest/${name}.webp`,import.meta.url).href;
 
 // A picture decoded off the page's thread, its colours untouched by its alpha.
@@ -57,6 +60,14 @@ ${CREEK_LEVEL_GLSL}
 vec2 lightAt(vec2 p){return (p-vec2(${LIGHT_MAP.minX.toFixed(1)},${LIGHT_MAP.minZ.toFixed(1)}))/vec2(${LIGHT_MAP.width.toFixed(1)},${LIGHT_MAP.depth.toFixed(1)});}
 // How far above the ground a point stands.
 float aboveGround(vec3 p){return max(0.,p.y-textureLod(uGround,lightAt(p.xz),0.).r);}
+// Inside the cave behind the falls the map's light, which is the light on the
+// hill above, gives way to its own: the glow of the mouth and one shaft of
+// sun (x: sun, y: sky, z: how much of this holds here).
+vec3 caveLight(vec3 p){
+ float held=smoothstep(43.5,45.2,-p.z)*step(p.y,${(CAVE.floor+4.75).toFixed(2)})*step(abs(p.x-${CAVE.x.toFixed(2)}),4.6);
+ vec2 off=p.xz-vec2(${SHAFT.x.toFixed(2)},${SHAFT.z.toFixed(2)})-uSun.xz/uSun.y*(p.y-${SHAFT.y.toFixed(2)});float d=length(off);
+ return vec3(smoothstep(1.05,.5,d)*1.15,.13+.62*exp(-(-p.z-43.6)*.6)+.34*exp(-d*d*.32),held);
+}
 // The lawn's colour, broad patches of it: the ground and the blades share it.
 vec3 meadow(vec2 p){
  float a=.5+.5*sin(p.x*.31+1.7*sin(p.y*.23))*cos(p.y*.37-p.x*.12),b=.5+.5*sin(p.x*1.3+2.*sin(p.y*.9))*sin(p.y*1.1-p.x*.4);
@@ -96,8 +107,8 @@ vec3 bend(vec3 n,vec3 eye,vec2 slope,vec2 dx,vec2 dy){
 const shade=`
  // The baked sun only holds back the day's lights; at night the fire's
  // light goes where the lamps say.
- float sunny=mix(.2,1.,forestLight.r),open=mix(.42,1.,forestLight.g);
- reflectedLight.directDiffuse*=mix(sunny,.55+.45*open,uForestNight);reflectedLight.indirectDiffuse*=open;
+ float sunny=mix(.2-.2*hollow,1.,forestLight.r),open=mix(.42-.34*hollow,1.,forestLight.g);
+ reflectedLight.directDiffuse*=mix(sunny,(.55+.45*open)*(1.-.8*hollow),uForestNight);reflectedLight.indirectDiffuse*=open;
 `;
 
 export async function loadForestMaterials({small=false,software=false}={}){
@@ -107,7 +118,7 @@ export async function loadForestMaterials({small=false,software=false}={}){
  const sharp=software?1:4,colour=tiles(surfaces,size,true,sharp),bumps=tiles(reliefs,size,false,sharp),height=await inSlices(groundMap());
  leaves.colorSpace=T.SRGBColorSpace;leaves.flipY=false;leaves.anisotropy=sharp;leaves.userData.keepDetail=true;
  light.flipY=false;light.generateMipmaps=false;light.minFilter=T.LinearFilter;
- const uniforms={uSurface:{value:colour},uRelief:{value:bumps},uLight:{value:light},uGround:{value:height},uSun:{value:SUN},uForestNight:{value:0},uForestTime:{value:0},cameraLocal:{value:new T.Vector3()},uAhead:{value:new T.Vector2(0,-1)}};
+ const uniforms={uSurface:{value:colour},uRelief:{value:bumps},uLight:{value:light},uGround:{value:height},uSun:{value:SUN},uForestNight:{value:0},uForestTime:{value:0},cameraLocal:{value:new T.Vector3()},...rippleUniforms(),uAhead:{value:new T.Vector2(0,-1)}};
  // three has no way to know the arrays belong to a material; this lets the
  // scene free them with everything else.
  const owned=[colour,bumps,light,height];
@@ -126,7 +137,7 @@ export async function loadForestMaterials({small=false,software=false}={}){
   const add=(weight,name,scale,lift)=>`{float w=${weight};if(w>.004){vec3 uvw=vec3(uv*${scale},${layer[name]});vec2 a=dx*${scale},b=dy*${scale};vec3 r=textureGrad(uRelief,uvw,a,b).xyz;w*=.18+r.z*r.z*${lift};w*=w;sum+=w;colour+=w*textureGrad(uSurface,uvw,a,b).rgb;slope+=w*(r.xy*2.-1.);}}`;
   shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying vec4 vSoils;${shared}${caustics}${relief}\n${shader.fragmentShader}`
    .replace('#include <map_fragment>',`
-   float depth=creekLevel(vForest.z)-vForest.y;
+   float depth=creekLevel(vForest.z)-vForest.y,hollow=0.;
    vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));
    vec2 uv=vForest.xz,slope=vec2(0.),dx=dFdx(uv),dy=dFdy(uv);
    // The bed wavers under the moving water.
@@ -151,7 +162,7 @@ export async function loadForestMaterials({small=false,software=false}={}){
  },shader=>{
   shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying float vSurface,vMelt;varying vec2 vTile,vLightAt;${shared}${caustics}${relief}\n${shader.fragmentShader}`
    .replace('#include <map_fragment>',`if(vMelt!=0.)${melted('vForest*7.')}
-   vec4 forestLight=texture2D(uLight,vLightAt).bgra;
+   vec4 forestLight=texture2D(uLight,vLightAt).bgra;vec3 cave=caveLight(vForest);float hollow=cave.z;forestLight.rg=mix(forestLight.rg,cave.xy,hollow);
    vec2 dx=dFdx(vTile),dy=dFdy(vTile);float surface=floor(vSurface+.5);
    vec3 r=texture(uRelief,vec3(vTile,surface)).xyz,colour=texture(uSurface,vec3(vTile,surface)).rgb;vec2 slope=r.xy*2.-1.;
    // Moss settles on what stands out first and fills the cracks last.
@@ -170,7 +181,7 @@ export async function loadForestMaterials({small=false,software=false}={}){
   shader.vertexShader=`${BLADE_VERTEX.head}${shared}\n${shader.vertexShader}`.replace('#include <beginnormal_vertex>',BLADE_VERTEX.normal).replace('#include <begin_vertex>',BLADE_VERTEX.place);
  },shader=>{
   shader.fragmentShader=`varying float vTip;${shared}\n${shader.fragmentShader}`
-   .replace('#include <map_fragment>','vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));\ndiffuseColor.rgb=meadow(vForest.xz)*mix(.84,1.2,vTip*vTip);')
+   .replace('#include <map_fragment>','float hollow=0.;vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));\ndiffuseColor.rgb=meadow(vForest.xz)*mix(.84,1.2,vTip*vTip);')
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>\n${shade}`);
  });
 
@@ -197,11 +208,12 @@ export async function loadForestMaterials({small=false,software=false}={}){
    vForest=forestPoint.xyz;
    float above=aboveGround(vForest);
    vec4 baked=textureLod(uLight,lightAt(vForest.xz-uSun.xz/uSun.y*min(above,5.)),0.);
+   vec3 cave=caveLight(vForest);baked.bg=mix(baked.bg,cave.xy,cave.z);
    // The map holds the canopy's own shadow: up there, leaves see the sun.
    float high=smoothstep(2.2,7.,above),sun=mix(baked.b,.74,high),sky=mix(baked.g,1.,high*.9);
    float facing=dot(leafNormal,uSun);
    // Cool in the shade, warm in the sun, one soft step between them.
-   vLeafLight=mix(vec3(.15,.25,.25),vec3(.4,.54,.48),leafNormal.y*.5+.5)*mix(.5,1.,sky)+vec3(1.16,1.04,.58)*smoothstep(-.1,1.,facing)*sun;
+   vLeafLight=mix(vec3(.15,.25,.25),vec3(.4,.54,.48),leafNormal.y*.5+.5)*mix(.5-.42*cave.z,1.,sky)+vec3(1.16,1.04,.58)*smoothstep(-.1,1.,facing)*sun;
    vGlow=sun*(.35+.65*smoothstep(.4,-.8,facing));`);
  },shader=>{
   shader.fragmentShader=`flat varying float vSeed;varying vec3 vLeafLight;varying float vGlow,vMelt;${shared}\n${shader.fragmentShader}`

@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
-import {ARCHERY,BOUNDS,CAMPFIRE,HUT,STUMP_AT,creekLevel,forestObstacles,groundHeight,openGround,plantSteps,shoreDistance,soilAt,walkHeight,walkable} from './forest-layout.js';
-import {LAYERS,loadForestMaterials} from './forest-materials.js';
-import {POOL_LEVEL,createCreekMaterial,createFallsMaterial,createSpray,creekGeometry} from './forest-water.js';
+import {ARCHERY,BOUNDS,CAMPFIRE,CAVE,SHELTER,SKYLIGHT,STUMP_AT,cameraRoom,caveHeight,creekLevel,forestObstacles,groundHeight,openGround,plantSteps,shoreDistance,soilAt,walkHeight,walkable} from './forest-layout.js';
+import {LAYERS,SHAFT,loadForestMaterials} from './forest-materials.js';
+import {POOL_LEVEL,createCreekMaterial,createFallsMaterial,createRipples,createSpray,creekGeometry,fallsGeometry} from './forest-water.js';
 import {createFire} from './forest-fire.js';
 import {createPlanting} from './forest-planting.js';
 import {createGrass} from './forest-grass.js';
@@ -9,9 +9,12 @@ import {inSlices,pause,whole} from './in-slices.js';
 
 // The forest: a clearing with a hut and a campfire, closed in by Atlantic
 // forest, and a trail that follows a clear creek, over stepping stones, to a
-// waterfall. The map is forest-layout.js; models, textures and the baked
+// waterfall with a ruin in the cave behind it. The map is forest-layout.js; models, textures and the baked
 // light come from Blender (tools/blender/build_forest.py).
 export {ARCHERY};
+// The archery range waits: the stump and the bow stay as scenery and the game
+// (game-archery.js) is not offered. True brings it back.
+export const RANGE_OPEN=false;
 export const FOREST_MODELS=new URL('../models/forest/forest.glb',import.meta.url).href;
 
 // The ground in square cells, small where feet, water and light need the
@@ -40,6 +43,8 @@ function* terrainSteps(){
  let laid=0;
  for(const [i,j,n] of cells){
   if(++laid%64===0)yield;
+  // The slope behind the falls opens where the cave goes in.
+  const cx=X0+(i+n/2)*UNIT,cz=Z0+(j+n/2)*UNIT;if(overCave(cx,cz)&&Math.min(groundHeight(cx,cz),groundHeight(cx,cz+n*UNIT/2))<CAVE.floor+4.6)continue;
   // Walk the four sides, picking up any corner a smaller neighbour left.
   const ring=[];
   for(let s=0;s<n;s++)if(s===0||corners.has(key(i,j+s)))ring.push([i,j+s]);
@@ -53,6 +58,9 @@ function* terrainSteps(){
  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
  geometry.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(positions.length/3*2),2));geometry.setAttribute('soils',new T.Float32BufferAttribute(soils,4));geometry.setIndex(indices);return geometry;
 }
+// The passage behind the falls, where the hill's own slope would fill it.
+export const overCave=(x,z)=>z<-43&&z>-46.6&&Math.abs(x-CAVE.x)<2.1;
+
 // forest.glb holds one mesh per model and surface, named `model|surface`.
 // Surfaces other than leaves share one material, so they become one geometry
 // that knows which tile each vertex shows.
@@ -97,25 +105,25 @@ export function joinSurfaces(parts){
 // Slanting bars of light where the canopy opens: over the clearing, along
 // the creek and by the falls. By day only.
 function createSunbeams({uniforms}){
- const spots=[[-4.6,-3.4,1.5,8],[4.2,-7.4,1.1,8],[-1.4,-7.6,.8,7],[2.4,-13.6,1,7],[-1.6,-21,1.3,8],[2.4,-27,.9,7],[5.4,-35,1.4,9],[.4,-37.6,1.6,9],[-7,3.6,1.3,8]];
- const geometry=new T.InstancedBufferGeometry(),foot=new Float32Array(spots.length*4),height=new Float32Array(spots.length);
+ const spots=[[-4.6,-3.4,1.5,8],[4.2,-7.4,1.1,8],[-1.4,-7.6,.8,7],[2.4,-13.6,1,7],[-1.6,-21,1.3,8],[2.4,-27,.9,7],[5.4,-35,1.4,9],[.4,-37.6,1.6,9],[-7,3.6,1.3,8],[SHAFT.x,SHAFT.z,.85,4.6,SHAFT.y,3.2]];
+ const geometry=new T.InstancedBufferGeometry(),foot=new Float32Array(spots.length*4),height=new Float32Array(spots.length*2);
  geometry.setAttribute('position',new T.Float32BufferAttribute([-1,0,0,1,0,0,1,1,0,-1,1,0],3));geometry.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));geometry.setIndex([0,1,2,0,2,3]);
- spots.forEach(([x,z,w,h],i)=>{foot.set([x,groundHeight(x,z)-.1,z,w],i*4);height[i]=h;});
- geometry.setAttribute('foot',new T.InstancedBufferAttribute(foot,4));geometry.setAttribute('high',new T.InstancedBufferAttribute(height,1));geometry.instanceCount=spots.length;geometry.boundingSphere=new T.Sphere(new T.Vector3(0,3,-16),34);
+ spots.forEach(([x,z,w,h,y=groundHeight(x,z)-.1,strength=1],i)=>{foot.set([x,y,z,w],i*4);height.set([h,strength],i*2);});
+ geometry.setAttribute('foot',new T.InstancedBufferAttribute(foot,4));geometry.setAttribute('high',new T.InstancedBufferAttribute(height,2));geometry.instanceCount=spots.length;geometry.boundingSphere=new T.Sphere(new T.Vector3(0,3,-16),34);
  const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,fog:false});
  material.userData.keepsLight=true;
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
-  shader.vertexShader=`attribute vec4 foot;attribute float high;uniform vec3 uSun,cameraLocal;varying vec2 vBeam;varying float vSeed,vNear;\n${shader.vertexShader}`.replace('#include <begin_vertex>',`
-   vBeam=uv;vSeed=foot.x*3.7+foot.z;vec3 axis=uSun*(high/uSun.y),middle=foot.xyz+axis*.4;
+  shader.vertexShader=`attribute vec4 foot;attribute vec2 high;uniform vec3 uSun,cameraLocal;varying vec2 vBeam;varying float vSeed,vNear,vStrength;\n${shader.vertexShader}`.replace('#include <begin_vertex>',`
+   vBeam=uv;vSeed=foot.x*3.7+foot.z;vStrength=high.y;vec3 axis=uSun*(high.x/uSun.y),middle=foot.xyz+axis*.4;
    vec3 side=normalize(cross(axis,cameraLocal-middle));vNear=distance(cameraLocal,middle);
    vec3 transformed=foot.xyz+axis*position.y+side*position.x*foot.w;`);
-  shader.fragmentShader=`uniform float uForestNight,uForestTime;varying vec2 vBeam;varying float vSeed,vNear;\n${shader.fragmentShader}`.replace('#include <color_fragment>',`
+  shader.fragmentShader=`uniform float uForestNight,uForestTime;varying vec2 vBeam;varying float vSeed,vNear,vStrength;\n${shader.fragmentShader}`.replace('#include <color_fragment>',`
    float x=vBeam.x*2.-1.,rays=.55+.25*sin(vBeam.x*17.+vSeed+uForestTime*.21)+.2*sin(vBeam.x*41.-uForestTime*.13+vSeed*2.);
-   float a=pow(1.-x*x,2.)*rays*smoothstep(0.,.12,vBeam.y)*smoothstep(1.,.45,vBeam.y)*smoothstep(2.,6.,vNear)*smoothstep(34.,18.,vNear);
+   float a=pow(1.-x*x,2.)*rays*smoothstep(0.,.12,vBeam.y)*smoothstep(1.,.45,vBeam.y)*smoothstep(2.,6.,vNear*(1.+step(1.5,vStrength)))*smoothstep(34.,18.,vNear)*vStrength;
    diffuseColor=vec4(vec3(1.,.95,.76)*a*.055*(1.-uForestNight),1.);`);
  };
- material.customProgramCacheKey=()=>'forest-sunbeams-v1';
+ material.customProgramCacheKey=()=>'forest-sunbeams-v2';
  const mesh=new T.Mesh(geometry,material);mesh.name='forest-sunbeams';mesh.userData.dynamic=true;mesh.renderOrder=6;return mesh;
 }
 
@@ -137,22 +145,29 @@ export async function createHomeForest(root,art){
  await pause();
  // The camp and the wall of the falls stand once each. The shaders work in
  // the scenario's own space, so their places are baked into the geometry.
- for(const [name,at] of [['hut',HUT],['campfire',CAMPFIRE],['stump',STUMP_AT],['cliff',null]])for(const [surface,geometry] of Object.entries(models.get(name)||{})){
+ for(const [name,at] of [['shelter',SHELTER],['campfire',CAMPFIRE],['stump',STUMP_AT],['cliff',null],['cave',null],['temple',null]])for(const [surface,geometry] of Object.entries(models.get(name)||{})){
   if(at)geometry.applyMatrix4(new T.Matrix4().makeRotationY(at.yaw||0).setPosition(at.x,groundHeight(at.x,at.z),at.z));
   put(`forest-${name}-${surface}`,geometry,materials[surface]);
  }
  await pause();
  put('forest-river',creekGeometry(rocks,software?{rows:200,across:8}:{}),createCreekMaterial(materials),1);
- const falls=models.get('falls')?.water;if(falls)put('forest-falls',falls,createFallsMaterial(materials),2);
+ const falls=models.get('falls')?.water;if(falls)put('forest-falls',fallsGeometry(falls),createFallsMaterial(materials),2);
  await pause();
- root.add(createSpray(materials,POOL_LEVEL),createSunbeams(materials));
- // The archery bow rests on the stump (see game-archery.js).
- const stumpY=groundHeight(STUMP_AT.x,STUMP_AT.z),bowRest=new T.Mesh(new T.TorusGeometry(.42,.022,5,14,1.9),new T.MeshLambertMaterial({color:'#8a5a2e'}));
- bowRest.rotation.set(-Math.PI/2,0,.4);bowRest.position.set(STUMP_AT.x-.05,stumpY+.5,STUMP_AT.z);bowRest.name='archery-bow-rest';bowRest.userData.dynamic=true;root.add(bowRest);
+ root.add(createSpray(materials,POOL_LEVEL,small||software),createSunbeams(materials));
+ const ripples=createRipples(materials);
+ // Daylight at the top of the cave's shaft, and the water in the altar's bowl.
+ const glow=(name,radius,color,x,y,z)=>{const finish=new T.MeshBasicMaterial({color,fog:false});const disc=put(name,new T.CircleGeometry(radius,20),finish);disc.rotation.x=name==='cave-sky'?Math.PI/2:-Math.PI/2;disc.position.set(x,y,z);return disc;};
+ glow('cave-sky',1.1,'#d9f2ee',SKYLIGHT[0],CAVE.floor+caveHeight(SKYLIGHT[1])+1.25,SKYLIGHT[1]);
+ const bowl=glow('temple-bowl',.29,'#5fd3c4',CAVE.x,CAVE.floor+CAVE.step+.77,-49.72);bowl.material.userData.keepsLight=true;
+ // The survivor's bow leans on the stump. One name for the whole of it, so
+ // that the game can take it away in the robot's hand.
+ const stumpY=groundHeight(STUMP_AT.x,STUMP_AT.z),bowRest=new T.Group();bowRest.name='archery-bow-rest';root.add(bowRest);
+ for(const [surface,geometry] of Object.entries(models.get('bow')||{})){geometry.applyMatrix4(new T.Matrix4().makeTranslation(STUMP_AT.x,stumpY,STUMP_AT.z));bowRest.add(put(`forest-bow-${surface}`,geometry,materials[surface]));}
  const fire=createFire(),fireY=groundHeight(CAMPFIRE.x,CAMPFIRE.z);fire.group.position.set(CAMPFIRE.x,fireY,CAMPFIRE.z);root.add(fire.group);
  const FIRE=new T.Vector3(CAMPFIRE.x,fireY+.75,CAMPFIRE.z);
- return {navigation:{...BOUNDS,obstacles:forestObstacles(items),inside:walkable},groundHeight:walkHeight,
-  interactions:[{id:'archery',position:new T.Vector3(STUMP_AT.x,stumpY+.5,STUMP_AT.z),radius:1.9}],game:'archery',
+ const here=new T.Vector3();
+ return {navigation:{...BOUNDS,obstacles:forestObstacles(items,{range:RANGE_OPEN}),inside:walkable,room:cameraRoom},groundHeight:walkHeight,
+  interactions:RANGE_OPEN?[{id:'archery',position:new T.Vector3(STUMP_AT.x,stumpY+.5,STUMP_AT.z),radius:1.9}]:[],game:RANGE_OPEN?'archery':null,
   // Night: moonlit blue, the sky deepens and the campfire lights the clearing.
   night:{
    look:{sky:.95,skyColor:'#5f7cb4',ground:'#16241f',sun:'#9ab4ff',key:1.15,fill:.12,rim:.6,exposure:1.15,fog:'#12242f'},
@@ -163,5 +178,7 @@ export async function createHomeForest(root,art){
   setNight(n){uniforms.uForestNight.value=n;fire.setNight(n);},
   // Before every draw: which plants this camera sees, from where it stands.
   view(camera){planting.update(camera);lawn.update(camera,root);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);},
-  tick(t){uniforms.uForestTime.value=t;fire.tick(t);},prepare:materials.upload,dispose(){materials.dispose();}};
+  tick(t){uniforms.uForestTime.value=t;fire.tick(t);},
+  // Where the robot is: it stirs the water it floats over.
+  visit(position){here.copy(position);root.worldToLocal(here);ripples.visit(here,uniforms.uForestTime.value);},prepare:materials.upload,dispose(){materials.dispose();}};
 }

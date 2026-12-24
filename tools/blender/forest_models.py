@@ -9,6 +9,8 @@ Every vertex carries a colour: red, green and blue tint the texture (ambient
 occlusion is multiplied in later, by build_forest.py), and alpha is how much
 moss covers a solid surface, or how freely a leaf sways.
 
+The shelter, the bow, the cave and its ruin are in forest_ruins.py.
+
 Models named `…-far` are the lighter versions drawn from a distance.
 """
 import math
@@ -501,7 +503,7 @@ def cliff(layout):
             ring += 0.3 * (0.5 + 0.5 * math.sin(block * 12.9 + math.floor(layer) * 7.7)) - 0.1
             if t > 0.9:
                 ring += (t - 0.9) * 16
-            chute = math.exp(-((angle * 4.6) / 1.15) ** 4)  # where the water runs: smoother and set back
+            chute = math.exp(-((angle * 4.6) / 1.6) ** 4)  # where the water runs: smoother and set back
             ring += 0.32 * chute
             y -= 0.28 * chute * max(0, t - 0.75) * 4
             pts[i, j] = (pool["x"] + math.sin(angle) * ring * 1.12, y, pool["z"] - math.cos(angle) * ring)
@@ -513,12 +515,21 @@ def cliff(layout):
     uvs[:, 1:, 0] = np.cumsum(np.linalg.norm(np.diff(pts, axis=1), axis=2).mean(0))[None] / 1.5
     uvs[1:, :, 1] = np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=2), axis=0) / 1.5
     m.grid("rock", pts, uvs, cs, flip=False)
-    # The falling water: a sheet that keeps to the rock, but never turns back
-    # in under a ledge. Its own model, drawn by forest-water.js; uv is the
+    # The way into the cave is cut out behind the water.
+    cave, skin = layout["cave"], m.parts["rock"]
+    def opening(f):
+        x, y, _ = sum(skin["v"][i] for i in f) / len(f)
+        across = abs(x - cave["x"]) / 1.72
+        return across < 1 and y < cave["floor"] + 2.95 * math.sqrt(1 - across ** 2.6)
+    skin["f"] = [f for f in skin["f"] if not opening(f)]
+    import forest_ruins
+    forest_ruins.mouth(m, layout)
+    # The falling water: a sheet that shoots clear of the lip and falls free
+    # in front of the rock. Its own model, drawn by forest-water.js; uv is the
     # place across it and the metres fallen, alpha how steeply it drops.
     mid = [j for j in range(cols) if abs(tops[j][0] * 5.2) < falls["width"] * 0.62]
     fall = Model("falls")
-    n, q = 15, 46
+    n, q = 21, 46
     sheet, suv, sc = np.zeros((q, n, 3)), np.zeros((q, n, 2)), np.ones((q, n, 4))
     for a in range(n):
         f = a / (n - 1) * (len(mid) - 1)
@@ -532,7 +543,8 @@ def cliff(layout):
         ys = np.linspace(front[0, 1], layout["poolLevel"] - 0.12, q)
         for i, y in enumerate(ys):
             x, zz = np.interp(-y, -front[:, 1], front[:, 0]), np.interp(-y, -front[:, 1], front[:, 2])
-            sheet[i, a] = (x, y, zz + 0.1 * math.sin(math.pi * a / (n - 1)))
+            clear = 0.62 * (1 - math.exp(-max(0, ys[0] - y) / 0.9))
+            sheet[i, a] = (x, y, zz + clear + 0.14 * math.sin(math.pi * a / (n - 1)))
             if i:
                 fallen += np.linalg.norm(sheet[i, a] - sheet[i - 1, a])
             suv[i, a] = (a / (n - 1), fallen)
@@ -609,106 +621,6 @@ def pole(m, r, a, b, r0, r1, tint=(1, 1, 1), moss=0.12, sides=7, knots=True):
             t, s = r.uniform(0.15, 0.9), unit(side * r.uniform(-1, 1) + np.cross(d, side) * r.uniform(-1, 1))
             q = a + (b - a) * t
             m.tube("stick", [q, q + (s + d * 0.5) * (r0 + r.uniform(0.02, 0.06))], [r0 * 0.4, r0 * 0.2], 5, tint=tuple(np.array(tint) * k), tile=0.4, repeat=1, cap="stick")
-
-
-def hut():
-    """A lean, open-fronted shelter: forked posts and a ridge pole tied with
-    vines, a roof of layered palm thatch, walls of upright sticks on a footing
-    of river stones, a bed of leaves. Its front looks to +z."""
-    m, r = Model("hut"), random.Random(55)
-    w, d, wall, ridge = 1.5, 1.3, 1.25, 2.55  # half width, half depth, heights
-    wood = (0.92, 0.88, 0.82)
-    posts = [(-w, -d), (w, -d), (-w, d), (w, d)]
-    for x, z in posts:
-        pole(m, r, (x, -0.2, z), (x * 0.985, wall + 0.12, z), 0.075, 0.06, wood, 0.3)
-        for s in (-1, 1):
-            pole(m, r, (x * 0.985, wall - 0.02, z), (x * 0.985 + s * 0.1, wall + 0.2, z + 0.02 * s), 0.045, 0.035, wood, knots=False)
-        rope(m, (x * 0.985, wall + 0.02, z), (0, 1, 0), 0.085)
-    for z in (-d, d):
-        pole(m, r, (0, -0.2, z), (0, ridge + 0.08, z), 0.08, 0.06, wood, 0.25) if z < 0 else pole(m, r, (0, wall, z), (0, ridge + 0.08, z), 0.06, 0.05, wood)
-        pole(m, r, (-w - 0.25, wall + 0.1, z), (w + 0.25, wall + 0.1, z), 0.055, 0.05, wood)
-        rope(m, (0, wall + 0.1, z), (1, 0, 0), 0.07)
-        rope(m, (0, ridge, z), (0, 1, 0), 0.08)
-    for x in (-w, w):
-        pole(m, r, (x, wall + 0.2, -d - 0.35), (x, wall + 0.2, d + 0.45), 0.055, 0.05, wood)
-    pole(m, r, (0, ridge + 0.13, -d - 0.45), (0, ridge + 0.13, d + 0.6), 0.065, 0.055, wood)
-    # Rafters, poking past the thatch.
-    slope = unit(v3(w + 0.42, wall - 0.12 - ridge - 0.13, 0))
-    for s in (-1, 1):
-        for i in range(6):
-            z = -d - 0.2 + (2 * d + 0.5) * i / 5
-            pole(m, r, (-s * 0.12, ridge + 0.26, z), (s * (w + 0.5), wall - 0.12, z + r.uniform(-0.04, 0.04)), 0.038, 0.03, wood, sides=5, knots=False)
-        # Thatch in five courses, each a ragged skirt over the one below.
-        for k in range(6):
-            t0 = 1 - k / 6
-            top = v3(s * (w + 0.52) * t0 * 0.86, ridge + 0.24 + (wall - 0.12 - ridge - 0.2) * t0 * 0.86, 0)
-            cols, rows = 23, 4
-            pts, uvs, cs = np.zeros((rows, cols, 3)), np.zeros((rows, cols, 2)), np.zeros((rows, cols, 4))
-            for j in range(cols):
-                z = -d - 0.42 + (2 * d + 1.0) * j / (cols - 1)
-                l = 0.62 + 0.13 * math.sin(j * 2.1 + k) + r.uniform(-0.09, 0.09)
-                for i in range(rows):
-                    q = i / (rows - 1)
-                    puff = 0.075 + 0.045 * math.sin(j * 1.3 + k * 2) * q + 0.04 * math.sin(q * math.pi)
-                    pts[i, j] = top + v3(s * slope[0], slope[1], 0) * l * q + v3(s * -slope[1], slope[0], 0) * (puff + 0.05 * (1 - q)) + v3(0, -0.09 * q ** 3, z + 0.02 * math.sin(j * 3 + i))
-                    uvs[i, j] = (z / 0.75, -(l * q + k * 0.37) / 0.8)
-                    e = (0.55 + 0.5 * q) * r.uniform(0.9, 1.08)
-                    cs[i, j] = (e, e * 0.97, e * 0.9, 0.28 * max(0, math.sin(j * 0.8 + k * 1.7)) * (0.4 + 0.6 * t0))
-            m.grid("thatch", pts, uvs, cs, flip=s < 0)
-            m.grid("thatch", pts - v3(s * -slope[1], slope[0], 0) * 0.05, uvs, cs * np.array([0.55, 0.52, 0.5, 0]), flip=s > 0)
-    # Palm fronds laid over the ridge and at the eaves.
-    for i in range(15):
-        z, s = -d - 0.35 + (2 * d + 0.85) * i / 14, -1 if i % 2 else 1
-        up = unit(v3(s * slope[0], slope[1] + 0.22, r.uniform(-0.25, 0.25)))
-        dry = r.random() < 0.6
-        c = (1.75, 1.2, 0.85) if dry else (0.95, 1, 0.8)
-        m.card("palm", v3(-s * 0.18, ridge + 0.42, z), up, np.cross(up, v3(0, 1, 0)), r.uniform(1.5, 2.0), 0.55, tuple(np.array(c) * r.uniform(0.8, 1.05)), sway=(0, 0.3), segs=4, droop=0.5, fold=0.3, normal=v3(s * 0.7, 0.8, 0))
-    # Walls: upright sticks, uneven, woven through two rails; the front stays open.
-    def fence(a, b, height, gap=None):
-        a, b = v3(*a), v3(*b)
-        n = int(np.linalg.norm(b - a) / 0.105)
-        for i in range(n + 1):
-            t = i / n
-            if gap and gap[0] < t < gap[1]:
-                continue
-            q = a + (b - a) * t
-            top = height(t) * r.uniform(0.93, 1.03)
-            pole(m, r, q + v3(r.uniform(-0.01, 0.01), 0.02, r.uniform(-0.01, 0.01)), q + v3(r.uniform(-0.03, 0.03), top, r.uniform(-0.03, 0.03)), r.uniform(0.036, 0.052), r.uniform(0.028, 0.042), wood, 0.2, sides=5, knots=False)
-        for y in (0.42, 0.95):
-            off = unit(np.cross(b - a, v3(0, 1, 0))) * 0.06
-            for t0, t1 in ((0, gap[0]), (gap[1], 1)) if gap else ((0, 1),):
-                pole(m, r, a + (b - a) * t0 + v3(0, y, 0) + off, a + (b - a) * t1 + v3(0, y, 0) + off, 0.03, 0.028, wood, sides=5, knots=False)
-    fence((-w, 0, -d), (-w, 0, d), lambda t: wall + 0.12)
-    fence((w, 0, -d), (w, 0, d), lambda t: wall + 0.12)
-    fence((-w, 0, -d), (w, 0, -d), lambda t: wall + 0.1 + (ridge - wall) * (1 - abs(2 * t - 1)))
-    fence((-w, 0, d), (w, 0, d), lambda t: wall + 0.05, gap=(0.2, 0.8))
-    # Footing stones and moss all around, a flat one at the door.
-    stones = [rock(f"s{i}", 90 + i, (1, 0.8, 1), rows=6, cols=9, moss=0.8) for i in range(3)]
-    ring = [(-w, z) for z in np.arange(-d, d, 0.24)] + [(w, z) for z in np.arange(-d, d, 0.24)] + [(x, -d) for x in np.arange(-w, w, 0.24)] + [(x, d) for x in np.arange(-w, w + 0.1, 0.24) if abs(x) > 0.85]
-    for x, z in ring:
-        push = 0.1 * r.uniform(0.6, 1.4)
-        m.merge(stones[r.randrange(3)], (x + math.copysign(push, x) * (abs(x) > w - 0.01), 0.05, z + math.copysign(push, z) * (abs(z) > d - 0.01)), r.random() * 6, r.uniform(0.1, 0.17))
-    for x, z, s in [(0.05, 1.62, 0.4), (-0.35, 2.02, 0.28), (0.4, 2.25, 0.24)]:
-        m.merge(rock("flat", 96, (1, 0.3, 0.8), flat=0.6, rows=6, cols=10, moss=0.35), (x, 0.02, z), r.random() * 6, s)
-    # Inside: a bed. Six short legs, two long poles, slats across them and a
-    # pile of leaves that hang a little over the sides.
-    for x in (-1.25, -0.35):
-        for z in (-1.0, -0.18, 0.64):
-            pole(m, r, (x, -0.06, z), (x, 0.36, z), 0.052, 0.046, wood, knots=False)
-        pole(m, r, (x, 0.3, -1.12), (x, 0.3, 0.76), 0.04, 0.04, wood, knots=False)
-    for z in np.arange(-1.04, 0.72, 0.16):
-        pole(m, r, (-1.38, 0.345 + r.uniform(-0.006, 0.006), z + r.uniform(-0.03, 0.03)), (-0.22, 0.345, z + r.uniform(-0.03, 0.03)), 0.022, 0.018, wood, knots=False)
-    for i in range(22):
-        across = i % 3 == 2
-        tone = tuple(np.array((1.0, 0.62, 0.42) if i % 3 else (0.72, 0.6, 0.4)) * r.uniform(0.42, 0.66))
-        if across:
-            left = r.random() < 0.5
-            at = v3(-1.55 if left else -0.05, 0.31, r.uniform(-0.95, 0.55))
-            m.card("heliconia", at, unit(v3(1 if left else -1, 0.1, r.uniform(-0.15, 0.15))), v3(0, 0, 1), 1.2, 0.42, tone, sway=(0, 0), segs=3, normal=v3(0, 1, 0))
-        else:
-            up = unit(v3(r.uniform(-0.12, 0.12), 0.03, 1 if i % 2 else -1))
-            m.card("heliconia", v3(-0.8 + r.uniform(-0.32, 0.32), 0.38 + i * 0.004, -1.1 if i % 2 else 0.76), up, v3(1, r.uniform(-0.12, 0.12), 0), 1.6, 0.5, tone, sway=(0, 0), segs=2, normal=v3(0, 1, 0))
-    return m
 
 
 def lizard(m, r, axis_a, axis_b, seed=0):
@@ -808,10 +720,11 @@ def stump():
 
 
 def everything(layout):
+    import forest_ruins as ruins  # it draws with this file's tools
     trees = [fig, jequitiba, jucara, treefern, cecropia, philodendron, heliconia, fern]
     models = [f(far) for f in trees for far in (False, True)]
     models += [shrub(tall, far) for tall in (False, True) for far in (False, True)]
-    models += [bromeliad_plant(), log(), stump(), hut(), campfire()]
+    models += [bromeliad_plant(), log(), stump(), ruins.bow(), ruins.shelter(), campfire(), ruins.cave(layout), ruins.temple(layout)]
     wall = cliff(layout)
     models += [wall, wall.fall]
     models += [rock(f"{name}-far", seed, scale, rows=5, cols=8) for name, seed, scale in (("rock-1", 11, (1, 0.72, 0.86)), ("rock-2", 12, (1.05, 0.55, 0.9)), ("rock-3", 13, (0.82, 0.9, 0.95)))]
