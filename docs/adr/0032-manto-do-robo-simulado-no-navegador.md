@@ -30,7 +30,7 @@ imita gestos e joga, e o manto tem de acompanhar tudo isso.
 
 ## Consequências
 
-- A chegada passa de 4,6 s para 9,6 s, e o cumprimento do robô vem depois dela.
+- A chegada passa de 4,6 s para 9,9 s, e o cumprimento do robô vem depois dela.
 - O site baixa uns 170 KB a mais (o `cloak.glb`, com a textura de 1024 px) e gasta cerca de
   1,2 ms por quadro de CPU na física (1,3 mil partículas, 7,6 mil molas, 4 iterações a 60 Hz,
   medido no Node num desktop). No celular deve ficar abaixo de 5 ms.

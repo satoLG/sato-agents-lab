@@ -18,12 +18,12 @@ conceitual do Léo:
 - `cloak-cowl`: a gola em camadas, um rolo de pano embolado em volta do pescoço.
 - `cloak-cape`: a capinha curta e esfarrapada, mais baixa nos ombros.
 - `cloak-tie`: só o nó na frente da gola, um pouco à esquerda, fechando o manto, com o cordão
-  entrando nas dobras dos dois lados e duas pontas com franjas; rígido.
+  entrando nas dobras dos dois lados; rígido. As duas pontas penduradas são feitas na página.
 
 O script também pinta o tecido (lã gasta com trama, sujeira e desgaste para a barra, remendos e
 costuras à mão no capuz e no manto, a borda dobrada e mordida do capuz, a barra em tiras rasgadas,
 furos e rasgos pequenos espalhados, tudo no alfa) e grava em cada vértice `_PIN`: o quanto ele volta para a forma vestida a cada passo
-(a borda da abertura e o pescoço firmes, o resto do capuz mole e a túnica quase solta, pendurada).
+(a borda da abertura, o pescoço e o capuz firmes, com um balanço leve, e a túnica quase solta, pendurada).
 
 `npm run build:companion-cloak` roda o Blender e comprime o resultado em
 `static/models/companion/cloak.glb` (meshopt, WebP). Com `-- --preview` ele também renderiza o
@@ -35,7 +35,12 @@ triângulos vizinhos, e "zíperes" onde duas bordas se tocam). Cópias de um mes
 costura, a ponta do capuz) viram uma partícula só e dividem a normal, então a costura não aparece.
 Com o manto vestido, cada partícula solta fica presa por uma "amarra" ao ponto firme mais perto
 (pescoço, borda do rosto): balança à vontade, mas nunca se afasta dele mais do que no modelo, e a
-túnica não estica com o próprio peso. O nó vai junto com a cabeça e só aparece com o manto vestido. Com o manto, os braços
+túnica não estica com o próprio peso. O nó é costurado na gola (anda sobre três partículas dela) e
+aparece desde a queda; dele pendem as duas pontas do cordão, cada uma uma corrente de partículas
+com gravidade, arrasto, colisão com o corpo e, com o manto vestido, com a frente do manto, e um nó
+e uma franja na ponta. O passo da simulação acompanha o quadro (um passo curto por quadro numa tela
+de 144 Hz, dois a 30 Hz): com passo fixo de 60 Hz, numa tela de 144 Hz o tecido andava em alguns
+quadros e não em outros, enquanto a cabeça andava em todos, e o capuz tremia. Com o manto, os braços
 descansam baixos, na frente, saindo debaixo da capinha (`dressForCloak` em `companion-bot.js`),
 e o ócio deles fica na frente. Um corpo invisível sob a bola (só colisão, nada desenhado)
 segura a túnica; pelos rasgos aparece só o avesso escuro do pano. As partes firmes do tecido (o
@@ -51,9 +56,9 @@ no shader do tecido, sem luz nova na cena.
 |---|---|---|---|
 | `tube` | 0–1,4 s | o tubo de vidro desce desacelerando, assenta com um tranco leve e trava | whoosh, CLANK |
 | `drop` | 1,4–3,6 s | a bola e os dois braços descem pelo vidro desde o alto do tubo, fora da tela; o tubo treme e os cospe, eles quicam e rolam; a bola para de frente, viseira apagada | THOOMP ×3, poc, toc |
-| `cloak` | 3,6–5,3 s | o manto, que já vinha descendo pelo vidro desde o alto, sai pela boca e cobre tudo; o tubo sobe sem pressa | fwoosh, plop, zzzip |
-| `rise` | 5,3–7,6 s | o monte dá um solavanco, a bola sobe por baixo do pano até o capuz encaixar, os braços saem pela frente | farfalhar, zumbido |
-| `reveal` | 7,6–9,6 s | pausa com a barra balançando; os olhos acendem de uma vez | ZAP-BEEP, acorde |
+| `cloak` | 3,6–5,3 s | o manto desce o tubo rápido e embolado, abre um pouco ao sair da boca e desce devagar, meio aberto, sobre tudo; o tubo sobe sem pressa | fwoosh, plop, zzzip |
+| `rise` | 5,3–8 s | o monte dá um solavanco e o robô se levanta dentro dele: a bola e os braços sobem o pano junto; o manto, que caiu torto, é virado para a frente pelos braços no capuz | farfalhar, zumbido, farfalhar |
+| `reveal` | 8–9,9 s | pausa com a barra balançando; os olhos acendem de uma vez | ZAP-BEEP, acorde |
 
 Os sons são sintetizados em `home-audio.js`, como os outros do site. O navegador só deixa tocar
 som depois do primeiro toque na página, então quem chega pela primeira vez vê a cena muda.
@@ -61,5 +66,5 @@ som depois do primeiro toque na página, então quem chega pela primeira vez vê
 ## Para conferir sem o Flask
 
 `tools/spawn-stage.html` mostra só a chegada, com as luzes e a câmera da home, num servidor
-estático na raiz do repositório (ou numa cópia estática da branch). O botão repete a cena; o
-primeiro toque liga o som.
+estático na raiz do repositório (ou numa cópia estática da branch). Um botão repete a cena (o
+primeiro toque liga o som); o outro faz o robô andar em volta, para ver o tecido em movimento.
