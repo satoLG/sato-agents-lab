@@ -200,7 +200,7 @@ def trunk(m, r, height, radius, roots, flare, spread, far=False, lean=0.05, moss
     axis = lambda y: v3(bend[0] * y + bend[2] * math.sin(y * 0.55), y, bend[1] * y + bend[3] * math.sin(y * 0.5 + 1))
     ys = [0, 0.7, 2.4, 5, height] if far else [-0.12, 0.08, 0.25, 0.48, 0.8, 1.25, 1.9, 2.8, 4, 5.6, 7.4, height]
     ys = [y for y in ys if y < height] + [height]
-    sides = 9 if far else 26
+    sides = 9 if far else 18
     radii = [radius * (1 - (1 - top) * (max(0, y) / height) ** 1.1) for y in ys]
 
     def ridge(i, a):
@@ -257,8 +257,8 @@ def canopy_tree(name, seed, height, radius, roots, flare, spread, crown_y, crown
     if far:
         return m
     # Air plants on the limbs, climbers on the bole, lianas down to the ground.
-    for end, mid in ends[:4]:
-        bromeliad(m, r, mid + v3(0, 0.12, 0), 0.5, r.random() * 6, 9)
+    for end, mid in ends[:3]:
+        bromeliad(m, r, mid + v3(0, 0.12, 0), 0.5, r.random() * 6, 7)
     for i in range(climbers):
         y, a = 0.5 + i * 0.3 + r.uniform(-0.1, 0.1), r.uniform(-1.2, 1.2) + seed
         d = v3(math.cos(a), 0, math.sin(a))
@@ -272,11 +272,11 @@ def canopy_tree(name, seed, height, radius, roots, flare, spread, crown_y, crown
 
 
 def fig(far=False):
-    return canopy_tree("fig", 5, 7.6, 0.44, 7, 1.5, 1.7, 4.3, 4.0, 9, 34, 0.92, ["branch"], (0.96, 0.95, 0.9), far)
+    return canopy_tree("fig", 5, 7.6, 0.44, 7, 1.5, 1.7, 4.3, 4.0, 9, 28, 1.0, ["branch"], (0.96, 0.95, 0.9), far)
 
 
 def jequitiba(far=False):
-    return canopy_tree("jequitiba", 9, 10.5, 0.36, 5, 0.95, 1.1, 5.6, 3.3, 9, 30, 0.95, ["legume", "branch"], (1.05, 0.95, 0.86), far, climbers=5, lianas=3)
+    return canopy_tree("jequitiba", 9, 10.5, 0.36, 5, 0.95, 1.1, 5.6, 3.3, 9, 26, 1.02, ["legume", "branch"], (1.05, 0.95, 0.86), far, climbers=5, lianas=3)
 
 
 def crown_of(m, r, at, count, tile, length, width, segs, rise, droop, tint=(1, 1, 1), fold=0.35):
@@ -375,7 +375,7 @@ def philodendron(far=False):
         tilt = unit(out + v3(0, -0.1 + 0.5 * k, 0))
         if not far:
             m.tube("moss", [v3(0, 0, 0), out * 0.18 + v3(0, 0.3 + 0.4 * k, 0), hub], [0.02, 0.016, 0.011], 4, tint=(1, 1, 0.7), tile=0.5, repeat=1)
-        m.card("philodendron", hub - tilt * s * 0.25, tilt, np.cross(tilt, v3(0, 1, 0)), s, s, shade_of(r, 0.85, 1.1), sway=(0.3, 0.9), segs=1 if far else 3, droop=0.7, normal=out * 0.5 + v3(0, 1, 0))
+        m.card("philodendron", hub - tilt * s * 0.25, tilt, np.cross(tilt, v3(0, 1, 0)), s, s, shade_of(r, 0.85, 1.1), sway=(0.3, 0.9), segs=1 if far else 2, droop=0.7, normal=out * 0.5 + v3(0, 1, 0))
     return m
 
 
@@ -814,5 +814,6 @@ def everything(layout):
     models += [bromeliad_plant(), log(), stump(), hut(), campfire()]
     wall = cliff(layout)
     models += [wall, wall.fall]
+    models += [rock(f"{name}-far", seed, scale, rows=5, cols=8) for name, seed, scale in (("rock-1", 11, (1, 0.72, 0.86)), ("rock-2", 12, (1.05, 0.55, 0.9)), ("rock-3", 13, (0.82, 0.9, 0.95)))]
     models += [rock("rock-1", 11, (1, 0.72, 0.86)), rock("rock-2", 12, (1.05, 0.55, 0.9)), rock("rock-3", 13, (0.82, 0.9, 0.95)), rock("stone-step", 14, (1, 0.42, 0.82), flat=0.55, moss=0.4)]
     return models

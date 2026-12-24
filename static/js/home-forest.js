@@ -132,8 +132,8 @@ export async function createHomeForest(root,art){
   // Where the stone cuts the surface, not how wide it is at its middle.
   const up=(creekLevel(p.z)-p.y)/(p.size*(p.kind==='stone-step'?.42:.72));return {x:p.x,z:p.z,reach:up>.72||up<-1?-9:p.size*.95*Math.sqrt(1-up*up)};
  }).filter(p=>p.reach>0);
- const planting=createPlanting(root,items,models,materials,{near:software?0:small?15:24,reach:software?.32:small?.8:1});
- const lawn=createGrass(materials,software?'software':small?'small':'full');root.add(lawn.mesh);
+ const planting=createPlanting(root,items,models,materials,{near:software?0:small?14:21,reach:software?.32:small?.8:1});
+ const lawn=createGrass(materials,software?'software':small?'small':'full');root.add(...lawn.meshes);
  await pause();
  // The camp and the wall of the falls stand once each. The shaders work in
  // the scenario's own space, so their places are baked into the geometry.

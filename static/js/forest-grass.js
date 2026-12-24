@@ -18,19 +18,20 @@ const CARPETS={
  software:[{side:40,size:20,reach:16}],
 };
 export function createGrass({grass,uniforms},quality='full'){
- const random=randomFrom(6109),carpets=CARPETS[quality],total=carpets.reduce((n,c)=>n+c.side*c.side,0),blade=new Float32Array(total*4),carpet=new Float32Array(total*2);
- let i=0;
- for(const {side,size,reach} of carpets)for(let row=0;row<side;row++)for(let column=0;column<side;column++,i++){
-  blade.set([(column+random())/side*size,(row+random())/side*size,random(),random()],i*4);carpet.set([size,reach],i*2);
- }
- const geometry=new T.InstancedBufferGeometry();
- geometry.setAttribute('position',new T.Float32BufferAttribute([-1,0,0,1,0,0,.8,.55,0,-.8,.55,0,0,1,0],3));
- geometry.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0,0,1,0],3));geometry.setIndex([0,1,2,0,2,3,3,2,4]);
- geometry.setAttribute('blade',new T.InstancedBufferAttribute(blade,4));geometry.setAttribute('carpet',new T.InstancedBufferAttribute(carpet,2));
- geometry.instanceCount=total;geometry.boundingSphere=new T.Sphere(new T.Vector3(0,0,-16),60);
- const mesh=new T.Mesh(geometry,grass);mesh.name='forest-grass';mesh.userData.dynamic=true;mesh.frustumCulled=false;
+ const random=randomFrom(6109);
+ const meshes=CARPETS[quality].map(({side,size,reach},far)=>{
+  const total=side*side,blade=new Float32Array(total*4),carpet=new Float32Array(total*2);
+  for(let i=0;i<total;i++){blade.set([(i%side+random())/side*size,(Math.floor(i/side)+random())/side*size,random(),random()],i*4);carpet.set([size,reach],i*2);}
+  // Near blades belly out below a point; far ones are a plain triangle.
+  const points=far?[-1,0,0,1,0,0,0,1,0]:[-1,0,0,1,0,0,.8,.55,0,-.8,.55,0,0,1,0],geometry=new T.InstancedBufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));geometry.setAttribute('normal',new T.Float32BufferAttribute(points.map((_,k)=>k%3===1?1:0),3));
+  geometry.setIndex(far?[0,1,2]:[0,1,2,0,2,3,3,2,4]);
+  geometry.setAttribute('blade',new T.InstancedBufferAttribute(blade,4));geometry.setAttribute('carpet',new T.InstancedBufferAttribute(carpet,2));
+  geometry.instanceCount=total;geometry.boundingSphere=new T.Sphere(new T.Vector3(0,0,-16),60);
+  const mesh=new T.Mesh(geometry,grass);mesh.name=`forest-grass-${far?'far':'near'}`;mesh.userData.dynamic=true;mesh.frustumCulled=false;return mesh;
+ });
  const ahead=new T.Vector3(),inverse=new T.Matrix4();
- return {mesh,
+ return {meshes,
   // Where the camera looks, in the scenario's own space like cameraLocal.
   update(camera,root){camera.getWorldDirection(ahead).transformDirection(inverse.copy(root.matrixWorld).invert());const l=Math.hypot(ahead.x,ahead.z)||1;uniforms.uAhead.value.set(ahead.x/l,ahead.z/l);}};
 }

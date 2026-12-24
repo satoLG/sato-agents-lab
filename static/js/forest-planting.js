@@ -10,7 +10,9 @@ import * as T from '../vendor/three.module.min.js';
 // haze, a plant and its lighter twin are both drawn and trade places a grain
 // at a time, and at the end of its reach it melts away the same way (`melt`,
 // see forest-materials.js).
-const REACH={fern:34,bromeliad:34,'rock-1':42,'rock-2':42,'rock-3':42,heliconia:44,philodendron:44,shrub:50,'shrub-tall':54};
+const REACH={fern:34,bromeliad:34,'rock-1':42,'rock-2':42,'rock-3':42,heliconia:44,philodendron:44,shrub:48,'shrub-tall':52};
+// How early the small ones may change, as a share of `near`.
+const NEAR={fern:.75,shrub:.75,philodendron:.75,'rock-1':.55,'rock-2':.55,'rock-3':.55};
 const TRADE=.36,LEAVE=.24;
 // Rough radius around the middle of each model, for the view test.
 const ROUND={fig:[5.5,4.5],jequitiba:[6,5.5],jucara:[5,4.6],cecropia:[4.6,4.2],treefern:[2.8,1.8],'shrub-tall':[1.9,1.4],shrub:[1.3,.7],heliconia:[1.9,1],philodendron:[1.3,.7],log:[2,.3]};
@@ -37,7 +39,7 @@ export function createPlanting(root,items,models,materials,{near=24,reach=1}={})
     mesh.name=`${kind}-${level}-${surface}`;mesh.frustumCulled=false;mesh.userData.dynamic=true;mesh.count=0;root.add(mesh);return mesh;
    });
   });
-  groups.push({total,matrices,tints,centres,beyond,layers,reach:(REACH[kind]||60)*reach,near:!layers[1]?1e9:near*(kind==='fern'||kind==='shrub'?.75:1),seen:new Int32Array(total),distance:new Float32Array(total)});
+  groups.push({total,matrices,tints,centres,beyond,layers,reach:(REACH[kind]||54)*reach,near:!layers[1]?1e9:near*(NEAR[kind]||1),seen:new Int32Array(total),distance:new Float32Array(total)});
  }
  const view=new T.Matrix4(),inverse=new T.Matrix4(),frustum=new T.Frustum(),eye=new T.Vector3(),last=new T.Matrix4(),lastProjection=new T.Matrix4();let first=true;
  // `camera` in world space; the scenario may be parked elsewhere while a
