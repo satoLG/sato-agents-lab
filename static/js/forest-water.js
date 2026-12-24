@@ -39,7 +39,7 @@ export function createCreekMaterial({uniforms,shared}){
    .replace('#include <begin_vertex>','#include <begin_vertex>\nvForest=position;vDepth=depth;vEdges=edges;vFlow=flow;');
   shader.fragmentShader=`uniform vec3 cameraLocal;varying float vDepth;varying vec2 vEdges;varying vec4 vFlow;${shared}${noise}\n${shader.fragmentShader}`
    .replace('#include <color_fragment>',`
-   vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));float day=1.-uForestNight,sun=forestLight.r*day,sky=mix(.45,1.,forestLight.g);
+   vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));float day=1.-uForestNight,sun=mix(.35,forestLight.r,day),sky=mix(.45,1.,forestLight.g);
    float t=uForestTime,rapid=vFlow.z;
    // The pool under the falls: rings spread from where the water lands.
    vec2 fromFall=vForest.xz-vec2(${FALLS.x.toFixed(2)},${(FALLS.z+.25).toFixed(2)});fromFall.x=max(0.,abs(fromFall.x)-1.);float fall=length(fromFall);
@@ -57,21 +57,21 @@ export function createCreekMaterial({uniforms,shared}){
    vec3 above=mix(vec3(.09,.17,.1),vec3(.62,.8,.78),smoothstep(.25,.95,mirror.y+gaps*.5-.25))*mix(.5,1.15,forestLight.g);
    float deep=smoothstep(.04,.8,vDepth);
    vec3 body=mix(vec3(.36,.66,.6),vec3(.05,.3,.34),deep)*(sky*.55+sun*.5);
-   float cover=mix(.1,.62,deep)*mix(1.,.9,pool);
+   float cover=mix(.05,.4,deep);
    vec3 colour=mix(body,above,clamp(fresnel*1.1,0.,.85));float alpha=mix(cover,1.,clamp(fresnel*.9,0.,.8));
    // Sparks of sun, cut hard like brush marks.
-   float spark=smoothstep(.985,.992,dot(mirror,normalize(uSun+vec3(tilt.x*.4,0.,tilt.y*.4))))*sun;
+   float spark=smoothstep(.985,.992,dot(mirror,normalize(uSun+vec3(tilt.x*.4,0.,tilt.y*.4))))*forestLight.r*day;
    // Foam: a broken line at the banks, collars on the stones, streaks where
    // the water runs down and a boil where it falls.
-   float froth=wave(p*vec2(6.,4.2)),lace=wave(p*vec2(12.,8.)+3.);
+   float froth=wave(p*vec2(6.,4.2)),lace=wave(p*vec2(8.,3.6)+3.);
    float bank=1.-smoothstep(.015,.05,vEdges.x-.05*froth+.01);
    float collar=1.-smoothstep(.0,.045,abs(vEdges.y-.05-.05*froth+.02*sin(t*2.+vForest.x*9.))-.02);
-   collar=max(collar*step(.33,froth),1.-smoothstep(.0,.03,vEdges.y-.015));
-   float streak=smoothstep(.54,.6,wave(vec2(vFlow.x*7.,vFlow.y*1.1+t*2.4))*.62+lace*.42)*smoothstep(.12,.6,rapid);
+   collar*=step(.33,froth);
+   float streak=smoothstep(.54,.6,wave(vec2(vFlow.x*6.+.5*a,vFlow.y*.8+t*1.9))*.68+lace*.34)*smoothstep(.12,.6,rapid);
    float boil=smoothstep(.5,.56,froth*.5+lace*.35+.62-fall*.42)*pool;
    float ring=smoothstep(.72,.8,sin(fall*4.6-t*3.4+froth*1.6)*.5+.5)*smoothstep(3.4,1.2,fall)*step(.42,lace)*pool;
-   float foam=clamp(max(max(bank*.55,collar*.75),max(streak*.9,max(boil,ring*.6))),0.,1.);
-   vec3 white=vec3(.86,.95,.93)*(sky*.6+sun*.55)*mix(1.,.55,uForestNight);
+   float foam=clamp(max(max(bank*.5*step(.3,lace+froth*.5),collar*.7),max(streak*.9,max(boil,ring*.6))),0.,1.);
+   vec3 white=vec3(.86,.95,.93)*(sky*.6+sun*.5);
    diffuseColor=vec4(mix(colour,white,foam)+vec3(1.,.96,.82)*spark*.9,clamp(max(alpha,foam*.94)+spark,0.,1.));
    // The sheet ends where it meets the ground, softly.
    diffuseColor.a*=smoothstep(-.02,.035,vDepth);`);
@@ -96,7 +96,7 @@ export function createFallsMaterial({uniforms,shared}){
    // Three flat tones, as a painter would lay them.
    vec3 tone=mix(vec3(.3,.6,.62),vec3(.6,.83,.84),smoothstep(.44,.48,body));tone=mix(tone,vec3(.93,.99,.98),smoothstep(.57,.61,body+.05*smoothstep(1.,6.,d)));
    float base=smoothstep(5.2,6.8,d+long2*1.2);tone=mix(tone,vec3(.95,1.,1.),base*.8);
-   tone*=mix(.72,1.12,forestLight.r)*mix(1.,.4,uForestNight);
+   tone*=mix(.72,1.1,forestLight.r);
    diffuseColor=vec4(tone,split*edge*mix(.74,.96,smoothstep(.45,.62,body)));
    diffuseColor.a*=smoothstep(0.,.35,d);`);
  };
@@ -113,7 +113,7 @@ export function createSpray({uniforms,shared},level){
  }
  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(position,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(corner,2));geometry.setAttribute('seed',new T.Float32BufferAttribute(seed,4));geometry.setIndex(index);
  geometry.boundingSphere=new T.Sphere(new T.Vector3(FALLS.x,level+.8,FALLS.z+.6),3);
- const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false});
+ const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false});material.userData.keepsLight=true;
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
   shader.vertexShader=`attribute vec4 seed;varying vec2 vPuff;varying float vLife,vKind;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>

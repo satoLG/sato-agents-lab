@@ -406,7 +406,7 @@ def grass():
     m, r = Model("grass"), random.Random(31)
     for a in (0.3, 0.3 + math.pi / 2):
         d = v3(math.cos(a), 0, math.sin(a))
-        m.card("grass", v3(0, -0.02, 0), v3(0.05, 1, 0.03), d, 0.42, 0.84, (1, 1, 1), sway=(0, 0.8), normal=v3(0, 1, 0))
+        m.card("grass", v3(0, -0.02, 0), v3(0.05, 1, 0.03), d, 0.4, 0.8, (0.8, 0.86, 0.74), sway=(0, 0.8), normal=v3(0, 1, 0))
     return m
 
 
@@ -486,7 +486,6 @@ def cliff(layout):
     tops = [((a * (1 - q) + b * q), (h * (1 - q) + k * q)) for (a, h), (b, k) in zip(tops, tops[1:]) for q in (0, 0.5)] + [tops[-1]]
     rows, cols = 42, len(tops)
     pts, uvs, cs = np.zeros((rows, cols, 3)), np.zeros((rows, cols, 2)), np.zeros((rows, cols, 4))
-    along = 0
     for j, (angle, top) in enumerate(tops):
         for i in range(rows):
             t = i / (rows - 1)
@@ -510,8 +509,9 @@ def cliff(layout):
             ledge = max(0, 1 - (layer % 1) / 0.3)
             k = 1.0 - 0.38 * wet
             cs[i, j] = (k, k * 1.0, k * 1.02, min(1, 0.25 + 0.9 * ledge * (1 - 0.5 * wet) + 0.25 * float(noise3(q * 1.7, 12)) + 0.5 * max(0, t - 0.85)))
-            uvs[i, j] = (along / 1.5, y / 1.5)
-        along += 0.21
+    # Texture runs with the real distance along the rock, both ways.
+    uvs[:, 1:, 0] = np.cumsum(np.linalg.norm(np.diff(pts, axis=1), axis=2).mean(0))[None] / 1.5
+    uvs[1:, :, 1] = np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=2), axis=0) / 1.5
     m.grid("rock", pts, uvs, cs, flip=False)
     # The falling water: a sheet that keeps to the rock, but never turns back
     # in under a ledge. Its own model, drawn by forest-water.js; uv is the
@@ -695,7 +695,7 @@ def hut():
         pole(m, r, (x, 0.2, -1.1), (x, 0.2, 0.75), 0.045, 0.045, wood, knots=False)
     for i in range(16):
         up = unit(v3(r.uniform(-0.15, 0.15), 0.05, 1 if i % 2 else -1))
-        m.card("heliconia", v3(-0.8 + r.uniform(-0.3, 0.3), 0.27 + i * 0.006, -1.05 if i % 2 else 0.7), up, v3(1, r.uniform(-0.12, 0.12), 0), 1.6, 0.5, tuple(np.array((1.25, 1.0, 0.7) if i % 3 else (0.9, 0.95, 0.75)) * r.uniform(0.75, 1)), sway=(0, 0), segs=2, normal=v3(0, 1, 0))
+        m.card("heliconia", v3(-0.8 + r.uniform(-0.3, 0.3), 0.27 + i * 0.006, -1.05 if i % 2 else 0.7), up, v3(1, r.uniform(-0.12, 0.12), 0), 1.6, 0.5, tuple(np.array((1.0, 0.62, 0.42) if i % 3 else (0.6, 0.55, 0.4)) * r.uniform(0.4, 0.6)), sway=(0, 0), segs=2, normal=v3(0, 1, 0))
     return m
 
 

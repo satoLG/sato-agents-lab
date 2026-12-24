@@ -52,8 +52,8 @@ float caustic(vec2 p){float a=web(p*2.1+uForestTime*.11),b=web(mat2(.8,.6,-.6,.8
 vec3 underwater(vec3 colour,float depth,float sun){
  float under=smoothstep(0.,.03,depth);
  colour*=mix(1.,.6,smoothstep(-.09,-.01,depth)*(1.-under));
- vec3 sunk=colour*exp(-max(depth,0.)*vec3(2.1,.55,.5))*vec3(.86,1.06,1.03);
- sunk+=colour*caustic(vForest.xz)*(.25+1.5*sun)*smoothstep(.02,.16,depth)*(1.-.85*uForestNight);
+ vec3 sunk=colour*exp(-max(depth,0.)*vec3(1.5,.34,.3))*vec3(.9,1.06,1.03);
+ sunk+=colour*caustic(vForest.xz*.85)*(.18+1.05*sun)*smoothstep(.02,.16,depth)*(1.-.85*uForestNight);
  return mix(colour,sunk,under);
 }
 `;
@@ -158,9 +158,9 @@ export async function loadForestMaterials({small=false}={}){
    float above=aboveGround(vForest);
    vec4 baked=textureLod(uLight,lightAt(vForest.xz-uSun.xz/uSun.y*min(above,5.)),0.);
    // The map holds the canopy's own shadow: up there, leaves see the sun.
-   float high=smoothstep(2.2,7.,above),sun=mix(baked.b,.92,high),sky=mix(baked.g,1.,high*.9);
+   float high=smoothstep(2.2,7.,above),sun=mix(baked.b,.74,high),sky=mix(baked.g,1.,high*.9);
    float facing=dot(leafNormal,uSun);
-   vLeafLight=mix(vec3(.12,.2,.15),vec3(.4,.54,.48),leafNormal.y*.5+.5)*mix(.4,1.,sky)+vec3(1.02,.92,.62)*smoothstep(-.35,1.,facing)*sun;
+   vLeafLight=mix(vec3(.09,.16,.13),vec3(.33,.47,.43),leafNormal.y*.5+.5)*mix(.38,1.,sky)+vec3(.98,.9,.58)*smoothstep(-.3,1.05,facing)*sun;
    vGlow=sun*(.35+.65*smoothstep(.4,-.8,facing));`);
  },shader=>{
   shader.fragmentShader=`varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.fragmentShader}`

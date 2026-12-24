@@ -117,7 +117,7 @@ function createSunbeams({uniforms}){
   shader.fragmentShader=`uniform float uForestNight,uForestTime;varying vec2 vBeam;varying float vSeed,vNear;\n${shader.fragmentShader}`.replace('#include <color_fragment>',`
    float x=vBeam.x*2.-1.,rays=.55+.25*sin(vBeam.x*17.+vSeed+uForestTime*.21)+.2*sin(vBeam.x*41.-uForestTime*.13+vSeed*2.);
    float a=pow(1.-x*x,2.)*rays*smoothstep(0.,.12,vBeam.y)*smoothstep(1.,.45,vBeam.y)*smoothstep(2.,6.,vNear)*smoothstep(34.,18.,vNear);
-   diffuseColor=vec4(vec3(1.,.93,.7)*a*.075*(1.-uForestNight),1.);`);
+   diffuseColor=vec4(vec3(1.,.95,.76)*a*.055*(1.-uForestNight),1.);`);
  };
  material.customProgramCacheKey=()=>'forest-sunbeams-v1';
  const mesh=new T.Mesh(geometry,material);mesh.name='forest-sunbeams';mesh.userData.dynamic=true;mesh.renderOrder=6;return mesh;
@@ -133,7 +133,7 @@ export async function createHomeForest(root,art){
  put('forest-terrain',createForestTerrain(),materials.ground);
  const items=plantForest(),rocks=items.filter(p=>p.kind.startsWith('rock')||p.kind==='stone-step').map(p=>{
   // Where the stone cuts the surface, not how wide it is at its middle.
-  const up=(creekLevel(p.z)-p.y)/(p.size*(p.kind==='stone-step'?.42:.72));return {x:p.x,z:p.z,reach:up>1||up<-1?-9:p.size*.95*Math.sqrt(1-up*up)};
+  const up=(creekLevel(p.z)-p.y)/(p.size*(p.kind==='stone-step'?.42:.72));return {x:p.x,z:p.z,reach:up>.72||up<-1?-9:p.size*.95*Math.sqrt(1-up*up)};
  }).filter(p=>p.reach>0);
  const planting=createPlanting(root,items,models,materials,{near:software?0:small?10.5:16,reach:software?.45:small?.75:1});
  // The camp and the wall of the falls stand once each. The shaders work in
@@ -154,9 +154,9 @@ export async function createHomeForest(root,art){
   interactions:[{id:'archery',position:new T.Vector3(STUMP_AT.x,stumpY+.5,STUMP_AT.z),radius:1.9}],game:'archery',
   // Night: moonlit blue, the sky deepens and the campfire lights the clearing.
   night:{
-   look:{sky:.34,skyColor:'#4a5f8c',ground:'#0d1512',sun:'#8ea6ff',key:.62,fill:.06,rim:.3,exposure:1.15,fog:'#0b1622'},
-   tint:'#1a2a42',emissive:.2,sky:'#0e1a2c',
-   glow:{position:FIRE,color:'#ffb070',range:8.5},
+   look:{sky:.95,skyColor:'#5f7cb4',ground:'#16241f',sun:'#9ab4ff',key:1.15,fill:.12,rim:.6,exposure:1.15,fog:'#12242f'},
+   tint:'#6f8bc0',emissive:.2,sky:'#1d3346',
+   glow:{position:FIRE,color:'#ffb070',range:12},
    lights:[{position:FIRE,color:'#ff8a3a',distance:17,intensity:(n,t)=>(3+15*n)*(1+.12*Math.sin(t*13)+.09*Math.sin(t*7.3+1)+.05*Math.sin(t*23))}],
   },
   setNight(n){uniforms.uForestNight.value=n;fire.setNight(n);},

@@ -47,22 +47,24 @@ export function createFire(){
   diffuseColor=vec4(vec3(1.,.5,.16)*pow(max(0.,1.-r),2.2)*mix(.16,.62,uFireNight)*beat,1.);`});
 
  // Flames. Each sheet: half width, height, how far it stands off, its moment.
- const flames=card();flames.setAttribute('sheet',new T.InstancedBufferAttribute(new Float32Array([.66,1.55,-.1,1, .52,1.28,.12,0]),4));flames.instanceCount=2;
+ const flames=card();flames.setAttribute('sheet',new T.InstancedBufferAttribute(new Float32Array([.56,1.5,-.12,1, .5,1.32,.1,0]),4));flames.instanceCount=2;
  layer('flames',flames,4,{attributes:'attribute vec4 sheet;',varyings:'varying vec2 vFlame;varying float vMoment;',vertex:`vFlame=uv;vMoment=sheet.w;${facing}
-  vec3 transformed=transpose(mat3(modelMatrix))*(across*position.x*sheet.x*1.25+vec3(0.,.03+position.y*sheet.y,0.)+ahead*sheet.z);`,fragment:`
-  float t=uFireTime+vMoment*9.3,x=vFlame.x*1.25,y=vFlame.y,back=vMoment;
+  vec3 transformed=transpose(mat3(modelMatrix))*(across*position.x*sheet.x*1.6+vec3(0.,.03+position.y*sheet.y,0.)+ahead*sheet.z);`,fragment:`
+  float t=uFireTime+vMoment*9.3,x=vFlame.x*1.6,y=vFlame.y,back=vMoment;
   // The whole fire leans and swells; its tips whip more than its foot.
-  x+=y*y*(.3*sin(t*1.7)+.18*sin(t*3.1+1.3))+y*.13*sin(t*5.3-y*5.);
-  vec2 p=vec2(x*1.5,y*1.7-t*1.25);
+  x+=y*y*(.34*sin(t*1.7)+.2*sin(t*3.1+1.3))+y*.12*sin(t*5.3-y*6.);
+  vec2 p=vec2(x*1.7,y*1.9-t*1.35);
   vec2 curl=vec2(fCloud(p*1.3+vec2(0.,-t*.3)),fCloud(p*1.3+vec2(7.3,-t*.35)))-.5;
-  float body=fCloud(p*1.55+curl*1.5),licks=fWave(vec2(x*3.6+curl.x*2.2,y*2.3-t*2.5));
-  // Tongues of different height grow from one round belly.
-  float tongues=.6+.2*cos(x*6.2+sin(t*1.3)*.9)+.12*sin(t*2.6+x*3.);
-  float belly=1.-pow(abs(x)/(.98-.32*y),2.4),rise=1.-y/max(.2,tongues+.34*body);
-  float f=min(belly,rise*1.25)+(body-.5)*.95*(.35+y)+(licks-.55)*.62*y;
-  // Licks that tear off and float up before they go out.
-  vec2 bit=vec2(x*2.6+sin(t*1.9+y*4.)*.35,y*2.2-t*1.55);float torn=fWave(bit*1.7+3.);
-  f=max(f,(torn-.7)*3.2*smoothstep(1.,.62,y)*smoothstep(.36,.62,y)*(1.-abs(x)*1.35));
+  float body=fCloud(p*1.5+curl*1.7),licks=fWave(vec2(x*4.2+curl.x*2.6,y*2.-t*2.7));
+  // One tall tongue in the middle, lower ones at its sides that take turns,
+  // each drawn out to a point.
+  float side=.2*sin(t*2.3)+.5,reach=.92*exp(-pow(abs(x)*2.1,1.7))+(.5+.12*sin(t*3.1))*exp(-pow((x-side)*4.2,2.))+(.46+.12*sin(t*2.7+2.))*exp(-pow((x+.52)*4.4,2.));
+  reach*=.72+.62*body;
+  float belly=1.-pow(abs(x)/(.86-.3*y),2.6),rise=1.-y/max(.08,reach);
+  float f=min(belly,rise*1.15)+(body-.5)*.6*(.4+y)+(licks-.5)*.85*y;
+  // Licks that tear off above the tips and shrink as they go out.
+  vec2 bit=vec2(x*3.+sin(t*1.9+y*4.)*.4,y*2.4-t*1.7);float torn=fWave(bit*1.7+3.);
+  f=max(f,(torn-.66-.22*y)*3.4*smoothstep(.95,.6,y)*smoothstep(.35,.6,y)*smoothstep(.62,.2,abs(x)));
   f*=smoothstep(-.02,.1,y+.05*(1.-x*x));
   float edge=max(fwidth(f),.004)*1.1;
   #define BAND(v) smoothstep(v-edge,v+edge,f)
@@ -70,7 +72,7 @@ export function createFire(){
   vec3 c=vec3(.86,.16,.05);c=mix(c,vec3(.98,.38,.07),BAND(.24));c=mix(c,vec3(1.,.63,.12),BAND(.42));c=mix(c,vec3(1.,.85,.33),BAND(.62));c=mix(c,vec3(1.,.97,.78),BAND(.86));
   // The sheet behind stays redder, so the two read as depth.
   c*=mix(vec3(1.),vec3(1.,.66,.5),back*.8);c*=c;
-  diffuseColor=vec4(c,outer*mix(.97,.82,back)*smoothstep(1.,.88,y)*smoothstep(1.25,1.05,abs(vFlame.x*1.25)));`});
+  diffuseColor=vec4(c,outer*mix(.97,.82,back)*smoothstep(1.,.88,y)*smoothstep(1.,.86,abs(vFlame.x)));`});
 
  // Sparks spiral up and die out, each on its own clock.
  const random=randomFrom(19),sparks=card(),seeds=new Float32Array(26*4).map(()=>random());sparks.setAttribute('seed',new T.InstancedBufferAttribute(seeds,4));sparks.instanceCount=26;
