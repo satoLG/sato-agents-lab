@@ -88,7 +88,7 @@ export function createFallsMaterial({uniforms,shared}){
   shader.fragmentShader=`varying vec2 vFall;${shared}${noise}\n${shader.fragmentShader}`.replace('#include <color_fragment>',`
    vec4 forestLight=texture2D(uLight,lightAt(vec2(${FALLS.x.toFixed(2)},${(FALLS.z+3.4).toFixed(2)})));float day=1.-uForestNight;
    // Threads of water: long and slow at the lip, torn and quick below.
-   float d=vFall.y,run=d*.62-uForestTime*(1.25+.0*d),u=vFall.x;
+   float d=vFall.y,run=d*.62-uForestTime*1.25,u=vFall.x;
    float long1=wave(vec2(u*13.+.6*sin(d*.7),run*1.5)),long2=wave(vec2(u*29.+4.,run*2.6)),fine=wave(vec2(u*52.,run*5.));
    float body=long1*.55+long2*.32+fine*.2;
    // It leaves the lip narrow and spreads as it breaks up on the ledges.
@@ -96,7 +96,7 @@ export function createFallsMaterial({uniforms,shared}){
    float edge=smoothstep(inset,inset+.1+.12*long1,u)*smoothstep(far,far+.1+.12*long2,1.-u);
    // Knobs of rock part the water into strands, each at its own place.
    float knob=wave(vec2(u*5.2+1.7,d*.62+2.))*smoothstep(.8,2.2,d)*smoothstep(7.4,5.2,d);
-   float split=smoothstep(.2,.34,body+edge*.42-.12-.62*smoothstep(.5,.85,knob));
+   float split=smoothstep(.2,.34,body+edge*.42-.12-.42*smoothstep(.55,.9,knob));
    // Three flat tones, as a painter would lay them.
    vec3 tone=mix(vec3(.3,.6,.62),vec3(.6,.83,.84),smoothstep(.44,.48,body));tone=mix(tone,vec3(.93,.99,.98),smoothstep(.57,.61,body+.05*smoothstep(1.,6.,d)));
    float base=smoothstep(5.2,6.8,d+long2*1.2);tone=mix(tone,vec3(.95,1.,1.),base*.8);

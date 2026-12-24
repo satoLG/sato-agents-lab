@@ -42,6 +42,10 @@ test('the robot can walk from the clearing, over the stones, to the waterfall',(
  // It never stands in the water anywhere else, and never sinks over it.
  for(const [x,z] of reached){if(z<CROSSING.from||z>CROSSING.to)assert.ok(shoreDistance(x,z)>0,`wet feet at ${x}, ${z}`);if(shoreDistance(x,z)<0)assert.ok(walkHeight(x,z)>creekLevel(z),`sinks at ${x}, ${z}`);}
  for(const {x,z} of STONES)assert.ok(Math.abs(x-trailAt(z))<.5);
+ // Straight down the middle of the trail nothing makes it step aside.
+ for(let z=-6;z>-34;z-=.25)assert.ok(free(trailAt(z),z),`something on the trail at ${z}`);
+ // Trees keep their feet dry.
+ for(const p of items)if(/^(fig|jequitiba|cecropia|jucara|treefern)$/.test(p.kind))assert.ok(shoreDistance(p.x,p.z)>.4,`${p.kind} in the creek at ${p.x}, ${p.z}`);
 });
 
 test('the archery stand, its pick-up spot and the camp are clear of the woods',()=>{

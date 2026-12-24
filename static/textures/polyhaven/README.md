@@ -9,4 +9,4 @@ served locally, including the HDR sky, and require no third-party runtime reques
 
 License: https://polyhaven.com/license — CC0.
 
-* `forest-floor.jpg`: [Forest Floor](https://polyhaven.com/a/forest_floor), eye-candy.xyz, 1K diffuse, CC0. Used for the soil/grass transition and planting beds.
+* `forest-floor.jpg`: [Forest Floor](https://polyhaven.com/a/forest_floor), eye-candy.xyz, 1K diffuse, CC0. Used for the soil/grass transition and planting beds. Also the base of the leaf litter in `static/textures/forest/surfaces.webp`.

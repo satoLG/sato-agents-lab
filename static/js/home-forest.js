@@ -54,7 +54,8 @@ function soilAt(x,z,y,up){
  const pebbles=smoothstep(shore,.55+.35*n,.02),rock=Math.max(smoothstep(up,.8,.6),smoothstep(Math.hypot((x-FALLS.x)/1.6,(z-FALLS.z+3)/2.4),1.3,.8))*(1-pebbles);
  const worn=Math.max(smoothstep(trail,1.25,.35)*.85*(z<-3?1:0),smoothstep(Math.hypot(x-.3,z),4.6,1.2)*.62,smoothstep(Math.hypot(x-CAMPFIRE.x,z-CAMPFIRE.z),2.6,.9)*.9,smoothstep(laneDistance(x,z),.2,-1)*.45);
  const earth=clamp(worn*(.7+.5*n),0,1)*(1-pebbles)*(1-rock);
- const moss=clamp(smoothstep(shore,2.6,.5)*.75*n+smoothstep(-open,-.4,1.6)*.5*n,0,1)*(1-pebbles)*(1-rock)*(1-earth);
+ // Out among the bushes the ground is green too, so no bare hill shows.
+ const moss=clamp(smoothstep(-open,4,9)*.85+smoothstep(shore,2.6,.5)*.75*n+smoothstep(-open,-.4,1.6)*.5*n,0,1)*(1-pebbles)*(1-rock)*(1-earth);
  return [earth,pebbles,moss,rock];
 }
 

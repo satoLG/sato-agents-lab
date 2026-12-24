@@ -115,7 +115,7 @@ export function walkHeight(x,z){
  return max(y,lerp(y,deck,over));
 }
 
-export const HUT={x:-3.7,z:-6.3,yaw:.42,radius:1.75};
+export const HUT={x:-3.7,z:-6.3,yaw:.42,radius:2.1};
 export const CAMPFIRE={x:1.6,z:-2.9};
 export const STUMP_AT=STUMP;
 const range=(x,z,lift)=>{const p=turned(x,z);return {...p,y:groundHeight(p.x,p.z)+lift};};
@@ -149,7 +149,7 @@ export function plantForest(){
  const hut=(x,z)=>hypot(x-HUT.x,z-HUT.z),cliff=(x,z)=>hypot((x-POOL.x)/1.12,z-POOL.z)<8.6&&z<-38;
  // Trees that frame the views, placed by hand.
  for(const [kind,x,z,size,turn] of [
-  ['fig',-7.4,-7.9,1.12,.4],['fig',4.1,-10.9,1,2.6],['jequitiba',-1.9,-10.2,1.05,1],['jucara',2.9,-9,1,0],['jucara',-5.9,-9.6,1.1,2],['jucara',3.7,-8.2,.85,4],
+  ['fig',-7.4,-7.9,1.12,.4],['fig',6.9,-11.2,1,2.6],['jequitiba',-1.9,-10.2,1.05,1],['jucara',2.9,-9,1,0],['jucara',-5.9,-9.6,1.1,2],['jucara',3.1,-7.7,.85,4],
   ['treefern',7.7,-5.2,1.05,1],['treefern',-.6,-9,.9,3],['cecropia',8.8,-8.6,1,.5],['jequitiba',8.9,-1.6,1,3],['fig',-9.2,8,1,5],['jequitiba',7.4,8.9,1.05,2],
   ['treefern',4.9,-16.2,1,2],['jucara',-3.4,-14.6,1,1],['fig',-5.4,-19.4,1.1,3.4],['treefern',2.6,-20.6,1.05,5],['jequitiba',4.4,-25.4,1.1,.2],['jucara',-4.6,-25.6,1,2.2],
   ['treefern',7.2,-28.4,1,1.5],['fig',9.4,-33.4,1.1,4.2],['treefern',-2.6,-34.2,1.1,.3],['treefern',8.4,-37,.95,2],['jucara',-4,-37.6,1.05,1.2],
@@ -165,7 +165,9 @@ export function plantForest(){
  // The understory closes the view between the trunks.
  scatter('shrub',1.05,15,(x,z,out,shore,roll,lane)=>{
   if(out<.55||shore<.45||lane<.25||hut(x,z)<2.4||cliff(x,z)||roll>(out<6?.9:.62))return null;const pick=random();
-  return {kind:pick<.62?'shrub':pick<.84?'shrub-tall':'philodendron',size:(.8+random()*.65)*(out<1.5?.72:out>5?1.25:1),space:.72,group:'low'};
+  // Far out the tall ones stand in for the leaves that hide the horizon.
+  const tall=out>7?.4:.62;
+  return {kind:pick<tall?'shrub':pick<.84?'shrub-tall':'philodendron',size:(.8+random()*.65)*(out<1.5?.72:out>7?1.5:out>5?1.25:1),space:.72,group:'low'};
  });
  scatter('heliconia',1.3,7,(x,z,out,shore,roll,lane)=>out<.5||lane<.4||hut(x,z)<2.4||cliff(x,z)||roll>(shore<3?.6:.24)||shore<.35?null:{size:.75+random()*.5,space:.9,group:'low'});
  scatter('fern',.82,10,(x,z,out,shore,roll,lane)=>out<-.25&&!(shore<.9&&shore>.3)||hypot(x-CAMPFIRE.x,z-CAMPFIRE.z)<1.6||hut(x,z)<2.1||shore<.25||cliff(x,z)||trailDistance(x,z)<1.15&&z<-5&&z>-34||roll>(out<2.5?.62:.3)?null:{size:.55+random()*.6,space:.5});
@@ -184,14 +186,16 @@ export function plantForest(){
  for(let z=20;z>-42;z-=.36){
   const c=creekAt(z);if(c.width<=0)continue;
   for(const side of [-1,1]){
-   const s=slope(creekX,z),edge=c.width+(random()-.35)*.75,x=c.center+side*edge*sqrt(1+s*s),size=.13+random()**2.4*.62;
+   const s=slope(creekX,z),edge=c.width+(random()-.35)*.75,x=c.center+side*edge*sqrt(1+s*s);let size=.13+random()**2.4*.62;
+   // Beside the trail only stones the robot steps past.
+   if(trailDistance(x,z)<1.9&&z<-6)size=min(size,.4);
    if(onStones(x,z)||size>.3&&near(x,z,size*1.2,'rock'))continue;rock(x,z,size);
    if(random()<.4){const x2=c.center+side*(c.width+.5+random()*.7);if(!onStones(x2,z)&&trailDistance(x2,z)>.9)rock(x2,z,.1+random()*.2);}
   }
   // In the current, more of them where it runs down.
   if(z<8&&z>-33&&random()<.16+.75*creekRapid(z)){const x=c.center+(random()-.5)*1.7*c.width;if(!onStones(x,z)&&!near(x,z,.5,'rock'))rock(x,z,.2+random()*.3,.25);}
  }
- for(const [x,z,size] of [[-2.3,-39.6,1.3],[-1.6,-36,.95],[6.9,-39.2,1.25],[6.4,-36.6,.8],[-.2,-41.5,.9],[4.6,-41.6,1],[2.9,-33,.6],[.1,-34.2,.75],[.6,-40.9,.5],[3.9,-40.7,.55],[7.6,-12.8,.9],[5.9,-14.6,.7],[-1.1,-27.6,.8],[2.9,-28.3,.6],[-3.9,-20.4,1],[3.1,-18.6,.7]])rock(x,z,size,.3);
+ for(const [x,z,size] of [[-2.3,-39.6,1.3],[-1.6,-36,.95],[6.9,-39.2,1.25],[6.4,-36.6,.8],[-.2,-41.5,.9],[4.6,-41.6,1],[2.9,-33,.6],[.1,-34.2,.75],[.6,-40.9,.5],[3.9,-40.7,.55],[7.6,-12.8,.9],[5.9,-14.6,.7],[-1.1,-27.6,.8],[1.2,-28.6,.6],[-3.9,-20.4,1],[3.1,-18.6,.7]])rock(x,z,size,.3);
  // A few stones in the trail and flat ones for the crossing.
  for(let i=0;i<46;i++){const z=-6.5-random()*27,x=trailX(z)+(random()-.5)*2.6;if(shoreDistance(x,z)>.15&&!onStones(x,z))put('rock-2',x,z,{size:.09+random()*.13,sink:.05,group:'rock'});}
  for(const s of STONES)items.push({kind:'stone-step',x:s.x,z:s.z,y:s.y,size:s.size,turn:s.turn,lean:0,shade:1});
