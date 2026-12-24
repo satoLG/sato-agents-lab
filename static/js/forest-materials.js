@@ -192,12 +192,11 @@ export async function loadForestMaterials({small=false,software=false}={}){
   shader.vertexShader=`varying float vViewDepth;\n${shader.vertexShader}`.replace('#include <project_vertex>','#include <project_vertex>\nvViewDepth=-mvPosition.z;');
  });
  uniforms.cameraLocal={value:new T.Vector3()};foliage.userData.holeScale=2.1;
- // To the GPU one tile a frame, where all of them at once would drop some;
- // the smaller copies are only made with the last.
+ // To the GPU one tile a frame, where all of them at once would drop some.
  async function upload(renderer){
   const frame=()=>new Promise(done=>requestAnimationFrame(done));
   for(const texture of [colour,bumps])for(let i=0;i<LAYERS.length;i++){
-   texture.generateMipmaps=i===0||i===LAYERS.length-1;texture.addLayerUpdate(i);texture.needsUpdate=true;renderer.initTexture(texture);await frame();
+   texture.addLayerUpdate(i);texture.needsUpdate=true;renderer.initTexture(texture);await frame();
   }
   for(const texture of [leaves,light,height]){renderer.initTexture(texture);await frame();}
  }
