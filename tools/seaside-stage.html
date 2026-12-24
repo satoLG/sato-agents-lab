@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Palco da casa</title>
+<style>
+html,body{margin:0;height:100%;background:#111b21;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+nav{position:fixed;right:12px;bottom:12px;display:flex;gap:8px;z-index:2}
+button{width:44px;height:44px;border:0;border-radius:50%;background:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px #0004}
+button[aria-pressed=true]{background:#9fd9ff}
+svg{width:22px;height:22px;stroke:#222;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</head>
+<body>
+<!-- Dev only: the house by the sea on its own, with the home's lights, to look around
+     without the Flask app (it also runs from a static copy of the repository,
+     as the imports are relative). Not linked from the site. The first button
+     goes from one view to the next, from the living room to the sea, the second turns day into
+     night; dragging looks around. `?view=cove` opens a view, `?night` starts
+     in the dark, `?phone` draws what a phone gets. To walk there with the robot, use tools/portal-stage.html. -->
+<nav>
+ <button id="next" aria-label="Próxima vista"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></button>
+ <button id="night" aria-label="Noite" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+</nav>
+<script type="module">
+import * as T from '../static/vendor/three.module.min.js';
+import {createMiniEnvironment} from '../static/js/home-environments.js';
+import {createSceneArt} from '../static/js/scene-art.js';
+import {sceneNight} from '../static/js/scene-night.js';
+import {walkHeight} from '../static/js/seaside-layout.js';
+const query=new URLSearchParams(location.search);
+// `?phone` draws what a phone gets.
+if(query.has('phone')){const ask=window.matchMedia.bind(window);window.matchMedia=text=>text==='(pointer:coarse)'?{matches:true}:ask(text);}
+const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'});document.body.prepend(renderer.domElement);
+renderer.toneMapping=T.ACESFilmicToneMapping;
+const world=new T.Scene(),camera=new T.PerspectiveCamera(50,1,.05,160),started=performance.now();
+// The home's lights and its look for the house (home-scene.js).
+const DAY={sky:1.75,key:3.5,fill:.5,rim:.6,exposure:1.12};
+const hemisphere=new T.HemisphereLight('#e3f4ff','#7d8a5c',DAY.sky),key=new T.DirectionalLight('#fff0d2',DAY.key),fill=new T.DirectionalLight('#95ceff',DAY.fill),rim=new T.DirectionalLight('#79c6ff',DAY.rim);
+key.position.set(-3,5,4);fill.position.set(4,2,1);rim.position.set(1,3,-4);world.add(hemisphere,key,fill,rim);
+const lamps=[0,1].map(()=>{const lamp=new T.PointLight('#fff',0,10,2);world.add(lamp);return lamp;});
+world.fog=new T.FogExp2('#cfe7ec',.0052);const day={fog:world.fog.color.clone(),sky:hemisphere.color.clone(),ground:hemisphere.groundColor.clone(),sun:key.color.clone()};
+const set=await createMiniEnvironment('room',createSceneArt());world.add(set.root,set.skybox);set.setLevel(1);
+// In the scenario's own metres, as its map is written.
+set.root.scale.setScalar(1);set.skybox.scale.setScalar(1);
+const VIEWS={front:[.22,3.5,1.63,0,0,1.335,42],kitchen:[-.6,1.9,1.7,-3.6,-2.4,.95,58],living:[-1.6,-1.6,1.8,3.9,2.2,.7,62],desk:[1.6,.3,1.75,3.4,-2.9,1.15,55],bed:[.4,1.2,1.9,-3.6,5,.6,60],veranda:[-5,1.6,1.6,-14,-8,.4,60],deck:[-13.4,6.4,2.7,-4.4,.6,1.2,50],outside:[9.5,17,2,1.2,4,2,46],garage:[11.4,11.6,1.9,6.6,3.4,1.1,45],road:[-1.6,24,2.2,1,4,2.2,48],stairs:[-10.9,-3,2,-12.4,-16,.6,55],cove:[-9,-10.8,1.8,-14,-19,.3,60],shore:[-13.2,-17.6,1.1,-17,-30,.4,58],swim:[-14.5,-28,1.5,-4,-2,4,58],sea:[-13,-19,1.5,-11,-60,.8,46],top:[-26,-26,20,0,2,0,40],back:[0,-4,2.4,0,26,1,50]};
+const names=Object.keys(VIEWS),target=new T.Vector3();let current=0,yaw=0,pitch=0,night=query.has('night')?1:0,goal=night;
+function go(name){
+ current=Math.max(0,names.indexOf(name));const [x,z,up,tx,tz,tup,fov=50]=VIEWS[names[current]],flat=Math.abs(x)<4.8&&z>-3.6&&z<5.6;camera.position.set(x,(flat?0:walkHeight(x,z))+up,z);target.set(tx,(flat&&Math.abs(tx)<5.2&&tz>-4?0:walkHeight(tx,tz))+tup,tz);
+ const d=target.clone().sub(camera.position);yaw=Math.atan2(d.x,d.z);pitch=Math.atan2(d.y,Math.hypot(d.x,d.z));camera.fov=fov;camera.updateProjectionMatrix();
+}
+go(query.get('view')||'front');
+document.getElementById('next').onclick=()=>go(names[(current+1)%names.length]);
+document.getElementById('night').onclick=event=>{goal=goal?0:1;event.currentTarget.setAttribute('aria-pressed',String(!!goal));};
+renderer.domElement.onpointermove=event=>{if(!event.buttons)return;yaw+=event.movementX*.004;pitch=T.MathUtils.clamp(pitch+event.movementY*.004,-1.3,1.3);};
+function size(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt(2.4e6/(w*h))));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();set.setPixelScale(1,w*renderer.getPixelRatio(),h*renderer.getPixelRatio());}
+addEventListener('resize',size);size();
+const mix=(a,b,n)=>b===undefined?a:a+(b-a)*n,dark=set.night.look,tone=(color,from,to,n)=>{color.copy(from).lerp(new T.Color(to),n);};
+let clock=0;
+function draw(dt=0){
+ clock+=dt;night+=Math.sign(goal-night)*Math.min(Math.abs(goal-night),dt/1.8);const n=night*night*(3-2*night);
+ hemisphere.intensity=mix(DAY.sky,dark.sky,n);tone(hemisphere.color,day.sky,dark.skyColor,n);tone(hemisphere.groundColor,day.ground,dark.ground,n);tone(key.color,day.sun,dark.sun,n);
+ key.intensity=mix(DAY.key,dark.key,n);fill.intensity=mix(DAY.fill,dark.fill,n);rim.intensity=mix(DAY.rim,dark.rim,n);renderer.toneMappingExposure=mix(DAY.exposure,dark.exposure,n);tone(world.fog.color,day.fog,dark.fog,n);
+ sceneNight.uNight.value=n;sceneNight.uNightTint.value.set(set.night.tint);sceneNight.uNightEmissive.value=set.night.emissive;sceneNight.uGlowRange.value=0;
+ set.night.lights.forEach((spec,i)=>{const lamp=lamps[i];lamp.color.set(spec.color);lamp.distance=spec.distance;lamp.intensity=spec.intensity(n,clock);lamp.position.copy(spec.position);});set.setNight(n,clock);
+ camera.lookAt(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch));camera.updateMatrixWorld();
+ world.updateMatrixWorld();set.view(camera);set.tick(clock);renderer.render(world,camera);
+}
+let last=0;function loop(stamp){requestAnimationFrame(loop);draw(Math.min(.06,(stamp-last)/1000));last=stamp;}
+draw();requestAnimationFrame(loop);
+window.__seasideStage={T,renderer,world,camera,set,go,draw,ready:Math.round(performance.now()-started),setNight(v){goal=night=v;}};
+</script>
+</body>
+</html>

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../static/vendor/three.module.min.js';
-import {createForestTerrain,joinSurfaces,overCave} from '../static/js/home-forest.js';
+import {createForestTerrain,overCave} from '../static/js/home-forest.js';
+import {joinSurfaces} from '../static/js/forest-models.js';
 import {creekGeometry,createRipples,rippleUniforms} from '../static/js/forest-water.js';
 import {createPlanting} from '../static/js/forest-planting.js';
 import {ARCHERY,BEACH,BOUNDS,CAMPFIRE,CREEK,CREEK_LEVEL_GLSL,CROSSING,CAVE,HOVER,RUIN,SHELTER,STONES,cameraRoom,caveFloor,creekAt,creekLevel,inCave,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,soilAt,trailAt,walkHeight,walkable} from '../static/js/forest-layout.js';

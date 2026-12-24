@@ -131,13 +131,17 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
     if(sx>1e-4)limit=Math.min(limit,(view.maxX-margin-target.x)/sx);else if(sx<-1e-4)limit=Math.min(limit,(view.minX+margin-target.x)/sx);
     if(sz>1e-4)limit=Math.min(limit,(view.maxZ-margin-target.z)/sz);else if(sz<-1e-4)limit=Math.min(limit,(view.minZ+margin-target.z)/sz);
     if(view.ceiling&&sy>1e-4)limit=Math.min(limit,(view.ceiling-target.y)/sy);
+    // A ceiling that slopes: lines across x, [x, y, x, y], open upwards.
+    for(const [xa,ya,xb,yb] of view.slopes||[]){const k=(yb-ya)/(xb-xa),climb=sy-k*sx,gap=ya+k*(target.x-xa)-margin-target.y;if(climb>1e-4)limit=Math.min(limit,gap/climb);}
     return Math.max(.6,limit);
    };
    let tilt=viewPitch,room=reach(viewYaw,tilt);
    if(room<2.6){tilt=Math.min(1.05,viewPitch+(2.6-room)*.28);room=reach(viewYaw,tilt);}
    lift+=(tilt-lift)*(1-Math.exp(-dt*6));
    room=reach(viewYaw,lift);
-   // Pulled in at once (never through a wall), let out gently.
+   // Pulled in at once (never through a wall), let out gently. What stands in
+   // the open (a house seen from its garden) comes in between smoothly.
+   if(area.block){aim.set(target.x+Math.sin(viewYaw)*room*Math.cos(lift),target.y+Math.sin(lift)*room,target.z+Math.cos(viewYaw)*room*Math.cos(lift));const clear=Math.max(1.2,room*area.block(target,aim));if(clear<room){room=clear<boom?boom+(clear-boom)*(1-Math.exp(-dt*9)):clear;}}
    boom=room<boom?room:boom+(room-boom)*(1-Math.exp(-dt*3.5));
    aim.set(target.x+Math.sin(viewYaw)*boom*Math.cos(lift),target.y+Math.sin(lift)*boom,target.z+Math.cos(viewYaw)*boom*Math.cos(lift));
    // Over uneven ground (the forest) the camera keeps clear of the slope.

@@ -336,7 +336,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // Lights, exposure and fog of each scenario; the crossing renders both.
  const looks={
   black:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:null},
-  room:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:new T.FogExp2('#010302',.03/SCENE_SCALE)},
+  room:{sky:1.75,ground:'#7d8a5c',sun:'#fff0d2',key:3.5,fill:.5,rim:.6,exposure:1.12,fog:new T.FogExp2('#cfe7ec',.0052/SCENE_SCALE)},
   lab:{sky:1.4,ground:'#536775',sun:'#fff3e5',key:2.6,fill:.8,rim:1,exposure:1.1,fog:new T.FogExp2('#c0d2df',.017/SCENE_SCALE)},
   forest:{sky:1.35,ground:'#43552f',sun:'#ffeccb',key:3.1,fill:.35,rim:.5,exposure:1.08,fog:new T.FogExp2('#b3d6cf',.024/SCENE_SCALE)},
  };

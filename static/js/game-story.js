@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {CRT as SCREEN_AT,PADS as BUTTONS_AT} from './home-room.js';
+import {CRT as SCREEN_AT,PADS as BUTTONS_AT} from './seaside-layout.js';
 import {SCENE_SCALE as S,inWorld} from './scene-scale.js';
 import {getLang} from './i18n.js';
 import {STORY,ENDINGS,START,wrap} from './story-script.js';

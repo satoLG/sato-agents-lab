@@ -8,8 +8,8 @@ import {SCENE_SCALE,inWorld,navigationInWorld} from './scene-scale.js';
 
 // Small cube faces form a real skybox, with a continuous horizon on every side.
 function createSkybox(kind){
- const size=kind==='room'?4:128,faces=[];
- const tones={lab:['#e1e6e9','#f4f5f5','#cbd2d7'],forest:['#7fc0e6','#b3d6cf','#b3d6cf'],room:['#010302','#010302','#010302']}[kind];
+ const size=128,faces=[];
+ const tones={lab:['#e1e6e9','#f4f5f5','#cbd2d7'],forest:['#7fc0e6','#b3d6cf','#b3d6cf']}[kind];
  const zenith=new T.Color(tones[0]),horizon=new T.Color(tones[1]),ground=new T.Color(tones[2]);
  const cloud=new T.Color('#ffffff'),color=new T.Color(),direction=new T.Vector3();
  for(let face=0;face<6;face++){
@@ -39,7 +39,7 @@ export async function createMiniEnvironment(kind,art){
  }else if(kind==='forest'){
   const {createHomeForest}=await import('./home-forest.js');nature=await createHomeForest(root,art);
  }else if(kind==='room'){
-  const {createHomeRoom}=await import('./home-room.js');nature=await createHomeRoom(root,art);
+  const {createHomeSeaside}=await import('./home-seaside.js');nature=await createHomeSeaside(root,art);
  }
  batchStatic(root);
  // Hard, chunky texels on every surface before the first upload.
@@ -48,13 +48,14 @@ export async function createMiniEnvironment(kind,art){
  // The fade's copies belong to this scenario, so the see-through window
  // around the companion can be added to them in place.
  addNight(root);addSeeThrough(root);
- const skybox=createSkybox(kind);
+ // A scenario may bring a sky of its own, which looks after its level and night.
+ const own=nature?.sky,skybox=own?.mesh||createSkybox(kind);
  // Built in the scenario's own metres, shown around a robot half that size.
  root.scale.setScalar(SCENE_SCALE);skybox.scale.setScalar(SCENE_SCALE);const ground=nature?.groundHeight;
  // The sky darkens toward its night tint as the theme turns dark; the
  // crossing's own level multiplies it.
  const skyNight=new T.Color(nature?.night?.sky||'#ffffff'),skyTint=new T.Color(1,1,1);let level=0;
- const paintSky=()=>skybox.material.forEach(material=>material.color.copy(skyTint).multiplyScalar(level));
+ const paintSky=()=>own?own.setLevel(level):skybox.material.forEach(material=>material.color.copy(skyTint).multiplyScalar(level));
  return {root,skybox,navigation:navigationInWorld(nature?.navigation),groundHeight:ground&&((x,z)=>ground(x/SCENE_SCALE,z/SCENE_SCALE)*SCENE_SCALE),
   interactions:(nature?.interactions||[]).map(({position,radius,...item})=>({...item,position:position.clone().multiplyScalar(SCENE_SCALE),radius:inWorld(radius)})),game:nature?.game||null,
   setPixelScale(scale,width,height){nature?.setPixelScale?.(scale,width,height);},
