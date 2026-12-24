@@ -65,10 +65,12 @@ vec3 meadow(vec2 p){
 // One even value per pixel, for things that melt in and out as fine grain.
 float grainAt(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 `;
-// Plants change to their light twins, and leave, a grain at a time
-// (forest-planting.js): \`melt\` is the share that is gone, or, when negative,
-// the share of a twin that is already there.
-const MELT='attribute float melt;varying float vMelt;\n',MELTED='if(vMelt>0.?grainAt(gl_FragCoord.xy)<vMelt:vMelt<0.&&grainAt(gl_FragCoord.xy)>=-vMelt)discard;\n';
+// Plants trade places with their light twins, and leave, a few leaves (or a
+// hand's breadth of bark) at a time (forest-planting.js): `melt` is the share
+// that is gone, or, when negative, the share of a twin that is already there.
+// Whole leaves and not pixels, so no screen of dots shows.
+const MELT='attribute float melt;varying float vMelt;\n';
+const melted=spot=>`{vec3 spot=floor(${spot});float turn=fract(sin(dot(spot,vec3(12.9898,78.233,37.719)))*43758.5453);if(vMelt>0.?turn<vMelt:vMelt<0.&&turn>=-vMelt)discard;}\n`;
 const caustics=`
 // Two drifting webs of light; where they cross, the sun gathers on the bed.
 float web(vec2 p){p+=.35*sin(p.yx*1.7+uForestTime*.6);vec2 q=abs(fract(p*.5)-.5);return min(q.x,q.y);}
@@ -148,7 +150,7 @@ export async function loadForestMaterials({small=false,software=false}={}){
    vLightAt=lightAt(vForest.xz-uSun.xz/uSun.y*min(above,5.));`);
  },shader=>{
   shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying float vSurface,vMelt;varying vec2 vTile,vLightAt;${shared}${caustics}${relief}\n${shader.fragmentShader}`
-   .replace('#include <map_fragment>',`${MELTED}
+   .replace('#include <map_fragment>',`if(vMelt!=0.)${melted('vForest*7.')}
    vec4 forestLight=texture2D(uLight,vLightAt).bgra;
    vec2 dx=dFdx(vTile),dy=dFdy(vTile);float surface=floor(vSurface+.5);
    vec3 r=texture(uRelief,vec3(vTile,surface)).xyz,colour=texture(uSurface,vec3(vTile,surface)).rgb;vec2 slope=r.xy*2.-1.;
@@ -175,8 +177,8 @@ export async function loadForestMaterials({small=false,software=false}={}){
  // Leaves: lit without the scene's lights. Sun on the side that faces it,
  // sun glowing through from behind, sky from above and the wood's green dusk.
  const foliage=wire(new T.MeshBasicMaterial({color:'#ffffff',map:leaves,alphaTest:.42,side:T.DoubleSide,vertexColors:true}),'leaves',shader=>{
-  shader.vertexShader=`${MELT}varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>
-   vMelt=melt;vec3 root=vec3(0.),leafNormal=normal;
+  shader.vertexShader=`${MELT}flat varying float vSeed;varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>
+   vMelt=melt;vSeed=fract(dot(color.rgb,vec3(71.3,133.7,37.1)));vec3 root=vec3(0.),leafNormal=normal;
    #ifdef USE_INSTANCING
    root=instanceMatrix[3].xyz;leafNormal=mat3(instanceMatrix)*normal;
    #endif
@@ -200,7 +202,7 @@ export async function loadForestMaterials({small=false,software=false}={}){
    vLeafLight=mix(vec3(.15,.25,.25),vec3(.4,.54,.48),leafNormal.y*.5+.5)*mix(.5,1.,sky)+vec3(1.16,1.04,.58)*smoothstep(-.1,1.,facing)*sun;
    vGlow=sun*(.35+.65*smoothstep(.4,-.8,facing));`);
  },shader=>{
-  shader.fragmentShader=`varying vec3 vLeafLight;varying float vGlow,vMelt;${shared}\n${shader.fragmentShader}`
+  shader.fragmentShader=`flat varying float vSeed;varying vec3 vLeafLight;varying float vGlow,vMelt;${shared}\n${shader.fragmentShader}`
    .replace('#include <color_fragment>','')
    .replace('#include <alphatest_fragment>',`
    // Smaller mipmaps thin the leaves out: give the lost cover back. And
@@ -208,7 +210,8 @@ export async function loadForestMaterials({small=false,software=false}={}){
    vec2 texel=vMapUv*vec2(2048.,1024.);float mip=max(0.,.5*log2(max(dot(dFdx(texel),dFdx(texel)),dot(dFdy(texel),dFdy(texel)))));
    diffuseColor.a*=1.+mip*.28;
    float lens=smoothstep(1.1,2.8,vViewDepth),grain=grainAt(gl_FragCoord.xy);
-   if(diffuseColor.a<alphaTest||lens<grain)discard;${MELTED}`)
+   if(diffuseColor.a<alphaTest||lens<grain)discard;
+   if(vMelt!=0.)${melted('vec3(vMapUv*vec2(46.,23.),vSeed*997.)')}`)
    .replace('#include <opaque_fragment>',`
    vec3 leaf=diffuseColor.rgb*vColor.rgb*2.;
    float behind=pow(max(0.,dot(normalize(vForest-cameraLocal),uSun)*.5+.5),3.);

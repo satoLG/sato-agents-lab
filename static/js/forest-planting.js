@@ -7,8 +7,8 @@ import * as T from '../vendor/three.module.min.js';
 // So the cost follows what is on screen, not the size of the map.
 //
 // Nothing changes at once: over a stretch of several metres, well into the
-// haze, a plant and its lighter twin are both drawn and trade places a grain
-// at a time, and at the end of its reach it melts away the same way (`melt`,
+// haze, a plant and its lighter twin are both drawn and trade places a few
+// leaves at a time, and at the end of its reach it melts away the same way (`melt`,
 // see forest-materials.js).
 const REACH={fern:34,bromeliad:34,'rock-1':42,'rock-2':42,'rock-3':42,heliconia:44,philodendron:44,shrub:48,'shrub-tall':52};
 // How early the small ones may change, as a share of `near`.
@@ -70,7 +70,7 @@ export function createPlanting(root,items,models,materials,{near=24,reach=1}={})
      for(let i=0;i<count;i++){
       const s=order[start+i],m=s*16,o=i*16;for(let e=0;e<16;e++)a.array[o+e]=matrices[m+e];c.array[i*3]=tints[s*3];c.array[i*3+1]=tints[s*3+1];c.array[i*3+2]=tints[s*3+2];
       if(part)continue;const d=distance[s],traded=trade?Math.min(1,Math.max(0,(d-near)/trade)):1,left=Math.max(0,(d-centres[s*4+3]-reach-beyond[s]+fade)/fade);
-      melt.array[i]=traded<1&&d>near?(level?-Math.max(traded,1e-4):traded):Math.min(1,left);
+      melt.array[i]=traded<1&&d>near?(level?-Math.min(1,Math.max(1e-4,traded/.65)):Math.max(0,(traded-.35)/.65)):Math.min(1,left);
      }
      for(const [attribute,size] of part?[[a,16],[c,3]]:[[a,16],[c,3],[melt,1]]){attribute.clearUpdateRanges();attribute.addUpdateRange(0,count*size);attribute.needsUpdate=true;}
     });
