@@ -65,14 +65,15 @@ export function createFire(){
   // Licks that tear off above the tips and shrink as they go out.
   vec2 bit=vec2(x*3.+sin(t*1.9+y*4.)*.4,y*2.4-t*1.7);float torn=fWave(bit*1.7+3.);
   f=max(f,(torn-.66-.22*y)*3.4*smoothstep(.95,.6,y)*smoothstep(.35,.6,y)*smoothstep(.62,.2,abs(x)));
-  f*=smoothstep(-.02,.1,y+.05*(1.-x*x));
+  // Its foot is a bowl sitting in the embers, not the edge of a sheet.
+  float foot=y-.015-.26*pow(abs(vFlame.x*1.6)/.86,2.4)-.035*licks;f*=smoothstep(0.,.13,foot);
   float edge=max(fwidth(f),.004)*1.1;
   #define BAND(v) smoothstep(v-edge,v+edge,f)
   float outer=BAND(.12);if(outer<.01)discard;
   vec3 c=vec3(.86,.16,.05);c=mix(c,vec3(.98,.38,.07),BAND(.24));c=mix(c,vec3(1.,.63,.12),BAND(.42));c=mix(c,vec3(1.,.85,.33),BAND(.62));c=mix(c,vec3(1.,.97,.78),BAND(.86));
   // The sheet behind stays redder, so the two read as depth.
   c*=mix(vec3(1.),vec3(1.,.66,.5),back*.8);c*=c;
-  diffuseColor=vec4(c,outer*mix(.97,.82,back)*smoothstep(1.,.88,y)*smoothstep(1.,.86,abs(vFlame.x)));`});
+  diffuseColor=vec4(c,outer*mix(.97,.82,back)*smoothstep(-.005,.12,foot)*smoothstep(1.,.88,y)*smoothstep(1.,.86,abs(vFlame.x)));`});
 
  // Sparks spiral up and die out, each on its own clock.
  const random=randomFrom(19),sparks=card(),seeds=new Float32Array(26*4).map(()=>random());sparks.setAttribute('seed',new T.InstancedBufferAttribute(seeds,4));sparks.instanceCount=26;

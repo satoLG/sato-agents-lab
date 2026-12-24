@@ -690,12 +690,24 @@ def hut():
         m.merge(stones[r.randrange(3)], (x + math.copysign(push, x) * (abs(x) > w - 0.01), 0.05, z + math.copysign(push, z) * (abs(z) > d - 0.01)), r.random() * 6, r.uniform(0.1, 0.17))
     for x, z, s in [(0.05, 1.62, 0.4), (-0.35, 2.02, 0.28), (0.4, 2.25, 0.24)]:
         m.merge(rock("flat", 96, (1, 0.3, 0.8), flat=0.6, rows=6, cols=10, moss=0.35), (x, 0.02, z), r.random() * 6, s)
-    # Inside: a bed of leaves on a low frame, a gourd bowl.
+    # Inside: a bed. Six short legs, two long poles, slats across them and a
+    # pile of leaves that hang a little over the sides.
     for x in (-1.25, -0.35):
-        pole(m, r, (x, 0.2, -1.1), (x, 0.2, 0.75), 0.045, 0.045, wood, knots=False)
-    for i in range(16):
-        up = unit(v3(r.uniform(-0.15, 0.15), 0.05, 1 if i % 2 else -1))
-        m.card("heliconia", v3(-0.8 + r.uniform(-0.3, 0.3), 0.27 + i * 0.006, -1.05 if i % 2 else 0.7), up, v3(1, r.uniform(-0.12, 0.12), 0), 1.6, 0.5, tuple(np.array((1.0, 0.62, 0.42) if i % 3 else (0.6, 0.55, 0.4)) * r.uniform(0.4, 0.6)), sway=(0, 0), segs=2, normal=v3(0, 1, 0))
+        for z in (-1.0, -0.18, 0.64):
+            pole(m, r, (x, -0.06, z), (x, 0.36, z), 0.052, 0.046, wood, knots=False)
+        pole(m, r, (x, 0.3, -1.12), (x, 0.3, 0.76), 0.04, 0.04, wood, knots=False)
+    for z in np.arange(-1.04, 0.72, 0.16):
+        pole(m, r, (-1.38, 0.345 + r.uniform(-0.006, 0.006), z + r.uniform(-0.03, 0.03)), (-0.22, 0.345, z + r.uniform(-0.03, 0.03)), 0.022, 0.018, wood, knots=False)
+    for i in range(22):
+        across = i % 3 == 2
+        tone = tuple(np.array((1.0, 0.62, 0.42) if i % 3 else (0.72, 0.6, 0.4)) * r.uniform(0.42, 0.66))
+        if across:
+            left = r.random() < 0.5
+            at = v3(-1.55 if left else -0.05, 0.31, r.uniform(-0.95, 0.55))
+            m.card("heliconia", at, unit(v3(1 if left else -1, 0.1, r.uniform(-0.15, 0.15))), v3(0, 0, 1), 1.2, 0.42, tone, sway=(0, 0), segs=3, normal=v3(0, 1, 0))
+        else:
+            up = unit(v3(r.uniform(-0.12, 0.12), 0.03, 1 if i % 2 else -1))
+            m.card("heliconia", v3(-0.8 + r.uniform(-0.32, 0.32), 0.38 + i * 0.004, -1.1 if i % 2 else 0.76), up, v3(1, r.uniform(-0.12, 0.12), 0), 1.6, 0.5, tone, sway=(0, 0), segs=2, normal=v3(0, 1, 0))
     return m
 
 
