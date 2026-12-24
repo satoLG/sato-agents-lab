@@ -11,7 +11,10 @@ import * as T from '../vendor/three.module.min.js';
 // the worn cloak, carried by the head, as hard as its _PIN weight says times
 // `attach`: 0 lets the whole cloak fall free (the spawn), 1 wears it (the
 // hood almost rigid, the torn hem nearly free).
-// The rope knot is rigid and rides with the head, in front of the cowl.
+// The rope knot is rigid and sewn onto the cowl: it rides on three of its
+// particles, so it is there from the moment the cloak falls. Two cords hang
+// from it, each a short chain of particles of its own (gravity, drag, the
+// robot's body and, when worn, the cloak's front), drawn as thin tubes.
 
 export const CLOAK_MODEL=new URL('../models/companion/cloak.glb',import.meta.url).href;
 export async function loadCloak(url=CLOAK_MODEL){
@@ -21,9 +24,12 @@ export async function loadCloak(url=CLOAK_MODEL){
 
 // The centre of the ball in the robot's rest pose (hips .54 + spine .66).
 const HEAD=new T.Vector3(0,1.2,0);
-const STEP=1/60,MAX_STEPS=3,ITERATIONS=4,GRAVITY=9.8;
+// Steps follow the frame (144 Hz screens take one short step a frame, 30 Hz
+// two), so the cloth never lags the robot by a frame and then catches up.
+const STEP=1/60,MAX_DT=.05,ITERATIONS=4,GRAVITY=9.8;
 const BALL_RADIUS=.575,ARM_RADIUS=.075,ARM_HALF=.17,GLOW_RADIUS=.45;
-const WORN_AIR=.985,BEND=.32;
+const WORN_AIR=.985,BEND=.32,TUBE_AIR=.996,OPEN_SPEED=.9;
+const ROPE_POINTS=8,ROPE_RADIUS=.016,ROPE_SIDES=6;
 
 function clothMaterial(source,glow){
  const material=source.clone();
@@ -107,36 +113,70 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  const springCount=springs.length/4,sa=new Int32Array(springCount),sb=new Int32Array(springCount),sl=new Float32Array(springCount),sk=new Float32Array(springCount),bend=new Uint8Array(springCount);
  for(let s=0;s<springCount;s++){sa[s]=springs[s*4];sb[s]=springs[s*4+1];sl[s]=springs[s*4+2];sk[s]=springs[s*4+3];bend[s]=sk[s]<1?1:0;}
 
- // The rope knot is rigid and goes with the head: it sits on the cowl,
- // which hardly moves, and never swings on its own.
- const fromRest=new T.Matrix4().makeTranslation(-HEAD.x,-HEAD.y,-HEAD.z);
+ // The knot rides on a frame of three cowl particles next to its centre,
+ // its frontmost point, and is drawn from the start.
+ const cowlPart=parts.findIndex(part=>/cowl/.test(part.mesh.name));
  const ties=rigid.map(source=>{
+  const centre=new T.Vector3(0,0,-Infinity),vertex=new T.Vector3(),position=source.geometry.getAttribute('position');
+  for(let i=0;i<position.count;i++){vertex.fromBufferAttribute(position,i).applyMatrix4(source.matrixWorld);if(vertex.z>centre.z)centre.copy(vertex);}
+  centre.z-=.04;
+  const near=[...Array(count).keys()].filter(i=>cowlPart<0||partOf[i]===cowlPart).map(i=>({i,d:Math.hypot(rest[i*3]-centre.x,rest[i*3+1]-centre.y,rest[i*3+2]-centre.z)})).sort((p,q)=>p.d-q.d);
+  const a=near[0].i,pick=test=>near.find(p=>test(p.i))?.i??near[1].i;
+  const b=pick(i=>Math.abs(rest[i*3]-rest[a*3])>.06),c=pick(i=>Math.abs(rest[i*3+1]-rest[a*3+1])>.06&&i!==b);
   const mesh=source.clone();mesh.matrixAutoUpdate=false;mesh.material=source.material.clone();mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;group.add(mesh);
-  return {mesh,sourceMatrix:source.matrixWorld.clone()};
+  const frame=new T.Matrix4();particleFrame(rest,a,b,c,frame);
+  return {mesh,a,b,c,centre,restInverse:frame.clone().invert(),sourceMatrix:source.matrixWorld.clone()};
  });
+ const knot=ties[0]||null,knotFrame=new T.Matrix4();
+ // The cords: where they hang from on the knot, in its rest frame.
+ const ropeMaterial=knot?knot.mesh.material:new T.MeshStandardMaterial({color:'#c8b089',roughness:.9});
+ const ropes=(knot?[[.36,-.022],[.3,.024]]:[]).map(([length,side])=>{
+  const from=knot.centre.clone().add(new T.Vector3(side,-.035,.01)),segment=length/(ROPE_POINTS-1);
+  const p=new Float32Array(ROPE_POINTS*3),q=new Float32Array(ROPE_POINTS*3);
+  const rings=ROPE_POINTS,geometry=new T.BufferGeometry(),index=[];
+  geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(rings*ROPE_SIDES*3),3).setUsage(T.DynamicDrawUsage));
+  geometry.setAttribute('normal',new T.BufferAttribute(new Float32Array(rings*ROPE_SIDES*3),3).setUsage(T.DynamicDrawUsage));
+  for(let r=0;r<rings-1;r++)for(let k=0;k<ROPE_SIDES;k++){const a=r*ROPE_SIDES+k,b=r*ROPE_SIDES+(k+1)%ROPE_SIDES,c=a+ROPE_SIDES,d=b+ROPE_SIDES;index.push(a,c,b,b,c,d);}
+  geometry.setIndex(index);
+  const mesh=new T.Mesh(geometry,ropeMaterial);mesh.name='cloak-cord';mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;group.add(mesh);
+  // A knot and a frayed tassel at the end.
+  const end=new T.Mesh(new T.SphereGeometry(.021,10,6),ropeMaterial),tassel=new T.Mesh(new T.ConeGeometry(.024,.07,7,1,true).translate(0,-.035,0),ropeMaterial);
+  for(const o of [end,tassel]){o.matrixAutoUpdate=false;o.frustumCulled=false;group.add(o);}
+  tassel.material=ropeMaterial.clone();tassel.material.side=T.DoubleSide;
+  return {from,segment,p,q,mesh,end,tassel,ready:false};
+ });
+ // The cloak's front, as a radius by height in the head's frame, for the
+ // cords to lie on once it is worn.
+ const FRONT_BINS=24,frontRadius=new Float32Array(FRONT_BINS);
+ for(let i=0;i<count;i++){const x=local[i*3],y=local[i*3+1],z=local[i*3+2];if(z<=0||Math.abs(x)>z*.6)continue;const bin=Math.round((y+1.2)/1.2*(FRONT_BINS-1));if(bin<0||bin>=FRONT_BINS)continue;frontRadius[bin]=Math.max(frontRadius[bin],Math.hypot(x,z));}
 
  // Nothing is drawn inside the robe: an invisible body (see bodyColliders)
  // holds it out, and through a rip or under the hem only cloth shows.
  const head=new T.Matrix4(),rootInverse=new T.Matrix4(),lastHead=new T.Vector3(),headAt=new T.Vector3();
- const state={attach:1,air:WORN_AIR,clock:0,acc:0,spheres:[],capsules:[],floor:0,tube:null,wind:1.6,limp:1};
+ const state={attach:1,air:WORN_AIR,clock:0,lastStep:STEP,spheres:[],capsules:[],floor:0,tube:null,wind:1.6,limp:1,twist:0};
+ const out=new Uint8Array(count);
  let ready=false;
 
  function readTargets(){
   rig.head.updateWorldMatrix(true,false);head.copy(rig.head.matrixWorld);const e=head.elements;
+  // twist turns the worn shape about the head's vertical: the spawn starts it
+  // at how the cloak landed and the arms turn it to the front.
+  const c=Math.cos(state.twist),s=Math.sin(state.twist);
   for(let i=0;i<count;i++){
-   const x=local[i*3],y=local[i*3+1],z=local[i*3+2];
+   const lx=local[i*3],y=local[i*3+1],lz=local[i*3+2],x=lx*c+lz*s,z=-lx*s+lz*c;
    target[i*3]=e[0]*x+e[4]*y+e[8]*z+e[12];target[i*3+1]=e[1]*x+e[5]*y+e[9]*z+e[13];target[i*3+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
   }
   headAt.setFromMatrixPosition(head);
  }
  // Snap the cloak onto the robot, at rest.
- function wear(){readTargets();pos.set(target);prev.set(target);state.attach=1;state.air=WORN_AIR;state.limp=1;lastHead.copy(headAt);ready=true;}
+ function wear(){state.twist=0;readTargets();pos.set(target);prev.set(target);state.attach=1;state.air=WORN_AIR;state.limp=1;state.tube=null;lastHead.copy(headAt);for(const rope of ropes)rope.ready=false;ready=true;}
  // Let the cloak go: it starts squeezed into the tube above the mouth and
- // falls out, limp. at is the tube's axis at its mouth; turn spins it about
+ // falls out, limp. Inside the tube it drops fast and compact; each bit that
+ // leaves the mouth opens out a little and floats down slower, in the air. at is the tube's axis at its mouth; turn spins it about
  // the vertical (radians), so the hood lands with its opening to one side.
  // lift starts it that much higher up the tube (out of sight), falling.
  function drop(at,{radius=.75,squeeze=.5,speed=2.4,turn=0,limp=.2,lift=0}={}){
-  state.attach=0;state.air=.94;state.limp=limp;state.tube={x:at.x,z:at.z,y:at.y,radius};
+  state.attach=0;state.air=.9;state.limp=limp;state.tube={x:at.x,z:at.z,y:at.y,radius};state.twist=turn;out.fill(0);state.lastStep=STEP;for(const rope of ropes)rope.ready=false;
   const c=Math.cos(turn),s=Math.sin(turn);
   // The worn shape, turned, lifted above the mouth and squeezed.
   for(let i=0;i<count;i++){
@@ -147,7 +187,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   readTargets();lastHead.copy(headAt);ready=true;
  }
 
- function collide(friction){
+ function collide(friction,r=1){
   const spheres=state.spheres,capsules=state.capsules,floor=state.floor,tube=state.tube;
   for(let i=0;i<count;i++){
    const ix=i*3;let x=pos[ix],y=pos[ix+1],z=pos[ix+2],hit=0;
@@ -165,7 +205,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    if(y<floor+.012){y=floor+.012;hit=friction;}
    pos[ix]=x;pos[ix+1]=y;pos[ix+2]=z;
    // Friction: what touches loses part of its motion along the surface.
-   if(hit){prev[ix]+=(x-prev[ix])*hit;prev[ix+2]+=(z-prev[ix+2])*hit;if(y<=floor+.012)prev[ix+1]=y;}
+   if(hit){hit=1-Math.pow(1-hit,r);prev[ix]+=(x-prev[ix])*hit;prev[ix+2]+=(z-prev[ix+2])*hit;if(y<=floor+.012)prev[ix+1]=y;}
   }
  }
  function tether(){
@@ -175,21 +215,33 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    if(d>r){const k=r/d;pos[ix]=pos[ax]+dx*k;pos[ix+1]=pos[ax+1]+dy*k;pos[ix+2]=pos[ax+2]+dz*k;}
   }
  }
- function step(){
-  state.clock+=STEP;const air=state.air,g=GRAVITY*STEP*STEP,attach=state.attach,t=state.clock,wind=state.wind*STEP*STEP,limp=state.limp;
+ // Per particle weights for a step, kept until attach or the step changes.
+ const pinDamp=new Float32Array(count),pinPull=new Float32Array(count);let weightsFor='';
+ function weights(attach,r){
+  const key=attach+','+r;if(key===weightsFor)return;weightsFor=key;
+  for(let i=0;i<count;i++){const hold=pin[i]*attach;pinDamp[i]=Math.pow(1-.4*hold,r);pinPull[i]=hold>=.99?1:hold>0?1-Math.pow(1-hold,r):0;inv[i]=hold>=.99?0:1;}
+ }
+ function step(h){
+  // r: this step against the 60 Hz step that the weights were tuned for.
+  const r=h/STEP,ratio=h/state.lastStep;state.lastStep=h;state.clock+=h;
+  const air=Math.pow(state.air,r),inTube=Math.pow(TUBE_AIR,r),g=GRAVITY*h*h,attach=state.attach,t=state.clock,wind=state.wind*h*h,limp=state.limp,tube=state.tube;
+  weights(attach,Math.round(r*1000)/1000);
   for(let i=0;i<count;i++){
    const ix=i*3,x=pos[ix],y=pos[ix+1],z=pos[ix+2],free=1-pin[i];
    // A slow breeze that only the loose fabric feels.
    const gust=free*free*wind*(.55+.45*Math.sin(t*.7));
    // The firmer the fabric (the hood) the more its own motion dies out, so it
    // follows the head without trembling; the loose hem keeps swinging.
-   const damp=air*(1-.4*pin[i]*attach);
-   pos[ix]+=(x-prev[ix])*damp+gust*Math.sin(t*1.3+y*2.1+z)*1.1;
-   pos[ix+1]+=(y-prev[ix+1])*damp-g;
-   pos[ix+2]+=(z-prev[ix+2])*damp+gust*Math.cos(t*.9+x*2.7)*.9;
+   const damp=(tube&&y>tube.y?inTube:air)*pinDamp[i]*ratio;
+   let vx=(x-prev[ix])*damp,vy=(y-prev[ix+1])*damp,vz=(z-prev[ix+2])*damp;
+   // Out of the mouth: a little push outwards, so the cloak opens as it goes.
+   if(tube&&!out[i]&&y<tube.y){out[i]=1;const dx=x-tube.x,dz=z-tube.z,d=Math.hypot(dx,dz)||1;vx+=dx/d*OPEN_SPEED*h;vz+=dz/d*OPEN_SPEED*h;vy*=.55;}
+   pos[ix]+=vx+gust*Math.sin(t*1.3+y*2.1+z)*1.1;
+   pos[ix+1]+=vy-g;
+   pos[ix+2]+=vz+gust*Math.cos(t*.9+x*2.7)*.9;
    prev[ix]=x;prev[ix+1]=y;prev[ix+2]=z;
-   const hold=pin[i]*attach;inv[i]=hold>=.99?0:1;
-   if(hold>0){const k=hold>=.99?1:hold;pos[ix]+=(target[ix]-pos[ix])*k;pos[ix+1]+=(target[ix+1]-pos[ix+1])*k;pos[ix+2]+=(target[ix+2]-pos[ix+2])*k;}
+   const k=pinPull[i];
+   if(k>0){pos[ix]+=(target[ix]-pos[ix])*k;pos[ix+1]+=(target[ix+1]-pos[ix+1])*k;pos[ix+2]+=(target[ix+2]-pos[ix+2])*k;}
   }
   for(let it=0;it<ITERATIONS;it++){
    for(let s=0;s<springCount;s++){
@@ -199,7 +251,40 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
     pos[a]+=dx*f*wa;pos[a+1]+=dy*f*wa;pos[a+2]+=dz*f*wa;pos[b]-=dx*f*wb;pos[b+1]-=dy*f*wb;pos[b+2]-=dz*f*wb;
    }
    if(state.attach>.5)tether();
-   collide(it===ITERATIONS-1?.85:0);
+   collide(it===ITERATIONS-1?.85:0,r);
+  }
+  stepRopes(h,r,ratio);
+ }
+ // The cords: a chain from the knot, pulled by gravity and pushed out of the
+ // body and, when the cloak is worn, out of its front.
+ const anchorAt=new T.Vector3(),headInverse=new T.Matrix4(),probe=new T.Vector3();
+ function stepRopes(h,r,ratio){
+  if(!knot)return;
+  particleFrame(pos,knot.a,knot.b,knot.c,knotFrame);knotFrame.multiply(knot.restInverse);
+  headInverse.copy(head).invert();
+  const air=Math.pow(.975,r)*ratio,g=GRAVITY*h*h,worn=state.attach>.85;
+  for(const rope of ropes){
+   const p=rope.p,q=rope.q;anchorAt.copy(rope.from).applyMatrix4(knotFrame);
+   if(!rope.ready){for(let k=0;k<ROPE_POINTS;k++){p[k*3]=q[k*3]=anchorAt.x;p[k*3+1]=q[k*3+1]=anchorAt.y-k*rope.segment;p[k*3+2]=q[k*3+2]=anchorAt.z;}rope.ready=true;}
+   for(let k=1;k<ROPE_POINTS;k++){const i=k*3;for(let c=0;c<3;c++){const x=p[i+c];p[i+c]+=(x-q[i+c])*air-(c===1?g:0);q[i+c]=x;}}
+   p[0]=anchorAt.x;p[1]=anchorAt.y;p[2]=anchorAt.z;
+   for(let it=0;it<6;it++){
+    for(let k=1;k<ROPE_POINTS;k++){
+     const a=(k-1)*3,b=k*3,dx=p[b]-p[a],dy=p[b+1]-p[a+1],dz=p[b+2]-p[a+2],d=Math.sqrt(dx*dx+dy*dy+dz*dz)||1e-6,f=(d-rope.segment)/d;
+     if(k===1){p[b]-=dx*f;p[b+1]-=dy*f;p[b+2]-=dz*f;}else{p[a]+=dx*f*.5;p[a+1]+=dy*f*.5;p[a+2]+=dz*f*.5;p[b]-=dx*f*.5;p[b+1]-=dy*f*.5;p[b+2]-=dz*f*.5;}
+    }
+    for(let k=1;k<ROPE_POINTS;k++){
+     const i=k*3;let x=p[i],y=p[i+1],z=p[i+2];
+     for(const s of state.spheres){const dx=x-s.x,dy=y-s.y,dz=z-s.z,d2=dx*dx+dy*dy+dz*dz,rr=s.r+ROPE_RADIUS;if(d2<rr*rr){const d=Math.sqrt(d2)||1e-6,f=rr/d;x=s.x+dx*f;y=s.y+dy*f;z=s.z+dz*f;}}
+     if(worn){
+      // On the cloak's front: out to its radius at that height.
+      probe.set(x,y,z).applyMatrix4(headInverse);const bin=Math.round((probe.y+1.2)/1.2*(FRONT_BINS-1));
+      if(probe.z>0&&bin>=0&&bin<FRONT_BINS&&frontRadius[bin]>0){const radius=Math.hypot(probe.x,probe.z),want=frontRadius[bin]+ROPE_RADIUS+.01;if(radius<want){probe.x*=want/radius;probe.z*=want/radius;probe.applyMatrix4(head);x=probe.x;y=probe.y;z=probe.z;}}
+     }
+     if(y<state.floor+ROPE_RADIUS){y=state.floor+ROPE_RADIUS;q[i]+=(x-q[i])*.5;q[i+2]+=(z-q[i+2])*.5;}
+     p[i]=x;p[i+1]=y;p[i+2]=z;
+    }
+   }
   }
  }
  function draw(){
@@ -217,10 +302,35 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    for(let i=0;i<ix.length;i++){const p=ix[i]*3;shared[p]+=normal[i*3];shared[p+1]+=normal[i*3+1];shared[p+2]+=normal[i*3+2];}
    for(const i of part.seams){const p=ix[i]*3,x=shared[p],y=shared[p+1],z=shared[p+2],l=Math.hypot(x,y,z)||1;normal[i*3]=x/l;normal[i*3+1]=y/l;normal[i*3+2]=z/l;}
   }
-  // While the cloak is loose (falling, piled up) its rope stays out of
-  // sight, until the cloak sits on the robot.
-  for(const tie of ties){tie.mesh.visible=state.attach>.85;tie.mesh.matrix.copy(rootInverse).multiply(head).multiply(fromRest).multiply(tie.sourceMatrix);tie.mesh.matrixWorldNeedsUpdate=true;}
+  for(const tie of ties){particleFrame(pos,tie.a,tie.b,tie.c,knotFrame);tie.mesh.matrix.copy(rootInverse).multiply(knotFrame).multiply(tie.restInverse).multiply(tie.sourceMatrix);tie.mesh.matrixWorldNeedsUpdate=true;}
+  for(const rope of ropes)if(rope.ready)drawRope(rope);
   glow.at.value.set(0,.06,.42).applyMatrix4(head);
+ }
+ const ropeTangent=new T.Vector3(),ropeNormal=new T.Vector3(),ropeBinormal=new T.Vector3(),ropePoint=new T.Vector3(),ropeUp=new T.Vector3(),ropeQuat=new T.Quaternion();
+ function drawRope(rope){
+  const p=rope.p,position=rope.mesh.geometry.attributes.position.array,normal=rope.mesh.geometry.attributes.normal.array,e=rootInverse.elements;
+  ropeNormal.set(1,0,0);
+  for(let k=0;k<ROPE_POINTS;k++){
+   const a=Math.max(0,k-1)*3,b=Math.min(ROPE_POINTS-1,k+1)*3;ropeTangent.set(p[b]-p[a],p[b+1]-p[a+1],p[b+2]-p[a+2]).normalize();
+   // Carry the side direction along the rope so the tube does not twist.
+   ropeNormal.addScaledVector(ropeTangent,-ropeNormal.dot(ropeTangent));if(ropeNormal.lengthSq()<1e-6)ropeNormal.set(0,0,1).addScaledVector(ropeTangent,-ropeTangent.z);ropeNormal.normalize();
+   ropeBinormal.crossVectors(ropeTangent,ropeNormal);
+   // Thinner towards the end, where it frays.
+   const radius=ROPE_RADIUS*(1-.25*k/(ROPE_POINTS-1));
+   for(let s=0;s<ROPE_SIDES;s++){
+    const angle=s/ROPE_SIDES*Math.PI*2,cx=Math.cos(angle),sx=Math.sin(angle),nx=ropeNormal.x*cx+ropeBinormal.x*sx,ny=ropeNormal.y*cx+ropeBinormal.y*sx,nz=ropeNormal.z*cx+ropeBinormal.z*sx;
+    ropePoint.set(p[k*3]+nx*radius,p[k*3+1]+ny*radius,p[k*3+2]+nz*radius).applyMatrix4(rootInverse);
+    const o=(k*ROPE_SIDES+s)*3;position[o]=ropePoint.x;position[o+1]=ropePoint.y;position[o+2]=ropePoint.z;
+    normal[o]=e[0]*nx+e[4]*ny+e[8]*nz;normal[o+1]=e[1]*nx+e[5]*ny+e[9]*nz;normal[o+2]=e[2]*nx+e[6]*ny+e[10]*nz;
+   }
+  }
+  rope.mesh.geometry.attributes.position.needsUpdate=true;rope.mesh.geometry.attributes.normal.needsUpdate=true;
+  // The end knot and the tassel, along the last bit of cord.
+  const last=(ROPE_POINTS-1)*3,before=(ROPE_POINTS-2)*3;
+  ropeUp.set(p[before]-p[last],p[before+1]-p[last+1],p[before+2]-p[last+2]).normalize();ropeQuat.setFromUnitVectors(new T.Vector3(0,1,0),ropeUp);
+  ropePoint.set(p[last],p[last+1],p[last+2]);
+  rope.end.matrix.compose(ropePoint,ropeQuat,new T.Vector3(1,1,1)).premultiply(rootInverse);rope.end.matrixWorldNeedsUpdate=true;
+  rope.tassel.matrix.copy(rope.end.matrix);rope.tassel.matrixWorldNeedsUpdate=true;
  }
  // Colliders from the robot itself: the ball and each visible arm.
  function bodyColliders(extra){
@@ -244,6 +354,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   get air(){return state.air;},set air(value){state.air=value;},
   set limp(value){state.limp=value;},
   set tube(value){state.tube=value;},
+  get twist(){return state.twist;},set twist(value){state.twist=value;},
   set glow(value){glow.amount.value=value;},
   get particles(){return count;},get springs(){return springCount;},
   // One frame: dt in seconds; floor is the ground height under the robot;
@@ -251,18 +362,25 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   update(dt,{floor=0,arms=null}={}){
    if(!ready)wear();
    readTargets();
-   if(reduced()){pos.set(target);prev.set(target);draw();return;}
+   if(reduced()){pos.set(target);prev.set(target);stepRopes(STEP,1,1);draw();return;}
    // A jump (a portal, a new scenario, a reset) carries the cloak along.
-   if(state.attach>.9&&headAt.distanceTo(lastHead)>1.2){pos.set(target);prev.set(target);}
+   if(state.attach>.9&&headAt.distanceTo(lastHead)>1.2){pos.set(target);prev.set(target);for(const rope of ropes)rope.ready=false;}
    lastHead.copy(headAt);
    const {spheres,capsules}=bodyColliders(arms);state.spheres=spheres;state.capsules=capsules;state.floor=floor;
-   state.acc=Math.min(state.acc+dt,STEP*MAX_STEPS);
-   while(state.acc>=STEP){step();state.acc-=STEP;}
+   const total=Math.min(dt,MAX_DT);
+   if(total>0){const n=Math.max(1,Math.ceil(total/STEP-1e-6)),h=total/n;for(let k=0;k<n;k++)step(h);}
    draw();
   },
   // For tests: how many particles sit under a height, and the lowest one.
   stats(){let low=Infinity,high=-Infinity,bad=0;for(let i=0;i<count;i++){const y=pos[i*3+1];if(!Number.isFinite(y))bad++;low=Math.min(low,y);high=Math.max(high,y);}return {low,high,bad};},
   positions:pos,
-  dispose(){for(const part of parts){part.mesh.geometry.dispose();part.mesh.material.dispose();}for(const tie of ties)tie.mesh.material.dispose();group.removeFromParent();}
+  dispose(){for(const part of parts){part.mesh.geometry.dispose();part.mesh.material.dispose();}for(const tie of ties)tie.mesh.material.dispose();for(const rope of ropes){rope.mesh.geometry.dispose();rope.end.geometry.dispose();rope.tassel.geometry.dispose();rope.tassel.material.dispose();}group.removeFromParent();}
  };
+}
+
+// An orthonormal frame on three particles: origin a, x towards b, y towards c.
+function particleFrame(p,a,b,c,out){
+ const o=new T.Vector3(p[a*3],p[a*3+1],p[a*3+2]),x=new T.Vector3(p[b*3],p[b*3+1],p[b*3+2]).sub(o).normalize(),y=new T.Vector3(p[c*3],p[c*3+1],p[c*3+2]).sub(o);
+ const z=new T.Vector3().crossVectors(x,y).normalize();y.crossVectors(z,x);
+ return out.makeBasis(x,y,z).setPosition(o);
 }
