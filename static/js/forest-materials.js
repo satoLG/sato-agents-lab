@@ -53,7 +53,7 @@ vec3 underwater(vec3 colour,float depth,float sun){
  float under=smoothstep(0.,.03,depth);
  colour*=mix(1.,.6,smoothstep(-.09,-.01,depth)*(1.-under));
  vec3 sunk=colour*exp(-max(depth,0.)*vec3(1.5,.34,.3))*vec3(.9,1.06,1.03);
- sunk+=colour*caustic(vForest.xz*.85)*(.18+1.05*sun)*smoothstep(.02,.16,depth)*(1.-.85*uForestNight);
+ vec2 grain=fwidth(vForest.xz);sunk+=colour*caustic(vForest.xz*.85)*(.18+1.05*sun)*(1.-.75*smoothstep(.015,.07,max(grain.x,grain.y)))*smoothstep(.02,.16,depth)*(1.-.85*uForestNight);
  return mix(colour,sunk,under);
 }
 `;

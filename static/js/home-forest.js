@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {ARCHERY,BOUNDS,CAMPFIRE,HUT,STUMP_AT,clamp,creekLevel,forestObstacles,groundHeight,laneDistance,openGround,plantForest,shoreDistance,smoothstep,trailDistance,walkHeight,walkable} from './forest-layout.js';
+import {ARCHERY,BOUNDS,CAMPFIRE,FALLS,HUT,STUMP_AT,clamp,creekLevel,forestObstacles,groundHeight,laneDistance,openGround,plantForest,shoreDistance,smoothstep,trailDistance,walkHeight,walkable} from './forest-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {POOL_LEVEL,createCreekMaterial,createFallsMaterial,createSpray,creekGeometry} from './forest-water.js';
 import {createFire} from './forest-fire.js';
@@ -51,7 +51,7 @@ export function createForestTerrain(){
 // How much earth, pebbles, moss and rock shows at a spot; the rest is leaf litter.
 function soilAt(x,z,y,up){
  const shore=shoreDistance(x,z),trail=trailDistance(x,z),open=openGround(x,z),n=.5+.5*Math.sin(x*1.9+Math.sin(z*1.3)*2)*Math.cos(z*1.7-x*.6);
- const pebbles=smoothstep(shore,.55+.35*n,.02),rock=smoothstep(up,.8,.6)*(1-pebbles);
+ const pebbles=smoothstep(shore,.55+.35*n,.02),rock=Math.max(smoothstep(up,.8,.6),smoothstep(Math.hypot((x-FALLS.x)/1.6,(z-FALLS.z+3)/2.4),1.3,.8))*(1-pebbles);
  const worn=Math.max(smoothstep(trail,1.25,.35)*.85*(z<-3?1:0),smoothstep(Math.hypot(x-.3,z),4.6,1.2)*.62,smoothstep(Math.hypot(x-CAMPFIRE.x,z-CAMPFIRE.z),2.6,.9)*.9,smoothstep(laneDistance(x,z),.2,-1)*.45);
  const earth=clamp(worn*(.7+.5*n),0,1)*(1-pebbles)*(1-rock);
  const moss=clamp(smoothstep(shore,2.6,.5)*.75*n+smoothstep(-open,-.4,1.6)*.5*n,0,1)*(1-pebbles)*(1-rock)*(1-earth);

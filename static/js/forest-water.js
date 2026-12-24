@@ -91,8 +91,12 @@ export function createFallsMaterial({uniforms,shared}){
    float d=vFall.y,run=d*.62-uForestTime*(1.25+.0*d),u=vFall.x;
    float long1=wave(vec2(u*13.+.6*sin(d*.7),run*1.5)),long2=wave(vec2(u*29.+4.,run*2.6)),fine=wave(vec2(u*52.,run*5.));
    float body=long1*.55+long2*.32+fine*.2;
-   float edge=smoothstep(0.,.16+.1*long1,u)*smoothstep(0.,.16+.1*long2,1.-u);
-   float split=smoothstep(.2,.34,body+edge*.42-.18+.1*smoothstep(0.,1.5,d));
+   // It leaves the lip narrow and spreads as it breaks up on the ledges.
+   float inset=.17*smoothstep(2.6,.2,d)+.05*wave(vec2(d*1.3,3.)),far=.17*smoothstep(3.4,.2,d)+.07*wave(vec2(d*1.1,9.));
+   float edge=smoothstep(inset,inset+.1+.12*long1,u)*smoothstep(far,far+.1+.12*long2,1.-u);
+   // Knobs of rock part the water into strands, each at its own place.
+   float knob=wave(vec2(u*5.2+1.7,d*.62+2.))*smoothstep(.8,2.2,d)*smoothstep(7.4,5.2,d);
+   float split=smoothstep(.2,.34,body+edge*.42-.12-.62*smoothstep(.5,.85,knob));
    // Three flat tones, as a painter would lay them.
    vec3 tone=mix(vec3(.3,.6,.62),vec3(.6,.83,.84),smoothstep(.44,.48,body));tone=mix(tone,vec3(.93,.99,.98),smoothstep(.57,.61,body+.05*smoothstep(1.,6.,d)));
    float base=smoothstep(5.2,6.8,d+long2*1.2);tone=mix(tone,vec3(.95,1.,1.),base*.8);
