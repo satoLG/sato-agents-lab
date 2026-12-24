@@ -174,6 +174,8 @@ export async function loadForestMaterials({small=false,software=false}={}){
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>\n${shade}`);
  });
 
+ grass.userData.staysWhole=true;
+
  // Leaves: lit without the scene's lights. Sun on the side that faces it,
  // sun glowing through from behind, sky from above and the wood's green dusk.
  const foliage=wire(new T.MeshBasicMaterial({color:'#ffffff',map:leaves,alphaTest:.42,side:T.DoubleSide,vertexColors:true}),'leaves',shader=>{
@@ -209,7 +211,7 @@ export async function loadForestMaterials({small=false,software=false}={}){
    // leaves right in front of the lens melt away.
    vec2 texel=vMapUv*vec2(2048.,1024.);float mip=max(0.,.5*log2(max(dot(dFdx(texel),dFdx(texel)),dot(dFdy(texel),dFdy(texel)))));
    diffuseColor.a*=1.+mip*.28;
-   float lens=smoothstep(1.1,2.8,vViewDepth),grain=grainAt(gl_FragCoord.xy);
+   float lens=smoothstep(1.7,2.5,vViewDepth),grain=grainAt(gl_FragCoord.xy);
    if(diffuseColor.a<alphaTest||lens<grain)discard;
    if(vMelt!=0.)${melted('vec3(vMapUv*vec2(46.,23.),vSeed*997.)')}`)
    .replace('#include <opaque_fragment>',`
