@@ -43,7 +43,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // The buffer uses up to 1.5 device pixels per CSS pixel, within a pixel
  // budget (see applyResize); sustained slow frames shrink it by up to two
  // more steps of 30%.
- const renderer=new T.WebGLRenderer({antialias:!softwareRenderer(),alpha:true,powerPreference:'low-power'});
+ const software=softwareRenderer(),renderer=new T.WebGLRenderer({antialias:!software,alpha:true,powerPreference:'low-power'});
  let coarseness=0,qualityTimes=[],slowWindows=0,fastWindows=0,downgrades=0,refresh=1000/60;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
  container.append(renderer.domElement);onProgress?.(40,'Montando o robô…');
@@ -56,7 +56,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // point lights in the world, dark when unused, so the number of lights, and
  // with it every shader, stays the same from one scenario to another.
  const practicals=[0,1].map(()=>{const light=new T.PointLight('#ffffff',0,10,2);world.add(light);return light;});
- const camera=new T.PerspectiveCamera(42,1,.1,160),art=createSceneArt();
+ const camera=new T.PerspectiveCamera(42,1,.1,160),art=createSceneArt();art.software=software;
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  const rig=createCompanionBot(art,{reduced:()=>reducedMotion.matches});rig.root.name='sato-companion';rig.root.rotation.y=.12;rig.root.visible=false;world.add(rig.root);
  const performer=createMimicPerformer(rig);
@@ -337,7 +337,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   black:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:null},
   room:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:new T.FogExp2('#010302',.03)},
   lab:{sky:1.4,ground:'#536775',sun:'#fff3e5',key:2.6,fill:.8,rim:1,exposure:1.1,fog:new T.FogExp2('#c0d2df',.017)},
-  forest:{sky:1.15,ground:'#435a39',sun:'#ffe6ba',key:2.7,fill:.45,rim:.75,exposure:1.08,fog:new T.FogExp2('#a8c8cf',.068)},
+  forest:{sky:1.5,ground:'#4a5a38',sun:'#ffeccb',key:3.1,fill:.4,rim:.6,exposure:1.1,fog:new T.FogExp2('#a6c2ad',.038)},
  };
  for(const look of Object.values(looks))if(look.fog)look.fogDay=look.fog.color.clone();
  // Day and night follow the page's theme: `night` eases toward its target and
@@ -449,6 +449,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function drawPortal(){
   renderer.autoClear=true;keepAll();revealIdle();if(!transition)return;
   const tr=transition,from=sets.get(currentScenario),next=sets.get(tr.to);
+  world.updateMatrixWorld();next?.view(camera);
   applyLook(tr.to);from?.setLevel(0);next?.setLevel(1);portal.group.visible=portal.eraser.visible=false;const powered=power.group.visible;power.group.visible=false;portal.glitch.visible=revealFloor.visible=false;rig.root.visible=tr.inNext;
   renderer.render(world,camera);
   applyLook(currentScenario);next?.setLevel(0);from?.setLevel(1);portal.group.visible=true;power.group.visible=powered;portal.eraser.visible=currentScenario==='black';portal.glitch.visible=portal.flash>.001;rig.root.visible=tr.inFrom;
@@ -544,7 +545,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(!game&&!leaving)blend.restore=blendCamera();
   dressCloak(dt);
   aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:sets.get(currentScenario)?.groundHeight?.(rig.root.position.x,rig.root.position.z)||0});
-  warmStep();drawPortal();
+  warmStep();sets.get(currentScenario)?.view(camera);drawPortal();
   renderer.render(world,camera);report();
  }
  // A scenario's mini game takes over the robot, the camera and the input
@@ -614,7 +615,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  }
  function react(kind='wave'){if(transition||game||leaving||homing)return;stopMimic();const [face,duration]=reactionFaces[kind]||['happy',1.4];rig.face.mood(face,duration);if(kind==='boop')setTimeout(()=>{if(!disposed)rig.face.mood('wide',.7);},450);reaction={kind,at:time,duration:kind==='dance'?4.2:kind==='hello'?2.6:1.8};rig.gesture({wave:'wave',hello:'wave',boop:'front',dance:'dance',shy:'shy'}[kind]||'wave',reaction.duration);container.dataset.reaction=kind;}
  function look(event){if(navigation.active||event.target.closest('dialog'))return;const bounds=container.getBoundingClientRect(),head=project(0,1.2,.4);lookYaw=T.MathUtils.clamp((event.clientX-bounds.left-head.x)/Math.max(100,bounds.width*.4),-.3,.3);lookPitch=T.MathUtils.clamp((head.y-event.clientY+bounds.top)/Math.max(100,bounds.height*.4),-.3,.3);rig.face.look(lookYaw/.3,lookPitch/.3);}
- function disposeSet(set){for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
+ function disposeSet(set){set.dispose?.();for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
  onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;if(cloak)cloak.group.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,chute,portal.group,revealFloor,power.group,...looseArms),world.fog);rig.root.visible=false;chute.visible=false;if(cloak)cloak.group.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
  return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get leaving(){return !!(leaving||homing);},get near(){return near;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;if(leaving||homing){exploreAfter=!!value;return !!value;}return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){

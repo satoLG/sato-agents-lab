@@ -3,6 +3,8 @@ import * as T from '../vendor/three.module.min.js';
 // Sliding circle collision: both robot and camera remain inside the authored room.
 export function allowedPosition(x,z,area,radius=.65){
  if(!area||x<area.minX+radius||x>area.maxX-radius||z<area.minZ+radius||z>area.maxZ-radius)return false;
+ // A winding place (the forest's trail) says itself what is open ground.
+ if(area.inside&&!area.inside(x,z,radius))return false;
  return !area.obstacles.some(o=>{
   if(o.radius)return Math.hypot(x-o.x,z-o.z)<o.radius+radius;
   const dx=Math.max(o.minX-x,0,x-o.maxX),dz=Math.max(o.minZ-z,0,z-o.maxZ);

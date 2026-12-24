@@ -1,0 +1,86 @@
+import * as T from '../vendor/three.module.min.js';
+import {randomFrom} from './forest-layout.js';
+
+// The campfire's flames: two sheets that turn to face the camera, painted in
+// flat bands from red to cream like a cartoon, but shaped by noise that
+// rises, sways and tears off in licks, so they flow like real fire. Above
+// them, sparks; under them, a bed of embers; around them, a soft glow. The
+// logs and stones are a Blender model (tools/blender/forest_models.py).
+const noise=`
+float fHash(vec2 p){p=fract(p*vec2(127.31,311.73));p+=dot(p,p+27.19);return fract(p.x*p.y);}
+float fWave(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(fHash(i),fHash(i+vec2(1,0)),f.x),mix(fHash(i+vec2(0,1)),fHash(i+1.),f.x),f.y);}
+float fCloud(vec2 p){return fWave(p)*.55+fWave(p*2.1+5.)*.3+fWave(p*4.3+11.)*.15;}
+`;
+// Turns a sheet about the vertical only, so the foot of the fire stays put.
+const facing=`
+ vec3 centre=(modelMatrix*vec4(0.,0.,0.,1.)).xyz;vec2 look=normalize(cameraPosition.xz-centre.xz+1e-4);
+ vec3 across=vec3(look.y,0.,-look.x),ahead=vec3(look.x,0.,look.y);
+`;
+export function createFire(){
+ const uniforms={uFireTime:{value:0},uFireNight:{value:0}},group=new T.Group();group.name='forest-fire';
+ function layer(name,geometry,order,{varyings,attributes='',vertex,fragment,additive=false}){
+  const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false,side:T.DoubleSide,fog:false,toneMapped:false,blending:additive?T.AdditiveBlending:T.NormalBlending});
+  // The fire makes its own light: the night's tint leaves it alone.
+  material.userData.keepsLight=true;
+  material.onBeforeCompile=shader=>{
+   Object.assign(shader.uniforms,uniforms);
+   shader.vertexShader=`uniform float uFireTime;${attributes}${varyings}\n${shader.vertexShader}`.replace('#include <begin_vertex>',vertex);
+   shader.fragmentShader=`uniform float uFireTime,uFireNight;${varyings}${noise}\n${shader.fragmentShader}`.replace('#include <color_fragment>',fragment);
+  };
+  material.customProgramCacheKey=()=>`forest-${name}-v1`;
+  const mesh=new T.Mesh(geometry,material);mesh.name=`forest-${name}`;mesh.userData.dynamic=true;mesh.renderOrder=order;group.add(mesh);return mesh;
+ }
+ // Embers: a glowing disc that breathes, seen between the logs.
+ const disc=new T.CircleGeometry(.46,20);disc.rotateX(-Math.PI/2);disc.translate(0,.05,0);
+ layer('embers',disc,2,{varyings:'varying vec2 vEmber;',vertex:'#include <begin_vertex>\nvEmber=position.xz;',fragment:`
+  float r=length(vEmber)/.46,coal=fWave(vEmber*16.),breath=fCloud(vEmber*5.+uFireTime*.35);
+  float heat=clamp(1.25-r*1.1+breath*.7-coal*.75,0.,1.);
+  vec3 c=mix(vec3(.12,.05,.03),vec3(1.,.3,.06),smoothstep(.15,.55,heat));c=mix(c,vec3(1.,.8,.36),smoothstep(.62,.95,heat));
+  diffuseColor=vec4(c,smoothstep(1.,.72,r+coal*.15));`});
+
+ const card=()=>{const g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-1,0,0,1,0,0,1,1,0,-1,1,0],3));g.setAttribute('uv',new T.Float32BufferAttribute([-1,0,1,0,1,1,-1,1],2));g.setIndex([0,1,2,0,2,3]);g.boundingSphere=new T.Sphere(new T.Vector3(0,.9,0),2);return g;};
+ // A round glow behind it all, faint by day.
+ const halo=card();halo.instanceCount=1;halo.setAttribute('sheet',new T.InstancedBufferAttribute(new Float32Array([0]),1));
+ layer('glow',halo,3,{additive:true,varyings:'varying vec2 vFlame;',vertex:`vFlame=vec2(uv.x,uv.y*2.-1.);${facing}
+  vec3 transformed=transpose(mat3(modelMatrix))*(across*position.x*1.9+vec3(0.,position.y*3.8-1.3,0.)-ahead*.2);`,fragment:`
+  float r=length(vFlame),beat=.86+.08*sin(uFireTime*9.)+.06*sin(uFireTime*13.7+1.);
+  diffuseColor=vec4(vec3(1.,.5,.16)*pow(max(0.,1.-r),2.2)*mix(.16,.62,uFireNight)*beat,1.);`});
+
+ // Flames. Each sheet: half width, height, how far it stands off, its moment.
+ const flames=card();flames.setAttribute('sheet',new T.InstancedBufferAttribute(new Float32Array([.66,1.55,-.1,1, .52,1.28,.12,0]),4));flames.instanceCount=2;
+ layer('flames',flames,4,{attributes:'attribute vec4 sheet;',varyings:'varying vec2 vFlame;varying float vMoment;',vertex:`vFlame=uv;vMoment=sheet.w;${facing}
+  vec3 transformed=transpose(mat3(modelMatrix))*(across*position.x*sheet.x*1.25+vec3(0.,.03+position.y*sheet.y,0.)+ahead*sheet.z);`,fragment:`
+  float t=uFireTime+vMoment*9.3,x=vFlame.x*1.25,y=vFlame.y,back=vMoment;
+  // The whole fire leans and swells; its tips whip more than its foot.
+  x+=y*y*(.3*sin(t*1.7)+.18*sin(t*3.1+1.3))+y*.13*sin(t*5.3-y*5.);
+  vec2 p=vec2(x*1.5,y*1.7-t*1.25);
+  vec2 curl=vec2(fCloud(p*1.3+vec2(0.,-t*.3)),fCloud(p*1.3+vec2(7.3,-t*.35)))-.5;
+  float body=fCloud(p*1.55+curl*1.5),licks=fWave(vec2(x*3.6+curl.x*2.2,y*2.3-t*2.5));
+  // Tongues of different height grow from one round belly.
+  float tongues=.6+.2*cos(x*6.2+sin(t*1.3)*.9)+.12*sin(t*2.6+x*3.);
+  float belly=1.-pow(abs(x)/(.98-.32*y),2.4),rise=1.-y/max(.2,tongues+.34*body);
+  float f=min(belly,rise*1.25)+(body-.5)*.95*(.35+y)+(licks-.55)*.62*y;
+  // Licks that tear off and float up before they go out.
+  vec2 bit=vec2(x*2.6+sin(t*1.9+y*4.)*.35,y*2.2-t*1.55);float torn=fWave(bit*1.7+3.);
+  f=max(f,(torn-.7)*3.2*smoothstep(1.,.62,y)*smoothstep(.36,.62,y)*(1.-abs(x)*1.35));
+  f*=smoothstep(-.02,.1,y+.05*(1.-x*x));
+  float edge=max(fwidth(f),.004)*1.1;
+  #define BAND(v) smoothstep(v-edge,v+edge,f)
+  float outer=BAND(.12);if(outer<.01)discard;
+  vec3 c=vec3(.86,.16,.05);c=mix(c,vec3(.98,.38,.07),BAND(.24));c=mix(c,vec3(1.,.63,.12),BAND(.42));c=mix(c,vec3(1.,.85,.33),BAND(.62));c=mix(c,vec3(1.,.97,.78),BAND(.86));
+  // The sheet behind stays redder, so the two read as depth.
+  c*=mix(vec3(1.),vec3(1.,.66,.5),back*.8);c*=c;
+  diffuseColor=vec4(c,outer*mix(.97,.82,back)*smoothstep(1.,.88,y)*smoothstep(1.25,1.05,abs(vFlame.x*1.25)));`});
+
+ // Sparks spiral up and die out, each on its own clock.
+ const random=randomFrom(19),sparks=card(),seeds=new Float32Array(26*4).map(()=>random());sparks.setAttribute('seed',new T.InstancedBufferAttribute(seeds,4));sparks.instanceCount=26;
+ layer('sparks',sparks,5,{additive:true,attributes:'attribute vec4 seed;',varyings:'varying vec2 vFlame;varying float vLife;',vertex:`vFlame=vec2(uv.x,uv.y*2.-1.);${facing}
+  float life=fract(uFireTime*(.22+.3*seed.x)+seed.y);vLife=life;
+  float turn=seed.z*6.28+life*(3.+4.*seed.w),out1=.1+.3*seed.x+.35*life;
+  vec3 spot=vec3(cos(turn)*out1+.25*sin(uFireTime*.7+seed.w*6.)*life,.25+life*(1.5+1.5*seed.w),sin(turn)*out1);
+  float s=.016*(1.-life*.6)*(.7+.6*seed.z);
+  vec3 transformed=spot+transpose(mat3(modelMatrix))*(across*position.x*s+vec3(0.,(position.y*2.-1.)*s*1.5,0.));`,fragment:`
+  float on=smoothstep(1.,.4,length(vFlame))*smoothstep(1.,.7,vLife)*smoothstep(0.,.06,vLife)*(.65+.35*sin(uFireTime*21.+vLife*50.));
+  diffuseColor=vec4(mix(vec3(1.,.72,.25),vec3(1.,.28,.05),vLife)*on*mix(.75,1.3,uFireNight),1.);`});
+ return {group,tick(t){uniforms.uFireTime.value=t;},setNight(n){uniforms.uFireNight.value=n;}};
+}

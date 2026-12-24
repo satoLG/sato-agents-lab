@@ -27,9 +27,9 @@ float seeBayer(vec2 p){
  return (m[i]+.5)/16.;
 }
 `;
-const fragmentBody=`
+const fragmentBody=scale=>`
 if(uHoleRadius>0.&&gl_FragCoord.z<uHoleDepth&&vSeeWorld.y>uHoleFloor){
- float open=smoothstep(uHoleRadius,uHoleRadius*.62,distance(gl_FragCoord.xy,uHoleCenter));
+ float open=smoothstep(uHoleRadius*${scale.toFixed(2)},uHoleRadius*${(scale*.62).toFixed(2)},distance(gl_FragCoord.xy,uHoleCenter));
  if(open>seeBayer(gl_FragCoord.xy))discard;
 }
 `;
@@ -41,15 +41,16 @@ export function addSeeThrough(root){
  root.traverse(o=>{
   for(const m of o.material?[o.material].flat():[]){
    if(done.has(m)||m.isShaderMaterial)continue;done.add(m);
-   const compile=m.onBeforeCompile,key=m.customProgramCacheKey();
+   // Dense cover (leaves) asks for a wider window than a wall does.
+   const compile=m.onBeforeCompile,key=m.customProgramCacheKey(),scale=m.userData.holeScale||1;
    m.onBeforeCompile=(shader,renderer)=>{
     compile.call(m,shader,renderer);
     if(!shader.vertexShader.includes('#include <project_vertex>')||!shader.fragmentShader.includes('void main() {'))return;
     Object.assign(shader.uniforms,seeThrough);
     shader.vertexShader=vertexHead+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>'+vertexBody);
-    shader.fragmentShader=fragmentHead+shader.fragmentShader.replace('void main() {','void main() {'+fragmentBody);
+    shader.fragmentShader=fragmentHead+shader.fragmentShader.replace('void main() {','void main() {'+fragmentBody(scale));
    };
-   m.customProgramCacheKey=()=>key+'-see-v1';m.needsUpdate=true;
+   m.customProgramCacheKey=()=>`${key}-see-v1-${scale}`;m.needsUpdate=true;
   }
  });
 }
