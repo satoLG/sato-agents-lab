@@ -79,6 +79,8 @@ export function createCreekMaterial({uniforms,shared}){
    float collar=1.-smoothstep(.0,.045,abs(vEdges.y-.05-.05*froth+.02*sin(t*2.+vForest.x*9.))-.02);
    collar*=step(.33,froth);
    float streak=smoothstep(.54,.6,wave(vec2(vFlow.x*3.1+1.3*a,vFlow.y*.7+t*1.7))*.42+wave(vec2(vFlow.x*8.3+.9*b+5.,vFlow.y*1.1+t*2.2))*.32+lace*.3)*smoothstep(.12,.6,rapid);
+   // White water up close is lace, not a sheet.
+   streak*=.12+.88*smoothstep(.4,.6,froth*.4+wave(vForest.xz*14.+vec2(a*3.,t*2.1))*.6);
    float boil=smoothstep(.46,.6,froth*.5+lace*.35+.86-fall*.4)*pool;
    float ring=smoothstep(.72,.8,sin(fall*4.6-t*3.4+froth*1.6)*.5+.5)*smoothstep(3.4,1.2,fall)*step(.42,lace)*pool;
    float foam=clamp(max(line*.6,max(max(bank*.5*step(.3,lace+froth*.5),collar*.7),max(streak*.9,max(boil,ring*.6)))),0.,1.);
@@ -87,11 +89,11 @@ export function createCreekMaterial({uniforms,shared}){
    // The sheet ends where it meets the ground, softly.
    diffuseColor.a*=smoothstep(-.02,.035,vDepth);`);
  };
- material.customProgramCacheKey=()=>'forest-creek-v2';return material;
+ material.customProgramCacheKey=()=>'forest-creek-v3';return material;
 }
 
 // Rings on the water under the robot: the last few places it stirred, kept in
-// the creek's own uniforms. Moving it leaves one every half a metre, still it
+// the creek's own uniforms. Moving it leaves one every 40 cm, still it
 // bobs and sends one out now and then.
 export function createRipples({uniforms}){
  const drops=uniforms.uRipples.value,last={x:1e9,z:1e9,t:-9};let next=0;
