@@ -19,7 +19,7 @@ svg{width:22px;height:22px;stroke:#222;fill:none;stroke-width:2;stroke-linecap:r
      as the imports are relative). Not linked from the site. The first button
      goes from one view to the next along the trail, the second turns day into
      night; dragging looks around. `?view=falls` opens a view, `?night` starts
-     in the dark. To walk there with the robot, use tools/portal-stage.html. -->
+     in the dark, `?phone` draws what a phone gets. To walk there with the robot, use tools/portal-stage.html. -->
 <nav>
  <button id="next" aria-label="Próxima vista"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></button>
  <button id="night" aria-label="Noite" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
@@ -30,7 +30,10 @@ import {createMiniEnvironment} from '../static/js/home-environments.js';
 import {createSceneArt} from '../static/js/scene-art.js';
 import {sceneNight} from '../static/js/scene-night.js';
 import {walkHeight} from '../static/js/forest-layout.js';
-const query=new URLSearchParams(location.search),renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'});document.body.prepend(renderer.domElement);
+const query=new URLSearchParams(location.search);
+// `?phone` draws what a phone gets.
+if(query.has('phone')){const ask=window.matchMedia.bind(window);window.matchMedia=text=>text==='(pointer:coarse)'?{matches:true}:ask(text);}
+const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'});document.body.prepend(renderer.domElement);
 renderer.toneMapping=T.ACESFilmicToneMapping;
 const world=new T.Scene(),camera=new T.PerspectiveCamera(50,1,.1,160),started=performance.now();
 // The home's lights and its look for the forest (home-scene.js).
