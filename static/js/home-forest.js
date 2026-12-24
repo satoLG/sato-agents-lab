@@ -113,7 +113,7 @@ function createSunbeams({uniforms},spots,order){
  spots.forEach(([x,z,w,h,y=groundHeight(x,z)-.1,strength=1],i)=>{foot.set([x,y,z,w],i*4);height.set([h,strength],i*2);});
  geometry.setAttribute('foot',new T.InstancedBufferAttribute(foot,4));geometry.setAttribute('high',new T.InstancedBufferAttribute(height,2));geometry.instanceCount=spots.length;geometry.boundingSphere=new T.Sphere(new T.Vector3(0,3,-16),34);
  const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,fog:false});
- material.userData.keepsLight=true;
+ material.userData.keepsLight=true;material.userData.staysWhole=true;
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
   shader.vertexShader=`attribute vec4 foot;attribute vec2 high;uniform vec3 uSun,cameraLocal;varying vec2 vBeam;varying float vSeed,vNear,vStrength;\n${shader.vertexShader}`.replace('#include <begin_vertex>',`
