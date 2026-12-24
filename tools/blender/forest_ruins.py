@@ -145,6 +145,9 @@ def temple(layout):
             w = min(r.uniform(0.55, 0.95), x0 + half - x)
             block(m, r, (x + w / 2, floor + step * (k + 1) / 2 - 0.16, z - 0.13), (w - 0.015, 0.33, 0.62), turn_y(r.uniform(-0.015, 0.015)), moss=0.55)
             x += w
+    # What the joints show: packed earth, not the hollow under the slabs.
+    block(m, random.Random(3), (x0, floor + step / 2 - 0.2, -49.5), (4.9, step + 0.1, 3.9), moss=0.3)
+    block(m, random.Random(4), (x0, floor - 0.16, -47.75), (5.2, 0.42, 0.62), moss=0.3)
     for j in range(5):
         for i in range(6):
             x, z = x0 - 2.1 + i * 0.84, -48.45 - j * 0.66

@@ -108,7 +108,7 @@ const shade=`
  // The baked sun only holds back the day's lights; at night the fire's
  // light goes where the lamps say.
  float sunny=mix(.2-.2*hollow,1.,forestLight.r),open=mix(.42-.34*hollow,1.,forestLight.g);
- reflectedLight.directDiffuse*=mix(sunny,(.55+.45*open)*(1.-.8*hollow),uForestNight);reflectedLight.indirectDiffuse*=open;
+ reflectedLight.directDiffuse*=mix(sunny,(.55+.45*open)*(1.-.6*hollow),uForestNight);reflectedLight.indirectDiffuse*=open;
 `;
 
 export async function loadForestMaterials({small=false,software=false}={}){

@@ -183,9 +183,9 @@ export function createSpray({uniforms,shared},level,light=false){
    float puff=smoothstep(.2,.75,cloud+.75*(1.-r)-.32)*smoothstep(1.,.35,r)*sin(3.1416*min(1.,vLife*1.02))*.52*smoothstep(-.05,.5,vMist.x);
    float drop=smoothstep(1.,.7,r)*smoothstep(1.,.75,vLife)*.85;
    vec3 tone=mix(vec3(.72,.85,.87),vec3(.98,1.,.99),clamp(.45+.4*vPuff.y+.5*(cloud-.4),0.,1.));
-   diffuseColor=vec4(tone*mix(1.,.36,uForestNight),mix(drop,puff,vKind));`);
+   diffuseColor=vec4(tone*mix(vec3(1.),vec3(.16,.23,.34),uForestNight),mix(drop,puff,vKind));`);
  };
- material.customProgramCacheKey=()=>'forest-spray-v2';
+ material.customProgramCacheKey=()=>'forest-spray-v3';
  const mesh=new T.Mesh(geometry,material);mesh.name='falls-spray';mesh.userData.dynamic=true;mesh.renderOrder=3;return mesh;
 }
 export const POOL_LEVEL=creekAt(POOL.z).level;
