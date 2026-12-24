@@ -404,7 +404,7 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
  function update(dt){
   dt=Math.min(dt,.1);time+=dt;
   if(cut?.kind==='outro'){playOutro(dt);return;}
-  rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;rig.root.position.y+=LIFT;
+  rig.root.position.x=STAND.x;rig.root.position.z=STAND.z;if(!cut)rig.root.position.y+=LIFT;
   const faceCamera=phase==='node'&&node.look,target=faceCamera?Math.atan2(cameraAt.x-STAND.x,cameraAt.z-STAND.z):DESK_YAW;
   yaw+=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))*Math.min(1,dt*4);rig.root.rotation.y=yaw;
   if(phase==='boot'){
