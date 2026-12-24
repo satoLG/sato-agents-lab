@@ -85,6 +85,11 @@ export async function createHomeSeaside(root,art){
  });
  const steam=coffeeSteam();for(const mesh of steam.meshes){mesh.position.set(COFFEE.x,COFFEE.y+.11,COFFEE.z);root.add(mesh);}
 
+ // The ship crosses the bay in a quarter of an hour, and comes back. It takes
+ // its place at once: through a portal the house is seen before its first tick.
+ const sail=t=>{const way=t/290+.35;ship.position.set(Math.sin(way)*78+6,SEA-.15+.12*Math.sin(t*.5),-128);ship.rotation.set(.012*Math.sin(t*.7),Math.cos(way)>0?Math.PI:0,.014*Math.sin(t*.45));};
+ sail(0);
+
  const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);let close=false;
  const indoors=new T.Vector3(.2,2.3,.8);
  return {navigation:{...BOUNDS,obstacles:seasideObstacles(items),inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,
@@ -107,8 +112,7 @@ export async function createHomeSeaside(root,art){
   tick(t){
    uniforms.uForestTime.value=t;sky.tick(t);steam.tick(t);
    if(crt.material.map===idle)idle.userData.paint(Math.floor(t*(close?4:2))%2===0,close);for(const pad of pads)pad.material.emissiveIntensity=close?1.6+Math.sin(t*3)*.6:1;
-   // The ship crosses the bay in a quarter of an hour, and comes back.
-   const way=Math.sin(t/290+.35);ship.position.set(way*78+6,SEA-.15+.12*Math.sin(t*.5),-128);ship.rotation.set(.012*Math.sin(t*.7),Math.cos(t/290+.35)>0?Math.PI:0,.014*Math.sin(t*.45));
+   sail(t);
   },
   // Where the robot is: it stirs the water it floats over.
   visit(position){here.copy(position);root.worldToLocal(here);ripples.visit(here,uniforms.uForestTime.value);},
