@@ -44,11 +44,19 @@ export function panTo(x,z,at,yaw){
 
 // ---- the mixer -------------------------------------------------------------
 const BED={creek:.8,falls:1,fire:.9,leaves:.52,day:.6,night:.42},FAR=.6;
+// How much of it all reaches the settings' sliders: the wood behind, the robot a
+// little ahead of it.
+const WOOD=.4,TOUCH=.55;
 const VOICES={day:[['thrush',3],['kiskadee',2],['tanager',3],['bellbird',1]],night:[['potoo',1],['owl',2],['treefrog',4],['hammer',3]]};
-export function createForestSound(context,output,load,random=Math.random){
- const out=context.createGain(),wet=context.createGain(),room=context.createConvolver(),squeeze=context.createDynamicsCompressor();
- out.gain.value=0;squeeze.threshold.value=-14;squeeze.ratio.value=3;squeeze.attack.value=.01;squeeze.release.value=.25;
- room.buffer=echo();wet.connect(room).connect(out);out.connect(squeeze).connect(output);
+// `buses` are the page's: `ambient` for the wood itself, `effects` for what the
+// robot stirs. Each has its own echo, so one can be silent without the other.
+export function createForestSound(context,buses,load,random=Math.random){
+ const tail=echo(),wood=bus(buses.ambient,0),touched=bus(buses.effects,TOUCH);
+ function bus(output,level){
+  const out=context.createGain(),wet=context.createGain(),room=context.createConvolver(),squeeze=context.createDynamicsCompressor();
+  out.gain.value=level;squeeze.threshold.value=-14;squeeze.ratio.value=3;squeeze.attack.value=.01;squeeze.release.value=.25;
+  room.buffer=tail;wet.connect(room).connect(out);out.connect(squeeze).connect(output);return {out,wet,end(){for(const node of [out,wet,room,squeeze])node.disconnect();}};
+ }
  const loops=new Map(),wanted=new Map(),live=new Set();let bits=null,stopped=false,pose=null,last=null,next={bird:2,creak:9,drip:1,pop:0},strideLeft=.2,rubbed=-9,idle=0,wasWet=false,wasBehind=false;
  // The cave's echo: a dense, dark tail.
  function echo(){
@@ -63,14 +71,14 @@ export function createForestSound(context,output,load,random=Math.random){
   const buffer=await load(name).catch(()=>null);if(stopped||!wanted.has(name))return;if(!buffer){wanted.delete(name);return;}
   const source=context.createBufferSource(),tone=context.createBiquadFilter(),gain=context.createGain(),pan=context.createStereoPanner(),send=context.createGain();
   source.buffer=buffer;source.loop=true;source.loopStart=EDGE;source.loopEnd=EDGE+LOOPS[name];tone.type='lowpass';tone.frequency.value=16000;tone.Q.value=.3;gain.gain.value=0;send.gain.value=0;
-  source.connect(tone).connect(gain).connect(pan).connect(out);gain.connect(send).connect(wet);source.start(0,EDGE+random()*LOOPS[name]);
+  source.connect(tone).connect(gain).connect(pan).connect(wood.out);gain.connect(send).connect(wood.wet);source.start(0,EDGE+random()*LOOPS[name]);
   loops.set(name,{source,tone,gain,pan,send});if(pose)place(pose);
  }
  function drop(name){wanted.delete(name);const voice=loops.get(name);if(!voice)return;loops.delete(name);glideTo(voice.gain.gain,0,.3);voice.source.stop(context.currentTime+1.5);}
- function place({x,z,yaw,night=0}){
+ function place({x,z,yaw,night=0,quiet=false}){
   const beds=bedsAt(x,z,night),t=context.currentTime,gust=.62+.38*sin(t*.31+1.3*sin(t*.17))*sin(t*.13+.8);
   for(const name of Object.keys(BED)){
-   const loud=beds[name]*(name==='leaves'?gust:1);
+   const loud=quiet?0:beds[name]*(name==='leaves'?gust:1);
    if(loud>.012)bed(name);else if(loud<.004)drop(name);
    const voice=loops.get(name);if(!voice)continue;
    glideTo(voice.gain.gain,loud*BED[name],name==='leaves'?.9:.18);
@@ -81,13 +89,13 @@ export function createForestSound(context,output,load,random=Math.random){
   return beds;
  }
  // One short sound: which, how loud, where, how far.
- function play(name,{loud=1,pan=0,pitch=1,dull=16000,echo:amount=0,delay=0}={}){
+ function play(name,{loud=1,pan=0,pitch=1,dull=16000,echo:amount=0,delay=0,to=touched}={}){
   if(!bits||stopped||context.state==='suspended'&&!context.startRendering)return;
   const spots=BITS[name],spot=spots[Math.floor(random()*spots.length)],at=context.currentTime+delay,length=spot[1]/pitch+.05;
   const source=context.createBufferSource(),tone=context.createBiquadFilter(),gain=context.createGain(),side=context.createStereoPanner();
   source.buffer=bits;source.playbackRate.value=pitch;tone.type='lowpass';tone.frequency.value=dull;gain.gain.value=loud;side.pan.value=max(-1,min(1,pan));
-  source.connect(tone).connect(gain).connect(side).connect(out);const nodes=[source,tone,gain,side];
-  if(amount>0){const send=context.createGain();send.gain.value=amount;gain.connect(send).connect(wet);nodes.push(send);}
+  source.connect(tone).connect(gain).connect(side).connect(to.out);const nodes=[source,tone,gain,side];
+  if(amount>0){const send=context.createGain();send.gain.value=amount;gain.connect(send).connect(to.wet);nodes.push(send);}
   live.add(source);source.onended=()=>{live.delete(source);for(const node of nodes)node.disconnect();};source.start(at,max(0,spot[0]-.04),spot[1]+.1);
  }
  const vary=(base,by)=>base*(1+(random()*2-1)*by);
@@ -101,11 +109,11 @@ export function createForestSound(context,output,load,random=Math.random){
     const name=pick(night>.5?VOICES.night:VOICES.day),far=name==='bellbird'||name==='potoo'?.95:random();let pan=random()*1.7-.85,loud=.34*(1-.72*far);
     if(name==='hammer'||name==='treefrog'){const at=creekNear(x,z);pan=panTo(x,z,at,yaw);loud=.26*near(at.d,6);}
     if(name==='bellbird')loud=.07;
-    play(name,{loud,pan,pitch:vary(1,.05),dull:9500-6800*far,echo:.12+.35*far});
+    play(name,{loud,pan,pitch:vary(1,.05),dull:9500-6800*far,echo:.12+.35*far,to:wood});
    }
   }
-  if(next.creak<0){next.creak=vary(19,.5);if(beds.inside<.3)play('creak',{loud:.13,pan:random()*1.6-.8,pitch:vary(.9,.15),dull:3200,echo:.2});}
-  if(next.drip<0){next.drip=vary(1.5,.8);if(beds.inside>.35)play('drip',{loud:vary(.3,.5)*beds.inside,pan:random()*1.6-.8,pitch:vary(1,.25),echo:1.1});}
+  if(next.creak<0){next.creak=vary(19,.5);if(beds.inside<.3)play('creak',{loud:.13,pan:random()*1.6-.8,pitch:vary(.9,.15),dull:3200,echo:.2,to:wood});}
+  if(next.drip<0){next.drip=vary(1.5,.8);if(beds.inside>.35)play('drip',{loud:vary(.3,.5)*beds.inside,pan:random()*1.6-.8,pitch:vary(1,.25),echo:1.1,to:wood});}
  }
  // What the robot stirs: a sound each half a step of the way.
  function touch(dt,{x,z,leaves=0}){
@@ -131,8 +139,8 @@ export function createForestSound(context,output,load,random=Math.random){
   loops,
   // The robot's place, where the camera looks, the hour, and how much foliage
   // the robot is brushing. `close`: exploring; else the wood stays behind the talk.
-  hear(now,dt){if(stopped)return;pose=now;const beds=place(now);glideTo(out.gain,now.close?1:FAR,.5);chance(dt,now,beds);if(now.close)touch(dt,now);else last=null;},
+  hear(now,dt){if(stopped)return;pose=now;const beds=place(now);glideTo(wood.out.gain,WOOD*(now.close?1:FAR),.5);if(!now.quiet)chance(dt,now,beds);if(now.close)touch(dt,now);else last=null;},
   play,
-  stop(){if(stopped)return;stopped=true;glideTo(out.gain,0,.15);const end=context.currentTime+.8;for(const voice of loops.values())voice.source.stop(end);for(const source of live)try{source.stop(end);}catch{}loops.clear();setTimeout(()=>{out.disconnect();wet.disconnect();room.disconnect();squeeze.disconnect();},1200);},
+  stop(){if(stopped)return;stopped=true;glideTo(wood.out.gain,0,.15);glideTo(touched.out.gain,0,.15);const end=context.currentTime+.8;for(const voice of loops.values())voice.source.stop(end);for(const source of live)try{source.stop(end);}catch{}loops.clear();setTimeout(()=>{wood.end();touched.end();},1200);},
  };
 }

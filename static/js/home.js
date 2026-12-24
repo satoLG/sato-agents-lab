@@ -1,5 +1,6 @@
 import {createCompanionScene} from './home-scene.js';
 import {createCompanionAudio} from './home-audio.js';
+import {createSoundSettings} from './home-sound-settings.js';
 import {createSpeechBubble} from './lab-dialogue.js';
 import {chatIcon,copyMessageButton,thinkingPhrase,updateThinkingIndicator,forgetThinking} from './chat-ui.js';
 import {formatChatAnswer} from './chat-markdown.js';
@@ -43,7 +44,7 @@ const fallbackAnswers=new Map(suggestedAnswers);
 function loadSuggestions(){const lang=getLang();for(const [id,item] of fallbackAnswers)suggestedAnswers.set(id,{...item,question:t(item.question),answer:item.answer&&t(item.answer)});fetch(`/api/sato-agent/suggestions?lang=${lang}`,{signal:AbortSignal.timeout(12000)}).then(response=>response.ok?response.json():null).then(data=>{if(lang!==getLang())return;for(const item of data?.suggestions||[])if(suggestedAnswers.has(item.id)&&typeof item.question==='string'&&(typeof item.answer==='string'||item.id==='rabbit'))suggestedAnswers.set(item.id,item);}).catch(()=>{});}
 loadSuggestions();
 const questionCopy=copyMessageButton(()=>currentQuestion,t('Copiar pergunta'));questionCopy.id='question-copy';$('question-copy').replaceWith(questionCopy);
-const audio=createCompanionAudio(active=>{$('home-sound').setAttribute('aria-pressed',String(active));$('home-sound').setAttribute('aria-label',active?t('Silenciar robô'):t('Ativar som do robô'));});
+let soundRows;const audio=createCompanionAudio(()=>soundRows?.sync());
 // Every hidden toggle on the home page pops in with a bounce or shrinks out,
 // with no particles. A thread's own messages are
 // revealed by revealThread, one by one, never by the containers' stagger; their
@@ -405,7 +406,7 @@ const suggestions=createSuggestions($('home-suggestions'),{juice,onPick(id){
 }});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')&&$('home-history').hidden)scene?.stopMimic();});
 $('robot-touch').addEventListener('click',()=>{if(scene?.exploring)return;const reaction=reactions[reactionIndex++%reactions.length];say(reaction.text,{reaction:reaction.kind});});
-$('home-sound').addEventListener('click',()=>audio.toggle());
+soundRows=createSoundSettings($('home-settings'),audio,t);
 // Play folds the bar into pause + settings: the bar keeps its right edge and
 // pulls in from the left while the field fades out, with a spring. Pause
 // unfolds it the same way back. A game opened from the playable mode keeps
@@ -477,7 +478,7 @@ addEventListener('sato-langchange',()=>{
  typing.finishAll();historyEntries.clear();historyDays.clear();renderHistory();
  if(greeting&&lastSpoken===greeting&&!jobs.length){greeting=t(GREETING);say(greeting,{sound:false});}
  const open=!$('home-history').hidden;$('home-history-toggle').setAttribute('aria-label',open?t('Fechar histórico da conversa'):t('Abrir histórico da conversa'));
- $('home-sound').setAttribute('aria-label',$('home-sound').getAttribute('aria-pressed')==='true'?t('Silenciar robô'):t('Ativar som do robô'));
+ soundRows.sync();
  explorationChanged($('home-explore').getAttribute('aria-pressed')==='true');
  if(!$('home-loading').hidden)$('home-loading-stage').textContent=t($('home-loading-stage').dataset.source||'');
 });

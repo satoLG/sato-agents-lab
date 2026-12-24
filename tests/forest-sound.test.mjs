@@ -49,7 +49,7 @@ const nameAt=offset=>Object.entries(BITS).find(([,spots])=>spots.some(([start])=
 
 test('a walk to the cave: steps, water, the falls and the echo, one voice per bed',async()=>{
  const context=fakeContext();let seed=9;const random=()=>(seed=(seed*16807)%2147483647)/2147483647;
- const forest=createForestSound(context,{},async name=>({name}),random);await new Promise(done=>setTimeout(done));
+ const forest=createForestSound(context,{ambient:{},effects:{}},async name=>({name}),random);await new Promise(done=>setTimeout(done));
  const walk=async(from,to,seconds)=>{for(let t=0;t<seconds;t+=.05){const u=t/seconds;context.currentTime+=.05;forest.hear({x:from[0]+(to[0]-from[0])*u,z:from[1]+(to[1]-from[1])*u,yaw:0,night:0,close:true,leaves:0},.05);await null;}};
  const heard=()=>new Set(context.started.map(s=>nameAt(s.offset)));
  await walk([-1,-1],[-1,-1],1);assert.ok(!['grass','litter','glide'].some(k=>heard().has(k)),'standing still is silent');
@@ -59,6 +59,9 @@ test('a walk to the cave: steps, water, the falls and the echo, one voice per be
  await walk([2.2,-47],[2.2,-47],9);assert.ok(heard().has('drip'));
  const beds=context.started.filter(s=>s.source.loop);assert.equal(new Set(beds.map(s=>s.source.buffer.name)).size,beds.length,'a bed plays twice');
  assert.ok(!forest.loops.has('fire'),'the fire is out of reach');
+ // The settings can silence the wood and leave the robot's steps.
+ const before=context.started.length;for(let t=0;t<30;t+=.05){context.currentTime+=.05;forest.hear({x:0,z:-1+Math.sin(t*.7),yaw:0,night:0,close:true,leaves:0,quiet:true},.05);await null;}
+ const since=new Set(context.started.slice(before).filter(s=>!s.source.loop).map(s=>nameAt(s.offset)));assert.ok(since.has('litter')||since.has('grass'));for(const wild of ['bird','frog','creak','drip'])assert.ok(![...since].some(name=>name?.startsWith(wild)),wild);
  const count=context.started.length;forest.stop();forest.hear({x:0,z:0,yaw:0,close:true},.05);assert.equal(context.started.length,count);
  assert.ok(beds.every(s=>s.source.stopped!==undefined||!forest.loops.size));
 });

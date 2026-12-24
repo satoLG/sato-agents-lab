@@ -97,7 +97,8 @@ const EN={
  // settings
  'Cenário':'Scene','Padrão':'Default','Quarto':'Bedroom','Laboratório':'Lab','Floresta':'Forest',
  'Cor do chat':'Chat color','Azul':'Blue','Verde':'Green','Vermelho':'Red','Âmbar':'Amber',
- 'Som do robô':'Robot sound','Ativar som do robô':'Turn on robot sound','Silenciar robô':'Mute robot',
+ 'Som':'Sound','Geral':'Master','Efeitos':'Effects','Ambiente':'Ambience','Silenciar som':'Mute sound','Ativar som':'Turn on sound',
+ 'Silenciar efeitos':'Mute effects','Ativar efeitos':'Turn on effects','Silenciar ambiente':'Mute ambience','Ativar ambiente':'Turn on ambience',
  'Idioma':'Language','Alternar tema':'Toggle theme',
  'Carregando cenário…':'Loading scene…','O cenário precisa de WebGL 2.':'The scene needs WebGL 2.',
  // loading

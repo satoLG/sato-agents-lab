@@ -11,7 +11,7 @@ const DOWN = [0, .19], UP = [.2, .79];
 const VOLUME = .4, PITCH = .04;
 const STORE = 'sato-ui-sound';
 
-let context = null;
+let context = null, volume = 1;
 const raw = new Map(), buffers = new Map();
 
 export function enabled() {
@@ -65,12 +65,15 @@ function play(name, [start, length]) {
     const source = ctx.createBufferSource(), gain = ctx.createGain();
     source.buffer = buffer;
     source.playbackRate.value = 1 + (Math.random() * 2 - 1) * PITCH;
-    gain.gain.value = VOLUME;
+    gain.gain.value = Math.min(1, VOLUME * volume);
     source.connect(gain).connect(ctx.destination);
     source.onended = () => { source.disconnect(); gain.disconnect(); };
     source.start(0, sample + start, length);
   });
 }
+
+// A home tem controle de volume; o dashboard fica no padrão.
+export function setVolume(value) { volume = value; }
 
 export function press(name) { if (enabled()) play(name, DOWN); }
 export function release(name) { if (enabled()) play(name, UP); }

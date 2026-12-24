@@ -1,4 +1,5 @@
-import {press as buttonPress, release as buttonRelease, preload as preloadButtons} from './button-sounds.js';
+import {press as buttonPress, release as buttonRelease, preload as preloadButtons, setVolume as buttonVolume} from './button-sounds.js';
+import {gainOf,readLevels,writeLevels} from './sound-levels.js';
 
 // Cliques de botão usam as gravações de button-sounds (press/release); o resto segue sintetizado.
 const BUTTON_SOUNDS={tap:'hi75-soft',click:'hi75-soft',thunk:'hi75-medium',toggle:'hi75-knob'};
@@ -6,8 +7,17 @@ const BUTTON_SOUNDS={tap:'hi75-soft',click:'hi75-soft',thunk:'hi75-medium',toggl
 // Short synthesized robot syllables keep the entry scene self-contained.
 // Autoplay is attempted once, then retried on a gesture if the browser blocks it.
 export function createCompanionAudio(onState){
- let context,enabled=true,pending=null,sequence=0,scenario='black',revision=0,disposed=false;
+ const levels=readLevels();let context,enabled=levels.all.on,pending=null,sequence=0,scenario='black',revision=0,disposed=false;
  const buffers=new Map(),loops=new Map(),requests=new AbortController();
+ // Everything goes through one of two buses, effects or ambience, and both
+ // through the master (sound-levels.js, the settings' sliders).
+ let buses=null;
+ function mix(){
+  if(!buses){const [all,effects,ambient]=[0,0,0].map(()=>context.createGain());effects.connect(all);ambient.connect(all);all.connect(context.destination);buses={all,effects,ambient};for(const kind in buses)buses[kind].gain.value=gainOf(kind,levels[kind]);}
+  return buses;
+ }
+ function tune(){buttonVolume(gainOf('all',levels.all)*gainOf('effects',levels.effects));if(buses)for(const kind in buses)buses[kind].gain.setTargetAtTime(gainOf(kind,levels[kind]),context.currentTime,.04);}
+ const quiet=()=>!gainOf('ambient',levels.ambient);
  let typingVoice;
  function stopTyping(){if(!typingVoice)return;try{typingVoice.source.stop();}catch{}typingVoice=null;}
  function startTyping(){
@@ -15,7 +25,7 @@ export function createCompanionAudio(onState){
   // A short texture of keyboard clicks loops for the visible preview only.
   const buffer=context.createBuffer(1,context.sampleRate*2,context.sampleRate),data=buffer.getChannelData(0);
   let seed=17;for(let click=0;click<18;click++){const at=Math.floor((click*.109+.008*(click%3))*context.sampleRate);for(let n=0;n<context.sampleRate*.026&&at+n<data.length;n++){seed=(seed*16807)%2147483647;data[at+n]=(seed/2147483647*2-1)*Math.exp(-n/(context.sampleRate*.004));}}
-  const source=context.createBufferSource(),gain=context.createGain(),filter=context.createBiquadFilter();source.buffer=buffer;source.loop=true;filter.type='lowpass';filter.frequency.value=3200;gain.gain.value=.055;source.connect(filter).connect(gain).connect(context.destination);typingVoice={source,gain,filter};source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};source.start();
+  const source=context.createBufferSource(),gain=context.createGain(),filter=context.createBiquadFilter();source.buffer=buffer;source.loop=true;filter.type='lowpass';filter.frequency.value=3200;gain.gain.value=.055;source.connect(filter).connect(gain).connect(mix().effects);typingVoice={source,gain,filter};source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};source.start();
  }
  function stopAmbient(){for(const voice of loops.values())try{voice.source.stop();}catch{}loops.clear();stopForest();}
  // One decoded sound, fetched once.
@@ -30,11 +40,11 @@ export function createCompanionAudio(onState){
  async function startForest(){
   if(forest)return;const turn=++forestTurn,{createForestSound}=await import('./forest-sound.js');
   if(turn!==forestTurn||scenario!=='forest'||!enabled||disposed||document.hidden||context.state!=='running')return;
-  forest=createForestSound(context,context.destination,name=>sound(`forest-${name}`,`../audio/forest/${name}.mp3`));
+  forest=createForestSound(context,mix(),name=>sound(`forest-${name}`,`../audio/forest/${name}.mp3`));
  }
- function hear(pose,dt){heardFor+=dt;if(!forest||heardFor<.05)return;forest.hear(pose,heardFor);heardFor=0;}
+ function hear(pose,dt){heardFor+=dt;if(!forest||heardFor<.05)return;forest.hear({...pose,quiet:quiet()},heardFor);heardFor=0;}
  async function ambient(){
-  const current=++revision,kind=scenario==='lab'?'hum':null;
+  const current=++revision,kind=scenario==='lab'&&!quiet()?'hum':null;
   for(const [key,voice]of loops)if(key!==kind){voice.gain.gain.setTargetAtTime(0,context.currentTime,.18);voice.source.stop(context.currentTime+.8);loops.delete(key);}
   if(scenario!=='forest'){stopForest();for(const key of buffers.keys())if(key.startsWith('forest-'))buffers.delete(key);}
   if(!enabled||!context||context.state!=='running'||document.hidden||disposed)return;
@@ -42,7 +52,7 @@ export function createCompanionAudio(onState){
   if(!kind)return;
   const buffer=await sound(kind,'../audio/amb_machinery_factory_lp_01.ogg');if(!buffer||current!==revision||!enabled||disposed||document.hidden||context.state!=='running')return;
   if(!loops.has(kind)){
-   const source=context.createBufferSource(),gain=context.createGain(),filter=context.createBiquadFilter();source.buffer=buffer;source.loop=true;gain.gain.value=0;filter.type='lowpass';filter.frequency.value=20000;filter.Q.value=.4;source.connect(filter).connect(gain).connect(context.destination);
+   const source=context.createBufferSource(),gain=context.createGain(),filter=context.createBiquadFilter();source.buffer=buffer;source.loop=true;gain.gain.value=0;filter.type='lowpass';filter.frequency.value=20000;filter.Q.value=.4;source.connect(filter).connect(gain).connect(mix().ambient);
    const voice={source,gain,filter};loops.set(kind,voice);source.onended=()=>{source.disconnect();gain.disconnect();filter.disconnect();if(loops.get(kind)===voice)loops.delete(kind);};source.start();
   }
   loops.get(kind).gain.gain.setTargetAtTime(.028,context.currentTime,.35);
@@ -56,7 +66,7 @@ export function createCompanionAudio(onState){
   const shaper=context.createWaveShaper(),curve=new Float32Array(2048);for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1;curve[i]=Math.round(Math.tanh(x*2.4)*6)/6;}shaper.curve=curve;shaper.oversample='none';
   const crunchGain=context.createGain(),soft=context.createBiquadFilter();crunchGain.gain.value=.45;soft.type='lowpass';soft.frequency.value=7600;
   uiOut=context.createGain();uiOut.gain.value=.1;crunchIn=context.createGain();crunchIn.gain.value=1;
-  crunchIn.connect(shaper).connect(soft).connect(crunchGain).connect(uiOut);uiOut.connect(context.destination);
+  crunchIn.connect(shaper).connect(soft).connect(crunchGain).connect(uiOut);uiOut.connect(mix().effects);
  }
  function blip(at,from,to,length,level,type='sine',crunchy=false){
   const tone=context.createOscillator(),volume=context.createGain();tone.type=type;tone.frequency.setValueAtTime(from,at);tone.frequency.exponentialRampToValueAtTime(to,at+length*.85);
@@ -150,15 +160,23 @@ export function createCompanionAudio(onState){
  function play(kind){
   if(!context||context.state!=='running'||!enabled||document.hidden)return false;
   const now=context.currentTime,index=sequence++,notes=kind==='dance'?[660,880,740,990]:kind==='boop'?[960,540,820]:kind==='shy'?[490,610]:[540,810,680,1040];
-  notes.forEach((frequency,i)=>{const at=now+i*.11,tone=context.createOscillator(),mod=context.createOscillator(),modGain=context.createGain(),volume=context.createGain();tone.type='triangle';tone.frequency.setValueAtTime(frequency+(index%3)*35,at);tone.frequency.exponentialRampToValueAtTime(frequency*.72,at+.095);mod.type='sine';mod.frequency.value=28;modGain.gain.value=42;mod.connect(modGain).connect(tone.frequency);volume.gain.setValueAtTime(0,at);volume.gain.linearRampToValueAtTime(.045,at+.008);volume.gain.exponentialRampToValueAtTime(.0001,at+.1);tone.connect(volume).connect(context.destination);tone.onended=()=>{tone.disconnect();mod.disconnect();modGain.disconnect();volume.disconnect();};tone.start(at);mod.start(at);tone.stop(at+.11);mod.stop(at+.11);});return true;
+  notes.forEach((frequency,i)=>{const at=now+i*.11,tone=context.createOscillator(),mod=context.createOscillator(),modGain=context.createGain(),volume=context.createGain();tone.type='triangle';tone.frequency.setValueAtTime(frequency+(index%3)*35,at);tone.frequency.exponentialRampToValueAtTime(frequency*.72,at+.095);mod.type='sine';mod.frequency.value=28;modGain.gain.value=42;mod.connect(modGain).connect(tone.frequency);volume.gain.setValueAtTime(0,at);volume.gain.linearRampToValueAtTime(.045,at+.008);volume.gain.exponentialRampToValueAtTime(.0001,at+.1);tone.connect(volume).connect(mix().effects);tone.onended=()=>{tone.disconnect();mod.disconnect();modGain.disconnect();volume.disconnect();};tone.start(at);mod.start(at);tone.stop(at+.11);mod.stop(at+.11);});return true;
  }
  function resume(){
   if(!enabled||disposed||!init())return;context.resume().then(()=>{if(disposed)return;onState?.(enabled&&context.state==='running');if(pending&&play(pending))pending=null;if(pendingUi&&performance.now()-pendingUi.at<300&&context.state==='running')playUi(pendingUi.kind,pendingUi.pitch,0);pendingUi=null;ambient();}).catch(()=>onState?.(false));
  }
+ // `on` for everything stops the sound for good, not just its volume.
+ function setLevel(kind,change){
+  const heard=!quiet();levels[kind]={...levels[kind],...change};writeLevels(levels);tune();
+  if(kind==='all'&&levels.all.on!==(enabled&&context?.state==='running')){
+   enabled=levels.all.on;if(enabled){pending='hello';resume();}else{pending=null;revision++;stopAmbient();stopTyping();context?.suspend();onState?.(false);}
+  }
+  else if(context&&heard===quiet())ambient();
+ }
  function gesture(){if(pending&&enabled)resume();}
- preloadButtons(Object.values(BUTTON_SOUNDS));
+ tune();preloadButtons(Object.values(BUTTON_SOUNDS));
  document.addEventListener('pointerdown',gesture);document.addEventListener('keydown',gesture);
  function visibility(){if(!context)return;if(document.hidden){revision++;stopAmbient();stopTyping();context.suspend();}else if(enabled)resume();}
  document.addEventListener('visibilitychange',visibility);
- return {startTyping,stopTyping,ui,hear,cue(kind='hello'){if(!enabled||disposed)return;if(!play(kind)){pending=kind;resume();}},setScenario(kind){scenario=kind;ambient();},toggle(){enabled=!(enabled&&context?.state==='running');if(enabled){pending='hello';resume();}else{pending=null;revision++;stopAmbient();stopTyping();context?.suspend();onState?.(false);}return enabled;},get enabled(){return enabled;},dispose(){disposed=true;revision++;requests.abort();stopAmbient();stopTyping();document.removeEventListener('pointerdown',gesture);document.removeEventListener('keydown',gesture);document.removeEventListener('visibilitychange',visibility);context?.close();}};
+ return {startTyping,stopTyping,ui,hear,cue(kind='hello'){if(!enabled||disposed)return;if(!play(kind)){pending=kind;resume();}},setScenario(kind){scenario=kind;ambient();},setLevel,levels,get active(){return enabled&&context?.state==='running';},get enabled(){return enabled;},dispose(){disposed=true;revision++;requests.abort();stopAmbient();stopTyping();document.removeEventListener('pointerdown',gesture);document.removeEventListener('keydown',gesture);document.removeEventListener('visibilitychange',visibility);context?.close();}};
 }

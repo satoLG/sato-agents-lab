@@ -17,6 +17,9 @@ completo: água, plantas, fogo e o robô interagindo com a cena.
   curtos são sintetizados pelo mesmo script. Tudo em MP3, que todos os navegadores decodificam.
 - O script grava um pouco do próprio laço nas duas pontas do arquivo, porque o MP3 borra as bordas; o
   navegador repete só o miolo.
+- Todo som da home passa por um de dois canais, efeitos ou ambiente, e os dois pelo volume geral. O que a
+  mata faz sozinha é ambiente; o que o robô provoca é efeito, com eco próprio, para silenciar um sem
+  mexer no outro.
 - Os arquivos são buscados quando a floresta abre e soltos quando ela fecha.
 
 ## Consequências

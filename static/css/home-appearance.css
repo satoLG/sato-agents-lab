@@ -89,12 +89,23 @@
 .theme-option:has(input:checked) .theme-swatch{scale:1.18}
 .theme-option:has(input:checked){font-weight:800}
 .theme-option:has(input:focus-visible) .theme-swatch{outline:2px dashed var(--accent);outline-offset:4px}
-.settings-sound{padding:10px 14px;color:var(--ink)}
-#home-sound{position:relative;padding:0;color:var(--accent)}
-#home-sound>span{position:absolute;inset:0;place-items:center;line-height:0}
-#home-sound .sound-muted,#home-sound[aria-pressed=true] .sound-waves{display:grid}
-#home-sound .sound-waves,#home-sound[aria-pressed=true] .sound-muted{display:none}
-#home-sound svg{display:block;width:22px;height:22px}
+#home-settings .sound-field{margin:0}
+.sound-row{display:grid;grid-template-columns:44px minmax(66px,auto) 1fr;align-items:center;gap:10px;color:var(--ink)}
+.sound-row label{font-size:13px;font-weight:700;transition:opacity .2s}
+.sound-row button{position:relative;width:44px;height:44px;padding:0;color:var(--accent)}
+.sound-row button>span{position:absolute;inset:0;place-items:center;line-height:0}
+.sound-row .sound-muted,.sound-row button[aria-pressed=true] .sound-waves{display:grid}
+.sound-row .sound-waves,.sound-row button[aria-pressed=true] .sound-muted{display:none}
+.sound-row svg{display:block;width:22px;height:22px}
+.sound-row input{--track:color-mix(in srgb,var(--ink) 14%,transparent);appearance:none;-webkit-appearance:none;width:100%;min-width:0;height:44px;margin:0;background:none;cursor:pointer;touch-action:pan-y}
+.sound-row input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--level,70%),var(--track) var(--level,70%))}
+.sound-row input::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}
+.sound-row input::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}
+.sound-row input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border:0;border-radius:50%;background:var(--accent);transition:scale .15s}
+.sound-row input::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--accent)}
+.sound-row input:active::-webkit-slider-thumb{scale:1.15}
+.sound-row input:focus-visible{outline:2px dashed var(--accent);outline-offset:-6px;border-radius:12px}
+.sound-row[data-off=true] :is(label,input){opacity:.45}
 @keyframes thinking-dot{0%,70%,100%{opacity:.3}35%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.thinking-dots circle{animation:none;opacity:1}}
 
