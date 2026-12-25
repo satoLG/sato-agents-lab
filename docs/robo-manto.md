@@ -45,7 +45,9 @@ descansam baixos, na frente, saindo debaixo da capinha (`dressForCloak` em `comp
 e o ócio deles fica na frente. Um corpo invisível sob a bola (só colisão, nada desenhado)
 segura a túnica; pelos rasgos aparece só o avesso escuro do pano. As partes firmes do tecido (o
 capuz) perdem o próprio balanço mais depressa, então acompanham a cabeça sem tremer. O brilho azul dentro do capuz vem dos LEDs (`face.power`), pintado
-no shader do tecido, sem luz nova na cena.
+no shader do tecido, sem luz nova na cena. Quando o robô gira, corre ou pula depressa, o pano vai
+junto em boa parte do caminho (`CARRY`, `ALONG`, `LIFT`): a barra ainda esvoaça, mas o manto não abre
+deitado nem vira do avesso sobre o capuz. Os dois pés (`companion-feet.js`) também empurram a barra.
 
 ## A chegada, cena por cena
 
@@ -55,7 +57,7 @@ no shader do tecido, sem luz nova na cena.
 | Cena | Tempo | O que acontece | Som |
 |---|---|---|---|
 | `tube` | 0–1,4 s | o tubo de vidro desce desacelerando, assenta com um tranco leve e trava | whoosh, CLANK |
-| `drop` | 1,4–3,6 s | a bola e os dois braços descem pelo vidro desde o alto do tubo, fora da tela; o tubo treme e os cospe, eles quicam e rolam; a bola para de frente, viseira apagada | THOOMP ×3, poc, toc |
+| `drop` | 1,4–3,6 s | a bola, os dois braços e os dois pés descem pelo vidro desde o alto do tubo, fora da tela; o tubo treme e os cospe, eles quicam e rolam; a bola para de frente, viseira apagada | THOOMP ×5, poc, toc |
 | `cloak` | 3,6–5,3 s | o manto desce o tubo rápido e embolado, abre um pouco ao sair da boca e desce devagar, meio aberto, sobre tudo; o tubo sobe sem pressa | fwoosh, plop, zzzip |
 | `rise` | 5,3–8 s | o monte dá um solavanco e o robô se levanta dentro dele: a bola e os braços sobem o pano junto; o manto, que caiu torto, é virado para a frente pelos braços no capuz | farfalhar, zumbido, farfalhar |
 | `reveal` | 8–9,9 s | pausa com a barra balançando; os olhos acendem de uma vez | ZAP-BEEP, acorde |

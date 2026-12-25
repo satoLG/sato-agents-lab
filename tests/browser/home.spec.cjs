@@ -173,7 +173,7 @@ async function instrumentScene(page){
   const response=await route.fetch(),source=await response.text();
   const sample=`if(window.__companionFrames){
    const cloth=cloak?.stats();
-   window.__companionFrames.push({stage:container.dataset.arrival,reaction:container.dataset.reaction,y:rig.root.position.y,cameraY:camera.position.y,body:rig.root.rotation.y,arm:rig.arms[0].travel,power:rig.face.power,cloak:!!cloak?.group.visible,clothLow:cloth?.low,clothHigh:cloth?.high,clothBad:cloth?.bad,looseArms:looseArms.filter(m=>m.visible).length});
+   window.__companionFrames.push({stage:container.dataset.arrival,reaction:container.dataset.reaction,y:rig.root.position.y,cameraY:camera.position.y,body:rig.root.rotation.y,arm:rig.arms[0].travel,power:rig.face.power,cloak:!!cloak?.group.visible,clothLow:cloth?.low,clothHigh:cloth?.high,clothBad:cloth?.bad,looseArms:looseArms.filter(m=>m.visible).length,looseFeet:looseFeet.filter(m=>m.visible).length,feet:rig.feet.filter(foot=>foot.mesh.visible).length});
   }`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('return {arrive,react,setScenario,','window.__companionQA={world,rig,chute,renderer,camera,get transition(){return transition;},get time(){return time;}};return {arrive,react,setScenario,').replace(/renderer.render\(world,camera\);report\(\);(\r?\n) \}/,`renderer.render(world,camera);report();${sample}\n }`))});
  });
@@ -201,11 +201,11 @@ test('tube arrival drops the parts, the cloak covers them, the robot rises and d
   await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:10000});await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent',{timeout:10000});
   const stages=await page.evaluate(()=>[...new Set(__companionFrames.map(f=>f.stage))]);expect(stages).toEqual(expect.arrayContaining(['tube','drop','cloak','rise','reveal','settled']));
   const cameraRange=await page.evaluate(()=>{const frames=__companionFrames.filter(f=>['tube','drop','cloak','rise','reveal'].includes(f.stage));return Math.max(...frames.map(f=>f.cameraY))-Math.min(...frames.map(f=>f.cameraY));});expect(cameraRange).toBeLessThan(.001);
-  // The arms fall out loose, the LEDs stay dark until the reveal, and the
+  // The arms and the feet fall out loose, the LEDs stay dark until the reveal, and the
   // cloth never goes through the floor or flies above where it starts, in
   // the tube (let go high up it, out of sight: its hood tip about 8.3 m up).
-  const entrance=await page.evaluate(()=>{const f=__companionFrames;return {loose:Math.max(...f.filter(v=>v.stage==='drop').map(v=>v.looseArms)),dark:Math.max(...f.filter(v=>['drop','cloak','rise'].includes(v.stage)).map(v=>v.power)),lit:Math.max(...f.filter(v=>v.stage==='settled').map(v=>v.power)),low:Math.min(...f.filter(v=>v.cloak).map(v=>v.clothLow)),high:Math.max(...f.filter(v=>v.cloak).map(v=>v.clothHigh)),bad:Math.max(...f.filter(v=>v.cloak).map(v=>v.clothBad)),worn:f.at(-1).cloak};});
-  expect(entrance.loose).toBe(2);expect(entrance.dark).toBe(0);expect(entrance.lit).toBe(1);expect(entrance.worn).toBe(true);expect(entrance.bad).toBe(0);expect(entrance.low).toBeGreaterThanOrEqual(-.01);expect(entrance.high).toBeLessThan(8.6);
+  const entrance=await page.evaluate(()=>{const f=__companionFrames;return {loose:Math.max(...f.filter(v=>v.stage==='drop').map(v=>v.looseArms)),looseFeet:Math.max(...f.filter(v=>v.stage==='drop').map(v=>v.looseFeet)),feet:f.at(-1).feet,dark:Math.max(...f.filter(v=>['drop','cloak','rise'].includes(v.stage)).map(v=>v.power)),lit:Math.max(...f.filter(v=>v.stage==='settled').map(v=>v.power)),low:Math.min(...f.filter(v=>v.cloak).map(v=>v.clothLow)),high:Math.max(...f.filter(v=>v.cloak).map(v=>v.clothHigh)),bad:Math.max(...f.filter(v=>v.cloak).map(v=>v.clothBad)),worn:f.at(-1).cloak};});
+  expect(entrance.loose).toBe(2);expect(entrance.looseFeet).toBe(2);expect(entrance.feet).toBe(2);expect(entrance.dark).toBe(0);expect(entrance.lit).toBe(1);expect(entrance.worn).toBe(true);expect(entrance.bad).toBe(0);expect(entrance.low).toBeGreaterThanOrEqual(-.01);expect(entrance.high).toBeLessThan(8.6);
   // The opening pops scale the chat bar; measure the settled layout after them.
   await page.waitForFunction(()=>!document.getElementById('home').dataset.juiceIntro&&!document.getElementById('home-chat').getAnimations().length,null,{timeout:5000});
   const gap=await page.evaluate(()=>{const robot=document.getElementById('robot-touch').getBoundingClientRect(),chat=document.getElementById('home-chat').getBoundingClientRect();return chat.top-robot.bottom;});expect(gap).toBeGreaterThanOrEqual(0);expect(gap).toBeLessThan(70);
@@ -448,21 +448,23 @@ test('arms reshape between ball and paddle, point and spin on request @scene',as
 });
 
 test('ambient audio follows the scenario, mutes and resumes without duplicate loops @scene',async({page})=>{
- await chatRoutes(page);await page.route('**/js/home-audio.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('return {startTyping,stopTyping,','window.__homeAudioQA={loops,buses:()=>buses,buffers,context:()=>context,forest:()=>forest};return {startTyping,stopTyping,')});});await ready(page);await page.locator('#home-settings-toggle').click();
+ await chatRoutes(page);await page.route('**/js/home-audio.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:(await response.text()).replace('return {startTyping,stopTyping,','window.__homeAudioQA={loops,buses:()=>buses,buffers,context:()=>context,place:()=>place};return {startTyping,stopTyping,')});});await ready(page);await page.locator('#home-settings-toggle').click();
  await selectScene(page,'lab');await page.waitForFunction(()=>__homeAudioQA.loops.has('hum'));
  expect(await page.evaluate(()=>{const {loops,context}=__homeAudioQA,voice=loops.get('hum');return {size:loops.size,loop:voice.source.loop,state:context().state,buffer:!!voice.source.buffer};})).toEqual({size:1,loop:true,state:'running',buffer:true});
  // The forest brings its own mixer: wind, crickets (the page is dark, so it is
  // night there) and creek from the clearing.
- await selectScene(page,'forest');await page.waitForFunction(()=>['leaves','night','creek'].every(name=>__homeAudioQA.forest()?.loops.get(name)?.source.buffer));expect(await page.evaluate(()=>__homeAudioQA.loops.size)).toBe(0);
- await openSettings(page);await expect(page.locator('#home-sound')).toHaveAttribute('aria-pressed','true');await page.locator('#home-sound').click();await expect(page.locator('#home-sound')).toHaveAttribute('aria-pressed','false');expect(await page.evaluate(()=>__homeAudioQA.forest())).toBe(null);
- await page.locator('#home-sound').click();await page.waitForFunction(()=>__homeAudioQA.forest()?.loops.has('creek'));
+ await selectScene(page,'forest');await page.waitForFunction(()=>['leaves','night','creek'].every(name=>__homeAudioQA.place()?.loops.get(name)?.source.buffer));expect(await page.evaluate(()=>__homeAudioQA.loops.size)).toBe(0);
+ await openSettings(page);await expect(page.locator('#home-sound')).toHaveAttribute('aria-pressed','true');await page.locator('#home-sound').click();await expect(page.locator('#home-sound')).toHaveAttribute('aria-pressed','false');expect(await page.evaluate(()=>__homeAudioQA.place())).toBe(null);
+ await page.locator('#home-sound').click();await page.waitForFunction(()=>__homeAudioQA.place()?.loops.has('creek'));
+ // The house by the sea has the same mixer: the open sea instead of the creek.
+ await selectScene(page,'room');await page.waitForFunction(()=>{const loops=__homeAudioQA.place()?.loops;return loops?.get('sea')?.source.buffer&&!loops.has('creek');});await openSettings(page);
  // Effects and ambience have their own volume; one leaves the other alone.
  const gains=()=>page.evaluate(()=>{const buses=__homeAudioQA.buses();return Object.fromEntries(Object.keys(buses).map(kind=>[kind,buses[kind].gain.value]));});
  await page.locator('#home-ambience').click();await expect(page.locator('#home-ambience')).toHaveAttribute('aria-pressed','false');await expect.poll(async()=>(await gains()).ambient).toBeLessThan(.01);expect((await gains()).effects).toBeGreaterThan(.9);
  await page.locator('#home-ambience').click();await expect.poll(async()=>(await gains()).ambient).toBeGreaterThan(.9);
  await page.locator('#home-effects-level').fill('0');await expect(page.locator('#home-effects')).toHaveAttribute('aria-pressed','false');await expect.poll(async()=>(await gains()).effects).toBeLessThan(.01);
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sato-sound-levels')).effects.v)).toBe(0);
- await page.locator('[name="home-scenario"][value="black"]').check();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await page.waitForFunction(()=>!__homeAudioQA.forest()&&!__homeAudioQA.loops.size&&![...__homeAudioQA.buffers.keys()].some(key=>key.startsWith('forest-')));
+ await page.locator('[name="home-scenario"][value="black"]').check();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await page.waitForFunction(()=>!__homeAudioQA.place()&&!__homeAudioQA.loops.size&&![...__homeAudioQA.buffers.keys()].some(key=>key.startsWith('scenic-')));
 });
 
 for(const viewport of [{width:1440,height:1000},{width:393,height:852}])test(`input clears with its balloon before a delayed acknowledgement ${viewport.width}`,async({page})=>{

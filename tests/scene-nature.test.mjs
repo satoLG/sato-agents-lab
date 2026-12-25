@@ -5,7 +5,7 @@ import {createForestTerrain,overCave} from '../static/js/home-forest.js';
 import {joinSurfaces} from '../static/js/forest-models.js';
 import {creekGeometry,createRipples,rippleUniforms} from '../static/js/forest-water.js';
 import {createPlanting} from '../static/js/forest-planting.js';
-import {ARCHERY,BEACH,BOUNDS,CAMPFIRE,CREEK,CREEK_LEVEL_GLSL,CROSSING,CAVE,HOVER,RUIN,SHELTER,STONES,cameraRoom,caveFloor,creekAt,creekLevel,inCave,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,soilAt,trailAt,walkHeight,walkable} from '../static/js/forest-layout.js';
+import {ARCHERY,BEACH,BOUNDS,CAMPFIRE,CREEK,CREEK_LEVEL_GLSL,CROSSING,CAVE,FLOAT,HOVER,RUIN,SHELTER,STONES,cameraRoom,caveFloor,creekAt,creekLevel,inCave,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,soilAt,trailAt,walkHeight,waterDepth,walkable} from '../static/js/forest-layout.js';
 import {allowedPosition} from '../static/js/home-navigation.js';
 
 const items=plantForest(),obstacles=forestObstacles(items);
@@ -44,8 +44,10 @@ test('the robot can go from the clearing to the waterfall, over the water and in
  const afloat=reached.filter(([x,z])=>shoreDistance(x,z)<-.2);
  for(let z=6;z>-41;z-=4)assert.ok(afloat.some(p=>Math.abs(p[1]-z)<1.2),`the water is closed near ${z}`);
  for(const [x,z] of reached){
-  if(shoreDistance(x,z)<0&&z>-42.6)assert.ok(walkHeight(x,z)>=creekLevel(z)+HOVER*.8,`sinks at ${x}, ${z}`);
-  for(const [a,b] of [[.1,0],[0,.1]])if(walkable(x+a,z+b,.9))assert.ok(Math.abs(walkHeight(x+a,z+b)-walkHeight(x,z))<.16,`a step at ${x}, ${z}`);
+  if(waterDepth(x,z)>=FLOAT[1])assert.ok(walkHeight(x,z)>=creekLevel(z)+HOVER*.8,`sinks at ${x}, ${z}`);
+  // Where it can stand it does, never deeper than its knees.
+  else assert.ok(creekLevel(z)-walkHeight(x,z)<=FLOAT[1],`drowns at ${x}, ${z}`);
+  for(const [a,b] of [[.1,0],[0,.1]])if(walkable(x+a,z+b,.9))assert.ok(Math.abs(walkHeight(x+a,z+b)-walkHeight(x,z))<.2,`a step at ${x}, ${z}`);
  }
  assert.ok(CROSSING.from<CROSSING.to);
  // Behind the falls: through the passage, up the temple's steps, never into a column.
@@ -133,9 +135,11 @@ test('surfaces of a model join into one geometry that remembers its tiles',()=>{
 test('plants stand on the ground',()=>{for(const p of items)if(p.kind!=='stone-step')assert.ok(Math.abs(p.y-groundHeight(p.x,p.z))<.6,p.kind);});
 
 test('floating over the creek leaves rings on it, standing on the ground none',()=>{
- const uniforms=rippleUniforms(),ripples=createRipples({uniforms}),live=()=>uniforms.uRipples.value.filter(v=>v.w>0).length,z=-10,x=creekAt(z).center;
- ripples.visit({x:trailAt(z),z},1);assert.equal(live(),0);assert.equal(uniforms.uFloating.value.z,0);
- for(let i=0;i<20;i++)ripples.visit({x,z:z-i*.1},1+i*.05);assert.equal(uniforms.uFloating.value.z,1);assert.ok(live()>=3&&live()<=5,`${live()} rings`);
+ const uniforms=rippleUniforms(),ripples=createRipples({uniforms}),live=()=>uniforms.uRipples.value.filter(v=>v.w>0).length,z=-10,x=creekAt(z).center,y=walkHeight(x,z);
+ ripples.visit({x:trailAt(z),y:0,z},1);assert.equal(live(),0);assert.equal(uniforms.uFloating.value.z,0);
+ for(let i=0;i<20;i++)ripples.visit({x,y,z:z-i*.1},1+i*.05);assert.equal(uniforms.uFloating.value.z,1);assert.ok(live()>=3&&live()<=5,`${live()} rings`);
+ // In the air over it, none.
+ const above=rippleUniforms();createRipples({uniforms:above}).visit({x,y:y+1,z},1);assert.ok(above.uRipples.value.every(v=>v.w===0));
  // With the clock stopped (reduced motion) the water stays still.
- const still=rippleUniforms();createRipples({uniforms:still}).visit({x,z},0);assert.ok(still.uRipples.value.every(v=>v.w===0));
+ const still=rippleUniforms();createRipples({uniforms:still}).visit({x,y,z},0);assert.ok(still.uRipples.value.every(v=>v.w===0));
 });

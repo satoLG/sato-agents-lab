@@ -148,6 +148,14 @@ export function createCompanionAudio(onState){
    volume.gain.setValueAtTime(0,at);volume.gain.linearRampToValueAtTime(.55,at+2.1);volume.gain.exponentialRampToValueAtTime(.0001,at+2.45);tone.connect(filter).connect(volume).connect(uiOut);tone.onended=()=>{tone.disconnect();filter.disconnect();volume.disconnect();};tone.start(at);tone.stop(at+2.5);},
   zap(at,p){grit(at,.08,'highpass',3200,.7,3.4);blip(at,2600*p,520*p,.07,.55,'square',true);blip(at+.07,1568*p,1568*p,.13,.5,'square',true);},
   chord(at,p){[146.8,220,293.7,440].forEach((f,i)=>{blip(at+i*.012,f*p,f*p*.995,1.3,.32,'triangle');blip(at+i*.012,f*2*p,f*2*p,.9,.08,'square',true);});blip(at+.18,587.3*p,587.3*p,.9,.16);},
+  // The robot's own movement: a springy leap, the second one with its feet
+  // whirring, the short skid of its soles, a splash into deep water and the
+  // whirr as they start to carry it.
+  leap(at,p){blip(at,210*p,520*p,.13,.6,'triangle');grit(at,.05,'bandpass',900*p,1,1.6);},
+  leapAgain(at,p){blip(at,340*p,860*p,.14,.55,'triangle');for(let i=0;i<5;i++)grit(at+.03+i*.045,.035,'bandpass',(1500+i*160)*p,1.6,1.5-i*.18);},
+  skid(at,p){grit(at,.2,'bandpass',1500*p,1.1,1.9);},
+  plunge(at,p){grit(at,.42,'lowpass',1300*p,.6,3);grit(at+.05,.34,'highpass',2600,.5,.9);blip(at,240*p,80*p,.2,.45);},
+  whirr(at,p){for(let i=0;i<7;i++)grit(at+i*.05,.04,'bandpass',(520+i*45)*p,2,1.5);blip(at,90*p,170*p,.36,.22,'triangle');},
   key(at,p){const pitch=p*(.9+Math.random()*.25);grit(at,.012+Math.random()*.01,'bandpass',(2500+Math.random()*1600)*pitch,1.5,3);blip(at,160*pitch,90*pitch,.022,.4,'sine',true);},
  };
  function playUi(kind,pitch,delay){
@@ -163,6 +171,13 @@ export function createCompanionAudio(onState){
   if(phase==='up')return;
   if(!context||context.state!=='running'){pendingUi={kind,pitch,delay,at:performance.now()};resume();return;}
   playUi(kind,pitch,delay);
+ }
+ // What the robot does while it is played (robot-motor.js tells it).
+ function move(kind,{speed=0,depth=0,index=0}={}){
+  const wet=depth>.04;
+  if(kind==='jump')ui(wet?'plunge':'leap',{pitch:wet?1.5:1});else if(kind==='again')ui('leapAgain');else if(kind==='dash')ui('dash',{pitch:.9});else if(kind==='skid')ui('skid');
+  else if(kind==='land'){if(speed>7)ui(wet?'plunge':'land',{pitch:1.35-Math.min(.6,speed/30)});}else if(kind==='splash')ui('plunge',{pitch:1.15-Math.min(.4,speed/40)});else if(kind==='swim')ui('whirr');
+  else if(kind==='swing')ui('swing',{pitch:[1.05,1.2,.85][index]});else if(kind==='hit'||kind==='bump')ui('punch',{pitch:kind==='bump'?.8:1.15});
  }
  function init(){const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return false;try{context ||=new Audio();return true;}catch{return false;}}
  function play(kind){
@@ -186,5 +201,5 @@ export function createCompanionAudio(onState){
  document.addEventListener('pointerdown',gesture);document.addEventListener('keydown',gesture);
  function visibility(){if(!context)return;if(document.hidden){revision++;stopAmbient();stopTyping();context.suspend();}else if(enabled)resume();}
  document.addEventListener('visibilitychange',visibility);
- return {startTyping,stopTyping,ui,hear,cue(kind='hello'){if(!enabled||disposed)return;if(!play(kind)){pending=kind;resume();}},setScenario(kind){scenario=kind;ambient();},setLevel,levels,get active(){return enabled&&context?.state==='running';},get enabled(){return enabled;},dispose(){disposed=true;revision++;requests.abort();stopAmbient();stopTyping();document.removeEventListener('pointerdown',gesture);document.removeEventListener('keydown',gesture);document.removeEventListener('visibilitychange',visibility);context?.close();}};
+ return {startTyping,stopTyping,ui,move,hear,cue(kind='hello'){if(!enabled||disposed)return;if(!play(kind)){pending=kind;resume();}},setScenario(kind){scenario=kind;ambient();},setLevel,levels,get active(){return enabled&&context?.state==='running';},get enabled(){return enabled;},dispose(){disposed=true;revision++;requests.abort();stopAmbient();stopTyping();document.removeEventListener('pointerdown',gesture);document.removeEventListener('keydown',gesture);document.removeEventListener('visibilitychange',visibility);context?.close();}};
 }

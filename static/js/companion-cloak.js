@@ -28,7 +28,7 @@ const HEAD=new T.Vector3(0,1.2,0);
 // two), so the cloth never lags the robot by a frame and then catches up.
 const STEP=1/60,MAX_DT=.05,ITERATIONS=4,GRAVITY=9.8;
 const BALL_RADIUS=.575,ARM_RADIUS=.075,ARM_HALF=.17,GLOW_RADIUS=.45;
-const WORN_AIR=.985,BEND=.32,TUBE_AIR=.996,OPEN_SPEED=.9;
+const WORN_AIR=.985,BEND=.32,TUBE_AIR=.996,OPEN_SPEED=.9,CARRY=.78,LIFT=.8,ALONG=.58;
 const ROPE_POINTS=8,ROPE_RADIUS=.016,ROPE_SIDES=6;
 
 function clothMaterial(source,glow){
@@ -221,6 +221,11 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   const key=attach+','+r;if(key===weightsFor)return;weightsFor=key;
   for(let i=0;i<count;i++){const hold=pin[i]*attach;pinDamp[i]=Math.pow(1-.4*hold,r);pinPull[i]=hold>=.99?1:hold>0?1-Math.pow(1-hold,r):0;inv[i]=hold>=.99?0:1;}
  }
+ let lastFacing=null;
+ function swirl(angle){
+  const c=Math.cos(angle),n=Math.sin(angle),{x:cx,z:cz}=headAt;
+  for(const list of [pos,prev])for(let i=0;i<count;i++){const p=i*3,x=list[p]-cx,z=list[p+2]-cz;list[p]=cx+x*c+z*n;list[p+2]=cz-x*n+z*c;}
+ }
  function step(h){
   // r: this step against the 60 Hz step that the weights were tuned for.
   const r=h/STEP,ratio=h/state.lastStep;state.lastStep=h;state.clock+=h;
@@ -340,7 +345,10 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   // The core holds the robe out like a body would, once the cloak is worn.
   if(state.attach>.95){const c=new T.Vector3(0,-.75,0).applyMatrix4(rig.spine.matrixWorld);spheres.push({x:c.x,y:c.y,z:c.z,r:.48});}
   const arms=rig.arms.filter(arm=>arm.mesh.visible).map(arm=>arm.mesh);
-  for(const object of [...arms,...(extra||[])]){
+  // Its feet, kicking at the hem, and loose round parts.
+  const feet=rig.feet?rig.feet.filter(foot=>foot.mesh.visible).map(foot=>foot.mesh):[];
+  for(const object of [...feet,...(extra||[]).filter(o=>o.userData.ball)]){object.updateWorldMatrix(true,false);const c=new T.Vector3(0,.07,0).applyMatrix4(object.matrixWorld);spheres.push({x:c.x,y:c.y,z:c.z,r:object.userData.ball||.13});}
+  for(const object of [...arms,...(extra||[]).filter(o=>!o.userData.ball)]){
    object.updateWorldMatrix(true,false);
    const a=new T.Vector3(0,-ARM_HALF,0).applyMatrix4(object.matrixWorld),b=new T.Vector3(0,ARM_HALF,0).applyMatrix4(object.matrixWorld);
    capsules.push({ax:a.x,ay:a.y,az:a.z,bx:b.x,by:b.y,bz:b.z,r:ARM_RADIUS});
@@ -365,7 +373,19 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    if(reduced()){pos.set(target);prev.set(target);stepRopes(STEP,1,1);draw();return;}
    // A jump (a portal, a new scenario, a reset) carries the cloak along.
    if(state.attach>.9&&headAt.distanceTo(lastHead)>1.2){pos.set(target);prev.set(target);for(const rope of ropes)rope.ready=false;}
+   // Going fast it takes the cloak along for most of the way: the hem still
+   // streams behind a run and billows in a leap, but the cloak never blows
+   // flat out or turns inside out over the hood.
+   if(state.attach>.9&&dt>0&&headAt.distanceTo(lastHead)<=1.2){
+    const dx=headAt.x-lastHead.x,dy=headAt.y-lastHead.y,dz=headAt.z-lastHead.z,fast=(v,from,over)=>Math.min(1,Math.max(0,v/dt-from)/over);
+    const along=fast(Math.hypot(dx,dz),2,4)*ALONG,by=fast(Math.abs(dy),1.6,3.5)*LIFT;
+    if(along||by)for(const list of [pos,prev])for(let i=0;i<count*3;i+=3){list[i]+=dx*along;list[i+1]+=dy*by;list[i+2]+=dz*along;}
+   }
    lastHead.copy(headAt);
+   // The robot turning on its own axis takes most of the cloak round with it,
+   // so a quick turn or a twirl swirls the hem instead of throwing it flat out.
+   const facing=Math.atan2(head.elements[8],head.elements[10]),spun=lastFacing===null?0:Math.atan2(Math.sin(facing-lastFacing),Math.cos(facing-lastFacing));lastFacing=facing;
+   if(state.attach>.9&&Math.abs(spun)>1e-4)swirl(spun*CARRY);
    const {spheres,capsules}=bodyColliders(arms);state.spheres=spheres;state.capsules=capsules;state.floor=floor;
    const total=Math.min(dt,MAX_DT);
    if(total>0){const n=Math.max(1,Math.ceil(total/STEP-1e-6)),h=total/n;for(let k=0;k<n;k++)step(h);}

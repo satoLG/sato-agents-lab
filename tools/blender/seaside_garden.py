@@ -409,16 +409,14 @@ class Garden:
                 last = s
                 w = 1.5 + 0.12 * math.sin(k * 2.3)
                 box(w, 0.17, 0.44, x + 0.03 * math.sin(k * 1.7), y + 0.02, z, "slab", vary("#d6c9ae", 0.09), 0.05, rot=(0, yaw + 0.05 * math.sin(k * 1.9), 0.012 * math.sin(k)))
-                if k % 4 == 1:
-                    px, pz = x + dz / n * 1.12 * -1, z - dx / n * 1.12 * -1
-                    # The rope is on the side of the drop.
-                    qx, qz = x - (px - x), z - (pz - z)
-                    if ground(qx, qz) < ground(px, pz):
-                        px, pz = qx, qz
+                if k % 3 == 1:
+                    # The rope keeps to the side of the sea all the way: were it to
+                    # change sides, it would cross the steps.
+                    px, pz = x + dz / n * 1.1, z - dx / n * 1.1
                     posts.append((px, ground(px, pz), pz))
                 k += 1
         for x, y, z in posts:
-            rod((x, y - 0.3, z), (x, y + 0.78, z), 0.05, "#a9825a")
+            rod((x, y - 0.7, z), (x, y + 0.78, z), 0.05, "#a9825a")
             ball(0.055, x, y + 0.8, z, "wood", "#a9825a")
         for a, b in zip(posts, posts[1:]):
             tube([(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + 0.68 - 0.13 * math.sin(math.pi * t), a[2] + (b[2] - a[2]) * t) for t in (j / 7 for j in range(8))], 0.022, "#d9c08c", "cloth", 6)

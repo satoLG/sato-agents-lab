@@ -51,12 +51,16 @@ export async function createMiniEnvironment(kind,art){
  // A scenario may bring a sky of its own, which looks after its level and night.
  const own=nature?.sky,skybox=own?.mesh||createSkybox(kind);
  // Built in the scenario's own metres, shown around a robot half that size.
- root.scale.setScalar(SCENE_SCALE);skybox.scale.setScalar(SCENE_SCALE);const ground=nature?.groundHeight;
+ root.scale.setScalar(SCENE_SCALE);skybox.scale.setScalar(SCENE_SCALE);
+ // What a scenario says of a spot, in its own metres, asked and answered in the world's.
+ const spot=fn=>fn&&((x,z)=>fn(x/SCENE_SCALE,z/SCENE_SCALE)*SCENE_SCALE);
  // The sky darkens toward its night tint as the theme turns dark; the
  // crossing's own level multiplies it.
  const skyNight=new T.Color(nature?.night?.sky||'#ffffff'),skyTint=new T.Color(1,1,1);let level=0;
  const paintSky=()=>own?own.setLevel(level):skybox.material.forEach(material=>material.color.copy(skyTint).multiplyScalar(level));
- return {root,skybox,navigation:navigationInWorld(nature?.navigation),groundHeight:ground&&((x,z)=>ground(x/SCENE_SCALE,z/SCENE_SCALE)*SCENE_SCALE),
+ return {root,skybox,navigation:navigationInWorld(nature?.navigation),groundHeight:spot(nature?.groundHeight),waterDepth:spot(nature?.waterDepth),headroom:spot(nature?.headroom),
+  // The colour of what a step kicks up there.
+  dust:nature?.dust?(x,z)=>nature.dust(x/SCENE_SCALE,z/SCENE_SCALE):null,
   interactions:(nature?.interactions||[]).map(({position,radius,...item})=>({...item,position:position.clone().multiplyScalar(SCENE_SCALE),radius:inWorld(radius)})),game:nature?.game||null,
   setPixelScale(scale,width,height){nature?.setPixelScale?.(scale,width,height);},
   highlight(id){nature?.highlight?.(id);},view(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},visit(position){nature?.visit?.(position);},hearing(camera){return nature?.hearing?.(camera)||null;},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},

@@ -126,14 +126,23 @@ export function groundHeight(x,z){
  }
  return y;
 }
-// Where feet go: the ground, the tops of the stepping stones, a hand above the
-// water or the floor of the cave.
-export const HOVER=.1;
+// In the shallows feet go along the bottom; from FLOAT[0] metres of water on it
+// starts to carry the robot, and past FLOAT[1] it does, HOVER over the surface.
+export const FLOAT=[.14,.32];
+export const afloat=(bed,level,hover)=>bed+max(0,level+hover-bed)*smoothstep(level-bed,...FLOAT);
+// Where feet go: the ground, the tops of the stepping stones, the bottom of the
+// creek or, where it is deep, the water, and the floor of the cave.
+export const HOVER=.04;
 export function walkHeight(x,z){
- const over=creekLevel(z)+HOVER;
- if(z<-42.6&&abs(x-CAVE.x)<7)return lerp(over,caveFloor(x,z),smoothstep(-z,42.8,43.8));
- const y=dryHeight(x,z);return y+max(0,over-y)*smoothstep(.75-shoreDistance(x,z),0,.5);
+ const level=creekLevel(z);
+ if(z<-42.6&&abs(x-CAVE.x)<7)return lerp(level+HOVER,caveFloor(x,z),smoothstep(-z,42.8,43.8));
+ const y=dryHeight(x,z);return shoreDistance(x,z)>.75?y:afloat(y,level,HOVER);
 }
+export const waterDepth=(x,z)=>z<-42.9||shoreDistance(x,z)>.75?0:max(0,creekLevel(z)-(z<-42.6?groundHeight(x,z):dryHeight(x,z)));
+// The rock over the cave.
+export const headroom=(x,z)=>z<-43.1&&abs(x-CAVE.x)<7?CAVE.floor+caveHeight(z)-.25:Infinity;
+// How high up a boulder feet find a hold (its model is a lumpy ball).
+export const rockTop=p=>p.y+p.size*{'rock-1':.66,'rock-2':.45,'rock-3':.68}[p.kind];
 function dryHeight(x,z){
  const y=groundHeight(x,z);if(!onStones(x,z)&&!(z>CROSSING.from-.6&&z<CROSSING.to+.6))return y;
  const deck=creekLevel(z)+.14,over=smoothstep(1.6-trailDistance(x,z),0,.5)*smoothstep(1.1-shoreDistance(x,z),0,.8);
@@ -247,8 +256,8 @@ export function forestObstacles(items,{range=false}={}){
  for(const p of items){
   if(solid[p.kind]&&openGround(p.x,p.z)>-1.4)list.push({x:p.x,z:p.z,radius:solid[p.kind]*p.size});
   // Floating, it passes over the stones that barely break the water.
-  const wet=shoreDistance(p.x,p.z)<1.2&&openGround(p.x,p.z)>-1.6;if(p.kind.startsWith('rock')&&p.size>(wet?.62:.42)&&(wet||openGround(p.x,p.z)>-1))list.push({x:p.x,z:p.z,radius:p.size*.8,low:true});
-  if(p.kind==='log')list.push({x:p.x,z:p.z,radius:.7,low:true});
+  const wet=shoreDistance(p.x,p.z)<1.2&&openGround(p.x,p.z)>-1.6;if(p.kind.startsWith('rock')&&p.size>(wet?.62:.42)&&(wet||openGround(p.x,p.z)>-1))list.push({x:p.x,z:p.z,radius:p.size*.8,low:true,top:rockTop(p)});
+  if(p.kind==='log')list.push({x:p.x,z:p.z,radius:.7,low:true,top:p.y+.6*p.size});
  }
  list.push({x:STUMP.x,z:STUMP.z,radius:.42,low:true},{x:CAMPFIRE.x,z:CAMPFIRE.z,radius:.85,low:true},{x:SHELTER.x,z:SHELTER.z,radius:SHELTER.radius},...RUIN);
  // The archery's cover, only while the game is part of the scene.
