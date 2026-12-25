@@ -81,7 +81,7 @@ export function createSeaMaterial({uniforms,shared},line){
    // The edge on the sand: a bright line, and a net of foam left behind it.
    float edge=smoothstep(.085+.03*torn,.03,depth)*smoothstep(-.02,.012,depth);
    float net=smoothstep(.36,.5,abs(fract(lace*2.6+torn*.7)-.5)+.12)*smoothstep(.34,.08,depth)*.42;
-   float collar=rockFoam(rockEdge(p,(vForest.y-(${(SEA-SWELL).toFixed(3)}))/${(SWELL*2).toFixed(3)}),p,t,torn,lace);
+   float collar=rockFoam(.55*rockEdge(p,(vForest.y-(${(SEA-SWELL).toFixed(3)}))/${(SWELL*2).toFixed(3)}),p,t,torn,lace);
    float foam=clamp(max(max(crest,roll*.92),max(max(edge*.9,net),max(collar*.9,line*.55))),0.,1.);
    vec3 white=mix(${linear('#5f77a8')},${linear('#fbfaf2')},day)*mix(.8,1.,sun);
    colour=mix(colour,white,foam);alpha=max(alpha,foam*.95);
