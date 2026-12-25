@@ -28,7 +28,7 @@ const HEAD=new T.Vector3(0,1.2,0);
 // two), so the cloth never lags the robot by a frame and then catches up.
 const STEP=1/60,MAX_DT=.05,ITERATIONS=4,GRAVITY=9.8;
 const BALL_RADIUS=.575,ARM_RADIUS=.075,ARM_HALF=.17,GLOW_RADIUS=.45;
-const WORN_AIR=.985,BEND=.32,TUBE_AIR=.996,OPEN_SPEED=.9,CARRY=.78;
+const WORN_AIR=.985,BEND=.32,TUBE_AIR=.996,OPEN_SPEED=.9,CARRY=.78,LIFT=.8;
 const ROPE_POINTS=8,ROPE_RADIUS=.016,ROPE_SIDES=6;
 
 function clothMaterial(source,glow){
@@ -373,6 +373,10 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    if(reduced()){pos.set(target);prev.set(target);stepRopes(STEP,1,1);draw();return;}
    // A jump (a portal, a new scenario, a reset) carries the cloak along.
    if(state.attach>.9&&headAt.distanceTo(lastHead)>1.2){pos.set(target);prev.set(target);for(const rope of ropes)rope.ready=false;}
+   // Leaping and falling fast, it goes along for most of the way: the hem
+   // still billows, but the cloak never turns inside out over the hood.
+   const rise=headAt.y-lastHead.y,quick=dt>0?Math.min(1,Math.max(0,Math.abs(rise)/dt-1.6)/3.5):0;
+   if(state.attach>.9&&quick>0){const by=rise*quick*LIFT;for(let i=1;i<count*3;i+=3){pos[i]+=by;prev[i]+=by;}}
    lastHead.copy(headAt);
    // The robot turning on its own axis takes most of the cloak round with it,
    // so a quick turn or a twirl swirls the hem instead of throwing it flat out.
