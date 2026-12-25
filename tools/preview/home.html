@@ -1,0 +1,121 @@
+
+
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e9e3d8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111b21" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <script>try{const s=localStorage.getItem('sato-color-scheme');if(s==='light'||s==='dark')document.querySelector('meta[name="color-scheme"]').content=s;}catch{}</script>
+  <title>Sato Agent · Léo Sato</title>
+  <meta name="description" content="">
+  <link rel="canonical" href="/">
+  <link rel="alternate" type="text/markdown" href="/llms.txt" title="Resumo para agentes de IA">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Sato Agent · Léo Sato">
+  <meta property="og:description" content="">
+  <meta property="og:url" content="/">
+  <meta property="og:image" content="../../static/sato-logo.png">
+  <script type="application/ld+json">{}</script>
+  <link rel="preload" href="../../static/fonts/Nunito.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="icon" href="../../static/sato-logo.png" type="image/png">
+  <link rel="stylesheet" href="../../static/css/identity.css">
+  <link rel="stylesheet" href="../../static/css/scene-ui.css">
+  <link rel="stylesheet" href="../../static/css/home.css">
+  <link rel="stylesheet" href="../../static/css/home-appearance.css">
+  <link rel="stylesheet" href="../../static/css/sato-ui.css">
+  <link rel="stylesheet" href="../../static/css/home-games.css">
+  <link rel="stylesheet" href="../../static/css/home-glass.css">
+</head>
+<body data-page="home" data-ready="false">
+<main id="home" data-theme="cyan" data-scenario="black" aria-label="Converse com o Sato Agent" data-i18n-attr="aria-label">
+  <svg class="logo-filters" aria-hidden="true"><defs><filter id="home-logo-ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.3333 -.3333 -.3333 1 0"/></filter></defs></svg>
+  <header class="home-header">
+    <a class="brand" href="/" aria-label="Sato Agents · início"><img src="../../static/sato-logo.png" alt="Sato Agents" width="30" height="30"></a>
+    <button id="home-scheme" class="scheme-toggle" type="button" aria-label="Alternar tema" title="Alternar tema" data-i18n-attr="aria-label,title"><svg class="scheme-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><mask id="scheme-cutout"><rect x="-4" y="-4" width="32" height="32" fill="#fff" stroke="none"/><circle class="scheme-bite" cx="17.5" cy="6.5" r="7" fill="#000" stroke="none"/></mask><g mask="url(#scheme-cutout)" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><g stroke-width="2"><path d="M12 1.4v2.4"/><path d="M12 20.2v2.4"/><path d="M1.4 12h2.4"/><path d="M20.2 12h2.4"/><path d="M3.7 3.7l2.5 2.5"/><path d="M17.8 17.8l2.5 2.5"/><path d="M17.8 6.2l2.5-2.5"/><path d="M3.7 20.3l2.5-2.5"/></g></g></svg></button>
+  </header>
+  <div id="home-scene" aria-hidden="true"></div>
+  <div id="home-art" aria-hidden="true"></div>
+  <div id="home-joystick" aria-hidden="true" hidden><span></span></div>
+  <div id="home-moves">
+    <button class="icon-button glass" type="button" tabindex="-1" data-move="dash" aria-label="Dash" title="Dash" data-i18n-attr="aria-label,title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 17 5-5-5-5M13 17l5-5-5-5"/></svg></button>
+    <button class="icon-button glass" type="button" tabindex="-1" data-move="hit" aria-label="Atacar" title="Atacar" data-i18n-attr="aria-label,title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.2V7.8a1.6 1.6 0 0 1 3.2 0M10.2 10V6.6a1.6 1.6 0 0 1 3.2 0V10M13.4 7.4a1.6 1.6 0 0 1 3.2 0V10M16.6 8.8a1.5 1.5 0 0 1 3 0V13a6.5 6.5 0 0 1-6.5 6.5h-1A6 6 0 0 1 6 13.5V12a2 2 0 0 1 2-2h4.5a1.6 1.6 0 0 1 0 3.2H10"/></svg></button>
+    <button class="icon-button glass" type="button" tabindex="-1" data-move="jump" aria-label="Pular" title="Pular" data-i18n-attr="aria-label,title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M6 20h12"/></svg></button>
+  </div>
+  <p id="home-explore-hint" role="status" data-i18n hidden>WASD · Espaço pula · Shift dash · J ataca</p>
+  <button id="home-interact" class="glass" type="button" aria-keyshortcuts="E" hidden><svg class="interact-pad" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.55-.6-6.58-.69-7.26A4 4 0 0 0 17.32 5Z"/></svg><svg class="interact-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span class="interact-label sr-only" aria-live="polite">Ligar o computador</span></button>
+  <section id="game-layer" tabindex="-1" aria-labelledby="game-layer-title" hidden>
+    <h2 id="game-layer-title" class="sr-only"></h2>
+    <div class="game-hud glass" data-for="archery"><span><span data-i18n>Pontos</span> <strong id="game-score">0</strong></span><span><span data-i18n>Tempo</span> <strong id="game-time">60</strong></span><span class="game-streak"><span data-i18n>Sequência</span> <strong id="game-streak">0</strong></span></div>
+    <div class="game-hud glass" data-for="combat"><span class="game-hp"><span data-i18n>Vida</span> <span id="game-hp" class="game-hp-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Vida" data-i18n-attr="aria-label"><span></span></span></span><span><span data-i18n>Onda</span> <strong id="game-wave">1</strong></span><span><span data-i18n>Pontos</span> <strong id="game-points">0</strong></span><span class="game-streak"><span data-i18n>Combo</span> <strong id="game-combo">0</strong></span></div>
+    <p id="game-countdown" aria-live="assertive"></p>
+    <p id="game-banner" aria-live="polite"></p>
+    <div class="combat-pad" data-for="combat"><button id="combat-dash" class="icon-button glass" type="button" tabindex="-1" aria-label="Esquivar" title="Esquivar" data-i18n-attr="aria-label,title"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#zap"/></svg></button><button id="combat-attack" class="combat-aim glass" type="button" tabindex="-1" aria-label="Atacar" title="Atacar" data-i18n-attr="aria-label,title"><span class="combat-aim-knob"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#swords"/></svg></span></button></div>
+    <p id="game-hint" class="glass"></p>
+    <button id="game-quit" class="icon-button glass" type="button" aria-label="Sair do jogo" title="Sair do jogo" data-i18n-attr="aria-label,title"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#x"/></svg></button>
+  </section>
+  <button id="chat-peek" class="glass scene-icon" type="button" aria-label="Mostrar últimas mensagens" data-i18n-attr="aria-label" aria-expanded="true" aria-controls="home-speech last-question" hidden><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#history"/></svg></button>
+  <button id="robot-touch" type="button" aria-label="Cumprimentar o robô" data-i18n-attr="aria-label" hidden></button>
+  <div id="home-speech" aria-live="polite" aria-atomic="true" hidden></div>
+  <div id="home-loading" class="site-loading" role="status"><div class="loading-core"><span class="loading-label">Sato Agent</span><progress id="home-progress" max="100" value="0" aria-label="Carregando"></progress><small id="home-loading-stage">Carregando robô…</small></div></div>
+  <p id="home-fallback" class="glass" data-i18n hidden>O robô precisa de WebGL 2 para aparecer. Você pode continuar conversando abaixo.</p>
+  <section id="home-history" aria-label="Histórico da conversa" data-i18n-attr="aria-label" hidden>
+    <header class="history-header glass"><button id="history-close" class="icon-button" type="button" aria-label="Fechar histórico" data-i18n-attr="aria-label"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#arrow-left"/></svg></button><div><h2 id="history-title">Conversas</h2><span id="history-subtitle">Seu histórico com Sato Agent</span></div><button id="history-new" class="text-button" type="button" data-i18n>Nova conversa</button><button id="history-sessions" class="text-button" type="button" data-i18n hidden>Lista de sessões</button></header>
+    <div id="home-sessions" aria-label="Sessões de conversa" data-i18n-attr="aria-label"></div>
+    <div id="history-thread" hidden><button id="history-earlier" class="text-button glass" type="button" data-i18n hidden>Carregar mensagens anteriores</button><div id="home-messages" role="log" aria-live="polite" aria-relevant="additions text"></div></div>
+    <button id="history-bottom" class="icon-button glass" type="button" aria-label="Ir para a mensagem mais recente" data-i18n-attr="aria-label" hidden><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#chevron-down"/></svg></button>
+  </section>
+  <section id="home-chat" aria-label="Chat com Sato Agent" data-i18n-attr="aria-label" hidden>
+    <div id="last-question" class="glass" hidden><span data-i18n>Você</span><span id="last-question-text"></span><div class="bubble-actions"><button id="question-more" class="text-button" type="button" hidden><span data-i18n>Ver mais</span></button><span class="bubble-meta"><button id="question-copy" class="copy-button" type="button" aria-label="Copiar pergunta" title="Copiar pergunta" data-i18n-attr="aria-label,title"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#copy"/></svg></button><time id="question-time"></time></span></div></div>
+    <div id="home-suggestions" role="group" aria-label="Sugestões para começar" data-i18n-attr="aria-label" hidden>
+      <button class="suggestion-chip glass" type="button" data-suggestion="about" data-i18n>Quem é Sato?</button>
+      <button class="suggestion-chip glass" type="button" data-suggestion="work" data-i18n>No que ele tem trabalhado?</button>
+      <button class="suggestion-chip glass" type="button" data-suggestion="rabbit"><svg class="mime-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7c0-2.5 2.7-4 6-4s6 1.5 6 4M4 8h16M6.5 10v4.5a5.5 5.5 0 0 0 11 0V10M9 14l-1 2m7-2 1 2M10 18h4"/><circle cx="9.5" cy="12" r=".65" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".65" fill="currentColor" stroke="none"/></svg><span data-i18n>Imite um coelho</span></button>
+    </div>
+    <div id="home-commands" class="glass" role="listbox" aria-label="Comandos" data-i18n-attr="aria-label" hidden></div>
+    <div class="home-composer glass">
+      <p id="home-chat-status" class="sr-only" role="status">Conectando…</p>
+      <form id="home-login" hidden><label for="home-password" data-i18n>Entre para conversar com Sato Agent</label><div><input id="home-password" type="password" autocomplete="current-password" placeholder="Senha do chat" data-i18n-attr="placeholder" required><button class="icon-button" type="submit" aria-label="Entrar no chat" title="Entrar" data-i18n-attr="aria-label,title"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#log-in"/></svg></button></div></form>
+      <div class="composer-row">
+        <button id="home-history-toggle" class="icon-button" type="button" aria-label="Abrir histórico da conversa" title="Histórico" data-i18n-attr="title" aria-expanded="false" aria-controls="home-history"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#history"/></svg></button>
+        <form id="home-form"><label class="sr-only" for="home-input" data-i18n>Sua mensagem para Sato Agent. Digite / para ver os comandos.</label><textarea id="home-input" rows="1" maxlength="4000" placeholder="Pergunte algo…" autocomplete="off" required disabled aria-autocomplete="list" aria-controls="home-commands"></textarea><button id="home-send" class="icon-button" type="submit" aria-label="Enviar mensagem" data-i18n-attr="aria-label" disabled><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#arrow-up"/></svg></button></form>
+        <button id="home-explore" class="icon-button" type="button" aria-label="Explorar cenário" title="Explorar cenário" aria-pressed="false" aria-describedby="home-explore-hint" hidden><svg class="explore-play" aria-hidden="true"><path d="m8 5 12 7-12 7Z"/></svg><svg class="explore-stop" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
+        <button id="home-settings-toggle" class="icon-button" type="button" aria-label="Configurações" title="Configurações" data-i18n-attr="aria-label,title" aria-haspopup="dialog" aria-controls="home-settings"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#settings-2"/></svg></button>
+      </div>
+    </div>
+  </section>
+  <dialog id="home-settings" class="glass" aria-labelledby="settings-title">
+    <header><h2 id="settings-title" data-i18n>Configurações</h2><button id="settings-close" class="icon-button" type="button" aria-label="Fechar configurações" data-i18n-attr="aria-label"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#x"/></svg></button></header>
+    <fieldset><legend data-i18n>Cenário</legend><div class="scene-options">
+      <label class="scene-option" title="Padrão" data-i18n-attr="title"><input type="radio" name="home-scenario" value="black" checked><span class="scene-preview preview-black"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#circle"/></svg></span><span class="sr-only" data-i18n>Padrão</span></label>
+      <label class="scene-option" title="Casa" data-i18n-attr="title"><input type="radio" name="home-scenario" value="room"><span class="scene-preview preview-room"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#house"/></svg></span><span class="sr-only" data-i18n>Casa</span></label>
+      <label class="scene-option" title="Laboratório" data-i18n-attr="title"><input type="radio" name="home-scenario" value="lab"><span class="scene-preview preview-lab"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#flask-conical"/></svg></span><span class="sr-only" data-i18n>Laboratório</span></label>
+      <label class="scene-option" title="Floresta" data-i18n-attr="title"><input type="radio" name="home-scenario" value="forest"><span class="scene-preview preview-forest"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#trees"/></svg></span><span class="sr-only" data-i18n>Floresta</span></label>
+    </div></fieldset>
+    <p id="settings-status" role="status"></p>
+    <fieldset class="theme-field"><legend data-i18n>Cor do chat</legend><div class="theme-options">
+      <label class="theme-option" title="Azul" data-i18n-attr="title"><input type="radio" name="home-theme" value="cyan" checked><span class="theme-swatch swatch-cyan"></span><span class="sr-only" data-i18n>Azul</span></label><label class="theme-option" title="Verde" data-i18n-attr="title"><input type="radio" name="home-theme" value="mint" ><span class="theme-swatch swatch-mint"></span><span class="sr-only" data-i18n>Verde</span></label><label class="theme-option" title="Vermelho" data-i18n-attr="title"><input type="radio" name="home-theme" value="red" ><span class="theme-swatch swatch-red"></span><span class="sr-only" data-i18n>Vermelho</span></label><label class="theme-option" title="Âmbar" data-i18n-attr="title"><input type="radio" name="home-theme" value="amber" ><span class="theme-swatch swatch-amber"></span><span class="sr-only" data-i18n>Âmbar</span></label>
+    </div></fieldset>
+    <fieldset class="lang-field"><legend data-i18n>Idioma</legend><div class="lang-options">
+      <label class="lang-option"><input type="radio" name="home-lang" value="pt" checked><span>Português</span></label><label class="lang-option"><input type="radio" name="home-lang" value="en" ><span>English</span></label>
+    </div></fieldset>
+    <fieldset class="sound-field"><legend data-i18n>Som</legend>
+      <div class="sound-row" data-level="all"><button id="home-sound" class="icon-button" type="button" aria-pressed="false" aria-label="Geral"><span class="sound-waves"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#volume-2"/></svg></span><span class="sound-muted"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#volume-x"/></svg></span></button><label for="home-sound-level" data-i18n>Geral</label><input id="home-sound-level" type="range" min="0" max="100" step="1" value="70"></div><div class="sound-row" data-level="effects"><button id="home-effects" class="icon-button" type="button" aria-pressed="false" aria-label="Efeitos"><span class="sound-waves"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#volume-2"/></svg></span><span class="sound-muted"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#volume-x"/></svg></span></button><label for="home-effects-level" data-i18n>Efeitos</label><input id="home-effects-level" type="range" min="0" max="100" step="1" value="70"></div><div class="sound-row" data-level="ambient"><button id="home-ambience" class="icon-button" type="button" aria-pressed="false" aria-label="Ambiente"><span class="sound-waves"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#volume-2"/></svg></span><span class="sound-muted"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#volume-x"/></svg></span></button><label for="home-ambience-level" data-i18n>Ambiente</label><input id="home-ambience-level" type="range" min="0" max="100" step="1" value="70"></div>
+    </fieldset>
+  </dialog>
+  <dialog id="game-dialog" class="glass" aria-labelledby="game-title">
+    <header><h1 id="game-title">Tiro ao alvo</h1><button id="game-close" class="icon-button" type="button" aria-label="Fechar" data-i18n-attr="aria-label"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#x"/></svg></button></header>
+    <div id="game-result" hidden><p class="game-final"><strong id="game-final">0</strong> <span data-i18n>pontos</span></p><p id="game-rank" role="status"></p></div>
+    <div id="game-intro" data-for="archery"><p data-i18n>Alvos se escondem entre as árvores. Sessenta segundos, uma flecha de cada vez.</p></div>
+    <div id="combat-intro" data-for="combat"><p data-i18n>Algo acordou no laboratório. Seu braço vira espada. Quanto tempo você aguenta?</p></div>
+    <div id="story-intro" data-for="story"><p data-i18n>Às 3h da manhã, o computador velho liga sozinho. Nem toda escolha é sua.</p></div>
+    <form id="game-form" novalidate><label for="game-name" data-i18n>Seu nome no ranking</label><div class="game-name-row"><input id="game-name" name="name" minlength="3" maxlength="16" autocomplete="nickname" spellcheck="false" required aria-describedby="game-status"><button id="game-start" class="game-start" type="submit"><span data-i18n>Jogar</span></button></div><p id="game-status" role="status"></p></form>
+    <section class="game-board" aria-labelledby="game-board-title"><h2 id="game-board-title"><svg aria-hidden="true" focusable="false"><use href="../../static/icons/lucide.svg#trophy"/></svg><span data-i18n>Ranking</span></h2><ol id="game-board"></ol><p id="game-board-empty" data-i18n hidden>Ninguém jogou ainda. Seja o primeiro!</p></section>
+  </dialog>
+  <noscript><div class="home-noscript glass"><p>Ative JavaScript para conversar com o Sato Agent. · Turn on JavaScript to chat with Sato Agent.</p></div><div class="sr-only"></div></noscript>
+</main>
+<script type="module" src="../../static/js/home.js"></script>
+</body>
+</html>
