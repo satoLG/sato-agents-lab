@@ -32,7 +32,7 @@ function painted(name,{uniforms},{vertex='',colour,side=T.FrontSide}){
    float day=1.-uForestNight,away=length(cameraLocal-vSpot);vec3 face=normalize(vFace);float lit=dot(face,vec3(${sun.toArray().map(v=>v.toFixed(4)).join(',')})),open=.5+.5*face.y;
    ${colour}
    diffuseColor=vec4(tone,1.);`)
-   .replace('#include <fog_fragment>',`gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(${srgb(HAZE.night)},${srgb(HAZE.day)},day)*exteriorBrightness,1.-exp(-away*mix(.0052,.0034,day)));`);
+   .replace('#include <fog_fragment>',`gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(${srgb(HAZE.night)},${srgb(HAZE.day)},day)*exteriorBrightness,1.-exp(-max(0.,away-45.)*mix(.0062,.0042,day)));`);
  };
  material.customProgramCacheKey=()=>`coast-${name}-v1`;return material;
 }
@@ -45,7 +45,7 @@ function landGeometry(step){
   for(const [k,d] of row.entries()){
    const x=sin(a)*(foot+d),z=cos(a)*(foot+d),e=.8;let y=coastHeight(x,z);
    // Outside the parapet the slope begins lower, at the foot of the road's wall.
-   if((k===8||k===9)&&turn>FAR_ROAD.from+5&&turn<FAR_ROAD.to-6)y-=min(3.1,max(0,y-LEVEL-3))*(k===8?1.1:1);
+   if((k===8||k===9)&&turn>FAR_ROAD.from+5&&turn<FAR_ROAD.to-6)y-=min(3.4,max(0,y-LEVEL-3))*(k===8?1.1:1)*smoothstep(-turn,38,50);
    inside.push(abs(x)<TERRAIN_X-1&&z<TERRAIN_Z-1);position.push(x,y,z);
    up.set(coastHeight(x-e,z)-coastHeight(x+e,z),2*e,coastHeight(x,z-e)-coastHeight(x,z+e)).normalize();normal.push(up.x,up.y,up.z);
    tint.push(smoothstep(up.y,.86,.62)*.8+smoothstep(y-LEVEL,3.6,1),0,0);
@@ -93,7 +93,7 @@ export function crownSpots(count){
   // Between two arms of the same length the farther coast gets its share.
   if(random()>r/230)continue;
   if(abs(x)<54&&z<82&&d<15)continue;const near=turn>FAR_ROAD.from-3&&turn<FAR_ROAD.to+2?d-farRoadDistance(turn):99;if(near>-4.2-size*.8&&near<2.6+size*.9)continue;
-  const y=coastHeight(x,z);if(y<LEVEL+2.2)continue;list.push({x,y:y+size*.2,z,size,turn:random()*6.3,shade:random()});
+  const y=coastHeight(x,z);if(y<LEVEL+2.2)continue;list.push({x,y:y+size*.06,z,size,turn:random()*6.3,shade:random()});
  }
  return list;
 }
@@ -101,13 +101,16 @@ export function createRange(materials,quality='full'){
  const meshes=[],put=(name,mesh)=>{mesh.name=`coast-${name}`;mesh.userData.dynamic=true;meshes.push(mesh);return mesh;};
  put('land',new T.Mesh(landGeometry(quality==='full'?1.05:1.6),painted('land',materials,{colour:`
   float n=dab(vSpot*.23),rock=clamp(vTint.x+.25*(n-.5),0.,1.);
-  vec3 green=mix(${linear('#4f8a34')},${linear('#86ad45')},n),stone=mix(${linear('#8d8468')},${linear('#c3b48d')},dab(vSpot*.6));
+  vec3 green=mix(${linear('#4f8a34')},${linear('#86ad45')},n),strata=vec3(vSpot.x*.5,vSpot.y*1.9+dab(vSpot*.31)*2.,vSpot.z*.5);float grain=mix(dab(strata),dab(strata*2.7+3.),.45);
+  green*=.86+.28*mix(.5,dab(vSpot*1.9),exp(-away*.006));vec3 stone=mix(${linear('#7d7257')},${linear('#cdbd95')},grain);
   vec3 tone=mix(green,stone,smoothstep(.35,.7,rock))*mix(vec3(.5,.6,.78),vec3(1.16,1.1,.96),smoothstep(-.15,.75,lit));${NIGHT}`})));
  const spots=crownSpots(CROWNS[quality]),crown=crownGeometry(),leaves=painted('crowns',materials,{colour:`
   // Three tones with soft borders: in the light, half in it, and the cool shade below.
   float n=dab(vSpot*.9),leafy=dab(vSpot*2.7+4.)+.6*dab(vSpot*5.9)-.8,k=lit*.62+.42*vTint.x+.2*(n-.5)+.34*leafy*exp(-away*.004);
   vec3 tone=mix(${linear('#2f6a4a')},${linear('#4c8f3c')},smoothstep(-.12,.1,k));tone=mix(tone,${linear('#8dbb4a')},smoothstep(.42,.62,k));
-  tone*=instanceTone;${NIGHT}`});
+  // Its edge is ragged with leaves, not the edge of a ball.
+  float tuft=max(dab(vSpot*2.3+7.),.75*dab(vSpot*4.6)),facing=dot(normalize(cameraLocal-vSpot),face);if(facing<.52*(1.-tuft)*exp(-away*.0022))discard;
+  tone*=instanceTone*mix(.78,1.,smoothstep(.0,.5,facing));${NIGHT}`});
  {const base=leaves.onBeforeCompile;leaves.onBeforeCompile=shader=>{base(shader);shader.vertexShader='attribute vec3 crownTone;varying vec3 instanceTone;\n'+shader.vertexShader.replace('vTint=tint;','vTint=tint;instanceTone=crownTone;');shader.fragmentShader='varying vec3 instanceTone;\n'+shader.fragmentShader;};}
  // In a few arcs, so that what is behind the camera costs nothing.
  const arcs=5,m=new T.Matrix4(),q=new T.Quaternion(),up=new T.Vector3(0,1,0),p=new T.Vector3(),s=new T.Vector3();
@@ -119,7 +122,11 @@ export function createRange(materials,quality='full'){
  }
  crown.dispose();
  put('road',new T.Mesh(roadGeometry(quality==='software'?2:.5),painted('road',materials,{side:T.DoubleSide,colour:`
-  vec3 tone=vTint*mix(vec3(.62,.7,.86),vec3(1.2,1.13,1.),smoothstep(-.2,.6,lit))*(.92+.16*dab(vSpot*1.7));${NIGHT}`})));
+  vec3 tone=vTint*mix(vec3(.74,.74,.78),vec3(1.24,1.14,.96),smoothstep(-.2,.6,lit))*(.84+.3*dab(vSpot*1.7));
+  // Courses of stone, and a buttress every so often.
+  float run=atan(vSpot.x,vSpot.z)*44.,course=vSpot.y*1.25,near=exp(-away*.007),wall=1.-step(.5,abs(face.y));
+  float joint=max(smoothstep(.4,.48,abs(fract(course)-.5)),smoothstep(.45,.49,abs(fract(run+.5*step(1.,mod(course,2.)))-.5)));
+  tone*=1.-wall*near*.24*joint;tone*=1.-wall*.2*smoothstep(.34,.4,abs(fract(run*.25)-.5));${NIGHT}`})));
  // Lamps along it, only by night.
  const lamps=[];for(let turn=FAR_ROAD.from+2;turn<FAR_ROAD.to;turn+=3.1){const [x,y,z]=farRoadAt(turn);lamps.push(x,y+4.4,z);}
  const spot=new T.PointsMaterial({color:'#ffd79a',size:7,sizeAttenuation:false,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending,fog:false});spot.userData.keepsLight=true;
