@@ -153,3 +153,8 @@ test('by a wall the camera stays in the room; only a doorway lets it out',()=>{
  for(const x of [-4.3,-3,-2,4]){const room=cameraRoom(x,HOUSE.z1-.46);assert.ok(room.maxZ<=HOUSE.z1-.1,`${x}: ${room.maxZ}`);}
  assert.ok(cameraRoom(-4.3,4.5).minX>=HOUSE.x0+.1);assert.ok(cameraRoom(FRONT_DOOR.x,HOUSE.z1+.1).maxZ>HOUSE.z1+1);
 });
+
+test('the camera stays under the beams of the house, and only there',()=>{
+ for(const [x,z] of [[0,0],[-3,4],[3,-2]])assert.ok(cameraRoom(x,z).beam<2.63&&cameraRoom(x,z).beam>2.1);
+ assert.ok(cameraRoom(0,14).beam>10);
+});
