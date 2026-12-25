@@ -414,12 +414,15 @@ soundRows=createSoundSettings($('home-settings'),audio,t);
 const LINEAR_EASE=CSS.supports('animation-timing-function','linear(0,1)'),easeVar=(name,fallback)=>LINEAR_EASE?getComputedStyle($('home')).getPropertyValue(name).trim():fallback;
 const SPRING_EASE=easeVar('--spring','cubic-bezier(.34,1.4,.64,1)'),SOFT_EASE=easeVar('--spring-soft','cubic-bezier(.3,1.1,.5,1)');
 let chatMorph=null;
+// The page's styles read the value as well as the attribute, so it always goes
+// back as "true": the touch buttons of the playable mode hang on it.
+function markExploring(on){const home=$('home');if(on)home.dataset.exploring='true';else home.removeAttribute('data-exploring');}
 function morphChat(active){
  const home=$('home'),chat=$('home-chat');chatMorph?.cancel();chatMorph=null;delete home.dataset.chatMorph;
- if(matchMedia('(prefers-reduced-motion: reduce)').matches||!chat.checkVisibility()){home.toggleAttribute('data-exploring',active);return;}
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||!chat.checkVisibility()){markExploring(active);return;}
  // Both sizes are read with the bar right-anchored, so only its left edge moves.
- home.dataset.chatMorph='measure';home.toggleAttribute('data-exploring',!active);const from=chat.getBoundingClientRect().width;
- home.toggleAttribute('data-exploring',active);const to=chat.getBoundingClientRect().width;
+ home.dataset.chatMorph='measure';markExploring(!active);const from=chat.getBoundingClientRect().width;
+ markExploring(active);const to=chat.getBoundingClientRect().width;
  if(Math.abs(from-to)<2){delete home.dataset.chatMorph;return;}
  home.dataset.chatMorph=active?'enter':'leave';
  const parts=[$('home-history-toggle'),$('home-form')];
