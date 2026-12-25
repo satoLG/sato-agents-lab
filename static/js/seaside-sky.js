@@ -61,5 +61,7 @@ export function createSeasideSky(clouds){
  };
  material.customProgramCacheKey=()=>'seaside-sky-v1';
  const mesh=new T.Mesh(new T.BoxGeometry(140,140,140),material);mesh.name='room-skybox';mesh.renderOrder=-10;mesh.visible=false;mesh.frustumCulled=false;
- return {mesh,setLevel(value){uniforms.uSkyLevel.value=value;},setNight(n){uniforms.uSkyNight.value=n;},tick(t){uniforms.uSkyTime.value=t;}};
+ return {mesh,
+  // It has no place of its own: it goes along with whoever looks.
+  follow(camera){mesh.position.setFromMatrixPosition(camera.matrixWorld);},setLevel(value){uniforms.uSkyLevel.value=value;},setNight(n){uniforms.uSkyNight.value=n;},tick(t){uniforms.uSkyTime.value=t;}};
 }

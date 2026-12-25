@@ -10,11 +10,13 @@ import * as L from '../../static/js/seaside-layout.js';
 const out='tools/blender/out';mkdirSync(out,{recursive:true});mkdirSync('static/models/seaside',{recursive:true});mkdirSync('static/textures/seaside',{recursive:true});
 const step=.2,{minX,minZ,width,depth}=L.LIGHT_MAP,columns=Math.round(width/step)+1,rows=Math.round(depth/step)+1,heights=[];
 for(let j=0;j<rows;j++)for(let i=0;i<columns;i++)heights.push(+L.groundHeight(minX+i*step,minZ+j*step).toFixed(3));
+// The lamp over the mouth of the tunnel.
+const t=L.TUNNEL,tunnelLamp=[t.x-.75*Math.sin(t.yaw),t.y+t.height+.8,t.z-.75*Math.cos(t.yaw),L.LAMPS[0][3],2.2];
 const line=road=>road.points.map(p=>[p[0],p[2],p[1],p.along].map(v=>+v.toFixed(4)));
 writeFileSync(`${out}/seaside-layout.json`,JSON.stringify({
  sea:L.SEA,house:L.HOUSE,frontDoor:L.FRONT_DOOR,deckDoor:L.DECK_DOOR,window:L.WINDOW,deck:L.DECK,carport:L.CARPORT,furniture:L.FURNITURE,chair:L.CHAIR,crt:L.CRT,pads:L.PADS,coffee:L.COFFEE,
- road:line(L.ROAD),path:line(L.PATH),walk:line(L.WALK),garden:line(L.GARDEN),fence:L.FENCE,gate:L.GATE,line:L.LINE,blooms:L.BLOOMS,boat:L.BOAT,
- items:L.plantSeaside(),lightMap:L.LIGHT_MAP,sun:L.SUN,lamps:L.LAMPS,ground:{minX,minZ,step,columns,rows,heights},
+ road:line(L.ROAD),path:line(L.PATH),walk:line(L.WALK),garden:line(L.GARDEN),fence:L.FENCE,gate:L.GATE,line:L.LINE,rail:L.RAIL,rope:L.ROPE,tunnel:L.TUNNEL,blooms:L.BLOOMS,boat:L.BOAT,
+ items:L.plantSeaside(),lightMap:L.LIGHT_MAP,sun:L.SUN,lamps:[...L.LAMPS,tunnelLamp],ground:{minX,minZ,step,columns,rows,heights},
 }));
 const tool=process.env.GLTF_TRANSFORM,run=options=>tool?execFileSync(tool,options,{stdio:'inherit'}):execFileSync(process.platform==='win32'?'npx.cmd':'npx',['--yes','@gltf-transform/cli@4',...options],{stdio:'inherit',shell:process.platform==='win32'});
 const only=process.argv.find(a=>a.startsWith('--only=')),does=job=>!only||only.slice(7).split(',').includes(job);

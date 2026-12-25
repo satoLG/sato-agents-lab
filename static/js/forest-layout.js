@@ -94,11 +94,16 @@ export const inCave=(x,z)=>z<CAVE.mouth&&z>CAVE.back&&abs(x-CAVE.x)<caveWidth(z)
 // The temple stands on a platform two steps high at the end of the chamber.
 export const caveFloor=(x,z)=>CAVE.floor+CAVE.step*smoothstep(-z,47.1,47.9)*smoothstep(2.75-abs(x-CAVE.x),0,.35);
 // Where a round body may stand: on open ground, over the creek (the robot
-// floats), on the strip of bank between the two and in the cave.
+// floats), into the wood as far as WOOD metres, up to the bank that closes the
+// valley, and in the cave. Trunks and boulders stop it (forestObstacles).
+export const WOOD=9.2;
 export function walkable(x,z,radius=.65){
  const open=openGround(x,z),shore=shoreDistance(x,z);
  if(open>=radius*.95||onStones(x,z))return true;
- if(z>CREEK.end+.4&&(shore<=-.25||open>=-.5&&shore<=.9))return true;
+ if(z>CREEK.end+.4&&shore<=-.25)return true;
+ // Beside the falls the cliff begins.
+ const ring=hypot((x-POOL.x)/1.12,z-POOL.z),cliff=z<-36&&ring>5.5-radius;
+ if(z>CREEK.end+.4&&!cliff&&min(-open,shore+1.2)<=WOOD-radius)return true;
  return z<-41.6&&z>CAVE.back+radius*.9&&abs(x-CAVE.x)<=max(z>CAVE.mouth-.6?1.55:0,caveWidth(z))-radius*.9;
 }
 
@@ -116,6 +121,8 @@ export function groundHeight(x,z){
  // The valley's sides: gentle by the path, steep farther out.
  const away=max(0,min(out,shore+1.2,laneDistance(x,z)+1));
  y+=.35*smoothstep(away,.2,2.6)+3.4*smoothstep(away,2,15)+(away>1?.3*sin(x*.6)*sin(z*.5)*smoothstep(away,1,5):0);
+ // Far in among the trees the valley ends at a bank of rock.
+ y+=4.6*smoothstep(away,9.6,12.2);
  // The escarpment the water falls from, a half circle around the pool.
  const ring=hypot((x-POOL.x)/1.12,z-POOL.z);
  y+=(FALLS.height-.1)*smoothstep(ring,5.7,7.3)*smoothstep(-z+.22*abs(x-POOL.x),39.2,41.6);
@@ -247,6 +254,9 @@ export function* plantSteps(){
  for(let i=0;i<46;i++){const z=-6.5-random()*27,x=trailX(z)+(random()-.5)*2.6;if(shoreDistance(x,z)>.15&&!onStones(x,z))put('rock-2',x,z,{size:.09+random()*.13,sink:.05,group:'rock'});}
  for(const s of STONES)items.push({kind:'stone-step',x:s.x,z:s.z,y:s.y,size:s.size,turn:s.turn,lean:0,shade:1});
  for(const [x,z,size,turn] of [[-6.6,4.2,1,.5],[6.1,-11.7,1.1,1.9],[-3.1,-22.3,1,.2],[8.1,-30.9,1,2.4]])put('log',x,z,{size,turn,sink:.02,group:'log'});
+ // Downstream, where the map ends, boulders and a fallen trunk close the creek.
+ for(const [x,dz,size] of [[-1.5,0,1.5],[.2,.5,1.7],[1.8,.1,1.45],[3.1,.9,1.2],[-2.9,.8,1.2]])rock(creekX(19.4)+x,19.4+dz,size,.25);
+ put('log',creekX(18.9),18.9,{size:1.25,turn:1.35,sink:-.55,group:'log'});
  return items;
 }
 
@@ -254,24 +264,24 @@ export function* plantSteps(){
 export function forestObstacles(items,{range=false}={}){
  const solid={fig:.62,jequitiba:.45,jucara:.16,cecropia:.2,treefern:.24},list=[];
  for(const p of items){
-  if(solid[p.kind]&&openGround(p.x,p.z)>-1.4)list.push({x:p.x,z:p.z,radius:solid[p.kind]*p.size});
+  if(solid[p.kind]&&openGround(p.x,p.z)>-WOOD-2)list.push({x:p.x,z:p.z,radius:solid[p.kind]*p.size});
   // Floating, it passes over the stones that barely break the water.
-  const wet=shoreDistance(p.x,p.z)<1.2&&openGround(p.x,p.z)>-1.6;if(p.kind.startsWith('rock')&&p.size>(wet?.62:.42)&&(wet||openGround(p.x,p.z)>-1))list.push({x:p.x,z:p.z,radius:p.size*.8,low:true,top:rockTop(p)});
+  const wet=shoreDistance(p.x,p.z)<1.2;if(p.kind.startsWith('rock')&&p.size>(wet?.62:.42))list.push({x:p.x,z:p.z,radius:p.size*.8,low:true,top:rockTop(p)});
   if(p.kind==='log')list.push({x:p.x,z:p.z,radius:.7,low:true,top:p.y+.6*p.size});
  }
- list.push({x:STUMP.x,z:STUMP.z,radius:.42,low:true},{x:CAMPFIRE.x,z:CAMPFIRE.z,radius:.85,low:true},{x:SHELTER.x,z:SHELTER.z,radius:SHELTER.radius},...RUIN);
+ list.push({x:STUMP.x,z:STUMP.z,radius:.42,low:true,top:groundHeight(STUMP.x,STUMP.z)+.62},{x:CAMPFIRE.x,z:CAMPFIRE.z,radius:.85,low:true},{x:SHELTER.x,z:SHELTER.z,radius:SHELTER.radius},...RUIN);
  // The archery's cover, only while the game is part of the scene.
  if(range)for(const [x,z,size] of ARCHERY.bushes)list.push({x,z,radius:size*.75});
  return list;
 }
 // The temple's columns, altar and fallen lintel (forest_ruins.py).
 export const RUIN=[[-1.62,-48.35,.34],[1.62,-48.35,.34],[-1.62,-49.95,.34],[1.62,-49.95,.34],[0,-49.75,.62],[2.55,-46.9,.55]].map(([x,z,radius])=>({x:CAVE.x+x,z,radius,low:true}));
-export const BOUNDS={minX:-13.5,maxX:12,minZ:-52,maxZ:10.5};
+export const BOUNDS={minX:-22,maxX:24,minZ:-52,maxZ:18};
 // The space the camera may use around a visitor at (x, z): never behind the
 // cliff, but into the cave with them, drawing closer as they walk in.
 export function cameraRoom(x,z){
  const inside=smoothstep(-z,45.2,47.2),gate=max(inside,abs(x-CAVE.x)<1.3?smoothstep(-z,41,43.4):0);
- return {minX:lerp(BOUNDS.minX,CAVE.x-2.1,inside),maxX:lerp(BOUNDS.maxX,CAVE.x+2.1,inside),minZ:lerp(min(-39.5,z-1.6),CAVE.back+.5,gate),maxZ:lerp(min(BOUNDS.maxZ,z+11),-44.5,inside),ceiling:inside>0?lerp(9,CAVE.floor+3.2,inside):undefined};
+ return {minX:lerp(max(BOUNDS.minX-2,x-11),CAVE.x-2.1,inside),maxX:lerp(min(BOUNDS.maxX+2,x+11),CAVE.x+2.1,inside),minZ:lerp(min(-39.5,z-1.6),CAVE.back+.5,gate),maxZ:lerp(min(BOUNDS.maxZ+3,z+11),-44.5,inside),ceiling:inside>0?lerp(9,CAVE.floor+3.2,inside):undefined};
 }
 // The baked light on the ground (tools/blender/build_forest.py): the piece of
 // the map it covers and its size in pixels.

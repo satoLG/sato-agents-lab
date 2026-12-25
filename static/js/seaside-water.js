@@ -1,7 +1,8 @@
 import * as T from '../vendor/three.module.min.js';
-import {COVE,SEA,groundHeight} from './seaside-layout.js';
+import {COVE,SEA} from './seaside-layout.js';
 import {RIPPLES,noise} from './forest-water.js';
 import {HAZE,MOON} from './seaside-sky.js';
+import {rockFoam} from './waterline.js';
 
 // The sea, in the manner of the forest's creek (forest-water.js): a clear sheet
 // over a bed that the ground's own shader draws wavering underneath, half
@@ -11,34 +12,31 @@ import {HAZE,MOON} from './seaside-sky.js';
 // Rings of triangles around the cove, small by the beach and huge at the
 // horizon, where the far plane would cut them: the shader holds them inside.
 export const HEART={x:COVE.x,z:COVE.z-6};
-export function seaGeometry(rocks,{around=168,fine=52}={}){
+export function seaGeometry({around=168,fine=52}={}){
  const radii=[0];for(let i=1;i<=fine;i++)radii.push(i*17/fine);let r=17;while(r<2600){r*=r<60?1.12:1.35;radii.push(r);}
- const positions=[],stones=[],indices=[],cells=new Map();
- for(const rock of rocks)for(const i of [-1,0,1])for(const j of [-1,0,1]){const key=`${Math.floor(rock.x/3)+i}:${Math.floor(rock.z/3)+j}`;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(rock);}
+ const positions=[],indices=[];
  for(const radius of radii)for(let k=0;k<around;k++){
-  const a=k/around*Math.PI*2,x=HEART.x+Math.sin(a)*radius,z=HEART.z+Math.cos(a)*radius;
-  let stone=9;if(radius<90)for(const rock of cells.get(`${Math.floor(x/3)}:${Math.floor(z/3)}`)||[])stone=Math.min(stone,Math.hypot(x-rock.x,z-rock.z)-rock.reach);
-  positions.push(x,SEA,z);stones.push(stone);
+  const a=k/around*Math.PI*2;positions.push(HEART.x+Math.sin(a)*radius,SEA,HEART.z+Math.cos(a)*radius);
  }
  for(let i=1;i<radii.length;i++)for(let k=0;k<around;k++){
   const a=(i-1)*around+k,b=(i-1)*around+(k+1)%around,c=i*around+k,d=i*around+(k+1)%around;if(i>1)indices.push(a,c,b);indices.push(b,c,d);
  }
- const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('stone',new T.Float32BufferAttribute(stones,1));geometry.setIndex(indices);
+ const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setIndex(indices);
  geometry.boundingSphere=new T.Sphere(new T.Vector3(HEART.x,SEA,HEART.z),3000);return geometry;
 }
-// Where a rock cuts the surface, and how wide it is there.
-export const seaRocks=items=>items.filter(p=>p.kind.startsWith('rock')&&groundHeight(p.x,p.z)<SEA+.5).map(p=>{const up=(SEA-p.y)/(p.size*.72);return {x:p.x,z:p.z,reach:up>.95||up<-1?-9:p.size*.95*Math.sqrt(1-up*up)};}).filter(p=>p.reach>0);
+// How far the water swells, up and down (SEA_LEVEL_GLSL).
+export const SWELL=.085;
 
 const linear=hex=>{const c=new T.Color(hex);return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`;};
-export function createSeaMaterial({uniforms,shared}){
+export function createSeaMaterial({uniforms,shared},line){
  const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false});material.userData.keepsLight=true;
  material.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,uniforms);
-  shader.vertexShader=`attribute float stone;varying float vStone;${shared}\n${shader.vertexShader}`
-   .replace('#include <begin_vertex>','#include <begin_vertex>\nvForest=position;vStone=stone;transformed.y=waterLevel(position.xz);vForest.y=transformed.y;')
+  Object.assign(shader.uniforms,uniforms,{uWaterline:{value:line.map}});
+  shader.vertexShader=`${shared}\n${shader.vertexShader}`
+   .replace('#include <begin_vertex>','#include <begin_vertex>\nvForest=position;transformed.y=waterLevel(position.xz);vForest.y=transformed.y;')
    // The horizon lies beyond the far plane: keep it just inside.
    .replace('#include <project_vertex>','#include <project_vertex>\ngl_Position.z=min(gl_Position.z,gl_Position.w*.99999);');
-  shader.fragmentShader=`uniform vec3 cameraLocal,uFloating;uniform vec4 uRipples[${RIPPLES}];varying float vStone;${shared}${noise}
+  shader.fragmentShader=`uniform vec3 cameraLocal,uFloating;uniform vec4 uRipples[${RIPPLES}];${shared}${noise}${line.glsl}${rockFoam}
   float fbm(vec2 p){return wave(p)*.55+wave(p*2.1+4.7)*.3+wave(p*4.3-2.9)*.15;}
   ${shader.fragmentShader}`
    .replace('#include <color_fragment>',`
@@ -71,7 +69,7 @@ export function createSeaMaterial({uniforms,shared}){
    vec3 nightBody=mix(${linear('#1d4558')},${linear('#10264a')},max(deep,abyss)),nightSky=mix(${linear('#3d5285')},${linear('#16244f')},smoothstep(.0,.45,mirror.y));
    body=mix(nightBody,body,day);sky=mix(nightSky,sky,day);
    float clear=mix(.16,.9,smoothstep(.05,1.7,depth));
-   vec3 colour=mix(body,sky,clamp(fresnel*.7,0.,.6));float alpha=mix(clear,1.,clamp(fresnel,0.,.85));alpha=max(alpha,smoothstep(18.,40.,away));
+   vec3 colour=mix(body,sky,clamp(fresnel*.7,0.,.6));float alpha=mix(clear,1.,clamp(fresnel,0.,.85));alpha=max(max(alpha,smoothstep(18.,40.,away)),1.-known);
    // Crests: far out, short strokes of white that come and go; near the shore,
    // long rounded lines that roll in over the shallows and break into lace.
    float lace=wave(p*3.4+vec2(t*.13,-t*.1)),torn=wave(p*7.+3.);
@@ -83,8 +81,8 @@ export function createSeaMaterial({uniforms,shared}){
    // The edge on the sand: a bright line, and a net of foam left behind it.
    float edge=smoothstep(.085+.03*torn,.03,depth)*smoothstep(-.02,.012,depth);
    float net=smoothstep(.36,.5,abs(fract(lace*2.6+torn*.7)-.5)+.12)*smoothstep(.34,.08,depth)*.42;
-   float collar=(1.-smoothstep(.0,.07,abs(vStone-.07-.06*torn+.03*sin(t*1.4+p.x*3.))-.03))*step(.28,torn)*step(vStone,1.);
-   float foam=clamp(max(max(crest,roll*.92),max(max(edge*.9,net),max(collar*.8,line*.55))),0.,1.);
+   float collar=rockFoam(rockEdge(p,(vForest.y-(${(SEA-SWELL).toFixed(3)}))/${(SWELL*2).toFixed(3)}),p,t,torn,lace);
+   float foam=clamp(max(max(crest,roll*.92),max(max(edge*.9,net),max(collar*.9,line*.55))),0.,1.);
    vec3 white=mix(${linear('#5f77a8')},${linear('#fbfaf2')},day)*mix(.8,1.,sun);
    colour=mix(colour,white,foam);alpha=max(alpha,foam*.95);
    // Glints: the sun's by day, scattered; by night a path under the moon.
@@ -99,7 +97,7 @@ export function createSeaMaterial({uniforms,shared}){
    // `exteriorBrightness` is the scenario's own (createExteriorFade).
    .replace('#include <fog_fragment>',`gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(${srgb(HAZE.night)},${srgb(HAZE.day)},day)*exteriorBrightness,smoothstep(70.,900.,away)*.94);`);
  };
- material.customProgramCacheKey=()=>'seaside-sea-v1';return material;
+ material.customProgramCacheKey=()=>'seaside-sea-v2';return material;
 }
 // Colours as they reach the screen: the haze is mixed in after everything else.
 const srgb=hex=>`vec3(${[1,3,5].map(i=>(parseInt(hex.slice(i,i+2),16)/255).toFixed(4)).join(',')})`;

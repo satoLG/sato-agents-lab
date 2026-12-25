@@ -417,6 +417,12 @@ def ground_mesh(layout):
     x, z = np.meshgrid(xs, zs)
     i = np.arange(h.size).reshape(h.shape)
     quads = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
+    # The tunnel is open, as in the page's own ground.
+    t = layout["tunnel"]
+    c, n = math.cos(t["yaw"]), math.sin(t["yaw"])
+    mx, mz = (x[:-1, :-1] + x[1:, 1:]) / 2 - t["x"], (z[:-1, :-1] + z[1:, 1:]) / 2 - t["z"]
+    across, into = np.abs(mx * c - mz * n), mx * n + mz * c
+    quads = quads[~((across < t["half"] + 0.2) & (into > 0.05) & (into < 1.6)).ravel()]
     me = bpy.data.meshes.new("ground")
     me.from_pydata(np.stack([x, -z, h], -1).reshape(-1, 3).tolist(), [], quads.tolist())
     me.polygons.foreach_set("use_smooth", np.ones(len(quads), bool))
@@ -616,6 +622,7 @@ def bake_ground(layout, objects):
 
 # ---- looking at it --------------------------------------------------------------------
 VIEWS = {
+    "tunnel": ((-1.6, -0.9, 51.5), (-2.6, -0.6, 61.0), 50),
     "front": ((0.22, 1.63, 3.5), (0, 1.335, 0), 43), "kitchen": ((-0.6, 1.7, 1.9), (-3.6, 0.95, -2.4), 58), "living": ((-1.6, 1.8, -1.6), (3.9, 0.7, 2.2), 62), "desk": ((1.6, 1.75, 0.3), (3.4, 1.15, -2.9), 55),
     "bed": ((0.4, 1.9, 1.2), (-3.6, 0.6, 5.0), 60), "outside": ((9.5, 1.6, 17.0), (1.2, 2.0, 4), 46), "garage": ((11.4, 1.8, 11.6), (6.6, 1.1, 3.4), 45), "deck": ((-13.4, 2.4, 6.4), (-4.4, 1.2, 0.6), 50),
     "cove": ((-9.0, -2.6, -10.8), (-14.0, -6.2, -19.0), 60), "top": ((-26, 16, -26), (0, -2, 2), 40), "car": ((10.4, 1.3, 7.6), (7.9, 0.5, 4.3), 42), "boat": ((-14.6, -4.4, -15.6), (-17.6, -5.8, -18.3), 45),
