@@ -53,7 +53,7 @@ export function createSpawn({rig,chute,cloak,looseArms,looseFeet=[],home,onCue})
  const armTracks=[-1,1].map(side=>({side,release:side<0?1.92:2.12,track:bounceTrack({y0:MOUTH-.05,v0:1.2,floor:.07,e:.36,stop:.5}),
   out:side*(.5+(side>0?.03:0)),forward:side<0?.1:.16,spin:side*13,final:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(side*.42,0,1).normalize())}));
  // The two feet come last and land on their soles, side by side in front.
- const footTracks=[-1,1].map(side=>({side,release:side<0?2.36:2.52,track:bounceTrack({y0:MOUTH-.05,v0:1.2,floor:.062,e:.34,stop:.5}),out:side*.3,forward:.52+side*.04,turn:side*.5}));
+ const footTracks=[-1,1].map(side=>({side,release:side<0?2.36:2.52,track:bounceTrack({y0:MOUTH-.05,v0:1.2,floor:.062,e:.34,stop:.5}),out:side*.27,forward:.42+side*.03,turn:side*.5}));
  // CLOAK_RELEASE lets it go high up the tube, so it is out of the mouth
  // around CLOAK_DROP.
  // CLOAK_OUT is about when it leaves the mouth. TURN is how far round the

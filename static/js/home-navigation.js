@@ -167,7 +167,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    boom=room<boom?room:boom+(room-boom)*(1-Math.exp(-dt*3.5));
    aim.set(target.x+Math.sin(viewYaw)*boom*Math.cos(lift),target.y+Math.sin(lift)*boom,target.z+Math.cos(viewYaw)*boom*Math.cos(lift));
    // Over uneven ground (the forest) the camera keeps clear of the slope.
-   const ground=(environment.groundHeight?.(aim.x,aim.z)||0)+.35;if(aim.y<ground)aim.y=ground;
+   const low=(environment.groundHeight?.(aim.x,aim.z)||0)+.35;if(aim.y<low)aim.y=low;
    camera.position.copy(aim);camera.lookAt(target);camera.updateMatrixWorld(true);
    container.dataset.moving=String(magnitude>.02&&speed>.01);
   }else if(returning){

@@ -71,7 +71,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  if(cloak){cloak.group.visible=false;dressForCloak(rig);}
  // During the entrance the arms fall out of the tube as loose parts.
  const looseArms=rig.arms.map(arm=>{const mesh=new T.Mesh(arm.mesh.geometry,arm.mesh.material);mesh.name='loose-arm';mesh.morphTargetInfluences[0]=0;mesh.visible=false;world.add(mesh);return mesh;});
- const looseFeet=rig.feet.map(({mesh:foot})=>{const loose=foot.clone();loose.name='loose-foot';loose.visible=false;loose.userData.ball=.13;world.add(loose);return loose;});
+ const looseFeet=rig.feet.map(({mesh:foot})=>{const loose=foot.clone();loose.name='loose-foot';loose.visible=false;loose.userData.ball=.2;world.add(loose);return loose;});
  // What it does while it is played: its body's answer and what it stirs up.
  const mover=createBody(rig),fx=createRobotFx(world);
  const reduced=reducedMotion,sets=new Map(),pendingSets=new Map();
