@@ -101,12 +101,14 @@ export function createMotor(){
    }
    if(ground.allowed(s.x+ax,s.z,y,air))s.x+=ax;
    if(ground.allowed(s.x,s.z+az,y,air))s.z+=az;
-   if((ax||az)&&s.x===x0&&s.z===z0){const way=ground.around?.(x0,z0,ax,az,y,air);if(way){s.x=way.x;s.z=way.z;}}
+   let slid=false;if(hypot(s.x-x0,s.z-z0)<.3*hypot(ax,az)){const way=ground.around?.(x0,z0,ax,az,y,air);if(way){s.x=way.x;s.z=way.z;slid=true;}}
    // Stopped by a wall, it loses the speed it had into it.
    const mx=(s.x-x0)/dt,mz=(s.z-z0)/dt;
    if(abs(mx-s.vx)>.01||abs(mz-s.vz)>.01){
     if(s.dash>0&&hypot(mx,mz)<MOVE.dash*.3){s.dash=0;tell('bump');}
-    s.vx=mx+(s.vx-mx)*.15;s.vz=mz+(s.vz-mz)*.15;
+    // Going round something it keeps a brisk pace instead.
+    const pace=hypot(mx,mz),brisk=slid&&pace>1e-3?max(1,min(MOVE.walk,hypot(s.vx,s.vz)+1)/pace):0;
+    if(brisk){s.vx=mx*brisk;s.vz=mz*brisk;}else{s.vx=mx+(s.vx-mx)*.15;s.vz=mz+(s.vz-mz)*.15;}
    }
   }
 

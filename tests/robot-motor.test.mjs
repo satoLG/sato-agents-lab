@@ -78,3 +78,9 @@ test('it can stand on what has a top, slips off its edge and stays under a ceili
 test('the motor floats at the depth the scenarios float at',()=>{
  assert.ok(Math.abs(FLOAT.from-DEEP[0]*SCENE_SCALE)<1e-9&&Math.abs(FLOAT.to-DEEP[1]*SCENE_SCALE)<1e-9);
 });
+
+test('nobody gets stuck behind a trunk, however straight they walk at it',()=>{
+ for(const off of [0,.01,-.01,.2,-.3])for(const radius of [.2,.35,.6]){
+  const motor=createMotor();motor.state.x=off;motor.state.z=-4;run(motor,field({},{obstacles:[{x:0,z:0,radius}]}),2.4,{z:1});assert.ok(motor.state.z>3,`stuck at ${motor.state.z} (${off}, ${radius})`);
+ }
+});
