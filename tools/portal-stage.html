@@ -20,12 +20,14 @@ svg{width:22px;height:22px;stroke:#222;fill:none;stroke-width:2;stroke-linecap:r
 </head>
 <body>
 <!-- Dev only: the real home scene (home-scene.js) on its own, to watch the
-     robot gather its power and strike the rift open without the Flask app (it
+     robot gather its power and strike the rift open, or to play it (the first
+     button, once a scenario is up), without the Flask app (it
      also runs from a static copy of the repository, as the imports are
      relative). Not linked from the site. The buttons pick a scenario; the
      last one plays everything four times slower. -->
 <div id="home" data-scenario="black"><div id="home-scene"></div><div id="home-joystick" hidden><span></span></div><div id="home-moves"> <button class="icon-button glass" type="button" tabindex="-1" data-move="dash" aria-label="Dash" title="Dash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 17 5-5-5-5M13 17l5-5-5-5"/></svg></button> <button class="icon-button glass" type="button" tabindex="-1" data-move="hit" aria-label="Atacar" title="Atacar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.2V7.8a1.6 1.6 0 0 1 3.2 0M10.2 10V6.6a1.6 1.6 0 0 1 3.2 0V10M13.4 7.4a1.6 1.6 0 0 1 3.2 0V10M16.6 8.8a1.5 1.5 0 0 1 3 0V13a6.5 6.5 0 0 1-6.5 6.5h-1A6 6 0 0 1 6 13.5V12a2 2 0 0 1 2-2h4.5a1.6 1.6 0 0 1 0 3.2H10"/></svg></button> <button class="icon-button glass" type="button" tabindex="-1" data-move="jump" aria-label="Pular" title="Pular"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M6 20h12"/></svg></button> </div></div>
 <nav>
+ <button id="play" aria-label="Jogar" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m8 5 12 7-12 7Z"/></svg></button>
  <button data-kind="black" aria-label="Sem cenário"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
  <button data-kind="room" aria-label="Casa"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8H4z"/><path d="M10 19v-5h4v5"/></svg></button>
  <button data-kind="lab" aria-label="Laboratório"><svg viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></svg></button>
@@ -42,8 +44,9 @@ document.getElementById('slow').onclick=event=>{const now=performance.now();virt
 const {createCompanionScene}=await import('../static/js/home-scene.js');
 const {createCompanionAudio}=await import('../static/js/home-audio.js');
 const audio=createCompanionAudio();
-const scene=await createCompanionScene(document.getElementById('home-scene'),{onHear:audio.hear,onMove:audio.move,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch})});window.__portalAudio=audio;
+const scene=await createCompanionScene(document.getElementById('home-scene'),{onExplore:on=>document.getElementById('play').setAttribute('aria-pressed',String(on)),onHear:audio.hear,onMove:audio.move,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch})});window.__portalAudio=audio;
 window.__portalStage=scene;await scene.arrive();
+document.getElementById('play').onclick=event=>{event.currentTarget.blur();scene.setExploring(!scene.exploring);};
 for(const button of document.querySelectorAll('[data-kind]'))button.onclick=()=>{audio.setScenario(button.dataset.kind);audio.cue();scene.setScenario(button.dataset.kind).catch(console.error);};
 </script>
 </body>

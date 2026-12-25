@@ -126,8 +126,11 @@ três volumes: geral, efeitos (cliques, digitação, voz do robô e o que aconte
 
 Nos cenários Laboratório e Floresta, o botão Play entre Enviar e Configurações
 assume o controle do robô e vira Stop. No desktop, WASD/setas movem em relação à
-câmera; arrastar o fundo gira a visão; Esc sai. No celular, o primeiro contato
-à esquerda revela um único analógico no local do dedo, ocultado ao soltar. O
+câmera (segurar passa do passo à corrida), Espaço pula e pula de novo no ar, Shift ou K dá o dash, J, F ou um
+clique ataca; arrastar o fundo gira a visão; Esc sai. No celular, o primeiro contato
+à esquerda revela um único analógico no local do dedo, ocultado ao soltar: o quanto ele é puxado vai do passo à corrida. Três botões à
+direita (`#home-moves`) pulam, dão o dash e atacam. Como o movimento funciona está na
+[ADR 0038](adr/0038-robo-com-pes-e-motor-de-movimento.md). O
 restante do fundo gira a câmera, inclusive com dois dedos simultâneos. Paredes,
 equipamentos, margem do rio e arbustos bloqueiam o robô e encurtam a câmera.
 Ao sair, o robô permanece onde parou e a câmera escolhe uma vista frontal livre,

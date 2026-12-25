@@ -24,7 +24,9 @@ async function setup(page,scenario='lab'){
  await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await pickScenario(page,scenario);
 }
 const sample=page=>page.evaluate(()=>window.__homeSample);
-async function hold(page,key,ms){await page.keyboard.down(key);await page.waitForTimeout(ms);await page.keyboard.up(key);}
+// It brakes when the key goes up, so its place is read once it stands still.
+async function rest(page){await page.evaluate(()=>{window.__restAt=null;});await page.waitForFunction(()=>{const [x,,z]=window.__homeSample.position,before=window.__restAt;window.__restAt=[x,z];return !!before&&Math.hypot(x-before[0],z-before[1])<.001;},null,{polling:250,timeout:15000});}
+async function hold(page,key,ms){await page.keyboard.down(key);await page.waitForTimeout(ms);await page.keyboard.up(key);await rest(page);}
 async function drag(page,x,y,dx,dy){await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:4});await page.mouse.up();}
 async function scenario(page,name,kind){await page.getByRole('button',{name:'Configurações',exact:true}).click();await page.getByRole('radio',{name,exact:true}).check();await expect(page.locator('#home')).toHaveAttribute('data-scenario',kind);
  // Changing a scenario closes the panel immediately in either motion mode.
@@ -44,6 +46,17 @@ test('play, movement, orbit, wall collision and a front view at the stopped loca
  const dx=stopped.camera[0]-stopped.position[0],dz=stopped.camera[2]-stopped.position[2];expect((Math.sin(stopped.heading)*dx+Math.cos(stopped.heading)*dz)/Math.hypot(dx,dz)).toBeGreaterThan(.95);expect(await page.evaluate(()=>__homeQA.occluded())).toBe(false);
  expect(Math.abs(stopped.camera[0])).toBeLessThan(17.6);expect(Math.abs(stopped.camera[2])).toBeLessThan(19.6);
  expect(Math.abs(stopped.center[0])).toBeLessThan(.5);expect(Math.abs(stopped.center[1])).toBeLessThan(.85);expect(errors).toEqual([]);
+});
+
+test('the robot jumps, jumps again in the air and dashes on the keyboard',async({page})=>{
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page);await expect(page.locator('#home-moves')).toBeHidden();
+ await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.waitForTimeout(300);
+ await page.evaluate(()=>{window.__top=0;const tick=()=>{window.__top=Math.max(window.__top,window.__homeSample.position[1]);requestAnimationFrame(tick);};tick();});
+ await page.keyboard.down(' ');await expect.poll(()=>page.evaluate(()=>window.__top),{intervals:[50]}).toBeGreaterThan(1.2);await page.keyboard.up(' ');
+ await page.keyboard.press(' ');await expect.poll(()=>page.evaluate(()=>window.__top),{intervals:[50]}).toBeGreaterThan(2.4);
+ await expect.poll(async()=>(await sample(page)).position[1],{timeout:15000}).toBeLessThan(.1);await rest(page);
+ const before=await sample(page);await page.keyboard.press('Shift');await page.waitForTimeout(300);await rest(page);const after=await sample(page);
+ expect(Math.hypot(after.position[0]-before.position[0],after.position[2]-before.position[2])).toBeGreaterThan(2);expect(errors).toEqual([]);
 });
 
 test('front view stays visible beside walls and laboratory equipment',async({page},info)=>{
@@ -141,8 +154,12 @@ test('mobile reveals one floating stick only during movement and supports simult
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(0,80,465),point(1,300,420)]});await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(0,80,465),point(1,230,455)]});
   await page.waitForTimeout(1200);const moved=await sample(page);expect(Math.hypot(moved.position[0]-before.position[0],moved.position[2]-before.position[2])).toBeGreaterThan(.7);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await expect(page.locator('#home-joystick')).toBeHidden();
-  const atRelease=(await sample(page)).position;await page.waitForTimeout(350);expect((await sample(page)).position[0]).toBeCloseTo(atRelease[0],2);
-  await page.getByRole('button',{name:'Parar exploração',exact:true}).tap();await page.waitForTimeout(1700);
+  await rest(page);const atRelease=(await sample(page)).position;await page.waitForTimeout(350);expect((await sample(page)).position[0]).toBeCloseTo(atRelease[0],2);
+  // The robot's moves have their own buttons there: up, across and a blow.
+  for(const name of ['Pular','Dash','Atacar'])await expect(page.getByRole('button',{name,exact:true})).toBeVisible();
+  const ground=(await sample(page)).position[1];await page.getByRole('button',{name:'Pular',exact:true}).tap();
+  await expect.poll(async()=>(await sample(page)).position[1]-ground,{intervals:[60]}).toBeGreaterThan(.25);await expect.poll(async()=>(await sample(page)).position[1]-ground,{timeout:15000}).toBeLessThan(.1);
+  await page.getByRole('button',{name:'Parar exploração',exact:true}).tap();await expect(page.locator('#home-moves')).toBeHidden();await page.waitForTimeout(1700);
   await scenario(page,'Padrão','black');
   const drawings=()=>page.evaluate(()=>window.__wallpaperQA.drawings());expect((await drawings()).filter(d=>d.moved).length).toBe(0);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(0,70,220)]});

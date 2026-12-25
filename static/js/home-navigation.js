@@ -161,6 +161,9 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    if(room<2.6){tilt=Math.min(1.05,viewPitch+(2.6-room)*.28);room=reach(viewYaw,tilt);}
    lift+=(tilt-lift)*(1-Math.exp(-dt*6));
    room=reach(viewYaw,lift);
+   // Squeezed against a wall, it swings gently to the side with more room,
+   // unless the visitor has just turned it.
+   if(room<2.5&&clock-looked>.6){const left=reach(viewYaw+.4,lift),right=reach(viewYaw-.4,lift);if(Math.max(left,right)>room+.05)yaw+=(left>right?1:-1)*(1-room/2.5)*3*dt;}
    // Pulled in at once (never through a wall), let out gently. What stands in
    // the open (a house seen from its garden) comes in between smoothly.
    if(area.block){aim.set(target.x+Math.sin(viewYaw)*room*Math.cos(lift),target.y+Math.sin(lift)*room,target.z+Math.cos(viewYaw)*room*Math.cos(lift));const clear=Math.max(1.2,room*area.block(target,aim));if(clear<room){room=clear<boom?boom+(clear-boom)*(1-Math.exp(-dt*9)):clear;}}
