@@ -1,12 +1,18 @@
 import * as T from '../vendor/three.module.min.js';
-import {createMotor,groundOf} from './robot-motor.js';
+import {createMotor,gapTo,groundOf} from './robot-motor.js';
 
 // A step straight into something round goes around it instead of stopping.
 export function slideAround(x,z,dx,dz,area,radius=.65){
- let nx=x+dx,nz=z+dz;const step=Math.hypot(dx,dz);if(step<1e-6)return null;
- for(const o of area.obstacles){
+ let nx=x+dx,nz=z+dz,thin=null;const step=Math.hypot(dx,dz);if(step<1e-6)return null;
+ for(const o of area.around?.(x,z)||area.obstacles){
   if(!o.radius)continue;const reach=o.radius+radius+1e-3,d=Math.hypot(nx-o.x,nz-o.z);
-  if(d>=reach||d<1e-6)continue;nx=o.x+(nx-o.x)/d*reach;nz=o.z+(nz-o.z)/d*reach;
+  if(d>=reach||d<1e-6)continue;if(o.radius<.8)thin=o;nx=o.x+(nx-o.x)/d*reach;nz=o.z+(nz-o.z)/d*reach;
+ }
+ // Right at the middle of a trunk or a post there is no side to prefer: take one.
+ if(thin&&(nx-x)*dx+(nz-z)*dz<step*step*.3){
+  const ox=x-thin.x,oz=z-thin.z,far=Math.hypot(ox,oz)||1,side=ox*dz-oz*dx<0?-1:1,turn=side*step*.6/far,reach=Math.max(far,thin.radius+radius+1e-3)/far;
+  nx=thin.x+(ox*Math.cos(turn)-oz*Math.sin(turn))*reach;nz=thin.z+(ox*Math.sin(turn)+oz*Math.cos(turn))*reach;
+  return allowedPosition(nx,nz,area,radius)?{x:nx,z:nz}:null;
  }
  const moved=Math.hypot(nx-x,nz-z);if(moved>step*1.5||(nx-x)*dx+(nz-z)*dz<=0)return null;
  return allowedPosition(nx,nz,area,radius)?{x:nx,z:nz}:null;
@@ -17,11 +23,8 @@ export function allowedPosition(x,z,area,radius=.65){
  if(!area||x<area.minX+radius||x>area.maxX-radius||z<area.minZ+radius||z>area.maxZ-radius)return false;
  // A winding place (the forest's trail) says itself what is open ground.
  if(area.inside&&!area.inside(x,z,radius))return false;
- return !area.obstacles.some(o=>{
-  if(o.radius)return Math.hypot(x-o.x,z-o.z)<o.radius+radius;
-  const dx=Math.max(o.minX-x,0,x-o.maxX),dz=Math.max(o.minZ-z,0,z-o.maxZ);
-  return dx*dx+dz*dz<radius*radius;
- });
+ for(const o of area.around?.(x,z)||area.obstacles)if(gapTo(o,x,z)<radius)return false;
+ return true;
 }
 
 // The camera may pass over low obstacles (a stump, a console) that the robot

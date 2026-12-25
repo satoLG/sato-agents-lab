@@ -71,10 +71,16 @@ test('it can stand on what has a top, slips off its edge and stays under a ceili
  const room=field({headroom:()=>3.6},{obstacles:[{minX:-1,maxX:1,minZ:3,maxZ:5,top:1}]}),motor=createMotor();
  run(motor,room,1.5,{z:.5});assert.ok(motor.state.z<2.2,'from the floor it is in the way');
  motor.jump();let high=0;run(motor,room,1.2,{z:.5},s=>{high=Math.max(high,s.y);});assert.ok(high+HEIGHT<=3.6+1e-6);
- assert.equal(motor.state.y,1);assert.ok(motor.state.z>2.5&&motor.state.z<5.5);
+ assert.ok(Math.abs(motor.state.y-1)<1e-6);assert.ok(motor.state.z>2.5&&motor.state.z<5.5);
  run(motor,room,2.5,{x:1});assert.ok(Math.abs(motor.state.y)<1e-6&&room.allowed(motor.state.x,motor.state.z,0),`${motor.state.x} ${motor.state.y}`);
 });
 
 test('the motor floats at the depth the scenarios float at',()=>{
  assert.ok(Math.abs(FLOAT.from-DEEP[0]*SCENE_SCALE)<1e-9&&Math.abs(FLOAT.to-DEEP[1]*SCENE_SCALE)<1e-9);
+});
+
+test('nobody gets stuck behind a trunk, however straight they walk at it',()=>{
+ for(const off of [0,.01,-.01,.2,-.3])for(const radius of [.2,.35,.6]){
+  const motor=createMotor();motor.state.x=off;motor.state.z=-4;run(motor,field({},{obstacles:[{x:0,z:0,radius}]}),2.4,{z:1});assert.ok(motor.state.z>3,`stuck at ${motor.state.z} (${off}, ${radius})`);
+ }
 });

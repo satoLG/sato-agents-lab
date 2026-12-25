@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import {rockFoam} from './waterline.js';
 import {CREEK,POOL,FALLS,creekAt,creekLevel,creekRapid,groundHeight,shoreDistance,randomFrom} from './forest-layout.js';
 
 // The creek: a clear, moving sheet over a bed the ground's own shader draws
@@ -6,23 +7,21 @@ import {CREEK,POOL,FALLS,creekAt,creekLevel,creekRapid,groundHeight,shoreDistanc
 // the scene and no framebuffer copy. Half real (it mirrors more at a glancing
 // angle, tints with depth and glints in the sun), half drawn (crisp foam
 // around the stones, along the banks and down the rapids).
-export function creekGeometry(rocks,{rows=400,across=12}={}){
- const positions=[],depths=[],shores=[],flows=[],indices=[],cells=new Map();
- for(const rock of rocks){const key=Math.round(rock.z);for(const k of [key-1,key,key+1]){if(!cells.has(k))cells.set(k,[]);cells.get(k).push(rock);}}
+export function creekGeometry({rows=400,across=12}={}){
+ const positions=[],depths=[],shores=[],flows=[],indices=[];
  let along=0,last=null;
  for(let i=0;i<=rows;i++){
   const z=CREEK.start+(CREEK.end+.02-CREEK.start)*i/rows,{center,width,level}=creekAt(z),near=creekAt(Math.min(CREEK.start,z+.1)),wide=Math.max(.05,width)*1.12+.12;
   const s=(center-near.center)/.1;if(last)along+=Math.hypot(center-last.center,z-last.z);last={center,z};
   for(let j=0;j<=across;j++){
    const v=j/across*2-1,x=center+v*wide,shore=shoreDistance(x,z);
-   let stone=9;for(const rock of cells.get(Math.round(z))||[])stone=Math.min(stone,Math.hypot(x-rock.x,(z-rock.z)*1.05)-rock.reach);
-   positions.push(x,level,z);depths.push(level-groundHeight(x,z));shores.push(-shore,stone);flows.push(v*wide,along,creekRapid(z)*(z<-33.4?0:1),s);
+   positions.push(x,level,z);depths.push(level-groundHeight(x,z));shores.push(-shore);flows.push(v*wide,along,creekRapid(z)*(z<-33.4?0:1),s);
    if(i&&j){const b=i*(across+1)+j,a=b-across-1;indices.push(a-1,a,b-1,b-1,a,b);}
   }
  }
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('depth',new T.Float32BufferAttribute(depths,1));
- geometry.setAttribute('edges',new T.Float32BufferAttribute(shores,2));geometry.setAttribute('flow',new T.Float32BufferAttribute(flows,4));
+ geometry.setAttribute('edges',new T.Float32BufferAttribute(shores,1));geometry.setAttribute('flow',new T.Float32BufferAttribute(flows,4));
  geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
 }
 
@@ -32,13 +31,13 @@ float hash(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return frac
 float wave(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 `;
 
-export function createCreekMaterial({uniforms,shared}){
+export function createCreekMaterial({uniforms,shared},line){
  const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false,side:T.DoubleSide});
  material.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,uniforms);
-  shader.vertexShader=`attribute float depth;attribute vec2 edges;attribute vec4 flow;varying float vDepth;varying vec2 vEdges;varying vec4 vFlow;${shared}\n${shader.vertexShader}`
-   .replace('#include <begin_vertex>','#include <begin_vertex>\nvForest=position;vDepth=depth;vEdges=edges;vFlow=flow;');
-  shader.fragmentShader=`uniform vec3 cameraLocal,uFloating;uniform vec4 uRipples[${RIPPLES}];varying float vDepth;varying vec2 vEdges;varying vec4 vFlow;${shared}${noise}\n${shader.fragmentShader}`
+  Object.assign(shader.uniforms,uniforms,{uWaterline:{value:line.map}});
+  shader.vertexShader=`attribute float depth,edges;attribute vec4 flow;varying float vDepth,vEdge;varying vec4 vFlow;${shared}\n${shader.vertexShader}`
+   .replace('#include <begin_vertex>','#include <begin_vertex>\nvForest=position;vDepth=depth;vEdge=edges;vFlow=flow;');
+  shader.fragmentShader=`uniform vec3 cameraLocal,uFloating;uniform vec4 uRipples[${RIPPLES}];varying float vDepth,vEdge;varying vec4 vFlow;${shared}${noise}${line.glsl}${rockFoam}\n${shader.fragmentShader}`
    .replace('#include <color_fragment>',`
    vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));float day=1.-uForestNight,sun=mix(.35,forestLight.r,day),sky=mix(.45,1.,forestLight.g);
    float t=uForestTime,rapid=vFlow.z;
@@ -75,21 +74,20 @@ export function createCreekMaterial({uniforms,shared}){
    // Foam: a broken line at the banks, collars on the stones, streaks where
    // the water runs down and a boil where it falls.
    float froth=wave(p*vec2(6.,4.2)),lace=wave(p*vec2(8.,3.6)+3.);
-   float bank=1.-smoothstep(.015,.05,vEdges.x-.05*froth+.01);
-   float collar=1.-smoothstep(.0,.045,abs(vEdges.y-.05-.05*froth+.02*sin(t*2.+vForest.x*9.))-.02);
-   collar*=step(.33,froth);
+   float bank=1.-smoothstep(.015,.05,vEdge-.05*froth+.01);
+   float collar=rockFoam(rockEdge(vForest.xz,0.),vForest.xz,t*1.6,froth,lace);
    float streak=smoothstep(.54,.6,wave(vec2(vFlow.x*3.1+1.3*a,vFlow.y*.7+t*1.7))*.42+wave(vec2(vFlow.x*8.3+.9*b+5.,vFlow.y*1.1+t*2.2))*.32+lace*.3)*smoothstep(.12,.6,rapid);
    // White water up close is lace, not a sheet.
    streak*=.12+.88*smoothstep(.4,.6,froth*.4+wave(vForest.xz*14.+vec2(a*3.,t*2.1))*.6);
    float boil=smoothstep(.46,.6,froth*.5+lace*.35+.86-fall*.4)*pool;
    float ring=smoothstep(.72,.8,sin(fall*4.6-t*3.4+froth*1.6)*.5+.5)*smoothstep(3.4,1.2,fall)*step(.42,lace)*pool;
-   float foam=clamp(max(line*.6,max(max(bank*.5*step(.3,lace+froth*.5),collar*.7),max(streak*.9,max(boil,ring*.6)))),0.,1.);
+   float foam=clamp(max(line*.6,max(max(bank*.5*step(.3,lace+froth*.5),collar*.8),max(streak*.9,max(boil,ring*.6)))),0.,1.);
    vec3 white=vec3(.86,.95,.93)*(sky*.6+sun*.5);colour*=1.-.38*under;alpha=max(alpha,.35*under);
    diffuseColor=vec4(mix(colour,white,foam)+vec3(1.,.96,.82)*spark*.9,clamp(max(alpha,foam*.94)+spark,0.,1.));
    // The sheet ends where it meets the ground, softly.
    diffuseColor.a*=smoothstep(-.02,.035,vDepth);`);
  };
- material.customProgramCacheKey=()=>'forest-creek-v3';return material;
+ material.customProgramCacheKey=()=>'forest-creek-v4';return material;
 }
 
 // Rings on the water under the robot: the last few places it stirred, kept in

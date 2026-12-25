@@ -156,15 +156,15 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
  const spot='#include <begin_vertex>\nvec4 forestPoint=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nforestPoint=instanceMatrix*forestPoint;\n#endif\nvForest=forestPoint.xyz;';
 
  const ground=wire(new T.MeshLambertMaterial({color:'#ffffff'}),'ground',shader=>{
-  shader.vertexShader=`attribute vec4 soils;varying vec4 vSoils;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`${spot}\nvSoils=soils;`);
+  shader.vertexShader=`attribute vec4 soils;varying vec4 vSoils;${place.paint?'attribute vec2 lane;varying vec2 vLane;':''}${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`${spot}\nvSoils=soils;${place.paint?'vLane=lane;':''}`);
  },shader=>{
   // Only the soils present at a spot are read. Each covers the next where it
   // stands higher, so edges follow the pebbles and leaves, not a blur.
   const add=(weight,name,scale,lift)=>`{float w=${weight};if(w>.004){vec3 uvw=vec3(uv*${scale},${layer[name]});vec2 a=dx*${scale},b=dy*${scale};vec3 r=textureGrad(uRelief,uvw,a,b).xyz;w*=.18+r.z*r.z*${lift};w*=w;sum+=w;colour+=w*textureGrad(uSurface,uvw,a,b).rgb;slope+=w*(r.xy*2.-1.);}}`;
-  shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying vec4 vSoils;${shared}${caustics(place)}${relief}\n${shader.fragmentShader}`
+  shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying vec4 vSoils;${place.paint?'varying vec2 vLane;':''}${shared}${caustics(place)}${relief}\n${shader.fragmentShader}`
    .replace('#include <map_fragment>',`
    float depth=waterLevel(vForest.xz)-vForest.y,hollow=0.;
-   vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));
+   vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));${place.open?'\n   // Past the edges of the map everything lies in the open.\n   {vec2 at=lightAt(vForest.xz),in01=smoothstep(vec2(0.),vec2(.05),at)*smoothstep(vec2(1.),vec2(.95),at);forestLight=mix(vec4(1.),forestLight,in01.x*in01.y);}':''}
    vec2 uv=vForest.xz,slope=vec2(0.),dx=dFdx(uv),dy=dFdy(uv);
    // The bed wavers under the moving water.
    uv+=smoothstep(0.,.3,depth)*.035*vec2(sin(vForest.z*7.+uForestTime*2.1+vForest.x*3.),cos(vForest.x*6.-uForestTime*1.7+vForest.z*4.));
@@ -173,8 +173,13 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    ${add('vSoils.x','earth','.55','1.')}
    ${add('vSoils.y','pebbles','.8','1.5')}
    {float w=vSoils.z;if(w>.004){vec3 r=textureGrad(uRelief,vec3(uv*.9,${layer.moss}),dx*.9,dy*.9).xyz;w*=.35+r.z*r.z*1.3;w*=w;sum+=w;colour+=w*meadow(vForest.xz)*(.84+.32*r.z);slope+=w*(r.xy*2.-1.)*.5;}}
-   ${add('vSoils.w','rock','.5','1.2')}
+   ${place.cliffs?`{float w=vSoils.w;if(w>.004){
+    // Rock faces are looked at from the side, so the stone is laid on them from there.
+    vec3 face=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));face=face*face*face*face;face/=face.x+face.y+face.z;vec3 r=vec3(0.),c=vec3(0.);
+    ${['x|vForest.zy','y|uv','z|vForest.xy'].map(side=>{const [axis,at]=side.split('|');return `if(face.${axis}>.02){vec2 on=${at}*.42,a=dFdx(vForest).${at==='uv'?'xz':at.slice(8)}*.42,b=dFdy(vForest).${at==='uv'?'xz':at.slice(8)}*.42;vec3 uvw=vec3(on,${layer.rock});r+=face.${axis}*textureGrad(uRelief,uvw,a,b).xyz;c+=face.${axis}*textureGrad(uSurface,uvw,a,b).rgb;}`;}).join('\n    ')}
+    w*=.18+r.z*r.z*1.2;w*=w;sum+=w;colour+=w*c*vec3(1.16,1.04,.86);slope+=w*(r.xy*2.-1.)*(.4+.6*face.y);}}`:add('vSoils.w','rock','.5','1.2')}
    diffuseColor.rgb=colour/max(sum,1e-5);slope/=max(sum,1e-5);
+   ${place.paint||''}
    diffuseColor.rgb=underwater(diffuseColor.rgb,depth,forestLight.r);`)
    .replace('#include <normal_fragment_maps>','normal=bend(normal,-vViewPosition,slope*.9,dx,dy);')
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>\n${shade}`);

@@ -60,7 +60,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // point lights in the world, dark when unused, so the number of lights, and
  // with it every shader, stays the same from one scenario to another.
  const practicals=[0,1].map(()=>{const light=new T.PointLight('#ffffff',0,10,2);world.add(light);return light;});
- const camera=new T.PerspectiveCamera(42,1,.2,160*SCENE_SCALE),art=createSceneArt();art.software=software;
+ const camera=new T.PerspectiveCamera(42,1,.2,460*SCENE_SCALE),art=createSceneArt();art.software=software;
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  const rig=createCompanionBot(art,{reduced:()=>reducedMotion.matches,feet:true});rig.root.name='sato-companion';rig.root.rotation.y=.12;rig.root.visible=false;world.add(rig.root);
  const performer=createMimicPerformer(rig);

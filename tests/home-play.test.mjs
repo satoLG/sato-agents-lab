@@ -8,7 +8,7 @@ globalThis.window=page;globalThis.document={...element(),getElementById:id=>id==
 const T=await import('../static/vendor/three.module.min.js');
 const {createHomeNavigation}=await import('../static/js/home-navigation.js');
 const {createCompanionBot,poseCompanion}=await import('../static/js/companion-bot.js');
-const {poseFeet,footStep,stride}=await import('../static/js/companion-feet.js');
+const {HUB,poseFeet,footStep,stride}=await import('../static/js/companion-feet.js');
 const {createBody}=await import('../static/js/robot-body.js');
 const {createSceneArt}=await import('../static/js/scene-art.js');
 const {MOVE}=await import('../static/js/robot-motor.js');
@@ -50,5 +50,8 @@ test('steps meet the ground exactly, and grow with the speed',()=>{
 test('over deep water the feet spin and hold it up; back on land they stop',()=>{
  const deep=(x,z)=>z<-4&&z>-20?1.4:0,game=play({groundHeight:(x,z)=>0,waterDepth:deep});game.navigation.setActive(true);game.key('w');
  let fast=0;game.run(2.2,()=>{fast=Math.max(fast,game.rig.gait.rate);});assert.ok(game.rig.gait.swim>.9&&fast>12);
+ // One propeller: the feet face away from each other across the same middle.
+ let round=0,was=null;game.run(1,()=>{const [a,b]=game.rig.feet.map(f=>f.mesh.position),way=Math.atan2(a.x-b.x,a.z-b.z);assert.ok(Math.hypot(a.x+b.x,a.z+b.z+.04)<.02,`${a.x+b.x}, ${a.z+b.z}`);assert.ok(Math.abs(Math.hypot(a.x-b.x,a.z-b.z)-2*HUB)<.05);if(was!==null)round+=Math.atan2(Math.sin(way-was),Math.cos(way-was));was=way;});
+ assert.ok(round>Math.PI*3,`${round}`);
  game.run(4);game.key('w',false);game.run(2);assert.ok(game.rig.root.position.z<-20);assert.ok(game.rig.gait.rate<.5);
 });

@@ -44,6 +44,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0036](0036-robo-menor-cenarios-em-dobro.md) | O robô com metade do tamanho: os cenários dobram em volta dele | Aceito |
 | [0037](0037-casa-a-beira-mar.md) | Uma casa à beira-mar no lugar do quarto, pintada e com a luz assada, no mundo da floresta | Aceito |
 | [0038](0038-robo-com-pes-e-motor-de-movimento.md) | O robô anda com pés próprios, movido por um motor de aventura 3D | Aceito |
+| [0039](0039-obstaculos-por-altura-e-costa-aberta.md) | O que barra o robô é a altura das coisas, e a costa segue até o horizonte | Aceito |
 
 ## Modelo
 

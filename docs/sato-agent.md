@@ -131,8 +131,9 @@ clique ataca; arrastar o fundo gira a visão; Esc sai. No celular, o primeiro co
 à esquerda revela um único analógico no local do dedo, ocultado ao soltar: o quanto ele é puxado vai do passo à corrida. Três botões à
 direita (`#home-moves`) pulam, dão o dash e atacam. Como o movimento funciona está na
 [ADR 0038](adr/0038-robo-com-pes-e-motor-de-movimento.md). O
-restante do fundo gira a câmera, inclusive com dois dedos simultâneos. Paredes,
-equipamentos, margem do rio e arbustos bloqueiam o robô e encurtam a câmera.
+restante do fundo gira a câmera, inclusive com dois dedos simultâneos. Paredes, troncos e
+equipamentos altos bloqueiam o robô e encurtam a câmera; o que é baixo, como cerca, arbusto e pedra, se passa pulando
+([ADR 0039](adr/0039-obstaculos-por-altura-e-costa-aberta.md)).
 Ao sair, o robô permanece onde parou e a câmera escolhe uma vista frontal livre,
 sem atravessar a sala. Entrar e sair da exploração não corta a imagem: o primeiro quadro
 repete o anterior e posição, direção, campo de visão e enquadramento deslizam

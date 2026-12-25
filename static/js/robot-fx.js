@@ -31,12 +31,12 @@ export function createRobotFx(world){
   vertexShader:'attribute float fade;varying float vFade;varying float vSide;void main(){vFade=fade;vSide=float(gl_VertexID%2)*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:'varying float vFade;varying float vSide;uniform vec3 uColor;void main(){float a=vFade*(.35+.65*smoothstep(.25,.9,abs(vSide)))*.6;gl_FragColor=vec4(uColor*a,a);}'}));streak.name='robot-streak';streak.frustumCulled=false;streak.visible=false;streak.renderOrder=5;group.add(streak);
  const trail=[];
- // The blur of a spinning foot, and the shadow.
- const blade=new T.PlaneGeometry(2,2),blur=[0,1].map(()=>{const mesh=new T.Mesh(blade,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{uAmount:{value:0},uTurn:{value:0}},vertexShader:ringVertex,fragmentShader:`varying vec2 vAt;uniform float uAmount,uTurn;
-void main(){float d=length(vAt),a=atan(vAt.y,vAt.x)-uTurn;float arcs=pow(abs(cos(a)),3.),rim=smoothstep(.8,.93,d)*(1.-smoothstep(.95,1.,d));
- float alpha=uAmount*(smoothstep(.12,.3,d)*(1.-smoothstep(.9,1.,d))*(.16+.5*arcs)+rim*.55);if(alpha<.01)discard;gl_FragColor=vec4(vec3(.95,.985,1.),alpha);
+ // The blur of the feet as they spin, and the shadow.
+ const blade=new T.PlaneGeometry(2,2),blur=(()=>{const mesh=new T.Mesh(blade,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{uAmount:{value:0},uTurn:{value:0}},vertexShader:ringVertex,fragmentShader:`varying vec2 vAt;uniform float uAmount,uTurn;
+void main(){float d=length(vAt),a=atan(vAt.y,vAt.x)-uTurn;float arcs=pow(abs(cos(a+.5*(1.-d))),5.),rim=smoothstep(.8,.93,d)*(1.-smoothstep(.95,1.,d));
+ float alpha=uAmount*(smoothstep(.12,.4,d)*(1.-smoothstep(.93,1.,d))*(.07+.5*arcs)+rim*(.18+.5*arcs));if(alpha<.01)discard;gl_FragColor=vec4(vec3(.95,.985,1.),alpha);
  #include <colorspace_fragment>
-}`}));mesh.name='robot-propeller';mesh.visible=false;mesh.renderOrder=4;group.add(mesh);return mesh;});
+}`}));mesh.name='robot-propeller';mesh.visible=false;mesh.renderOrder=4;group.add(mesh);return mesh;})();
  const soft=new Uint8Array(64*64*4);for(let y=0;y<64;y++)for(let x=0;x<64;x++){const d=Math.hypot(x-31.5,y-31.5)/31.5,a=max(0,1-d),i=(y*64+x)*4;soft[i]=soft[i+1]=soft[i+2]=255;soft[i+3]=255*a*a*(3-2*a);}
  const round=new T.DataTexture(soft,64,64);round.needsUpdate=true;round.magFilter=T.LinearFilter;
  const shadow=new T.Mesh(new T.PlaneGeometry(2,2),basic(DARK,{map:round,opacity:0,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6}));shadow.name='robot-shadow';shadow.visible=false;shadow.renderOrder=2;group.add(shadow);
@@ -73,7 +73,10 @@ void main(){float d=length(vAt),a=atan(vAt.y,vAt.x)-uTurn;float arcs=pow(abs(cos
     for(let i=0;i<TRAIL;i++){const t=trail[min(i,trail.length-1)],k=i>=trail.length?0:1-t.age/.26,wide=.62*(.35+.65*k);path.set([t.x,t.y+wide,t.z,t.x,t.y-wide,t.z],i*6);fade[i*2]=fade[i*2+1]=max(0,k);}
     ribbon.attributes.position.needsUpdate=ribbon.attributes.fade.needsUpdate=true;
    }
-   const rate=rig.gait?.rate||0;blur.forEach((mesh,i)=>{const on=min(1,max(0,rate-9)/12);mesh.visible=on>.01&&rig.root.visible;if(!mesh.visible)return;const foot=rig.feet[i].mesh;foot.getWorldPosition(mesh.position);mesh.position.y+=.085;mesh.rotation.x=-PI/2;mesh.scale.setScalar(.31);mesh.material.uniforms.uAmount.value=on;mesh.material.uniforms.uTurn.value=-(i?1:-1)*(rig.gait.spin*.37%(PI*2));});
+   const gait=rig.gait,on=min(1,max(0,Math.abs(gait?.rate||0)-5)/10)*min(1,gait?.blade||0);blur.visible=on>.01&&rig.root.visible;
+   // Its arcs trail behind the two blades: this disc lies on its back, so its
+   // angles run from the robot's right toward what is behind it.
+   if(blur.visible){v.addVectors(rig.feet[0].mesh.position,rig.feet[1].mesh.position).multiplyScalar(.5);v.y+=.06;blur.position.copy(rig.root.localToWorld(v));blur.rotation.x=-PI/2;blur.scale.setScalar(.6);blur.material.uniforms.uAmount.value=on;blur.material.uniforms.uTurn.value=gait.spin+rig.root.rotation.y-.42;}
    const high=max(0,p.y-floor);shadow.visible=shade>.01&&rig.root.visible;
    if(shadow.visible){shadow.position.set(p.x,floor+.035,p.z);shadow.scale.setScalar(.82+.12*min(4,high));shadow.material.opacity=shade*(.42/(1+high*.28));shadow.quaternion.setFromUnitVectors(up,slope||v.set(0,1,0));}
   },

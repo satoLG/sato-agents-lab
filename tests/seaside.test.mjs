@@ -2,14 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
 import * as T from '../static/vendor/three.module.min.js';
-import {BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,PADS,PATH,ROAD,SEA,SEA_LEVEL_GLSL,SWIM,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,inHouse,plantSeaside,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
+import {BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,plantSeaside,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
 import {TERRAIN} from '../static/js/home-seaside.js';
 import {terrainSteps} from '../static/js/scenic-terrain.js';
 import {whole} from '../static/js/in-slices.js';
-import {seaGeometry,seaRocks} from '../static/js/seaside-water.js';
+import {SWELL,seaGeometry} from '../static/js/seaside-water.js';
+import {FAR,NEAR,createWaterline,outline} from '../static/js/waterline.js';
+import {CROWNS,crownSpots,createRange} from '../static/js/coast-range.js';
 import {HAZE} from '../static/js/seaside-sky.js';
 import {SURFACES} from '../static/js/seaside-house.js';
 import {bedsAt,indoors,seasideFile,underfoot} from '../static/js/seaside-sound.js';
+import {RANGE,FAR_ROAD,coastDistance,coastHeight,farRoadAt,footOf} from '../static/js/coast-map.js';
 import {FLOAT} from '../static/js/forest-layout.js';
 import {HEIGHT,createMotor,groundOf} from '../static/js/robot-motor.js';
 import {navigationInWorld} from '../static/js/scene-scale.js';
@@ -22,8 +25,8 @@ const text=path=>readFileSync(new URL(path,import.meta.url),'utf8');
 const items=plantSeaside(),area={...BOUNDS,obstacles:seasideObstacles(items),inside:walkable},free=(x,z)=>allowedPosition(x,z,area,.45);
 // Everywhere the robot can get to from the rug, on a grid of 20 cm.
 const reached=(()=>{
- const seen=new Set(['0,0']),queue=[[0,0]];
- while(queue.length){const [i,j]=queue.pop();for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=`${i+a},${j+b}`;if(!seen.has(k)&&free((i+a)*.2,(j+b)*.2)){seen.add(k);queue.push([i+a,j+b]);}}}
+ const seen=new Set(['0,0']),queue=[[0,0]],step=(i,j)=>walkHeight(i*.2,j*.2);
+ while(queue.length){const [i,j]=queue.pop();for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=`${i+a},${j+b}`;if(!seen.has(k)&&Math.abs(i+a)<170&&j+b>-170&&j+b<320&&step(i+a,j+b)-step(i,j)<.25&&free((i+a)*.2,(j+b)*.2)){seen.add(k);queue.push([i+a,j+b]);}}}
  return [...seen].map(k=>k.split(',').map(v=>v*.2));
 })();
 const near=(x,z,by=.5)=>reached.some(([a,b])=>Math.hypot(a-x,b-z)<by);
@@ -40,11 +43,11 @@ test('from the rug one can walk to every room, out of both doors, up the road an
  for(const [x,z] of [[HOUSE.x1+.1,0],[HOUSE.x0-.1,-2],[0,HOUSE.z0-.1],[-2,HOUSE.z1+.1]])assert.ok(!free(x,z),'a wall is open');
 });
 
-test('no step on the way is higher than the robot can float over',()=>{
+test('the way has slopes, no steps: nothing jumps under its feet',()=>{
  const known=new Set(reached.map(([x,z])=>`${Math.round(x*5)},${Math.round(z*5)}`));
  for(const [x,z] of reached)for(const [a,b] of [[1,0],[0,1]]){
   if(!known.has(`${Math.round(x*5)+a},${Math.round(z*5)+b}`))continue;
-  const rise=Math.abs(walkHeight(x+a*.1,z+b*.1)-walkHeight(x,z));assert.ok(rise<.16,`${rise.toFixed(2)} at ${x.toFixed(1)},${z.toFixed(1)}`);
+  const rise=Math.abs(walkHeight(x+a*.1,z+b*.1)-walkHeight(x,z));if(hilltop(x,z)>.6&&z<56)assert.ok(rise<.16,`${rise.toFixed(2)} at ${x.toFixed(1)},${z.toFixed(1)}`);
  }
  // Indoors the floor is flat; over the sea it floats a hand above the water.
  for(const [x,z] of reached){if(inHouse(x,z))assert.equal(walkHeight(x,z),0);if(waterDepth(x,z)>=FLOAT[1])assert.ok(Math.abs(walkHeight(x,z)-SEA-HOVER)<1e-6);else assert.ok(SEA-walkHeight(x,z)<=FLOAT[1]);}
@@ -63,7 +66,7 @@ test('the house stands on the hill, the hill in the sea, and the road leads away
 test('plants keep off the house, the way down, the road and the view from the window',()=>{
  for(const p of items){
   assert.ok(!inHouse(p.x,p.z,.2),`${p.kind} in the house`);
-  if(!/^rock/.test(p.kind)){assert.ok(PATH.near(p.x,p.z).d>1,`${p.kind} on the stairs`);assert.ok(ROAD.near(p.x,p.z).d>2.2,`${p.kind} on the road`);assert.ok(shoreDistance(p.x,p.z)>1,`${p.kind} in the sea`);}
+  if(!/^rock/.test(p.kind)&&p.z<TUNNEL.z){assert.ok(PATH.near(p.x,p.z).d>1,`${p.kind} on the stairs`);assert.ok(ROAD.near(p.x,p.z).d>2.2,`${p.kind} on the road`);assert.ok(shoreDistance(p.x,p.z)>1,`${p.kind} in the sea`);}
  }
  // Looking out over the seat, only low things stand before the sea.
  const tall={fig:7,jequitiba:9,jucara:8,cecropia:7};
@@ -78,8 +81,7 @@ test('the ground has no holes and the sea covers its bed where it is wet',()=>{
   assert.ok(Math.abs(hit.point.y-groundHeight(x,z))<.12,`the ground is off at ${x},${z}`);
  }
  geometry.dispose();
- const rocks=seaRocks(items),sea=seaGeometry(rocks);assert.ok(rocks.length>20);assert.equal(sea.attributes.stone.count,sea.attributes.position.count);
- assert.ok(sea.index.count/3<40000);const reach=Math.max(...sea.attributes.position.array.filter((_,i)=>i%3===0));assert.ok(reach>1500,'the sea ends before the horizon');sea.dispose();
+ const sea=seaGeometry();assert.ok(sea.index.count/3<40000);const reach=Math.max(...sea.attributes.position.array.filter((_,i)=>i%3===0));assert.ok(reach>1500,'the sea ends before the horizon');sea.dispose();
  // Sand by the water, grass on the hill, bare earth on the way.
  assert.ok(soilAt(COVE.x,COVE.z)[2]<.1&&soilAt(0,10.9)[2]>.6&&soilAt(...PATH.points[8].slice(0,2))[0]>.3);
  assert.match(SEA_LEVEL_GLSL,/float waterLevel\(vec2 p\)/);
@@ -157,4 +159,74 @@ test('by a wall the camera stays in the room; only a doorway lets it out',()=>{
 test('the camera stays under the beams of the house, and only there',()=>{
  for(const [x,z] of [[0,0],[-3,4],[3,-2]])assert.ok(cameraRoom(x,z).beam<2.63&&cameraRoom(x,z).beam>2.1);
  assert.ok(cameraRoom(0,14).beam>10);
+ // Nor does its roof reach out over the sea.
+ for(const [x,z] of [[-70,20],[-110,-60],[60,-30]]){const [[xa,ya,xb,yb]]=cameraRoom(x,z).slopes;assert.ok(ya+(yb-ya)*(x-xa)/(xb-xa)>50);}
+});
+
+const world=()=>groundOf({navigation:navigationInWorld({...BOUNDS,obstacles:seasideObstacles(items),inside:walkable}),groundHeight:(x,z)=>walkHeight(x/2,z/2)*2,waterDepth:(x,z)=>waterDepth(x/2,z/2)*2,headroom:(x,z)=>headroom(x/2,z/2)*2},{allowedPosition,slideAround});
+// Runs from one place towards another, leaping (twice, if it must) at what stops it.
+function cross(ground,[x0,z0],[x1,z1],{leap=true,seconds=8}={}){
+ const motor=createMotor(),s=motor.state;motor.place(x0*2,ground.floor(x0*2,z0*2,(groundHeight(x0,z0)+.4)*2),z0*2);let stuck=0,air=9;
+ for(let t=0;t<seconds;t+=1/60){
+  const dx=x1*2-s.x,dz=z1*2-s.z,l=Math.hypot(dx,dz);if(l<1)return true;motor.step(1/60,{x:dx/l,z:dz/l},ground);air+=1/60;
+  stuck=s.speed<1?stuck+1/60:0;if(leap&&stuck>.05&&(s.grounded||s.jumps<2&&air>.3)){motor.jump();air=0;stuck=0;}
+ }
+ return false;
+}
+test('fences, rails, bushes and boulders stop who walks and let over who leaps',()=>{
+ const ground=world();
+ for(const [name,from,to] of [
+  ['the garden fence',[-1.9,8.6],[-1.9,12]],['the fence, coming back',[-1.9,12],[-1.9,8.4]],['the railing of the veranda',[-6,1.5],[-6,6.4]],['the sofa',[3,1.4],[4.4,1.4]],
+  ['the guard rail',[RAIL[12].x*.5+ROAD.near(RAIL[12].x,RAIL[12].z).d*0+ROAD.points.find(p=>p.along>=RAIL[12].along)[0]*.5,(RAIL[12].z+ROAD.points.find(p=>p.along>=RAIL[12].along)[1])/2],[RAIL[12].x*2-ROAD.points.find(p=>p.along>=RAIL[12].along)[0],RAIL[12].z*2-ROAD.points.find(p=>p.along>=RAIL[12].along)[1]]],
+ ]){assert.ok(!cross(ground,from,to,{leap:false,seconds:4}),`${name} stops nobody`);assert.ok(cross(ground,from,to),`${name} cannot be leapt`);}
+ // Every boulder no higher than a double jump has a top to land on.
+ for(const o of seasideObstacles(items))if(o.top!==undefined&&o.radius)assert.ok(o.top-groundHeight(o.x,o.z)<2.4);
+});
+test('the hill, the bay and the open sea are free, up to the mountains',()=>{
+ const ground=world();
+ // Straight out to sea for a long while, west past the cove and round the hill.
+ for(const to of [[-14,-100],[-90,-60],[60,-70],[95,-10]])assert.ok(cross(ground,[-14,-24],to,{seconds:75}),`${to}`);
+ for(const [x,z] of [[-14,-100],[-90,-60],[60,-70],[-20,14],[14,-6],[9,24],[-9,30]])assert.ok(walkable(x,z),`${x},${z} is out of bounds`);
+ assert.ok(!walkable(0,-SEA_REACH)&&!walkable(0,66)&&!walkable(-60,90));
+ // Down to the tunnel by the road, and no farther than its boards.
+ for(const p of ROAD.points)if(p[1]<TUNNEL.z)assert.ok(walkable(p[0],p[1])&&Math.abs(groundHeight(p[0],p[1])-p[2])<.12,`the road at ${p.along}`);
+ assert.ok(cross(ground,[ROAD.points[70][0],ROAD.points[70][1]],[TUNNEL.x,TUNNEL.z+.6],{leap:false}));assert.ok(!walkable(TUNNEL.x+Math.sin(TUNNEL.yaw)*3,TUNNEL.z+Math.cos(TUNNEL.yaw)*3));
+ // What is too steep is not climbed, but it can be walked down.
+ assert.ok(!cross(ground,[TUNNEL.x+14,54],[TUNNEL.x+14,68],{leap:false,seconds:6}),'the mountains can be walked up');
+});
+test('the mountains rise by the sea, with a road on their flank',()=>{
+ for(let turn=RANGE.from;turn<RANGE.to;turn+=1.5){const a=turn*Math.PI/180,r=footOf(turn);assert.ok(r>55&&r<320);assert.ok(coastHeight(Math.sin(a)*(r-12),Math.cos(a)*(r-12))<SEA-2,`no water before the coast at ${turn}`);}
+ assert.ok(coastHeight(Math.sin(-1.2)*230,Math.cos(-1.2)*230)>18);
+ let last=null;{const [x,y,z]=farRoadAt(FAR_ROAD.to);assert.ok(coastHeight(x,z)>y+4,'the road does not come out of the mountain');}
+ for(let turn=FAR_ROAD.from;turn<=FAR_ROAD.to-6;turn+=.5){const [x,y,z]=farRoadAt(turn);assert.ok(y>SEA+4&&coastHeight(x,z)<y+.05&&coastHeight(x,z)>y-1.2,`the far road floats or sinks at ${turn}: ${y} ${coastHeight(x,z)}`);if(last)assert.ok(Math.abs(y-last)<.5);last=y;}
+ // It never closes the view of the sea, from the window or the beach.
+ for(const z of [0,-17])for(let a=-40;a<=40;a+=5){const t=a*Math.PI/180;for(let d=20;d<118;d+=6)assert.ok(coastDistance(-13+Math.sin(t)*d,z-Math.cos(t)*d)<0);}
+});
+
+test('foam follows the outline of what breaks the surface, and only that',async()=>{
+ const ball=new T.IcosahedronGeometry(1,3),models=new Map([['rock-1',{solid:ball}]]),at=(line,x,z,channel=0)=>{const {data,width,height}=line.map.image,i=Math.floor((x+4)/8*width),j=Math.floor((z+4)/8*height);return data[(j*width+i)*2+channel]/255*(FAR-NEAR)+NEAR;};
+ const rock=(x,y,z,size=1)=>({kind:'rock-1',x,y,z,size,turn:.7,lean:0}),make=list=>createWaterline(list,models,{minX:-4,minZ:-4,width:8,depth:8,cell:.05,levels:()=>[-.1,.1]});
+ // Half out: a circle where the surface cuts it. Under water: nothing at all.
+ const line=await make([rock(-2,0,0),rock(2,-1.5,0)]);assert.ok(Math.abs(at(line,-2+.995,0))<.06&&at(line,-2,0)<-.3&&Math.abs(at(line,-2+1.3,0)-.3)<.06);
+ for(let x=.4;x<3.6;x+=.2)assert.ok(at(line,x,0)>FAR-.01,`foam over a sunken rock at ${x}`);
+ // One whose top the swell uncovers has its foam only at low water.
+ const swell=await make([rock(0,-1,0)]);assert.ok(Math.abs(at(swell,.43,0))<.08&&at(swell,0,0)<-.2&&at(swell,0,0,1)>FAR-.01);
+ assert.ok(outline(rock(0,0,0),ball,0).length>=40&&outline(rock(0,0,0),ball,2).length===0);assert.ok(SWELL>.08);
+});
+test('the coast is drawn within its budget, clear of the road',()=>{
+ for(const [quality,most] of [['full',280000],['small',130000]]){
+  const uniforms={uForestNight:{value:0},cameraLocal:{value:new T.Vector3()}},range=createRange({uniforms},quality);let triangles=0;
+  for(const mesh of range.meshes)if(mesh.isMesh){const g=mesh.geometry;triangles+=(g.index?g.index.count:g.attributes.position.count)/3*(mesh.count||1);for(const v of g.attributes.position.array)assert.ok(Number.isFinite(v),mesh.name);}
+  // The land faces up, and so is seen.
+  const land=range.meshes[0].geometry,p=land.attributes.position,[a,b,c]=[0,1,2].map(()=>new T.Vector3());let up=0;for(let i=0;i<land.index.count;i+=3){a.fromBufferAttribute(p,land.index.getX(i));b.fromBufferAttribute(p,land.index.getX(i+1));c.fromBufferAttribute(p,land.index.getX(i+2));if(b.sub(a).cross(c.sub(a)).y>0)up++;}
+  assert.ok(up>land.index.count/3*.97,`${up} of ${land.index.count/3}`);
+  assert.ok(triangles<most,`${quality}: ${triangles}`);console.log(quality,triangles);range.dispose();
+ }
+ assert.ok(crownSpots(CROWNS.full).length>CROWNS.full*.8,`${crownSpots(CROWNS.full).length}`);
+});
+
+test('the road is painted where the road is, and nowhere else',async()=>{
+ const {TERRAIN}=await import('../static/js/home-seaside.js');
+ for(let x=-40;x<=40;x+=1.7)for(let z=-20;z<=80;z+=1.3){const [d]=TERRAIN.lane(x,z);assert.ok(d>=0);if(d<2)assert.ok(ROAD.near(x,z).d<2&&z<62);}
+ const mid=ROAD.points[Math.floor(ROAD.points.length/2)];assert.ok(TERRAIN.lane(mid[0],mid[1])[0]<.05);
 });

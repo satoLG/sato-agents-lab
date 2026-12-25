@@ -3,6 +3,7 @@ import {ARCHERY,BOUNDS,CAMPFIRE,CAVE,SHELTER,SKYLIGHT,STUMP_AT,cameraRoom,caveHe
 import {SHAFT,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {terrainSteps} from './scenic-terrain.js';
+import {createWaterline} from './waterline.js';
 import {POOL_LEVEL,createCreekMaterial,createFallsMaterial,createRipples,createSpray,creekGeometry,fallsGeometry} from './forest-water.js';
 import {createFire} from './forest-fire.js';
 import {underfoot} from './forest-sound.js';
@@ -25,7 +26,7 @@ const TERRAIN={X0:-32,Z0:-62,X1:36,Z1:30,groundHeight,soilAt,
  detail(x,z,size){
   const shore=Math.abs(shoreDistance(x,z)),open=-openGround(x,z),reach=size*.75;
   if(z<-36&&z>-47&&Math.abs(x-2)<10)return .5;
-  return shore<1.5+reach?.25:open<.6+reach?.5:open<5+reach||shore<5+reach?1:open<11+reach?2:4;
+  return shore<1.5+reach?.25:open<.6+reach?.5:open<10+reach||shore<5+reach?1:open<13+reach?2:4;
  },
  skip:(x,z,size)=>overCave(x,z)&&Math.min(groundHeight(x,z),groundHeight(x,z+size/2))<CAVE.floor+4.6};
 // What a step kicks up: dry leaves, blades, grit, spray.
@@ -70,10 +71,6 @@ export async function createHomeForest(root,art){
  const put=(name,geometry,material,order=0)=>{const mesh=new T.Mesh(geometry,material);mesh.name=name;mesh.userData.dynamic=true;mesh.renderOrder=order;root.add(mesh);return mesh;};
  put('forest-terrain',await inSlices(terrainSteps(TERRAIN)),materials.ground);await pause();
  const items=await inSlices(plantSteps());await pause();
- const rocks=items.filter(p=>p.kind.startsWith('rock')||p.kind==='stone-step').map(p=>{
-  // Where the stone cuts the surface, not how wide it is at its middle.
-  const up=(creekLevel(p.z)-p.y)/(p.size*(p.kind==='stone-step'?.42:.72));return {x:p.x,z:p.z,reach:up>.72||up<-1?-9:p.size*.95*Math.sqrt(1-up*up)};
- }).filter(p=>p.reach>0);
  const planting=createPlanting(root,items,models,materials,{near:software?0:small?14:21,reach:software?.32:small?.8:1});
  const lawn=createGrass(materials,software?'software':small?'small':'full');root.add(...lawn.meshes);
  await pause();
@@ -84,7 +81,9 @@ export async function createHomeForest(root,art){
   put(`forest-${name}-${surface}`,geometry,materials[surface]);
  }
  await pause();
- put('forest-river',creekGeometry(rocks,software?{rows:200,across:8}:{}),createCreekMaterial(materials),1);
+ // The outline of every stone that breaks the surface, for the foam around it.
+ const line=await createWaterline(items.filter(p=>/^rock|^stone/.test(p.kind)&&shoreDistance(p.x,p.z)<1.4),models,{minX:-8,minZ:-44,width:26,depth:64,cell:software?.2:.08,levels:p=>[creekLevel(p.z),creekLevel(p.z)]});await pause();
+ put('forest-river',creekGeometry(software?{rows:200,across:8}:{}),createCreekMaterial(materials,line),1);
  const falls=models.get('falls')?.water;if(falls){
   // Seen from the cave, the water comes before everything that glows outside.
   const curtain=put('forest-falls',fallsGeometry(falls),createFallsMaterial(materials),2);
@@ -121,5 +120,5 @@ export async function createHomeForest(root,art){
   visit(position){here.copy(position);root.worldToLocal(here);ripples.visit(here,uniforms.uForestTime.value);},
   // What there is to hear (forest-sound.js): the robot's place, which way the
   // camera looks and how much foliage is against the robot.
-  hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z)};},prepare:materials.upload,dispose(){materials.dispose();}};
+  hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z)};},prepare:materials.upload,dispose(){line.map.dispose();materials.dispose();}};
 }

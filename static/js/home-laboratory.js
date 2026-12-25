@@ -46,7 +46,7 @@ export function createHomeLaboratory(root,art){
  const station=new T.Group();station.name='combat-console';station.position.set(COMBAT.console.x,0,COMBAT.console.z);root.add(station);
  art.cylinder(station,.3,.9,'#2b3034',0,.45,0,.24).name='combat-console-pedestal';
  const button=art.glow('#ff3b30');button.userData.keepsLight=true;art.cylinder(station,.13,.08,button,0,.94,0).name='combat-console-button';
- return {navigation:{minX:-8.8,maxX:8.8,minZ:-9.8,maxZ:9.8,ceiling:5,obstacles:[{x:COMBAT.console.x,z:COMBAT.console.z,radius:.35,low:true}]},groundHeight:()=>0,headroom:()=>5.3,dust:()=>'#c4ced3',
+ return {navigation:{minX:-8.8,maxX:8.8,minZ:-9.8,maxZ:9.8,ceiling:5,obstacles:[{x:COMBAT.console.x,z:COMBAT.console.z,radius:.35,low:true,top:.98}]},groundHeight:()=>0,headroom:()=>5.3,dust:()=>'#c4ced3',
   night:{look:{sky:.85,skyColor:'#9db2c4',ground:'#1a2026',key:1.8,fill:.55,rim:1.5,exposure:1.05,fog:'#06080a'},tint:'#3a4048',emissive:.3,sky:'#0b0d0f'},
   interactions:[{id:'combat',position:new T.Vector3(COMBAT.console.x,0,COMBAT.console.z),radius:1.9}],game:'combat'};
 }

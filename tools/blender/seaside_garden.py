@@ -352,31 +352,29 @@ class Garden:
     def road(self):
         ground = self.m["ground_at"]
         pts = self.m["road"]
-        into("out", 0.42)
-        rows, half = [], 1.72
+        # The road itself is painted on the ground (static/js/home-seaside.js): a
+        # sheet laid over it would let the ground through wherever it is uneven.
+        mouth = self.m["tunnel"]
         frames = []
         for i, (x, y, z, s) in enumerate(pts):
             a, b = pts[max(0, i - 1)], pts[min(len(pts) - 1, i + 1)]
             dx, dz = b[0] - a[0], b[2] - a[2]
             n = math.hypot(dx, dz)
             frames.append((x, y, z, dz / n, -dx / n, s))
-        for x, y, z, nx, nz, s in frames:
-            rows.append([(x + nx * half * a, y + 0.035 - 0.05 * a * a * (abs(a) > 0.99), z + nz * half * a) for a in (-1, -0.6, 0, 0.6, 1)])
-        sheet(rows[::-1], "slab", "#a9a59b", 0.0, tile=3.2)
         into("out", 0.6)
         # Kerb stones and, on the seaward bends, a low rail on round posts.
         for i, (x, y, z, nx, nz, s) in enumerate(frames):
-            if s < 9 or s > 52:
+            if s < 9 or z > mouth["z"] - 0.4:
                 continue
             for a in (-1, 1):
                 if i % 2 == 0:
                     box(0.2, 0.2, 0.92, x + nx * a * 1.86, y + 0.02, z + nz * a * 1.86, "slab", vary("#cfc6b3", 0.07), 0.04, rot=(0, math.atan2(-nz, nx), 0), density=0.8)
-        rail = [f for f in frames if 11 < f[5] < 40]
-        for i, (x, y, z, nx, nz, s) in enumerate(rail):
-            px, pz = x - nx * 2.25, z - nz * 2.25
+        rail = self.m["rail"]
+        for i, p in enumerate(rail):
             if i % 2 == 0:
-                rod((px, y - 0.3, pz), (px, y + 0.62, pz), 0.07, WHITE, "paint")
-        tube([(x - nx * 2.25, y + 0.5, z - nz * 2.25) for x, y, z, nx, nz, s in rail], 0.045, WHITE, "wood", 7)
+                y = min(p["y"], ground(p["x"], p["z"]))
+                rod((p["x"], y - 0.3, p["z"]), (p["x"], p["y"] + 0.62, p["z"]), 0.07, WHITE, "paint")
+        tube([(p["x"], p["y"] + 0.5, p["z"]) for p in rail], 0.045, WHITE, "wood", 7)
         # Poles that carry a wire up to the house.
         poles = [(x + nx * 2.7, y, z + nz * 2.7) for x, y, z, nx, nz, s in frames if min(abs(s - k) for k in (12, 24, 36)) < 0.55][::1]
         kept = []
@@ -395,11 +393,67 @@ class Garden:
             for off in ((-0.45, 0.45) if a is not tops[0] else (0,)):
                 tube([(a[0] + (b[0] - a[0]) * t + off, a[1] + (b[1] - a[1]) * t - 0.7 * math.sin(math.pi * t), a[2] + (b[2] - a[2]) * t) for t in (k / 12 for k in range(13))], 0.011, IRON, sides=4, density=0.3)
 
+    def tunnel(self):
+        """Where the road goes into the mountain: a wall of stone with an arch, a
+        lamp over it, and two old wooden doors, shut."""
+        t = self.m["tunnel"]
+        c, n, yaw = math.cos(t["yaw"]), math.sin(t["yaw"]), t["yaw"]
+        at = lambda a, h, k: (t["x"] + a * c + k * n, t["y"] + h, t["z"] - a * n + k * c)
+        half, spring, top = t["half"], t["height"] - 1.9, t["height"]
+        corner = math.atan((5.75 - spring) / 4.9 * half / (top - spring))
+        turns = sorted([math.pi * j / 18 for j in range(19)] + [corner, math.pi - corner])
+        arch = [(-half, 0.0), (-half, spring * 0.5)] + [(-half * math.cos(q), spring + (top - spring) * math.sin(q)) for q in turns] + [(half, spring * 0.5), (half, 0.0)]
+        into("out", 0.6)
+        # The wall, from the arch out to its own edge.
+        wide, high = 4.9, 5.75
+        def edge(a, h):
+            k = min(wide / max(1e-6, abs(a)), (high - spring) / max(1e-6, h - spring) if h > spring else 1e9)
+            return (a * k, spring + (h - spring) * k if h > spring else h)
+        front, back = 0.12, 0.75
+        rows = []
+        for a, h in arch:
+            ea, eh = edge(a, h)
+            rows.append([at(a, h - (0.4 if h == 0 else 0), back + 0.8), at(a, h - (0.4 if h == 0 else 0), front)] + [at(a + (ea - a) * q, (h + (eh - h) * q) - (0.4 if h == 0 else 0), front) for q in (0.5, 1.0)] + [at(ea, eh - (0.4 if h == 0 else 0), back + 0.8)])
+        sheet(rows, "stone", "#cfc2a6", 0.0, tile=2.2)
+        box(2 * wide + 0.5, 0.3, 1.3, *at(0, high + 0.08, 0.6), "slab", "#d9cdb5", 0.06, rot=(0, yaw, 0))
+        for side in (-1, 1):
+            box(0.75, high + 0.5, 0.6, *at(side * (wide - 0.1), high / 2 - 0.3, 0.12), "stone", "#d3c6ab", 0.06, rot=(0, yaw, 0), tile=1.6)
+            box(0.95, 0.24, 0.8, *at(side * (wide - 0.1), high + 0.3, 0.14), "slab", "#ddd2bb", 0.05, rot=(0, yaw, 0))
+            ball(0.3, *at(side * (wide - 0.1), high + 0.68, 0.14), "slab", "#ddd2bb")
+        # The stones of the arch.
+        count = 15
+        for j in range(count):
+            a0 = math.pi * (j + 0.5) / count
+            a, h = -math.cos(a0) * (half + 0.27), spring + math.sin(a0) * (top - spring + 0.27)
+            key = j == count // 2
+            tilt = math.atan2(-math.cos(a0) * (top - spring), math.sin(a0) * half)
+            box(0.56 if not key else 0.62, 0.62 if not key else 0.86, 0.36 if not key else 0.5, *at(a, h, front - 0.06), "slab", vary("#d8ccb2", 0.07), 0.05, rot=(0, yaw, -tilt), density=0.8)
+        for side in (-1, 1):
+            for j in range(3):
+                box(0.6, spring / 3 - 0.03, 0.36, *at(side * (half + 0.27), spring * (j + 0.5) / 3, front - 0.06), "slab", vary("#d8ccb2", 0.07), 0.05, rot=(0, yaw, 0), density=0.8)
+        # The sill, and the doors: planks cut to the arch, straps and a bar.
+        box(2 * half + 0.1, 0.3, 2.2, *at(0, -0.13, 0.9), "slab", "#a9a294", 0.03, rot=(0, yaw, 0), tile=3.2)
+        deep, m = t["shut"], 14
+        for j in range(m):
+            a = -half + (j + 0.5) * 2 * half / m
+            h = spring + (top - spring) * math.sqrt(max(0.0, 1 - (max(0.0, abs(a) - half / m) / half) ** 2)) + 0.02
+            box(2 * half / m - 0.025, h, 0.09, *at(a, h / 2, deep), "wood", vary("#8a5f42", 0.1), 0.012, 1, rot=(0, yaw, 0))
+        for side in (-1, 1):
+            for h in (0.75, spring + 0.35):
+                box(half - 0.35, 0.1, 0.05, *at(side * (half / 2 + 0.08), h, deep - 0.065), "smooth", IRON, 0.012, 1, rot=(0, yaw, 0))
+            turned([(0, 0), (0.05, 0), (0.05, 0.03), (0, 0.04)], *at(side * 0.16, 1.35, deep - 0.05), "smooth", IRON, 10, rot=(-math.pi / 2, yaw, 0))
+        box(1.5, 0.16, 0.1, *at(0, 1.12, deep - 0.13), "wood", "#a37750", 0.02, 1, rot=(0, yaw, 0.03))
+        # A lamp on an iron arm, over the key of the arch.
+        tube([at(0, top + 1.25, 0.1), at(0, top + 1.32, -0.3), at(0, top + 1.2, -0.55)], 0.03, IRON, sides=6)
+        lx, ly, lz = at(0, top + 0.86, -0.55)
+        turned([(0, 0), (0.1, 0.02), (0.13, 0.12), (0.1, 0.24), (0, 0.27)], lx, ly, lz, "smooth", "#fff0c4", 14, glow=0.9)
+        turned([(0.0, 0.36), (0.05, 0.35), (0.24, 0.24), (0.25, 0.22), (0.05, 0.3), (0, 0.3)], lx, ly, lz, "smooth", IRON, 16)
+
     def stairs(self):
         ground = self.m["ground_at"]
         pts = self.m["path"]
         into("out", 0.85)
-        last, k, posts = -1, 0, []
+        last, k = -1, 0
         for i, (x, y, z, s) in enumerate(pts):
             a, b = pts[max(0, i - 1)], pts[min(len(pts) - 1, i + 1)]
             dx, dz = b[0] - a[0], b[2] - a[2]
@@ -409,12 +463,10 @@ class Garden:
                 last = s
                 w = 1.5 + 0.12 * math.sin(k * 2.3)
                 box(w, 0.17, 0.44, x + 0.03 * math.sin(k * 1.7), y + 0.02, z, "slab", vary("#d6c9ae", 0.09), 0.05, rot=(0, yaw + 0.05 * math.sin(k * 1.9), 0.012 * math.sin(k)))
-                if k % 3 == 1:
-                    # The rope keeps to the side of the sea all the way: were it to
-                    # change sides, it would cross the steps.
-                    px, pz = x + dz / n * 1.1, z - dx / n * 1.1
-                    posts.append((px, ground(px, pz), pz))
                 k += 1
+        # The rope keeps to the side of the sea all the way: were it to change
+        # sides, it would cross the steps.
+        posts = [(x, ground(x, z), z) for x, z in self.m["rope"]]
         for x, y, z in posts:
             rod((x, y - 0.7, z), (x, y + 0.78, z), 0.05, "#a9825a")
             ball(0.055, x, y + 0.8, z, "wood", "#a9825a")
@@ -472,7 +524,7 @@ class Garden:
                 turned([(0, 0), (s, 0.0), (s * 0.9, s * 0.35), (s * 0.4, s * 0.62), (0, s * 0.66)], x, y, z, "paint", q.choice(["#f6e4d2", "#efc3ae", "#f8f1e4", "#d9b7a0"]), 9, wave=lambda a, h, s=s: s * 0.09 * math.cos(a * 7), rot=(q.uniform(-0.3, 0.3), 0, q.uniform(-0.3, 0.3)), tile=0.3)
 
     def everything(self):
-        self.deck(), self.carport(), self.car(), self.front_garden(), self.road(), self.stairs(), self.cove()
+        self.deck(), self.carport(), self.car(), self.front_garden(), self.road(), self.tunnel(), self.stairs(), self.cove()
 
 
 def wheel(x, y, z, r, rot):

@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,PADS,SEA,SEA_LEVEL_GLSL,SUN,SWIM,cameraBlock,cameraRoom,groundHeight,headroom,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from './seaside-layout.js';
+import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,PADS,ROAD,SEA,SEA_LEVEL_GLSL,SUN,TUNNEL,inTunnel,cameraBlock,cameraRoom,groundHeight,headroom,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from './seaside-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {createPlanting,foliage} from './forest-planting.js';
@@ -8,7 +8,10 @@ import {createRipples} from './forest-water.js';
 import {terrainSteps} from './scenic-terrain.js';
 import {loadHouse} from './seaside-house.js';
 import {underfoot} from './seaside-sound.js';
-import {createSeaMaterial,seaGeometry,seaRocks} from './seaside-water.js';
+import {SWELL,createSeaMaterial,seaGeometry} from './seaside-water.js';
+import {createWaterline} from './waterline.js';
+import {TERRAIN_X,TERRAIN_Z,createRange} from './coast-range.js';
+import {coastDistance,farRoadDistance,turnOf} from './coast-map.js';
 import {HAZE,createSeasideSky} from './seaside-sky.js';
 import {coffeeSteam,idleScreen,softPatch} from './old-computer.js';
 import {inSlices,pause} from './in-slices.js';
@@ -26,6 +29,7 @@ export {CRT,PADS,COFFEE} from './seaside-layout.js';
 // forest-materials.js): sunlit meadow, sand, and a level that breathes.
 const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',import.meta.url).href,map:LIGHT_MAP,groundHeight,soilAt,sun:new T.Vector3(...SUN).normalize(),cell:.36,
  water:SEA_LEVEL_GLSL,
+ open:true,cliffs:true,
  // Pale sand throws back more of the light that plays under the water.
  web:.42,
  moss:.3,
@@ -34,19 +38,34 @@ const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',impor
  float a=.5+.5*sin(p.x*.31+1.7*sin(p.y*.23))*cos(p.y*.37-p.x*.12),b=.5+.5*sin(p.x*1.3+2.*sin(p.y*.9))*sin(p.y*1.1-p.x*.4);
  return mix(mix(vec3(.13,.31,.045),vec3(.23,.4,.06),a),vec3(.35,.45,.08),b*b*.45);
 }`,
+ // The road: worn concrete the colour of warm stone, paler where the wheels go,
+ // laid in slabs, with earth and grass eating into its edges. vLane: how far its
+ // middle is and how far along it one stands, in metres (TERRAIN's `lane`).
+ paint:`{float d=vLane.x+.07*sin(vForest.x*3.1+1.7*sin(vForest.z*2.3))+.05*sin(vForest.z*7.7-vForest.x*5.1),on=smoothstep(1.86,1.74,d);if(on>0.){
+  vec3 r=textureGrad(uRelief,vec3(uv*.42,8.),dx*.42,dy*.42).xyz;float far=smoothstep(.02,.12,max(length(dx),length(dy)));
+  float blot=.5+.5*sin(vForest.x*.8+2.*sin(vForest.z*.55))*sin(vForest.z*.7-vForest.x*.3),wheel=exp(-pow((abs(d)-.82)/.3,2.));
+  vec3 slab=mix(vec3(.43,.355,.255),vec3(.55,.465,.35),blot)*(.86+.26*r.z)*(1.+.13*wheel);
+  slab*=1.-.32*smoothstep(1.3,1.8,d)*(.5+r.z);float moss=smoothstep(.0,.12,d-1.5-.9*(r.z-.5)-.22*sin(vForest.x*5.3+2.*sin(vForest.z*4.1)));slab=mix(slab,meadow(vForest.xz)*.85,moss*.55*(1.-far));
+  float seam=smoothstep(.045,.015,abs(fract(vLane.y/3.4)-.5)*3.4)*(1.-far);slab*=1.-.34*seam;
+  diffuseColor.rgb=mix(diffuseColor.rgb,slab,on);slope=mix(slope,(r.xy*2.-1.)*.22,on);}}`,
  // Sand: pale and warm, combed by the wind, with a few darker grains.
  base:(soil,layer)=>`{float w=max(0.,1.-vSoils.x-vSoils.y-vSoils.z-vSoils.w);if(w>.004){
   vec3 r=textureGrad(uRelief,vec3(uv*.5,${layer.earth}),dx*.5,dy*.5).xyz;float comb=.5+.5*sin(vForest.z*7.+2.2*sin(vForest.x*.9+vForest.z*.4)+r.z*1.6);
   w*=.3+r.z*.45;w*=w;sum+=w;colour+=w*mix(vec3(.62,.46,.26),vec3(.86,.72,.47),clamp(.25+.5*r.z+.3*comb,0.,1.));slope+=w*(r.xy*2.-1.)*.35;}}`,
 };
 // Finer where feet, waves and light need it.
-export const TERRAIN={X0:-40,Z0:-36,X1:40,Z1:60,groundHeight,soilAt,
+export const TERRAIN={X0:-TERRAIN_X,Z0:-36,X1:TERRAIN_X,Z1:TERRAIN_Z,groundHeight,soilAt,
  detail(x,z,size){
   const reach=size*.75,shore=Math.abs(shoreDistance(x,z)),home=Math.hypot(Math.max(0,Math.abs(x)-10),Math.max(0,Math.abs(z-1)-12)),cove=Math.max(0,Math.hypot(x+13,z+16)-9);
+  // The road is painted on it, and where one can walk it follows every bump.
+  const road=z>1&&z<TUNNEL.z+4?ROAD.near(x,z).d:99,mouth=Math.hypot(x-TUNNEL.x,z-TUNNEL.z-1);if(mouth<6+reach)return .5;if(road<2.6+reach)return .5;
+  const out=coastDistance(x,z);if(z>8&&shoreDistance(x,z)>-1-reach&&out<5+reach)return 1;if(z>40&&x<0&&Math.abs(out-farRoadDistance(turnOf(x,z)))<5+reach)return 1;if(z>40&&out>=5)return 4;
   return Math.min(shore,cove)<.8+reach&&z<-8&&x<0?.25:Math.min(home,cove)<reach?.5:shore<3+reach||home<9+reach||cove<6+reach?1:z>30+reach||shore>12+reach&&shoreDistance(x,z)<0?4:2;
  },
- // The house stands on its own foundations.
- skip:(x,z,size)=>inHouse(x,z,-size*.75-.1)};
+ // Without a sign: two corners on different sides would have a road between them.
+ lane(x,z){const {d,s}=ROAD.near(x,z);return [z>.5&&z<TUNNEL.z+1.4?d:Math.max(d,9),s];},
+ // The house stands on its own foundations, and the tunnel is open.
+ skip:(x,z,size)=>inHouse(x,z,-size*.75-.1)||inTunnel(x,z,.2)};
 
 // In the forest the canopy hides the palms' dry stalks; against the sky they
 // look like something left hanging there.
@@ -74,8 +93,10 @@ export async function createHomeSeaside(root,art){
  const lawn=createGrass(materials,software?'software':small?'small':'full');root.add(...lawn.meshes);await pause();
  const ship=new T.Group();ship.name='seaside-ship';root.add(ship);
  for(const mesh of house.meshes)(mesh.name.startsWith('seaside-ship')?ship:root).add(mesh);
- put('seaside-sea',seaGeometry(seaRocks(items),software?{around:72,fine:22}:{}),createSeaMaterial(materials),1);await pause();
- const ripples=createRipples(materials,(x,z,y)=>shoreDistance(x,z)<.25&&Math.abs(x-SWIM.x)<12&&y<SEA+.3),sky=createSeasideSky(house.clouds);
+ const line=await createWaterline(items.filter(p=>p.kind.startsWith('rock')&&shoreDistance(p.x,p.z)<1.2),models,{minX:-28,minZ:-31,width:52,depth:58,cell:software?.2:.08,levels:()=>[SEA-SWELL,SEA+SWELL]});await pause();
+ put('seaside-sea',seaGeometry(software?{around:72,fine:22}:{}),createSeaMaterial(materials,line),1);await pause();
+ const range=createRange(materials,software?'software':small?'small':'full');root.add(...range.meshes);await pause();
+ const ripples=createRipples(materials,(x,z,y)=>shoreDistance(x,z)<.25&&y<SEA+.3),sky=createSeasideSky(house.clouds);
 
  // The computer keeps what moves: its screen, the halo it throws by night and
  // the two big buttons. The names are the story game's (game-story.js).
@@ -106,11 +127,11 @@ export async function createHomeSeaside(root,art){
     {position:new T.Vector3(CRT.x,CRT.y,CRT.z+.4),color:'#7c88ff',distance:4.5,intensity:(n,t)=>n*(1.8+.2*Math.sin(t*9)+.12*Math.sin(t*23))},
    ],
   },
-  setNight(n){uniforms.uForestNight.value=n;sky.setNight(n);halo.material.opacity=.5*n;halo.visible=n>.005;steam.meshes[0].material.opacity=.6-.25*n;},
+  setNight(n){uniforms.uForestNight.value=n;sky.setNight(n);range.setNight(n);halo.material.opacity=.5*n;halo.visible=n>.005;steam.meshes[0].material.opacity=.6-.25*n;},
   setPixelScale(_,width,height){house.setPixel(width,height);},
   // While the robot is close the buttons breathe and the cursor blinks faster.
   highlight(id){close=id==='story';},
-  view(camera){planting.update(camera);lawn.update(camera,root);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);},
+  view(camera){planting.update(camera);lawn.update(camera,root);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);sky.follow(camera);},
   tick(t){
    uniforms.uForestTime.value=t;sky.tick(t);steam.tick(t);
    if(crt.material.map===idle)idle.userData.paint(Math.floor(t*(close?4:2))%2===0,close);for(const pad of pads)pad.material.emissiveIntensity=close?1.6+Math.sin(t*3)*.6:1;
@@ -121,5 +142,5 @@ export async function createHomeSeaside(root,art){
   // What there is to hear (seaside-sound.js): the robot's place, which way the
   // camera looks and how much foliage is against the robot.
   hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z)};},
-  async prepare(renderer){await materials.upload(renderer);await house.upload(renderer);},dispose(){materials.dispose();house.dispose();}};
+  async prepare(renderer){await materials.upload(renderer);await house.upload(renderer);},dispose(){line.map.dispose();range.dispose();materials.dispose();house.dispose();}};
 }

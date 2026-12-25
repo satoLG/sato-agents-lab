@@ -85,11 +85,11 @@ test('the shader reads the same water level as the page',()=>{
  for(let z=CREEK.start;z>CREEK.end;z-=.7)assert.ok(Math.abs(run(z)-creekLevel(z))<1e-3);
 });
 
-test('the water surface knows its depth, its banks and its stones',()=>{
- const rocks=[{x:creekAt(-9).center,z:-9,reach:.4}],g=creekGeometry(rocks),p=g.attributes.position,edges=g.attributes.edges;
+test('the water surface knows its depth and its banks',()=>{
+ const g=creekGeometry(),p=g.attributes.position;
  for(const name of ['position','depth','edges','flow'])for(const v of g.attributes[name].array)assert.ok(Number.isFinite(v),name);
- let touched=0;for(let i=0;i<p.count;i++){assert.ok(Math.abs(p.getY(i)-creekLevel(p.getZ(i)))<1e-6);if(edges.getY(i)<.1)touched++;}
- assert.ok(touched>0&&touched<40);g.dispose();
+ for(let i=0;i<p.count;i++)assert.ok(Math.abs(p.getY(i)-creekLevel(p.getZ(i)))<1e-6);
+ g.dispose();
 });
 
 test('only plants in view are drawn, near ones first, far ones with the light model',()=>{

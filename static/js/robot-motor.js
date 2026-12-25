@@ -8,8 +8,10 @@
 // is told by `ground`:
 //  floor(x,z,y)   the height of what is under the feet of someone at height y
 //                 (over deep water, the height it floats at)
-//  allowed(x,z,y) whether the robot fits there
-//  around(x,z,dx,dz,y)  the place a step into something round slides to, or null
+//  allowed(x,z,y,air) whether the robot fits there; in the `air` it clears
+//                 what its feet are nearly over
+//  steep(x,z,dx,dz,y,air) whether the ground that way is too steep to go up
+//  around(x,z,dx,dz,y,air)  the place a step into something round slides to, or null
 //  depth(x,z)     how deep the water is, 0 on dry land
 //  head(x,z)      the height nothing may pass (a ceiling), or Infinity
 //  push(x,z,y)    the shortest way out of something it came down into, or null
@@ -89,22 +91,29 @@ export function createMotor(){
 
   // Where it goes, sliding along what is in the way.
   const x0=s.x,z0=s.z,y=s.y+.02,dx=s.vx*dt,dz=s.vz*dt;
-  const out=ground.push?.(s.x,s.z,y);
+  const air=!s.grounded||s.floor-s.y>.05,out=ground.push?.(s.x,s.z,y,air);
   if(out){s.x+=clamp(out.x,-7*dt,7*dt);s.z+=clamp(out.z,-7*dt,7*dt);}
   else{
-   if(ground.allowed(s.x+dx,s.z,y))s.x+=dx;
-   if(ground.allowed(s.x,s.z+dz,y))s.z+=dz;
-   if((dx||dz)&&s.x===x0&&s.z===z0){const way=ground.around?.(x0,z0,dx,dz,y);if(way){s.x=way.x;s.z=way.z;}}
+   // Up a face too steep it goes along it, not at all if it is met head on.
+   let ax=dx,az=dz;
+   if(ground.steep?.(x0,z0,dx,dz,s.y,air)){
+    if(!ground.steep(x0,z0,dx,0,s.y,air))az=0;else if(!ground.steep(x0,z0,0,dz,s.y,air))ax=0;else ax=az=0;
+   }
+   if(ground.allowed(s.x+ax,s.z,y,air))s.x+=ax;
+   if(ground.allowed(s.x,s.z+az,y,air))s.z+=az;
+   let slid=false;if(hypot(s.x-x0,s.z-z0)<.3*hypot(ax,az)){const way=ground.around?.(x0,z0,ax,az,y,air);if(way){s.x=way.x;s.z=way.z;slid=true;}}
    // Stopped by a wall, it loses the speed it had into it.
    const mx=(s.x-x0)/dt,mz=(s.z-z0)/dt;
    if(abs(mx-s.vx)>.01||abs(mz-s.vz)>.01){
     if(s.dash>0&&hypot(mx,mz)<MOVE.dash*.3){s.dash=0;tell('bump');}
-    s.vx=mx+(s.vx-mx)*.15;s.vz=mz+(s.vz-mz)*.15;
+    // Going round something it keeps a brisk pace instead.
+    const pace=hypot(mx,mz),brisk=slid&&pace>1e-3?max(1,min(MOVE.walk,hypot(s.vx,s.vz)+1)/pace):0;
+    if(brisk){s.vx=mx*brisk;s.vz=mz*brisk;}else{s.vx=mx+(s.vx-mx)*.15;s.vz=mz+(s.vz-mz)*.15;}
    }
   }
 
   // Up and down.
-  const floor=ground.floor(s.x,s.z,s.y+.02),roof=(ground.head?.(s.x,s.z)??Infinity);s.floor=floor;
+  const floor=ground.floor(s.x,s.z,s.y+.02,!s.grounded&&s.vy<=0),roof=(ground.head?.(s.x,s.z)??Infinity);s.floor=floor;
   if(wantJump<MOVE.buffer&&s.dash<=0){
    const from=s.grounded||s.air<MOVE.coyote&&!s.jumps;
    if(from||s.jumps<2){
@@ -127,7 +136,7 @@ export function createMotor(){
    if(s.y<=floor&&s.vy<=0){
     const fell=-s.vy,deep=floating(ground.depth?.(s.x,s.z)||0)>.5;
     s.grounded=true;s.jumps=0;airDash=true;s.air=0;s.twirl=9;
-    if(deep){s.vy=-min(fell*.55,7);tell('splash',{speed:fell});}else{s.y=floor;s.vy=0;s.land=clamp((fell-3)/14,.12,1);tell('land',{speed:fell});}
+    if(deep){s.vy=-min(fell*.55,7);tell('splash',{speed:fell});}else{s.y=max(s.y,floor-LEDGE);s.vy=0;s.land=clamp((fell-3)/14,.12,1);tell('land',{speed:fell});}
    }
   }
 
@@ -151,27 +160,52 @@ export function createMotor(){
 // How much room the robot takes up from its feet to the tip of the hood.
 export const HEIGHT=2.15;
 
+// How far a spot is from an obstacle on the map: something round {x, z, radius},
+// a box {minX, maxX, minZ, maxZ} or a rail {ax, az, bx, bz, half}.
+export function gapTo(o,x,z){
+ if(o.radius!==undefined)return Math.hypot(x-o.x,z-o.z)-o.radius;
+ if(o.half!==undefined){const dx=o.bx-o.ax,dz=o.bz-o.az,t=Math.min(1,Math.max(0,((x-o.ax)*dx+(z-o.az)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-o.ax-dx*t,z-o.az-dz*t)-o.half;}
+ return Math.hypot(Math.max(o.minX-x,0,x-o.maxX),Math.max(o.minZ-z,0,z-o.maxZ));
+}
 // What the motor needs to know of a scenario (see home-environments.js), given
 // how home-navigation.js tests a step. Something with a `top` can be stood on:
-// it stops who is below it and carries who is above.
-const REACH=.45,CROWN=.12;
-const gap=(o,x,z)=>o.radius?hypot(x-o.x,z-o.z)-o.radius:hypot(max(o.minX-x,0,x-o.maxX),max(o.minZ-z,0,z-o.maxZ));
+// it stops who is below it and carries who is above; one who leaps at it gets
+// over it once the feet are within LEDGE of the top. The ground itself stops
+// who would walk up a face steeper than CLIMB, or leap into one.
+export const LEDGE=.55,CLIMB=1.25;
+const REACH=.45,CROWN=.12,CELL=6,RISE=.35;
 export function groundOf(environment,{allowedPosition,slideAround,radius=.9}){
- const area=environment.navigation,ground=environment.groundHeight||(()=>0),tops=area.obstacles.filter(o=>o.top!==undefined);
- const over=y=>({...area,obstacles:area.obstacles.filter(o=>!(o.top<=y+.12))});
- // The obstacles left at a height, kept while the height stays about the same.
- let kept=null,keptAt=NaN;const at=y=>{const key=tops.length?tops.reduce((n,o)=>n+(o.top<=y+.12?1:0),0):0;if(!kept||key!==keptAt){kept=over(y);keptAt=key;}return kept;};
- const floor=(x,z,y=Infinity)=>{let h=ground(x,z);for(const o of tops)if(o.top>h&&o.top<=y+.3&&gap(o,x,z)<(o.radius?CROWN:REACH))h=o.top;return h;};
- return {floor,depth:environment.waterDepth,head:environment.headroom,
-  allowed:(x,z,y)=>allowedPosition(x,z,at(y),radius),around:(x,z,dx,dz,y)=>slideAround(x,z,dx,dz,at(y),radius),
+ const area=environment.navigation,ground=environment.groundHeight||(()=>0);
+ // What stands near a spot, in squares of the map: a wood has hundreds.
+ const cells=new Map(),none=[],key=(i,j)=>i*4099+j,reach=radius+.6;
+ for(const o of area.obstacles){
+  const [x0,x1,z0,z1]=o.radius!==undefined?[o.x-o.radius,o.x+o.radius,o.z-o.radius,o.z+o.radius]:o.half!==undefined?[min(o.ax,o.bx)-o.half,max(o.ax,o.bx)+o.half,min(o.az,o.bz)-o.half,max(o.az,o.bz)+o.half]:[o.minX,o.maxX,o.minZ,o.maxZ];
+  for(let i=Math.floor((x0-reach)/CELL);i<=Math.floor((x1+reach)/CELL);i++)for(let j=Math.floor((z0-reach)/CELL);j<=Math.floor((z1+reach)/CELL);j++){const k=key(i,j);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(o);}
+ }
+ const near=(x,z)=>cells.get(key(Math.floor(x/CELL),Math.floor(z/CELL)))||none;
+ // The obstacles that count at a height, for the tests of home-navigation.js.
+ let height=0,ledge=.12;const standing={...area,around:(x,z)=>{const all=near(x,z);return all.some(o=>o.top<=height+ledge)?all.filter(o=>!(o.top<=height+ledge)):all;}};
+ const at=(y,air)=>{height=y;ledge=air?LEDGE:.12;return standing;};
+ const floor=(x,z,y=Infinity,air=false)=>{let h=ground(x,z);for(const o of near(x,z))if(o.top>h&&o.top<=y+(air?LEDGE:.3)&&gapTo(o,x,z)<(o.radius!==undefined?CROWN:REACH))h=o.top;return h;};
+ // How steep the way there is, over a hand's breadth, so a bump is no wall.
+ const steep=(x,z,dx,dz,y,air)=>{
+  const way=hypot(dx,dz);if(way<1e-7)return false;const ux=dx/way,uz=dz/way;
+  if(air)return ground(x+dx+ux*.2,z+dz+uz*.2)>y+LEDGE;
+  const here=ground(x,z);return ground(x+ux*RISE,z+uz*RISE)-here>CLIMB*RISE&&ground(x+ux*RISE*2,z+uz*RISE*2)-here>CLIMB*RISE*2;
+ };
+ return {floor,depth:environment.waterDepth,head:environment.headroom,steep,
+  allowed:(x,z,y,air)=>allowedPosition(x,z,at(y,air),radius),around:(x,z,dx,dz,y,air)=>slideAround(x,z,dx,dz,at(y,air),radius),
   // Come down beside something it stood on, it slips off the nearest free side.
-  push(x,z,y){
-   if(!tops.length||allowedPosition(x,z,at(y),radius))return null;
-   for(const o of tops){
-    if(o.top<=y+.12||gap(o,x,z)>=radius)continue;const r=radius+.02;
-    if(o.radius){const d=hypot(x-o.x,z-o.z)||1e-3,k=(o.radius+r-d)/d;return {x:(x-o.x)*k,z:(z-o.z)*k};}
-    const ways=[[o.minX-r-x,0],[o.maxX+r-x,0],[0,o.minZ-r-z],[0,o.maxZ+r-z]].sort((a,b)=>hypot(...a)-hypot(...b));
-    const way=ways.find(([dx,dz])=>allowedPosition(x+dx,z+dz,at(y),radius-.02))||ways[0];return {x:way[0],z:way[1]};
+  push(x,z,y,air){
+   const close=near(x,z);if(!close.length||allowedPosition(x,z,at(y,air),radius))return null;
+   for(const o of close){
+    if(o.top===undefined||o.top<=y+(air?LEDGE:.12)||gapTo(o,x,z)>=radius)continue;const r=radius+.02;
+    if(o.radius!==undefined){const d=hypot(x-o.x,z-o.z)||1e-3,k=(o.radius+r-d)/d;return {x:(x-o.x)*k,z:(z-o.z)*k};}
+    let ways;
+    if(o.half!==undefined){const dx=o.bx-o.ax,dz=o.bz-o.az,l=hypot(dx,dz)||1,nx=-dz/l,nz=dx/l,off=(x-o.ax)*nx+(z-o.az)*nz;ways=[o.half+r-off,-o.half-r-off].map(k=>[nx*k,nz*k]);}
+    else ways=[[o.minX-r-x,0],[o.maxX+r-x,0],[0,o.minZ-r-z],[0,o.maxZ+r-z]];
+    ways.sort((a,b)=>hypot(...a)-hypot(...b));
+    const way=ways.find(([dx,dz])=>allowedPosition(x+dx,z+dz,at(y,air),radius-.02))||ways[0];return {x:way[0],z:way[1]};
    }
    return null;
   }};
