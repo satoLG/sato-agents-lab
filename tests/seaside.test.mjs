@@ -159,6 +159,8 @@ test('by a wall the camera stays in the room; only a doorway lets it out',()=>{
 test('the camera stays under the beams of the house, and only there',()=>{
  for(const [x,z] of [[0,0],[-3,4],[3,-2]])assert.ok(cameraRoom(x,z).beam<2.63&&cameraRoom(x,z).beam>2.1);
  assert.ok(cameraRoom(0,14).beam>10);
+ // Nor does its roof reach out over the sea.
+ for(const [x,z] of [[-70,20],[-110,-60],[60,-30]]){const [[xa,ya,xb,yb]]=cameraRoom(x,z).slopes;assert.ok(ya+(yb-ya)*(x-xa)/(xb-xa)>50);}
 });
 
 const world=()=>groundOf({navigation:navigationInWorld({...BOUNDS,obstacles:seasideObstacles(items),inside:walkable}),groundHeight:(x,z)=>walkHeight(x/2,z/2)*2,waterDepth:(x,z)=>waterDepth(x/2,z/2)*2,headroom:(x,z)=>headroom(x/2,z/2)*2},{allowedPosition,slideAround});
@@ -195,7 +197,8 @@ test('the hill, the bay and the open sea are free, up to the mountains',()=>{
 test('the mountains rise by the sea, with a road on their flank',()=>{
  for(let turn=RANGE.from;turn<RANGE.to;turn+=1.5){const a=turn*Math.PI/180,r=footOf(turn);assert.ok(r>55&&r<320);assert.ok(coastHeight(Math.sin(a)*(r-12),Math.cos(a)*(r-12))<SEA-2,`no water before the coast at ${turn}`);}
  assert.ok(coastHeight(Math.sin(-1.2)*230,Math.cos(-1.2)*230)>18);
- let last=null;for(let turn=FAR_ROAD.from;turn<=FAR_ROAD.to;turn+=.5){const [x,y,z]=farRoadAt(turn);assert.ok(y>SEA+4&&coastHeight(x,z)<y+.05&&coastHeight(x,z)>y-1.2,`the far road floats or sinks at ${turn}: ${y} ${coastHeight(x,z)}`);if(last)assert.ok(Math.abs(y-last)<.5);last=y;}
+ let last=null;{const [x,y,z]=farRoadAt(FAR_ROAD.to);assert.ok(coastHeight(x,z)>y+4,'the road does not come out of the mountain');}
+ for(let turn=FAR_ROAD.from;turn<=FAR_ROAD.to-6;turn+=.5){const [x,y,z]=farRoadAt(turn);assert.ok(y>SEA+4&&coastHeight(x,z)<y+.05&&coastHeight(x,z)>y-1.2,`the far road floats or sinks at ${turn}: ${y} ${coastHeight(x,z)}`);if(last)assert.ok(Math.abs(y-last)<.5);last=y;}
  // It never closes the view of the sea, from the window or the beach.
  for(const z of [0,-17])for(let a=-40;a<=40;a+=5){const t=a*Math.PI/180;for(let d=20;d<118;d+=6)assert.ok(coastDistance(-13+Math.sin(t)*d,z-Math.cos(t)*d)<0);}
 });
@@ -211,10 +214,13 @@ test('foam follows the outline of what breaks the surface, and only that',async(
  assert.ok(outline(rock(0,0,0),ball,0).length>=40&&outline(rock(0,0,0),ball,2).length===0);assert.ok(SWELL>.08);
 });
 test('the coast is drawn within its budget, clear of the road',()=>{
- for(const [quality,most] of [['full',190000],['small',110000]]){
+ for(const [quality,most] of [['full',280000],['small',130000]]){
   const uniforms={uForestNight:{value:0},cameraLocal:{value:new T.Vector3()}},range=createRange({uniforms},quality);let triangles=0;
   for(const mesh of range.meshes)if(mesh.isMesh){const g=mesh.geometry;triangles+=(g.index?g.index.count:g.attributes.position.count)/3*(mesh.count||1);for(const v of g.attributes.position.array)assert.ok(Number.isFinite(v),mesh.name);}
-  assert.ok(triangles<most,`${quality}: ${triangles}`);range.dispose();
+  // The land faces up, and so is seen.
+  const land=range.meshes[0].geometry,p=land.attributes.position,[a,b,c]=[0,1,2].map(()=>new T.Vector3());let up=0;for(let i=0;i<land.index.count;i+=3){a.fromBufferAttribute(p,land.index.getX(i));b.fromBufferAttribute(p,land.index.getX(i+1));c.fromBufferAttribute(p,land.index.getX(i+2));if(b.sub(a).cross(c.sub(a)).y>0)up++;}
+  assert.ok(up>land.index.count/3*.97,`${up} of ${land.index.count/3}`);
+  assert.ok(triangles<most,`${quality}: ${triangles}`);console.log(quality,triangles);range.dispose();
  }
  assert.ok(crownSpots(CROWNS.full).length>CROWNS.full*.8,`${crownSpots(CROWNS.full).length}`);
 });

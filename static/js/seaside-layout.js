@@ -229,11 +229,14 @@ export function cameraRoom(x,z){
  // doorway, not with one who only stands by the wall.
  const byFront=smoothstep(abs(x-FRONT_DOOR.x),2,1),byDeck=smoothstep(abs(z-DECK_DOOR.z),2.2,1.2);
  const outZ=smoothstep(z-z1,lerp(0,-.7,byFront),.6),outX=smoothstep(x0-x,lerp(0,-.7,byDeck),.6),away=max(smoothstep(z-z1,.3,2.4),smoothstep(x0-x,.3,2.4),smoothstep(x-x1,-.4,.2),smoothstep(z0-z,-.4,.2));
+ // Outside there is no ceiling: the lines of the roof, drawn on, would come down
+ // on whoever is far from the house.
+ const lift=14*away+(away>=1?1e3:0);
  return {minX:lerp(x0+.12,wide.minX,max(outX,away)),maxX:lerp(x1-.12,wide.maxX,away),minZ:lerp(z0+.12,wide.minZ,away),maxZ:lerp(z1-.12,wide.maxZ,max(outZ,away)),
   // Both halves of the ceiling, as lines from wall to ridge: [x, y, x, y].
-  slopes:[x0,x1].map(x=>[x,HOUSE.eave-.1+14*away,HOUSE.mid,HOUSE.ridge-.1+14*away]),
+  slopes:[x0,x1].map(x=>[x,HOUSE.eave-.1+lift,HOUSE.mid,HOUSE.ridge-.1+lift]),
   // The beams that cross the room: the view rises no higher than under them.
-  beam:HOUSE.eave-.3+14*away};
+  beam:HOUSE.eave-.3+lift};
 }
 // How much of the way from a visitor outside to the camera is clear of the
 // house, 0 to 1. A doorway lets the look through.

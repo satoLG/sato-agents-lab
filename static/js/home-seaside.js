@@ -10,8 +10,8 @@ import {loadHouse} from './seaside-house.js';
 import {underfoot} from './seaside-sound.js';
 import {SWELL,createSeaMaterial,seaGeometry} from './seaside-water.js';
 import {createWaterline} from './waterline.js';
-import {createRange} from './coast-range.js';
-import {coastDistance} from './coast-map.js';
+import {TERRAIN_X,TERRAIN_Z,createRange} from './coast-range.js';
+import {coastDistance,farRoadDistance,turnOf} from './coast-map.js';
 import {HAZE,createSeasideSky} from './seaside-sky.js';
 import {coffeeSteam,idleScreen,softPatch} from './old-computer.js';
 import {inSlices,pause} from './in-slices.js';
@@ -29,7 +29,7 @@ export {CRT,PADS,COFFEE} from './seaside-layout.js';
 // forest-materials.js): sunlit meadow, sand, and a level that breathes.
 const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',import.meta.url).href,map:LIGHT_MAP,groundHeight,soilAt,sun:new T.Vector3(...SUN).normalize(),cell:.36,
  water:SEA_LEVEL_GLSL,
- open:true,
+ open:true,cliffs:true,
  // Pale sand throws back more of the light that plays under the water.
  web:.42,
  moss:.3,
@@ -44,8 +44,8 @@ const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',impor
  paint:`{float d=abs(vLane.x)+.07*sin(vForest.x*3.1+1.7*sin(vForest.z*2.3))+.05*sin(vForest.z*7.7-vForest.x*5.1),on=smoothstep(1.86,1.74,d);if(on>0.){
   vec3 r=textureGrad(uRelief,vec3(uv*.42,8.),dx*.42,dy*.42).xyz;float far=smoothstep(.02,.12,max(length(dx),length(dy)));
   float blot=.5+.5*sin(vForest.x*.8+2.*sin(vForest.z*.55))*sin(vForest.z*.7-vForest.x*.3),wheel=exp(-pow((abs(d)-.82)/.3,2.));
-  vec3 slab=mix(vec3(.4,.37,.315),vec3(.5,.47,.405),blot)*(.86+.26*r.z)*(1.+.13*wheel);
-  slab*=1.-.32*smoothstep(1.3,1.8,d)*(.5+r.z);float moss=smoothstep(1.34,1.76,d+.22*(r.z-.5)+.16*blot);slab=mix(slab,meadow(vForest.xz)*.9,moss*.5);
+  vec3 slab=mix(vec3(.43,.355,.255),vec3(.55,.465,.35),blot)*(.86+.26*r.z)*(1.+.13*wheel);
+  slab*=1.-.32*smoothstep(1.3,1.8,d)*(.5+r.z);float moss=smoothstep(.0,.12,d-1.5-.9*(r.z-.5)-.22*sin(vForest.x*5.3+2.*sin(vForest.z*4.1)));slab=mix(slab,meadow(vForest.xz)*.85,moss*.55*(1.-far));
   float seam=smoothstep(.045,.015,abs(fract(vLane.y/3.4)-.5)*3.4)*(1.-far);slab*=1.-.34*seam;
   diffuseColor.rgb=mix(diffuseColor.rgb,slab,on);slope=mix(slope,(r.xy*2.-1.)*.22,on);}}`,
  // Sand: pale and warm, combed by the wind, with a few darker grains.
@@ -54,12 +54,12 @@ const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',impor
   w*=.3+r.z*.45;w*=w;sum+=w;colour+=w*mix(vec3(.62,.46,.26),vec3(.86,.72,.47),clamp(.25+.5*r.z+.3*comb,0.,1.));slope+=w*(r.xy*2.-1.)*.35;}}`,
 };
 // Finer where feet, waves and light need it.
-export const TERRAIN={X0:-56,Z0:-36,X1:56,Z1:84,groundHeight,soilAt,
+export const TERRAIN={X0:-TERRAIN_X,Z0:-36,X1:TERRAIN_X,Z1:TERRAIN_Z,groundHeight,soilAt,
  detail(x,z,size){
   const reach=size*.75,shore=Math.abs(shoreDistance(x,z)),home=Math.hypot(Math.max(0,Math.abs(x)-10),Math.max(0,Math.abs(z-1)-12)),cove=Math.max(0,Math.hypot(x+13,z+16)-9);
   // The road is painted on it, and where one can walk it follows every bump.
   const road=z>1?ROAD.near(x,z).d:99,mouth=Math.hypot(x-TUNNEL.x,z-TUNNEL.z-1);if(mouth<6+reach)return .5;if(road<2.6+reach)return .5;
-  const out=coastDistance(x,z);if(z>8&&shoreDistance(x,z)>-1-reach&&out<5+reach)return 1;if(z>40&&out>=5)return 4;
+  const out=coastDistance(x,z);if(z>8&&shoreDistance(x,z)>-1-reach&&out<5+reach)return 1;if(z>40&&x<0&&Math.abs(out-farRoadDistance(turnOf(x,z)))<5+reach)return 1;if(z>40&&out>=5)return 4;
   return Math.min(shore,cove)<.8+reach&&z<-8&&x<0?.25:Math.min(home,cove)<reach?.5:shore<3+reach||home<9+reach||cove<6+reach?1:z>30+reach||shore>12+reach&&shoreDistance(x,z)<0?4:2;
  },
  lane(x,z){const {d,s,side}=z>.5?ROAD.near(x,z):{d:9,s:0,side:1};return [d*side,s];},
