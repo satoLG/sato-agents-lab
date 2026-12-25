@@ -126,7 +126,9 @@ export const waterDepth=(x,z)=>shoreDistance(x,z)>.6||inHouse(x,z)||onDeck(x,z)?
 // the water itself where it is deep.
 export function walkHeight(x,z){
  if(inHouse(x,z)||onDeck(x,z))return 0;
- const land=afloat(groundHeight(x,z),SEA,HOVER);
+ // On the way down to the cove, the tops of the planks.
+ const path=PATH.near(x,z),plank=.14*smoothstep(path.d,.98,.7)*smoothstep(path.s,.9,1.4)*smoothstep(PATH.length-path.s,.7,1.3);
+ const land=afloat(groundHeight(x,z),SEA,HOVER)+plank;
  // Up the steps of the front door and of the deck.
  const front=max(abs(x-FRONT_DOOR.x)-.95,0),steps=min(hypot(front,max(0,z-HOUSE.z1)),hypot(max(0,DECK.x0-x),max(0,DECK.z0-z,z-DECK.z1)));
  return lerp(0,land,smoothstep(steps,.05,.75));

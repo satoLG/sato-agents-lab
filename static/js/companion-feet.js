@@ -84,12 +84,14 @@ export function poseFeet(rig,dt,{floor=()=>0,swim=0,twirl=9,tuck=0,reduced=false
    fx=mix(fx,ax,g.air);fz=mix(fz,az,g.air);fy=mix(fy,ay,g.air);pitch=mix(pitch,ap,g.air);
   }else if(tuck>0){fz-=tuck*.3;fy+=tuck*.12;pitch+=tuck*.7;}
   // Spinning: level, a little apart so that the blades clear each other.
-  const b=blade;if(b>.001){fx=mix(fx,foot.side*.29,b);fz=mix(fz,.02-.1*min(1,g.speed/5)*g.swim,b);fy=mix(fy,.02+.012*sin(g.spin*.5+i*2)*g.swim,b);pitch=mix(pitch,.12*min(1,g.speed/4),b);roll=0;}
+  const b=blade;if(b>.001){fx=mix(fx,foot.side*.37,b);fz=mix(fz,.02-.1*min(1,g.speed/5)*g.swim,b);fy=mix(fy,.02+.012*sin(g.spin*.5+i*2)*g.swim,b);pitch=mix(pitch,.12*min(1,g.speed/4),b);roll=0;}
   // Stand on the slope, on the step of the stairs, not through it.
   const wx=x+fx*c+fz*s,wz=z-fx*s+fz*c,ground=clamp(floor(wx,wz)-y,-.4,.4)*(1-g.air)*(1-g.swim);
   at.set(fx,ground+fy,fz);foot.mesh.position.copy(at);
   euler.set(pitch,out*(1-b)+foot.side*g.spin,roll);foot.mesh.quaternion.setFromEuler(euler);
  }
+ // Over the water it rides higher, clear of the blades.
+ rig.hips.position.y+=.17*g.swim*(1-g.air);
  // The body answers: down as a foot lands, up as it passes, over the planted
  // foot at a stroll.
  const m=g.moving*(1-g.air)*(1-g.swim),beat=g.phase*PI*2;
