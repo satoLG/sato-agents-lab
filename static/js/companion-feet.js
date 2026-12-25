@@ -13,7 +13,7 @@ const clamp=(x,a,b)=>min(b,max(a,x)),mix=(a,b,k)=>a+(b-a)*k,ease=(rate,dt)=>1-ex
 const APART=.225,AHEAD=.03;
 // The propeller: how far from its middle a foot sits, how steep the blades are
 // and how high they turn.
-export const HUB=.245;
+export const HUB=.275;
 const STEEP=.46,DRAFT=.05;
 
 // A stubby rounded shoe, longer than wide, with a dark sole. The origin is in
@@ -109,7 +109,7 @@ export function poseFeet(rig,dt,{floor=()=>0,swim=0,twirl=9,tuck=0,reduced=false
   euler.set(pitch,out,roll);foot.mesh.quaternion.setFromEuler(euler);
   if(blade>.001){euler.set(lean*(cosT*sz+sinT*sx),turn,STEEP);foot.mesh.quaternion.slerp(spun.setFromEuler(euler),fly);}
   // Drawn out and flattened a little, as a cartoon would.
-  const thin=blade*min(1,abs(g.rate)/14);foot.mesh.scale.set(1+.1*thin,1-.3*thin,1+.2*thin);
+  const thin=blade*min(1,abs(g.rate)/14);foot.mesh.scale.set(1+.16*thin,1-.3*thin,1+.32*thin);
  }
  // Over the water it rides higher, clear of the blades.
  rig.hips.position.y+=(.25*g.swim+.02*sin(g.spin*2)*g.swim)*(1-g.air);

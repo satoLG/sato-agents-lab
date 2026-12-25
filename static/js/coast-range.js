@@ -9,6 +9,8 @@ import {HAZE} from './seaside-sky.js';
 // goes on along their flank behind its pale parapet, with lamps by night. It
 // is only ever seen across the water, so it has shape and light but no detail.
 const {sin,cos,PI,abs,min,max}=Math;
+// What the ground near the house covers (TERRAIN in home-seaside.js).
+export const TERRAIN_X=56,TERRAIN_Z=84;
 const linear=hex=>{const c=new T.Color(hex);return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`;};
 const srgb=hex=>`vec3(${[1,3,5].map(i=>(parseInt(hex.slice(i,i+2),16)/255).toFixed(4)).join(',')})`;
 const sun=new T.Vector3(...SUN).normalize();
@@ -37,18 +39,21 @@ function painted(name,{uniforms},{vertex='',colour,side=T.FrontSide}){
 const NIGHT=`tone=mix(tone*vec3(.075,.12,.24)*(.75+.5*max(0.,face.y)),tone,day);`;
 
 function landGeometry(step){
- const across=[-13,-7,-3,-1,0,1.5,3.5,6,-3.4,-2.5,2.5,3.4,22,30,40,52,66,80,95,112,135],columns=Math.round((RANGE.to-RANGE.from)/step),position=[],normal=[],tint=[],index=[],n=across.length,up=new T.Vector3();
+ const across=[-13,-7,-3,-1,0,1.5,3,4.4,-3.6,-2.45,2.5,3.4,22,30,40,52,66,80,95,112,135],columns=Math.round((RANGE.to-RANGE.from)/step),position=[],normal=[],tint=[],index=[],n=across.length,up=new T.Vector3(),inside=[];
  for(let i=0;i<=columns;i++){
   const turn=RANGE.from+(RANGE.to-RANGE.from)*i/columns,a=turn*PI/180,foot=footOf(turn),road=farRoadDistance(turn),row=across.map((d,k)=>k>7&&k<12?road+d:d);
-  for(const d of row){
-   const x=sin(a)*(foot+d),z=cos(a)*(foot+d),e=.8,y=coastHeight(x,z);
-   // Where the ground near the house covers the same land, this one keeps out of its way.
-   const hidden=abs(x)<52&&z<80?9:0;position.push(x,y-hidden,z);
+  for(const [k,d] of row.entries()){
+   const x=sin(a)*(foot+d),z=cos(a)*(foot+d),e=.8;let y=coastHeight(x,z);
+   // Outside the parapet the slope begins lower, at the foot of the road's wall.
+   if((k===8||k===9)&&turn>FAR_ROAD.from+5&&turn<FAR_ROAD.to-6)y-=min(3.1,max(0,y-LEVEL-3))*(k===8?1.1:1);
+   inside.push(abs(x)<TERRAIN_X-1&&z<TERRAIN_Z-1);position.push(x,y,z);
    up.set(coastHeight(x-e,z)-coastHeight(x+e,z),2*e,coastHeight(x,z-e)-coastHeight(x,z+e)).normalize();normal.push(up.x,up.y,up.z);
    tint.push(smoothstep(up.y,.86,.62)*.8+smoothstep(y-LEVEL,3.6,1),0,0);
   }
   if(i)for(let k=1;k<n;k++){const b=i*n+k,c=b-n;index.push(c-1,b-1,c,c,b-1,b);}
  }
+ // Where the ground near the house covers the same land, this one keeps out of its way.
+ for(let i=0;i<inside.length;i++){const k=i%n;let all=true;for(const a of [-n,0,n])for(const b of [-1,0,1])if(k+b>=0&&k+b<n)all=all&&inside[i+a+b]!==false;if(all)position[i*3+1]-=9;}
  return build(position,normal,tint,index);
 }
 function build(position,normal,tint,index){
@@ -67,7 +72,7 @@ function crownGeometry(){
 // The road: its surface, the wall it stands on, the parapet on the side of the
 // sea and the cut in the slope behind it.
 function roadGeometry(step){
- const position=[],normal=[],tint=[],{half}=FAR_ROAD,colours={lane:[.36,.35,.33],wall:[.5,.44,.34],rail:[.82,.77,.66],cut:[.4,.35,.27]};
+ const position=[],normal=[],tint=[],{half}=FAR_ROAD,colours={lane:[.36,.35,.33],wall:[.46,.37,.25],rail:[.9,.8,.62],cut:[.4,.33,.22]};
  let last=null;
  for(let turn=FAR_ROAD.from;turn<=FAR_ROAD.to+1e-6;turn+=step){
   const a=turn*PI/180,[x,y,z]=farRoadAt(turn),o=[sin(a),cos(a)],at=(d,h)=>[x+o[0]*d,y+h,z+o[1]*d];
@@ -100,7 +105,7 @@ export function createRange(materials,quality='full'){
   vec3 tone=mix(green,stone,smoothstep(.35,.7,rock))*mix(vec3(.5,.6,.78),vec3(1.16,1.1,.96),smoothstep(-.15,.75,lit));${NIGHT}`})));
  const spots=crownSpots(CROWNS[quality]),crown=crownGeometry(),leaves=painted('crowns',materials,{colour:`
   // Three tones with soft borders: in the light, half in it, and the cool shade below.
-  float n=dab(vSpot*.9),k=lit*.62+.42*vTint.x+.2*(n-.5);
+  float n=dab(vSpot*.9),leafy=dab(vSpot*2.7+4.)+.6*dab(vSpot*5.9)-.8,k=lit*.62+.42*vTint.x+.2*(n-.5)+.34*leafy*exp(-away*.004);
   vec3 tone=mix(${linear('#2f6a4a')},${linear('#4c8f3c')},smoothstep(-.12,.1,k));tone=mix(tone,${linear('#8dbb4a')},smoothstep(.42,.62,k));
   tone*=instanceTone;${NIGHT}`});
  {const base=leaves.onBeforeCompile;leaves.onBeforeCompile=shader=>{base(shader);shader.vertexShader='attribute vec3 crownTone;varying vec3 instanceTone;\n'+shader.vertexShader.replace('vTint=tint;','vTint=tint;instanceTone=crownTone;');shader.fragmentShader='varying vec3 instanceTone;\n'+shader.fragmentShader;};}

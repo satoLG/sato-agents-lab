@@ -73,10 +73,10 @@ void main(){float d=length(vAt),a=atan(vAt.y,vAt.x)-uTurn;float arcs=pow(abs(cos
     for(let i=0;i<TRAIL;i++){const t=trail[min(i,trail.length-1)],k=i>=trail.length?0:1-t.age/.26,wide=.62*(.35+.65*k);path.set([t.x,t.y+wide,t.z,t.x,t.y-wide,t.z],i*6);fade[i*2]=fade[i*2+1]=max(0,k);}
     ribbon.attributes.position.needsUpdate=ribbon.attributes.fade.needsUpdate=true;
    }
-   const gait=rig.gait,on=min(1,max(0,Math.abs(gait?.rate||0)-7)/16)*min(1,gait?.blade||0);blur.visible=on>.01&&rig.root.visible;
+   const gait=rig.gait,on=min(1,max(0,Math.abs(gait?.rate||0)-5)/10)*min(1,gait?.blade||0);blur.visible=on>.01&&rig.root.visible;
    // Its arcs trail behind the two blades: this disc lies on its back, so its
    // angles run from the robot's right toward what is behind it.
-   if(blur.visible){v.addVectors(rig.feet[0].mesh.position,rig.feet[1].mesh.position).multiplyScalar(.5);v.y+=.06;blur.position.copy(rig.root.localToWorld(v));blur.rotation.x=-PI/2;blur.scale.setScalar(.52);blur.material.uniforms.uAmount.value=on;blur.material.uniforms.uTurn.value=gait.spin+rig.root.rotation.y-.42;}
+   if(blur.visible){v.addVectors(rig.feet[0].mesh.position,rig.feet[1].mesh.position).multiplyScalar(.5);v.y+=.06;blur.position.copy(rig.root.localToWorld(v));blur.rotation.x=-PI/2;blur.scale.setScalar(.6);blur.material.uniforms.uAmount.value=on;blur.material.uniforms.uTurn.value=gait.spin+rig.root.rotation.y-.42;}
    const high=max(0,p.y-floor);shadow.visible=shade>.01&&rig.root.visible;
    if(shadow.visible){shadow.position.set(p.x,floor+.035,p.z);shadow.scale.setScalar(.82+.12*min(4,high));shadow.material.opacity=shade*(.42/(1+high*.28));shadow.quaternion.setFromUnitVectors(up,slope||v.set(0,1,0));}
   },

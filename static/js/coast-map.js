@@ -27,8 +27,9 @@ export const coastDistance=(x,z)=>{const turn=turnOf(x,z);return turn<RANGE.from
 // The road on their flank: out of the tunnel, along the west of the bay.
 export const FAR_ROAD={from:-114,to:-23,half:2.4};
 export const farRoadHeight=spline([[-116,4],[-104,8],[-90,6.5],[-76,9],[-62,6],[-50,3.5],[-36,1.6],[-23,.6]]);
-export const farRoadDistance=turn=>12+2.5*sin(turn*.21)+1.5*sin(turn*.47+1);
-const onRoad=turn=>smoothstep(turn,FAR_ROAD.from-4,FAR_ROAD.from+1)*smoothstep(turn,FAR_ROAD.to+6,FAR_ROAD.to);
+// At both ends it goes into the mountain.
+export const farRoadDistance=turn=>12+2.5*sin(turn*.21)+1.5*sin(turn*.47+1)+14*(smoothstep(turn,-29,FAR_ROAD.to)+smoothstep(turn,-109,FAR_ROAD.from));
+const onRoad=turn=>smoothstep(turn,FAR_ROAD.from+1,FAR_ROAD.from+5)*smoothstep(turn,FAR_ROAD.to-1.5,FAR_ROAD.to-5.5);
 export const farRoadAt=turn=>{const a=turn*PI/180,r=footOf(turn)+farRoadDistance(turn);return [sin(a)*r,farRoadHeight(turn),cos(a)*r];};
 // The height of the mountains, rising out of the sea; far below it elsewhere.
 export function coastHeight(x,z){
