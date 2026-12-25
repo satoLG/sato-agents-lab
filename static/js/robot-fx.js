@@ -19,8 +19,8 @@ export function createRobotFx(world){
  const group=new T.Group();group.name='robot-fx';world.add(group);
  const basic=(color,more)=>new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,...more}),up=new T.Vector3(0,0,1),v=new T.Vector3(),q=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3(),color=new T.Color();
  // Puffs: small round clouds that swell, drift and shrink away.
- const puffs=new T.InstancedMesh(new T.IcosahedronGeometry(1,2),new T.MeshLambertMaterial({color:'#ffffff',emissive:'#ffffff',emissiveIntensity:.12}),PUFFS);puffs.name='robot-puffs';puffs.frustumCulled=false;puffs.instanceMatrix.setUsage(T.DynamicDrawUsage);
- for(let i=0;i<PUFFS;i++)puffs.setColorAt(i,color.set('#ffffff'));
+ const puffs=new T.InstancedMesh(new T.IcosahedronGeometry(1,2),new T.MeshLambertMaterial({color:'#ffffff',emissive:'#ffffff',emissiveIntensity:.12,transparent:true,opacity:.72,depthWrite:false}),PUFFS);puffs.name='robot-puffs';puffs.frustumCulled=false;puffs.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ for(let i=0;i<PUFFS;i++){puffs.setColorAt(i,color.set('#ffffff'));puffs.setMatrixAt(i,m.makeScale(0,0,0));}
  const bits=Array.from({length:PUFFS},()=>({age:1,life:0,x:0,y:0,z:0,vx:0,vy:0,vz:0,size:0,fall:0,floor:-1e9}));let next=0,alive=0;
  group.add(puffs);
  const rings=Array.from({length:RINGS},()=>{const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({vertexShader:ringVertex,fragmentShader:ringFragment,transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{uColor:{value:new T.Color()},uAge:{value:1},uGap:{value:0}}}));mesh.name='robot-ring';mesh.visible=false;mesh.renderOrder=6;group.add(mesh);return {mesh,age:1,life:1,from:0,to:1};});let ringAt=0;

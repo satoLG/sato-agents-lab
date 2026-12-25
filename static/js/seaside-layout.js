@@ -144,7 +144,8 @@ export function walkable(x,z,radius=.45){
  const road=ROAD.near(x,z);if(road.d<=2.1-radius&&road.s<33)return true;
  const shore=shoreDistance(x,z);
  if(shore<=.4)return hypot((x-SWIM.x)/(SWIM.rx-radius),(z-SWIM.z)/(SWIM.rz-radius))<=1;
- return z<-13.4&&covering(x,z)>=radius&&groundHeight(x,z)<SEA+1.35;
+ // Straight down the beach nothing stands between the sand and the water.
+ return z<-13.4&&(covering(x,z)>=radius||z<COVE.z-4&&shore<1.4&&hypot((x-SWIM.x)/(SWIM.rx-radius),(z-SWIM.z)/(SWIM.rz-radius))<=1)&&groundHeight(x,z)<SEA+1.35;
 }
 const wall=(minX,maxX,minZ,maxZ)=>({minX,maxX,minZ,maxZ});
 export function seasideObstacles(items=[]){

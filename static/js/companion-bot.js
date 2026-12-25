@@ -221,7 +221,7 @@ function moveArms(rig,dt,{talk,reduced,moving}){
  for(const [i,arm]of rig.arms.entries()){
   const g=m.gesture,age=t-(m.gestureAt||0),style=POSES[m.pose];
   if(style){arm.lengthGoal=arm.widthGoal=1;arm.twistGoal=0;arm.target.copy(style.spots[i]);arm.shapeGoal=pick(style.shape,i,1);arm.aim=pick(style.aim,i,'hang');arm.reachGoal=pick(style.reach,i,1);arm.spin=pick(style.spin,i,0);arm.tumble=pick(style.tumble,i,0);}
-  let goal=arm.target,rate=reduced?60:4.2,shape=arm.shapeGoal,pointing=arm.aim,tumble=arm.tumble,reach=arm.reachGoal,quick=8;
+  let goal=arm.target,rate=reduced?60:4.2,shape=arm.shapeGoal,pointing=arm.aim,tumble=arm.tumble,reach=arm.reachGoal,quick=8,fist=0;
   // Charging a portal: both hands close together in front, trembling
   // around the ball of energy they hold.
   if(g==='charge'){goal=v(arm.side*(.34+.05*Math.sin(age*13+arm.phase)),-.02+.05*Math.sin(age*9+arm.phase),1).normalize();rate=reduced?60:10;pointing='in';shape=.35;reach=1.05;}
@@ -231,11 +231,11 @@ function moveArms(rig,dt,{talk,reduced,moving}){
   else if(g==='strike'){goal=v(arm.side*.2,.14,1).normalize();rate=reduced?60:age<.35?40:6;pointing='out';shape=1;reach=age<.35?1.5:1.2;}
   // Fists: the arm that strikes shoots out as a ball, the other guards.
   else if(g==='punchRight'||g==='punchLeft'){
-   const mine=(g==='punchRight')===(arm.side>0),out=mine&&age<.2;shape=.12;pointing='in';
+   const mine=(g==='punchRight')===(arm.side>0),out=mine&&age<.2;shape=.12;pointing='in';fist=mine?.95:.5;
    goal=mine?(out?v(arm.side*.12,-.02,1):v(arm.side*.55,-.2,.75)):v(arm.side*.72,-.12,.55);rate=reduced?60:out?46:16;reach=out?2.1:mine?1.25:.98;quick=out?30:14;
   }
   // Both arms straight out while the body spins.
-  else if(g==='whirl'){goal=v(arm.side,-.05,.12);rate=reduced?60:30;pointing='out';shape=.12;reach=1.75;quick=24;}
+  else if(g==='whirl'){goal=v(arm.side,-.05,.12);rate=reduced?60:30;pointing='out';shape=.12;reach=1.75;quick=24;fist=.95;}
   // Arms trail behind in a dash and lift like wings in the air.
   else if(g==='trail'){goal=v(arm.side*.8,-.1,-.75);rate=reduced?60:26;pointing='out';shape=1;reach=1.12;}
   else if(g==='rise'){goal=v(arm.side*.95,-.55,.35);rate=reduced?60:13;pointing='out';shape=1;reach=1.12;}
@@ -254,7 +254,7 @@ function moveArms(rig,dt,{talk,reduced,moving}){
   const loop=reduced?0:talk?.22:.07;wobble.set(Math.sin(t*1.3+arm.phase)*loop,Math.sin(t*1.7+arm.phase*2)*loop,0);if(arm.sway)wobble.x+=arm.sway;
   const dir=arm.dir.clone().applyEuler(wobble).normalize(),ease=reduced?1:1-Math.exp(-dt*quick);
   arm.shape+=(shape-arm.shape)*ease;arm.reach+=(reach-arm.reach)*ease;arm.mesh.morphTargetInfluences[0]=1-arm.shape;
-  arm.mesh.scale.y=damp(arm.mesh.scale.y,arm.lengthGoal,dt,9);arm.mesh.scale.x=arm.mesh.scale.z=damp(arm.mesh.scale.x,arm.widthGoal,dt,9);arm.poseTwist=damp(arm.poseTwist,arm.twistGoal,dt,9);
+  arm.mesh.scale.y=damp(arm.mesh.scale.y,arm.lengthGoal+fist,dt,fist?26:9);arm.mesh.scale.x=arm.mesh.scale.z=damp(arm.mesh.scale.x,arm.widthGoal+fist,dt,fist?26:9);arm.poseTwist=damp(arm.poseTwist,arm.twistGoal,dt,9);
   arm.upper.quaternion.setFromUnitVectors(axis.set(arm.side,0,0),dir);arm.lower.position.x=arm.side*ORBIT*arm.reach;
   // Long axis: hanging arms tip a little away from the ball.
   if(pointing==='out')goalAxis.copy(dir);else if(pointing==='in')goalAxis.copy(dir).negate();else if(pointing?.isVector3)goalAxis.copy(pointing).normalize();else goalAxis.copy(dir).multiplyScalar(.45).add(down).normalize();

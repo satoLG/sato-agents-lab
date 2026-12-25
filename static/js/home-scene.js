@@ -318,7 +318,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
    steps++;const run=step.run,depth=environment?.waterDepth?.(step.x,step.z)||0;
    if(!playing||reduced.matches)continue;
    if(depth>.04)fx.burst(step.x,floor+depth,step.z,3+Math.round(run*4),{speed:.9+run,rise:1.6+1.5*run,size:.05,life:.45,color:'#f2fbff',fall:9,floor:floor+depth-.05});
-   else if(run>.25)fx.burst(step.x,step.y??floor,step.z,1+Math.round(run*2),{speed:.5,rise:.5,size:.075+.05*run,life:.42,color:environment?.dust?.(step.x,step.z)});
+   else if(run>.25)fx.burst(step.x,step.y??floor,step.z,1+Math.round(run*2),{speed:.6,rise:.45,size:.05+.035*run,life:.4,color:environment?.dust?.(step.x,step.z)});
   }
   // Skimming the water at speed it throws up a little spray behind its feet.
   if(playing&&state.swim>.5&&state.speed>2.4&&!reduced.matches&&Math.random()<dt*26)for(const foot of rig.feet)fx.burst(x+foot.side*.28*Math.cos(state.yaw),floor+.05,z-foot.side*.28*Math.sin(state.yaw),2,{way:state.yaw+Math.PI,speed:1.6,rise:1.7,size:.05,life:.4,color:'#f2fbff',fall:8,floor:floor-.05});

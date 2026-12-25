@@ -28,7 +28,7 @@ const HEAD=new T.Vector3(0,1.2,0);
 // two), so the cloth never lags the robot by a frame and then catches up.
 const STEP=1/60,MAX_DT=.05,ITERATIONS=4,GRAVITY=9.8;
 const BALL_RADIUS=.575,ARM_RADIUS=.075,ARM_HALF=.17,GLOW_RADIUS=.45;
-const WORN_AIR=.985,BEND=.32,TUBE_AIR=.996,OPEN_SPEED=.9;
+const WORN_AIR=.985,BEND=.32,TUBE_AIR=.996,OPEN_SPEED=.9,CARRY=.78;
 const ROPE_POINTS=8,ROPE_RADIUS=.016,ROPE_SIDES=6;
 
 function clothMaterial(source,glow){
@@ -221,6 +221,11 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   const key=attach+','+r;if(key===weightsFor)return;weightsFor=key;
   for(let i=0;i<count;i++){const hold=pin[i]*attach;pinDamp[i]=Math.pow(1-.4*hold,r);pinPull[i]=hold>=.99?1:hold>0?1-Math.pow(1-hold,r):0;inv[i]=hold>=.99?0:1;}
  }
+ let lastFacing=null;
+ function swirl(angle){
+  const c=Math.cos(angle),n=Math.sin(angle),{x:cx,z:cz}=headAt;
+  for(const list of [pos,prev])for(let i=0;i<count;i++){const p=i*3,x=list[p]-cx,z=list[p+2]-cz;list[p]=cx+x*c+z*n;list[p+2]=cz-x*n+z*c;}
+ }
  function step(h){
   // r: this step against the 60 Hz step that the weights were tuned for.
   const r=h/STEP,ratio=h/state.lastStep;state.lastStep=h;state.clock+=h;
@@ -369,6 +374,10 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    // A jump (a portal, a new scenario, a reset) carries the cloak along.
    if(state.attach>.9&&headAt.distanceTo(lastHead)>1.2){pos.set(target);prev.set(target);for(const rope of ropes)rope.ready=false;}
    lastHead.copy(headAt);
+   // The robot turning on its own axis takes most of the cloak round with it,
+   // so a quick turn or a twirl swirls the hem instead of throwing it flat out.
+   const facing=Math.atan2(head.elements[8],head.elements[10]),spun=lastFacing===null?0:Math.atan2(Math.sin(facing-lastFacing),Math.cos(facing-lastFacing));lastFacing=facing;
+   if(state.attach>.9&&Math.abs(spun)>1e-4)swirl(spun*CARRY);
    const {spheres,capsules}=bodyColliders(arms);state.spheres=spheres;state.capsules=capsules;state.floor=floor;
    const total=Math.min(dt,MAX_DT);
    if(total>0){const n=Math.max(1,Math.ceil(total/STEP-1e-6)),h=total/n;for(let k=0;k<n;k++)step(h);}
