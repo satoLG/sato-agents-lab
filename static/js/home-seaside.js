@@ -58,11 +58,11 @@ export const TERRAIN={X0:-TERRAIN_X,Z0:-36,X1:TERRAIN_X,Z1:TERRAIN_Z,groundHeigh
  detail(x,z,size){
   const reach=size*.75,shore=Math.abs(shoreDistance(x,z)),home=Math.hypot(Math.max(0,Math.abs(x)-10),Math.max(0,Math.abs(z-1)-12)),cove=Math.max(0,Math.hypot(x+13,z+16)-9);
   // The road is painted on it, and where one can walk it follows every bump.
-  const road=z>1?ROAD.near(x,z).d:99,mouth=Math.hypot(x-TUNNEL.x,z-TUNNEL.z-1);if(mouth<6+reach)return .5;if(road<2.6+reach)return .5;
+  const road=z>1&&z<TUNNEL.z+4?ROAD.near(x,z).d:99,mouth=Math.hypot(x-TUNNEL.x,z-TUNNEL.z-1);if(mouth<6+reach)return .5;if(road<2.6+reach)return .5;
   const out=coastDistance(x,z);if(z>8&&shoreDistance(x,z)>-1-reach&&out<5+reach)return 1;if(z>40&&x<0&&Math.abs(out-farRoadDistance(turnOf(x,z)))<5+reach)return 1;if(z>40&&out>=5)return 4;
   return Math.min(shore,cove)<.8+reach&&z<-8&&x<0?.25:Math.min(home,cove)<reach?.5:shore<3+reach||home<9+reach||cove<6+reach?1:z>30+reach||shore>12+reach&&shoreDistance(x,z)<0?4:2;
  },
- lane(x,z){const {d,s,side}=z>.5?ROAD.near(x,z):{d:9,s:0,side:1};return [d*side,s];},
+ lane(x,z){const {d,s,side}=z>.5&&z<TUNNEL.z+1.4?ROAD.near(x,z):{d:9,s:0,side:1};return [d*side,s];},
  // The house stands on its own foundations, and the tunnel is open.
  skip:(x,z,size)=>inHouse(x,z,-size*.75-.1)||inTunnel(x,z,.2)};
 

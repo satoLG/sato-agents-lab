@@ -265,7 +265,7 @@ export function soilAt(x,z,up=1){
  const sand=smoothstep(y+.5*(n-.5),1.55,.95),pebbles=.55*smoothstep(abs(y-.12-.1*n),.16,.03)*smoothstep(n,.3,.8)*(shore>-2?1:0);
  const rock=smoothstep(up,.72,.56)*(1-sand)+.8*smoothstep(up,.86,.7)*smoothstep(y,1.6,.2)*(covering(x,z)>-1.5?0:1);
  const stony=clamp(rock,0,1)*(1-pebbles);
- const worn=max(smoothstep(path.d+.25*n,1.15,.5),smoothstep(WALK.near(x,z).d+.2*n,.95,.45)*.75,smoothstep(GARDEN.near(x,z).d+.35*n,.8,.25)*.65,smoothstep(road.d+.35*n,2.7,1.7),onDeck(x,z,.35)||inHouse(x,z,.35)?.9:0);
+ const worn=max(smoothstep(path.d+.25*n,1.15,.5),smoothstep(WALK.near(x,z).d+.2*n,.95,.45)*.75,smoothstep(GARDEN.near(x,z).d+.35*n,.8,.25)*.65,z<TUNNEL.z+1.4?smoothstep(road.d+.35*n,2.7,1.7):0,onDeck(x,z,.35)||inHouse(x,z,.35)?.9:0);
  const bare=1-pebbles-stony,earth=clamp(worn*(1-sand),0,1)*bare;
  return [earth,pebbles,(1-sand)*(bare-earth),stony];
 }
