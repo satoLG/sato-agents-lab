@@ -376,7 +376,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    // Going fast it takes the cloak along for most of the way: the hem still
    // streams behind a run and billows in a leap, but the cloak never blows
    // flat out or turns inside out over the hood.
-   if(state.attach>.9&&dt>0){
+   if(state.attach>.9&&dt>0&&headAt.distanceTo(lastHead)<=1.2){
     const dx=headAt.x-lastHead.x,dy=headAt.y-lastHead.y,dz=headAt.z-lastHead.z,fast=(v,from,over)=>Math.min(1,Math.max(0,v/dt-from)/over);
     const along=fast(Math.hypot(dx,dz),2,4)*ALONG,by=fast(Math.abs(dy),1.6,3.5)*LIFT;
     if(along||by)for(const list of [pos,prev])for(let i=0;i<count*3;i+=3){list[i]+=dx*along;list[i+1]+=dy*by;list[i+2]+=dz*along;}
