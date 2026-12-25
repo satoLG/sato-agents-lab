@@ -108,12 +108,14 @@ test('with reduced motion the cloak is worn rigidly',async()=>{
 
 test('jumping, falling and twirling, the cloak stays on: never over the hood, never flat out',async()=>{
  const {rig,cloak}=await stage(),dt=1/60;cloak.group.visible=true;cloak.wear();cloak.attach=1;
- let y=0,vy=0,yaw=.12,above=0,widest=0;
+ let y=0,vy=0,yaw=.12,raised=-Infinity,widest=0,hem=null;
  for(let t=0;t<4;t+=dt){
   if(Math.abs(t-.6)<dt/2)vy=9.5;if(Math.abs(t-1.1)<dt/2)vy=8.8;
   vy-=(vy>0?23:31)*dt;y=Math.max(0,y+vy*dt);if(y===0)vy=0;const twirl=Math.min(1,Math.max(0,(t-1.1)/.5));yaw=.12+Math.PI*2*twirl*twirl*(3-2*twirl)+(t>2.6?Math.PI*Math.min(1,(t-2.6)/.2):0);
   poseCompanion(rig,t,dt,{});rig.root.position.y=y;rig.root.rotation.y=yaw;rig.root.updateMatrixWorld(true);cloak.update(dt,{floor:0});
-  const top=ballCentre(rig).y;let high=0;for(let i=0;i<cloak.particles;i++){const p=cloak.positions,h=p[i*3+1]-top,r=Math.hypot(p[i*3],p[i*3+2]);if(h>.95)high++;widest=Math.max(widest,r);}above=Math.max(above,high);
+  const p=cloak.positions,centre=ballCentre(rig).y;hem??=[...Array(cloak.particles).keys()].sort((a,b)=>p[a*3+1]-p[b*3+1]).slice(0,240);
+  // The hem, in the mean, against the middle of the ball.
+  raised=Math.max(raised,hem.reduce((sum,i)=>sum+p[i*3+1],0)/hem.length-centre);for(let i=0;i<cloak.particles;i++)widest=Math.max(widest,Math.hypot(p[i*3],p[i*3+2]));
  }
- assert.equal(cloak.stats().bad,0);assert.ok(above<6,`${above} above the hood`);assert.ok(widest<1.5,`${widest.toFixed(2)} m wide`);
+ assert.equal(cloak.stats().bad,0);assert.ok(raised<-.3,`the hem goes up to ${raised.toFixed(2)}`);assert.ok(widest<1.2,`${widest.toFixed(2)} m wide`);
 });
