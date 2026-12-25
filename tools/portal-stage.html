@@ -7,12 +7,16 @@
 <style>
 html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 35%,#24343d,#0d1418);overflow:hidden}
 #home,#home-scene{position:fixed;inset:0}#home-scene canvas{display:block;width:100%;height:100%}
-#home-joystick{display:none}
+#home-joystick{position:absolute;z-index:5;width:100px;height:100px;margin:-50px;border-radius:50%;border:1px solid #def7ff66;background:#16354650}#home-joystick[hidden]{display:none}#home-joystick span{position:absolute;left:31px;top:31px;width:38px;height:38px;border-radius:50%;background:#d8f5ff90}
+#home{touch-action:none}
 nav{position:fixed;right:12px;bottom:12px;display:flex;gap:8px;z-index:2}
 button{width:44px;height:44px;border:0;border-radius:50%;background:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px #0004}
 button[aria-pressed=true]{background:#9fd9ff}
 svg{width:22px;height:22px;stroke:#222;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* The buttons of home-games.css. */
+:root{--spring:cubic-bezier(.3,1.6,.5,1)}
 </style>
+<link rel="stylesheet" href="../static/css/home-games.css">
 </head>
 <body>
 <!-- Dev only: the real home scene (home-scene.js) on its own, to watch the
@@ -20,7 +24,7 @@ svg{width:22px;height:22px;stroke:#222;fill:none;stroke-width:2;stroke-linecap:r
      also runs from a static copy of the repository, as the imports are
      relative). Not linked from the site. The buttons pick a scenario; the
      last one plays everything four times slower. -->
-<div id="home" data-scenario="black"><div id="home-scene"></div><div id="home-joystick"><span></span></div></div>
+<div id="home" data-scenario="black"><div id="home-scene"></div><div id="home-joystick" hidden><span></span></div><div id="home-moves"> <button class="icon-button glass" type="button" tabindex="-1" data-move="dash" aria-label="Dash" title="Dash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 17 5-5-5-5M13 17l5-5-5-5"/></svg></button> <button class="icon-button glass" type="button" tabindex="-1" data-move="hit" aria-label="Atacar" title="Atacar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.2V7.8a1.6 1.6 0 0 1 3.2 0M10.2 10V6.6a1.6 1.6 0 0 1 3.2 0V10M13.4 7.4a1.6 1.6 0 0 1 3.2 0V10M16.6 8.8a1.5 1.5 0 0 1 3 0V13a6.5 6.5 0 0 1-6.5 6.5h-1A6 6 0 0 1 6 13.5V12a2 2 0 0 1 2-2h4.5a1.6 1.6 0 0 1 0 3.2H10"/></svg></button> <button class="icon-button glass" type="button" tabindex="-1" data-move="jump" aria-label="Pular" title="Pular"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M6 20h12"/></svg></button> </div></div>
 <nav>
  <button data-kind="black" aria-label="Sem cenário"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
  <button data-kind="room" aria-label="Casa"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8H4z"/><path d="M10 19v-5h4v5"/></svg></button>
@@ -38,7 +42,7 @@ document.getElementById('slow').onclick=event=>{const now=performance.now();virt
 const {createCompanionScene}=await import('../static/js/home-scene.js');
 const {createCompanionAudio}=await import('../static/js/home-audio.js');
 const audio=createCompanionAudio();
-const scene=await createCompanionScene(document.getElementById('home-scene'),{onHear:audio.hear});window.__portalAudio=audio;
+const scene=await createCompanionScene(document.getElementById('home-scene'),{onHear:audio.hear,onMove:audio.move,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch})});window.__portalAudio=audio;
 window.__portalStage=scene;await scene.arrive();
 for(const button of document.querySelectorAll('[data-kind]'))button.onclick=()=>{audio.setScenario(button.dataset.kind);audio.cue();scene.setScenario(button.dataset.kind).catch(console.error);};
 </script>

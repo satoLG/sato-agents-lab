@@ -8,7 +8,7 @@
 // Metres, y up, the robot's rug at the origin and the living room's floor at
 // 0. The sea is towards -z, behind the big window; the road comes from +z;
 // the veranda and the way down to the beach are on the left (-x).
-import {clamp,lerp,randomFrom,smoothstep} from './forest-layout.js';
+import {afloat,clamp,lerp,randomFrom,rockTop,smoothstep} from './forest-layout.js';
 const {sin,cos,max,min,abs,hypot,PI}=Math;
 
 export const SEA=-6.6;
@@ -119,15 +119,22 @@ export function groundHeight(x,z){
 // The sea breathes: a long, slow swell that runs up the sand and back. The
 // ground's shader and the water's both read it.
 export const SEA_LEVEL_GLSL=`float waterLevel(vec2 p){return ${SEA.toFixed(2)}+.05*sin(uForestTime*.62+p.x*.21-p.y*.33)+.035*sin(uForestTime*.43-p.x*.17-p.y*.22+1.7);}`;
-// How far off the ground the robot floats over the sea.
-export const HOVER=.1;
-// Where feet go: floors, the ground, a hand above the water.
+// How far over the water's surface the robot's feet ride where it floats.
+export const HOVER=.03;
+export const waterDepth=(x,z)=>shoreDistance(x,z)>.6||inHouse(x,z)||onDeck(x,z)?0:max(0,SEA-groundHeight(x,z));
+// Where feet go: floors, the ground, the bottom while the water is shallow and
+// the water itself where it is deep.
 export function walkHeight(x,z){
  if(inHouse(x,z)||onDeck(x,z))return 0;
- const y=groundHeight(x,z),over=SEA+HOVER,land=y+max(0,over-y)*smoothstep(.9-shoreDistance(x,z),0,.6);
+ const land=afloat(groundHeight(x,z),SEA,HOVER);
  // Up the steps of the front door and of the deck.
  const front=max(abs(x-FRONT_DOOR.x)-.95,0),steps=min(hypot(front,max(0,z-HOUSE.z1)),hypot(max(0,DECK.x0-x),max(0,DECK.z0-z,z-DECK.z1)));
  return lerp(0,land,smoothstep(steps,.05,.75));
+}
+// What stops a jump: the slope of the ceiling, the tops of the doorways.
+export function headroom(x,z){
+ const {x0,x1,z0,z1,wall:w}=HOUSE;if(x<x0-w-.3||x>x1+w||z<z0-w||z>z1+w+.3)return Infinity;
+ return z>z1-.35?FRONT_DOOR.height+.05:x<x0+.35?abs(z-DECK_DOOR.z)<1.2?DECK_DOOR.height+.05:ceilingAt(x0)-.1:ceilingAt(clamp(x,x0,x1))-.12;
 }
 // Where a round body may stand.
 export function walkable(x,z,radius=.45){
@@ -152,16 +159,19 @@ export function seasideObstacles(items=[]){
   wall(CARPORT.x-.78,CARPORT.x+.78,CARPORT.z-1.75,CARPORT.z+1.65),
   ...Object.values(FURNITURE),{x:CHAIR.x,z:CHAIR.z,radius:.33},
  ].map(o=>({...o,low:true}));
+ // What can be jumped onto: how high it is.
+ for(const [thing,top] of [[FURNITURE.bed,.6],[FURNITURE.sofa,.46],[FURNITURE.seat,.48]])list.find(o=>o.minX===thing.minX&&o.minZ===thing.minZ).top=top;
+ list.find(o=>o.maxZ===CARPORT.z+1.65).top=LAWN+1.58;
  for(let i=0;i<6;i++)list[i].low=false;
  const trunk={fig:.62,jequitiba:.45,jucara:.17,cecropia:.2,treefern:.24};
  for(const p of items){
   if(trunk[p.kind])list.push({x:p.x,z:p.z,radius:trunk[p.kind]*p.size});
-  else if(/^rock/.test(p.kind)&&p.size>.45)list.push({x:p.x,z:p.z,radius:p.size*.82,low:true});
+  else if(/^rock/.test(p.kind)&&p.size>.45)list.push({x:p.x,z:p.z,radius:p.size*.82,low:true,top:rockTop(p)});
  }
  for(const run of FENCE)for(let i=1;i<run.length;i++){const [a,b]=[run[i-1],run[i]];list.push(wall(min(a[0],b[0]),max(a[0],b[0]),min(a[1],b[1])-.05,max(a[1],b[1])+.05));}
  for(const [x,z] of [...GATE,...LINE])list.push({x,z,radius:.16,low:true});
  for(const [x,z,r] of BLOOMS)if(r>.3)list.push({x,z,radius:r*.7,low:true});
- list.push({x:BOAT.x,z:BOAT.z,radius:.95,low:true});
+ list.push({x:BOAT.x,z:BOAT.z,radius:.95,low:true,top:groundHeight(BOAT.x,BOAT.z)+.42});
  for(const [x,z] of CARPORT_POSTS)list.push({x,z,radius:.09,low:true});
  return list;
 }

@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {CREEK,POOL,FALLS,creekAt,creekRapid,groundHeight,shoreDistance,randomFrom} from './forest-layout.js';
+import {CREEK,POOL,FALLS,creekAt,creekLevel,creekRapid,groundHeight,shoreDistance,randomFrom} from './forest-layout.js';
 
 // The creek: a clear, moving sheet over a bed the ground's own shader draws
 // wavering underneath (forest-materials.js), so there is no second render of
@@ -95,10 +95,10 @@ export function createCreekMaterial({uniforms,shared}){
 // Rings on the water under the robot: the last few places it stirred, kept in
 // the creek's own uniforms. Moving it leaves one every 40 cm, still it
 // bobs and sends one out now and then.
-export function createRipples({uniforms},afloat=(x,z)=>z>CREEK.end-.6&&shoreDistance(x,z)<0){
+export function createRipples({uniforms},afloat=(x,z,y)=>z>CREEK.end-.6&&shoreDistance(x,z)<0&&y<creekLevel(z)+.3){
  const drops=uniforms.uRipples.value,last={x:1e9,z:1e9,t:-9};let next=0;
- return {visit({x,z},t){
-  const wet=afloat(x,z);uniforms.uFloating.value.set(x,z,wet?1:0);
+ return {visit({x,y,z},t){
+  const wet=afloat(x,z,y);uniforms.uFloating.value.set(x,z,wet?1:0);
   if(!wet||t<=0){last.t=-9;last.x=1e9;return;}
   const moved=Math.hypot(x-last.x,z-last.z);if(moved<.4&&t-last.t<1.25&&t>=last.t)return;
   drops[next].set(x,z,t,moved<.4?.55:1);next=(next+1)%RIPPLES;last.x=x;last.z=z;last.t=t;

@@ -1,10 +1,11 @@
 import * as T from '../vendor/three.module.min.js';
-import {ARCHERY,BOUNDS,CAMPFIRE,CAVE,SHELTER,SKYLIGHT,STUMP_AT,cameraRoom,caveHeight,creekLevel,FALLS,forestObstacles,groundHeight,openGround,plantSteps,shoreDistance,soilAt,walkHeight,walkable} from './forest-layout.js';
+import {ARCHERY,BOUNDS,CAMPFIRE,CAVE,SHELTER,SKYLIGHT,STUMP_AT,cameraRoom,caveHeight,creekLevel,FALLS,forestObstacles,groundHeight,headroom,openGround,plantSteps,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from './forest-layout.js';
 import {SHAFT,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {terrainSteps} from './scenic-terrain.js';
 import {POOL_LEVEL,createCreekMaterial,createFallsMaterial,createRipples,createSpray,creekGeometry,fallsGeometry} from './forest-water.js';
 import {createFire} from './forest-fire.js';
+import {underfoot} from './forest-sound.js';
 import {createPlanting,foliage} from './forest-planting.js';
 import {createGrass} from './forest-grass.js';
 import {inSlices,pause,whole} from './in-slices.js';
@@ -27,6 +28,8 @@ const TERRAIN={X0:-32,Z0:-62,X1:36,Z1:30,groundHeight,soilAt,
   return shore<1.5+reach?.25:open<.6+reach?.5:open<5+reach||shore<5+reach?1:open<11+reach?2:4;
  },
  skip:(x,z,size)=>overCave(x,z)&&Math.min(groundHeight(x,z),groundHeight(x,z+size/2))<CAVE.floor+4.6};
+// What a step kicks up: dry leaves, blades, grit, spray.
+const DUST={litter:'#c2a27c',grass:'#b4c983',gravel:'#cfc4ae',glide:'#f2fbff'};
 export const createForestTerrain=()=>whole(terrainSteps(TERRAIN));
 // The passage behind the falls, where the hill's own slope would fill it.
 export const overCave=(x,z)=>z<-43&&z>-46.6&&Math.abs(x-CAVE.x)<(z<-43.8?3.3:2.1);
@@ -101,7 +104,7 @@ export async function createHomeForest(root,art){
  const fire=createFire(),fireY=groundHeight(CAMPFIRE.x,CAMPFIRE.z);fire.group.position.set(CAMPFIRE.x,fireY,CAMPFIRE.z);root.add(fire.group);
  const FIRE=new T.Vector3(CAMPFIRE.x,fireY+.75,CAMPFIRE.z);
  const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);
- return {navigation:{...BOUNDS,obstacles:forestObstacles(items,{range:RANGE_OPEN}),inside:walkable,room:cameraRoom},groundHeight:walkHeight,
+ return {navigation:{...BOUNDS,obstacles:forestObstacles(items,{range:RANGE_OPEN}),inside:walkable,room:cameraRoom},groundHeight:walkHeight,waterDepth,headroom,dust:(x,z)=>DUST[underfoot(x,z)],
   interactions:RANGE_OPEN?[{id:'archery',position:new T.Vector3(STUMP_AT.x,stumpY+.5,STUMP_AT.z),radius:1.9}]:[],game:RANGE_OPEN?'archery':null,
   // Night: moonlit blue, the sky deepens and the campfire lights the clearing.
   night:{

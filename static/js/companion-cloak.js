@@ -340,7 +340,10 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   // The core holds the robe out like a body would, once the cloak is worn.
   if(state.attach>.95){const c=new T.Vector3(0,-.75,0).applyMatrix4(rig.spine.matrixWorld);spheres.push({x:c.x,y:c.y,z:c.z,r:.48});}
   const arms=rig.arms.filter(arm=>arm.mesh.visible).map(arm=>arm.mesh);
-  for(const object of [...arms,...(extra||[])]){
+  // Its feet, kicking at the hem, and loose round parts.
+  const feet=rig.feet?rig.feet.filter(foot=>foot.mesh.visible).map(foot=>foot.mesh):[];
+  for(const object of [...feet,...(extra||[]).filter(o=>o.userData.ball)]){object.updateWorldMatrix(true,false);const c=new T.Vector3(0,.07,0).applyMatrix4(object.matrixWorld);spheres.push({x:c.x,y:c.y,z:c.z,r:object.userData.ball||.13});}
+  for(const object of [...arms,...(extra||[]).filter(o=>!o.userData.ball)]){
    object.updateWorldMatrix(true,false);
    const a=new T.Vector3(0,-ARM_HALF,0).applyMatrix4(object.matrixWorld),b=new T.Vector3(0,ARM_HALF,0).applyMatrix4(object.matrixWorld);
    capsules.push({ax:a.x,ay:a.y,az:a.z,bx:b.x,by:b.y,bz:b.z,r:ARM_RADIUS});

@@ -48,6 +48,17 @@ html:has(#home:is([data-exploring=true],[data-game])),#home:is([data-exploring=t
 #game-banner{position:absolute;top:24%;left:50%;translate:-50% 0;margin:0;font-size:min(9vw,46px);font-weight:800;color:#fff;text-shadow:0 4px 24px #000a;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
 #game-banner[data-show=true]{opacity:1}
 
+/* What the robot can do while it is played, for the right thumb: jump in the
+   corner, the punch beside it and the dash above both. */
+#home-moves{--u:62px;position:absolute;z-index:4;right:calc(16px + env(safe-area-inset-right));bottom:calc(92px + env(safe-area-inset-bottom));display:none;width:calc(var(--u)*2.28);height:calc(var(--u)*2.06);pointer-events:none}
+@media(pointer:coarse){#home[data-exploring=true]:not([data-game],[data-game-leaving],[data-game-session],[data-portal]) #home-moves{display:block}}
+#home-moves button{position:absolute;display:grid;place-items:center;width:calc(var(--u)*.92);height:calc(var(--u)*.92);padding:0;border-radius:50%;pointer-events:auto;touch-action:none;transition:scale .28s var(--spring)}
+#home-moves svg{width:44%;height:44%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#home-moves [data-move=jump]{right:0;bottom:0;width:calc(var(--u)*1.12);height:calc(var(--u)*1.12)}
+#home-moves [data-move=hit]{right:calc(var(--u)*1.28);bottom:0}
+#home-moves [data-move=dash]{right:calc(var(--u)*.62);bottom:calc(var(--u)*1.14)}
+#home-moves button[data-pressed=true]{scale:.86;transition-duration:.06s}
+
 /* Touch buttons of the combat test, bottom right, thumb sized. */
 .combat-pad{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));display:none;gap:14px;align-items:flex-end}
 @media(pointer:coarse){.combat-pad{display:flex}}

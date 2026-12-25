@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
 import * as T from '../static/vendor/three.module.min.js';
-import {BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,PADS,PATH,ROAD,SEA,SEA_LEVEL_GLSL,SWIM,cameraBlock,cameraRoom,ceilingAt,groundHeight,inHouse,plantSeaside,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable} from '../static/js/seaside-layout.js';
+import {BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,PADS,PATH,ROAD,SEA,SEA_LEVEL_GLSL,SWIM,cameraBlock,cameraRoom,ceilingAt,groundHeight,inHouse,plantSeaside,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
 import {TERRAIN} from '../static/js/home-seaside.js';
 import {terrainSteps} from '../static/js/scenic-terrain.js';
 import {whole} from '../static/js/in-slices.js';
@@ -10,6 +10,7 @@ import {seaGeometry,seaRocks} from '../static/js/seaside-water.js';
 import {HAZE} from '../static/js/seaside-sky.js';
 import {SURFACES} from '../static/js/seaside-house.js';
 import {bedsAt,indoors,seasideFile,underfoot} from '../static/js/seaside-sound.js';
+import {FLOAT} from '../static/js/forest-layout.js';
 import {createScenicSound} from '../static/js/scenic-sound.js';
 import {createSeasideSound} from '../static/js/seaside-sound.js';
 import {BITS,LOOPS} from '../static/js/seaside-sound-map.js';
@@ -45,7 +46,7 @@ test('no step on the way is higher than the robot can float over',()=>{
   const rise=Math.abs(walkHeight(x+a*.1,z+b*.1)-walkHeight(x,z));assert.ok(rise<.16,`${rise.toFixed(2)} at ${x.toFixed(1)},${z.toFixed(1)}`);
  }
  // Indoors the floor is flat; over the sea it floats a hand above the water.
- for(const [x,z] of reached){if(inHouse(x,z))assert.equal(walkHeight(x,z),0);if(shoreDistance(x,z)<-1)assert.ok(Math.abs(walkHeight(x,z)-SEA-HOVER)<1e-6);}
+ for(const [x,z] of reached){if(inHouse(x,z))assert.equal(walkHeight(x,z),0);if(waterDepth(x,z)>=FLOAT[1])assert.ok(Math.abs(walkHeight(x,z)-SEA-HOVER)<1e-6);else assert.ok(SEA-walkHeight(x,z)<=FLOAT[1]);}
 });
 
 test('the house stands on the hill, the hill in the sea, and the road leads away over land',()=>{

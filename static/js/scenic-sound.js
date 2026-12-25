@@ -80,20 +80,21 @@ export function createScenicSound(score,context,buses,load,random=Math.random){
  const pick=list=>{let r=random()*list.reduce((sum,[,w])=>sum+w,0);for(const [name,w] of list)if((r-=w)<0)return name;return list[0][0];};
  const voice=(name,how)=>play(name,{...how,to:wood}),chances={random,vary,pick};
  // What the robot stirs: a sound each half a step of the way.
- function touch(dt,{x,z,leaves=0}){
+ function touch(dt,{x,z,leaves=0,steps,airborne=false}){
   const jump=last?hypot(x-last.x,z-last.z):0,step=jump>1.5?0:jump,speed=step/max(dt,1e-3),t=context.currentTime;
   const kind=score.underfoot(x,z),wet=kind==='glide',echo=score.touchEcho?.(x,z)||0;
-  if(last&&jump<=1.5){
+  if(last&&jump<=1.5&&!airborne){
    score.cross(last,{x,z},play,vary);
   }
-  strideLeft-=step;
-  if(strideLeft<0&&speed>.3){
-   const quick=min(1,speed/1.8);strideLeft=score.strides[kind]||.46;
+  // Its feet say when they land; without them, and floating, by the way it went.
+  strideLeft-=step;const own=steps!==undefined&&!wet;
+  if(own?steps>0:strideLeft<0&&speed>.3&&!airborne){
+   const quick=min(1,speed/(own?3.6:1.8));strideLeft=score.strides[kind]||.46;
    play(kind,{loud:(score.loud[kind]||.34)*(.55+.45*quick),pan:random()*.3-.15,pitch:vary(1,.12),echo:echo*.7});
    if(random()<.3)play('cloth',{loud:.14,pitch:vary(1,.15),echo:echo*.4});
   }
   if(leaves>.15&&speed>.3&&t-rubbed>.42){rubbed=t;play('foliage',{loud:.34*leaves,pan:random()*.8-.4,pitch:vary(1,.12)});}
-  if(wet&&speed<.3){idle-=dt;if(idle<0){idle=vary(1.9,.35);play('plip',{loud:.13,pitch:vary(.95,.15),pan:random()*.4-.2});}}else idle=.8;
+  if(wet&&speed<.3&&!airborne){idle-=dt;if(idle<0){idle=vary(1.9,.35);play('plip',{loud:.13,pitch:vary(.95,.15),pan:random()*.4-.2});}}else idle=.8;
   last={x,z};
  }
  load('bits').then(buffer=>{bits=buffer;}).catch(()=>{});

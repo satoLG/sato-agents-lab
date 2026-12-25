@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import {createFeet} from './companion-feet.js';
 
 // The home companion: a plain white ball with a curved black visor. Its eyes
 // are drawn by a shader as a grid of blue LED cells, so they can sit anywhere
@@ -160,8 +161,9 @@ function armGeometry(){
  geometry.computeBoundingSphere();return geometry;
 }
 
-// shell and led recolour a team member (kanbagent Time page); the home keeps the defaults.
-export function createCompanionBot(art,{reduced=()=>false,shell:shellColor='#f4f6f3',led='#2aa8ff'}={}){
+// shell and led recolour a team member (kanbagent Time page); the home keeps the
+// defaults and has feet (companion-feet.js), which hold the body a little higher.
+export function createCompanionBot(art,{reduced=()=>false,shell:shellColor='#f4f6f3',led='#2aa8ff',feet=false}={}){
  const {mesh,geo}=art;
  const bone=(parent,name,x,y,z)=>{const b=new T.Bone();b.name=name;b.position.set(x,y,z);parent.add(b);return b;};
  const root=new T.Group(),hips=bone(root,'hips',0,.54,0),spine=bone(hips,'spine',0,.66,0),head=bone(spine,'head',0,0,0);
@@ -195,7 +197,7 @@ export function createCompanionBot(art,{reduced=()=>false,shell:shellColor='#f4f
    if(shape!==undefined)arm.shapeGoal=shape;if(aim!==undefined)arm.aim=Array.isArray(aim)?new T.Vector3(...aim):aim;if(reach!==undefined)arm.reachGoal=reach;if(spin!==undefined)arm.spin=spin;if(tumble!==undefined)arm.tumble=tumble;if(length!==undefined)arm.lengthGoal=length;if(width!==undefined)arm.widthGoal=width;if(twist!==undefined)arm.twistGoal=twist;
   }
  };
- rig.armStyles=Object.keys(POSES);
+ rig.armStyles=Object.keys(POSES);rig.stand=0;if(feet)createFeet(rig,art,shell);
  root.rotation.y=Math.PI;
  return rig;
 }
@@ -219,7 +221,7 @@ function moveArms(rig,dt,{talk,reduced,moving}){
  for(const [i,arm]of rig.arms.entries()){
   const g=m.gesture,age=t-(m.gestureAt||0),style=POSES[m.pose];
   if(style){arm.lengthGoal=arm.widthGoal=1;arm.twistGoal=0;arm.target.copy(style.spots[i]);arm.shapeGoal=pick(style.shape,i,1);arm.aim=pick(style.aim,i,'hang');arm.reachGoal=pick(style.reach,i,1);arm.spin=pick(style.spin,i,0);arm.tumble=pick(style.tumble,i,0);}
-  let goal=arm.target,rate=reduced?60:4.2,shape=arm.shapeGoal,pointing=arm.aim,tumble=arm.tumble,reach=arm.reachGoal;
+  let goal=arm.target,rate=reduced?60:4.2,shape=arm.shapeGoal,pointing=arm.aim,tumble=arm.tumble,reach=arm.reachGoal,quick=8;
   // Charging a portal: both hands close together in front, trembling
   // around the ball of energy they hold.
   if(g==='charge'){goal=v(arm.side*(.34+.05*Math.sin(age*13+arm.phase)),-.02+.05*Math.sin(age*9+arm.phase),1).normalize();rate=reduced?60:10;pointing='in';shape=.35;reach=1.05;}
@@ -227,6 +229,17 @@ function moveArms(rig,dt,{talk,reduced,moving}){
   else if(g==='windup'){goal=v(arm.side*(.5+.06*Math.sin(age*31+arm.phase)),.12+.06*Math.sin(age*27+arm.phase),.8).normalize();rate=reduced?60:14;pointing='in';shape=.3;reach=.92;}
   // The strike: both arms shoot forward, long and straight, then ease back.
   else if(g==='strike'){goal=v(arm.side*.2,.14,1).normalize();rate=reduced?60:age<.35?40:6;pointing='out';shape=1;reach=age<.35?1.5:1.2;}
+  // Fists: the arm that strikes shoots out as a ball, the other guards.
+  else if(g==='punchRight'||g==='punchLeft'){
+   const mine=(g==='punchRight')===(arm.side>0),out=mine&&age<.2;shape=.12;pointing='in';
+   goal=mine?(out?v(arm.side*.12,-.02,1):v(arm.side*.55,-.2,.75)):v(arm.side*.72,-.12,.55);rate=reduced?60:out?46:16;reach=out?2.1:mine?1.25:.98;quick=out?30:14;
+  }
+  // Both arms straight out while the body spins.
+  else if(g==='whirl'){goal=v(arm.side,-.05,.12);rate=reduced?60:30;pointing='out';shape=.12;reach=1.75;quick=24;}
+  // Arms trail behind in a dash and lift like wings in the air.
+  else if(g==='trail'){goal=v(arm.side*.8,-.1,-.75);rate=reduced?60:26;pointing='out';shape=1;reach=1.12;}
+  else if(g==='rise'){goal=v(arm.side*.95,-.55,.35);rate=reduced?60:13;pointing='out';shape=1;reach=1.12;}
+  else if(g==='glide'){goal=v(arm.side,.32,.18);rate=reduced?60:11;pointing='out';shape=1;reach=1.12;}
   else if(g==='wave'&&arm.side>0){goal=v(.62+Math.sin(age*9)*.32,.75,.35);rate=12;pointing='out';shape=1;}
   else if(g==='wave'){goal=SIDES[0];}
   else if(g==='dance'||g==='orbit'){
@@ -238,8 +251,8 @@ function moveArms(rig,dt,{talk,reduced,moving}){
   // Slerp the orbit direction towards its goal; talking adds small loops.
   const before=arm.dir.clone();aim.setFromUnitVectors(arm.dir,goal);turn.identity().slerp(aim,1-Math.exp(-dt*rate));arm.dir.applyQuaternion(turn).normalize();
   arm.travel+=before.angleTo(arm.dir);
-  const loop=reduced?0:talk?.22:.07;wobble.set(Math.sin(t*1.3+arm.phase)*loop,Math.sin(t*1.7+arm.phase*2)*loop,0);
-  const dir=arm.dir.clone().applyEuler(wobble).normalize(),ease=reduced?1:1-Math.exp(-dt*8);
+  const loop=reduced?0:talk?.22:.07;wobble.set(Math.sin(t*1.3+arm.phase)*loop,Math.sin(t*1.7+arm.phase*2)*loop,0);if(arm.sway)wobble.x+=arm.sway;
+  const dir=arm.dir.clone().applyEuler(wobble).normalize(),ease=reduced?1:1-Math.exp(-dt*quick);
   arm.shape+=(shape-arm.shape)*ease;arm.reach+=(reach-arm.reach)*ease;arm.mesh.morphTargetInfluences[0]=1-arm.shape;
   arm.mesh.scale.y=damp(arm.mesh.scale.y,arm.lengthGoal,dt,9);arm.mesh.scale.x=arm.mesh.scale.z=damp(arm.mesh.scale.x,arm.widthGoal,dt,9);arm.poseTwist=damp(arm.poseTwist,arm.twistGoal,dt,9);
   arm.upper.quaternion.setFromUnitVectors(axis.set(arm.side,0,0),dir);arm.lower.position.x=arm.side*ORBIT*arm.reach;
@@ -255,7 +268,7 @@ function moveArms(rig,dt,{talk,reduced,moving}){
 // Hover, bank into travel, orbiting arms, then the LED face.
 export function poseCompanion(rig,t,dt,{speed=0,travelAngle=0,talk=false,reduced=false,travel=null}={}){
  const move=Math.min(1,Math.max(0,speed)/2.2);rig.move=damp(rig.move,reduced?0:move,dt,10);
- rig.hips.position.y=.54+(reduced?0:Math.sin(t*1.65)*.035);rig.hips.rotation.set(0,0,0);
+ rig.hips.scale.setScalar(1);rig.hips.position.y=.54+rig.stand+(reduced?0:Math.sin(t*1.65)*.035);rig.hips.rotation.set(0,0,0);
  // Bank state lives apart from the bone: scene sway and reactions add on top.
  const lean=rig.spine.userData;lean.pitch=damp(lean.pitch||0,Math.cos(travelAngle)*rig.move*.23,dt,8);lean.bank=damp(lean.bank||0,-Math.sin(travelAngle)*rig.move*.23,dt,8);
  rig.spine.rotation.x=lean.pitch;rig.spine.rotation.z=lean.bank;

@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,PADS,SEA,SEA_LEVEL_GLSL,SUN,SWIM,cameraBlock,cameraRoom,groundHeight,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable} from './seaside-layout.js';
+import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,PADS,SEA,SEA_LEVEL_GLSL,SUN,SWIM,cameraBlock,cameraRoom,groundHeight,headroom,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from './seaside-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {createPlanting,foliage} from './forest-planting.js';
@@ -7,6 +7,7 @@ import {createGrass} from './forest-grass.js';
 import {createRipples} from './forest-water.js';
 import {terrainSteps} from './scenic-terrain.js';
 import {loadHouse} from './seaside-house.js';
+import {underfoot} from './seaside-sound.js';
 import {createSeaMaterial,seaGeometry,seaRocks} from './seaside-water.js';
 import {HAZE,createSeasideSky} from './seaside-sky.js';
 import {coffeeSteam,idleScreen,softPatch} from './old-computer.js';
@@ -57,6 +58,7 @@ function without(geometry,layer){
 
 const canvasMaterial=options=>{const material=new T.MeshBasicMaterial({fog:false,toneMapped:false,...options});material.userData.keepsLight=true;return material;};
 
+const DUST={plank:'#ecdcc0',sand:'#eeddb4',grass:'#b9cc86',gravel:'#d3c2a2',glide:'#f2fbff'};
 export async function createHomeSeaside(root,art){
  // Phones get smaller tiles and a shorter view; a browser that draws in
  // software (test runners) gets the light models only.
@@ -73,7 +75,7 @@ export async function createHomeSeaside(root,art){
  const ship=new T.Group();ship.name='seaside-ship';root.add(ship);
  for(const mesh of house.meshes)(mesh.name.startsWith('seaside-ship')?ship:root).add(mesh);
  put('seaside-sea',seaGeometry(seaRocks(items),software?{around:72,fine:22}:{}),createSeaMaterial(materials),1);await pause();
- const ripples=createRipples(materials,(x,z)=>shoreDistance(x,z)<.25&&Math.abs(x-SWIM.x)<12),sky=createSeasideSky(house.clouds);
+ const ripples=createRipples(materials,(x,z,y)=>shoreDistance(x,z)<.25&&Math.abs(x-SWIM.x)<12&&y<SEA+.3),sky=createSeasideSky(house.clouds);
 
  // The computer keeps what moves: its screen, the halo it throws by night and
  // the two big buttons. The names are the story game's (game-story.js).
@@ -92,7 +94,7 @@ export async function createHomeSeaside(root,art){
 
  const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);let close=false;
  const indoors=new T.Vector3(.2,2.3,.8);
- return {navigation:{...BOUNDS,obstacles:seasideObstacles(items),inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,
+ return {navigation:{...BOUNDS,obstacles:seasideObstacles(items),inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,headroom,dust:(x,z)=>DUST[underfoot(x,z)],
   interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05}],game:'story',sky,
   // Night: a clear one, with the moon over the sea and the lamps lit. The two
   // lights are for the robot; the house has its own in the light maps.
