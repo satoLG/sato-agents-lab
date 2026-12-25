@@ -608,7 +608,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // A blow or a hard landing shakes the view a little.
   if(kick>.002){if(!blend.restore){capture(goal);blend.restore=true;}camera.position.y+=kick*Math.sin(time*88);camera.position.x+=kick*.6*Math.sin(time*71);camera.updateMatrixWorld(true);kick*=Math.exp(-dt*11);}
   moveFeet(dt);dressCloak(dt);
-  aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:navigation.active?(x,z)=>Math.min(rig.root.position.y,navigation.floorAt(x,z)):undefined});
+  aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:navigation.active?navigation.floorAt:undefined});
   warmStep();if(!transition)sets.get(currentScenario)?.visit(rig.root.position);sets.get(currentScenario)?.view(camera);
   if(onHear&&!transition){const heard=sets.get(currentScenario)?.hearing(camera);if(heard)onHear({...heard,night,close:navigation.active||!!game,steps,airborne:rig.gait.air>.5},dt);}
   drawPortal();

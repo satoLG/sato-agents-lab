@@ -148,3 +148,8 @@ test('playing, it runs from the sand into the sea and out to where it floats',()
  // Onto the bed, and onto the bench under the window.
  for(const [x,z,stick] of [[FURNITURE.bed.maxX+.9,4.8,{x:-1}],[0,FURNITURE.seat.maxZ+.9,{z:-1}]]){const motor=createMotor();motor.place(x*2,0,z*2);motor.jump();for(let t=0;t<1.2;t+=1/60)motor.step(1/60,t<.55?stick:{},ground);assert.ok(motor.state.y>.8,`${x},${z}: ${motor.state.y}`);}
 });
+
+test('by a wall the camera stays in the room; only a doorway lets it out',()=>{
+ for(const x of [-4.3,-3,-2,4]){const room=cameraRoom(x,HOUSE.z1-.46);assert.ok(room.maxZ<=HOUSE.z1-.1,`${x}: ${room.maxZ}`);}
+ assert.ok(cameraRoom(-4.3,4.5).minX>=HOUSE.x0+.1);assert.ok(cameraRoom(FRONT_DOOR.x,HOUSE.z1+.1).maxZ>HOUSE.z1+1);
+});
