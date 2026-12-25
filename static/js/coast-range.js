@@ -50,7 +50,7 @@ function landGeometry(step){
    up.set(coastHeight(x-e,z)-coastHeight(x+e,z),2*e,coastHeight(x,z-e)-coastHeight(x,z+e)).normalize();normal.push(up.x,up.y,up.z);
    tint.push(smoothstep(up.y,.86,.62)*.8+smoothstep(y-LEVEL,3.6,1),0,0);
   }
-  if(i)for(let k=1;k<n;k++){const b=i*n+k,c=b-n;index.push(c-1,b-1,c,c,b-1,b);}
+  if(i)for(let k=1;k<n;k++){const b=i*n+k,c=b-n;index.push(c-1,c,b-1,c,b,b-1);}
  }
  // Where the ground near the house covers the same land, this one keeps out of its way.
  for(let i=0;i<inside.length;i++){const k=i%n;let all=true;for(const a of [-n,0,n])for(const b of [-1,0,1])if(k+b>=0&&k+b<n)all=all&&inside[i+a+b]!==false;if(all)position[i*3+1]-=9;}
