@@ -5,8 +5,8 @@ import * as T from '../vendor/three.module.min.js';
 // their corners in, so no crack opens between sizes.
 // `detail(x,z,size)` says how large a cell may be there; `skip(x,z,size)` leaves
 // one out.
-// `lane(x,z)`, where there is one, says how far a road's middle is, with its
-// side, and how far along it a spot lies.
+// `lane(x,z)`, where there is one, says how far a road's middle is and how far
+// along it a spot lies.
 export function* terrainSteps({X0,Z0,X1,Z1,detail,groundHeight,soilAt,skip,lane}){
  const ROOT=4,UNIT=.25,cells=[],corners=new Map(),key=(i,j)=>i*100003+j;
  for(let x=X0;x<X1;x+=ROOT){for(let z=Z0;z<Z1;z+=ROOT)(function split(x,z,size){

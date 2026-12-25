@@ -3,10 +3,16 @@ import {createMotor,gapTo,groundOf} from './robot-motor.js';
 
 // A step straight into something round goes around it instead of stopping.
 export function slideAround(x,z,dx,dz,area,radius=.65){
- let nx=x+dx,nz=z+dz;const step=Math.hypot(dx,dz);if(step<1e-6)return null;
+ let nx=x+dx,nz=z+dz,thin=null;const step=Math.hypot(dx,dz);if(step<1e-6)return null;
  for(const o of area.around?.(x,z)||area.obstacles){
   if(!o.radius)continue;const reach=o.radius+radius+1e-3,d=Math.hypot(nx-o.x,nz-o.z);
-  if(d>=reach||d<1e-6)continue;nx=o.x+(nx-o.x)/d*reach;nz=o.z+(nz-o.z)/d*reach;
+  if(d>=reach||d<1e-6)continue;if(o.radius<.8)thin=o;nx=o.x+(nx-o.x)/d*reach;nz=o.z+(nz-o.z)/d*reach;
+ }
+ // Right at the middle of a trunk or a post there is no side to prefer: take one.
+ if(thin&&(nx-x)*dx+(nz-z)*dz<step*step*.3){
+  const ox=x-thin.x,oz=z-thin.z,far=Math.hypot(ox,oz)||1,side=ox*dz-oz*dx<0?-1:1,turn=side*step*.6/far,reach=Math.max(far,thin.radius+radius+1e-3)/far;
+  nx=thin.x+(ox*Math.cos(turn)-oz*Math.sin(turn))*reach;nz=thin.z+(ox*Math.sin(turn)+oz*Math.cos(turn))*reach;
+  return allowedPosition(nx,nz,area,radius)?{x:nx,z:nz}:null;
  }
  const moved=Math.hypot(nx-x,nz-z);if(moved>step*1.5||(nx-x)*dx+(nz-z)*dz<=0)return null;
  return allowedPosition(nx,nz,area,radius)?{x:nx,z:nz}:null;
