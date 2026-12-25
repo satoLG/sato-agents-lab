@@ -257,7 +257,7 @@ export function forestObstacles(items,{range=false}={}){
   if(solid[p.kind]&&openGround(p.x,p.z)>-1.4)list.push({x:p.x,z:p.z,radius:solid[p.kind]*p.size});
   // Floating, it passes over the stones that barely break the water.
   const wet=shoreDistance(p.x,p.z)<1.2&&openGround(p.x,p.z)>-1.6;if(p.kind.startsWith('rock')&&p.size>(wet?.62:.42)&&(wet||openGround(p.x,p.z)>-1))list.push({x:p.x,z:p.z,radius:p.size*.8,low:true,top:rockTop(p)});
-  if(p.kind==='log')list.push({x:p.x,z:p.z,radius:.7,low:true,top:p.y+.5*p.size});
+  if(p.kind==='log')list.push({x:p.x,z:p.z,radius:.7,low:true,top:p.y+.6*p.size});
  }
  list.push({x:STUMP.x,z:STUMP.z,radius:.42,low:true},{x:CAMPFIRE.x,z:CAMPFIRE.z,radius:.85,low:true},{x:SHELTER.x,z:SHELTER.z,radius:SHELTER.radius},...RUIN);
  // The archery's cover, only while the game is part of the scene.
