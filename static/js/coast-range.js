@@ -61,11 +61,16 @@ function build(position,normal,tint,index){
  if(index)geometry.setIndex(index);geometry.computeBoundingSphere();return geometry;
 }
 // A round, lumpy crown.
-function crownGeometry(){
- const ball=new T.IcosahedronGeometry(1,1),p=ball.attributes.position,v=new T.Vector3(),normal=[],tint=[];
+function crownGeometry(detail){
+ const ball=new T.IcosahedronGeometry(1,detail),p=ball.attributes.position,v=new T.Vector3(),n=new T.Vector3(),q=new T.Vector3(),normal=[],tint=[],e=.05;
+ // Bumps, as of a crown made of several.
+ const bumps=[[.1,1,.1,.34],[.75,.45,.3,.3],[-.6,.5,.55,.32],[-.35,.45,-.8,.3],[.5,.55,-.65,.28],[.2,.25,.95,.26],[-.95,.2,-.1,.24]].map(([x,y,z,h])=>({at:new T.Vector3(x,y,z).normalize(),h}));
+ const reach=d=>{let r=.8;for(const {at,h} of bumps)r=max(r,.8+h*(1-Math.min(1,d.distanceTo(at)/.78)**2));return r;};
  for(let i=0;i<p.count;i++){
-  v.fromBufferAttribute(p,i);const r=1+.13*sin(v.x*5.1+v.y*3.3)+.1*sin(v.z*6.3-v.y*4.1+1);normal.push(v.x,v.y,v.z);tint.push(v.y,0,0);
-  p.setXYZ(i,v.x*r,max(-.35,v.y)*r*.82,v.z*r);
+  v.fromBufferAttribute(p,i).normalize();const r=reach(v);
+  // Its slope there turns the normal.
+  n.copy(v);for(const axis of ['x','y','z']){q.copy(v);q[axis]+=e;n[axis]-=(reach(q.normalize())-r)/e*.8;}n.normalize();
+  normal.push(n.x,n.y,n.z);tint.push(v.y*(.6+.5*(r-.8)/.3),0,0);p.setXYZ(i,v.x*r,max(-.5,v.y)*r*.9,v.z*r);
  }
  ball.setAttribute('normal',new T.Float32BufferAttribute(normal,3));ball.setAttribute('tint',new T.Float32BufferAttribute(tint,3));ball.deleteAttribute('uv');return ball;
 }
@@ -84,6 +89,7 @@ function roadGeometry(step){
  }
  return build(position,normal,tint,null);
 }
+const NEARBY={full:165,small:120,software:0};
 export const CROWNS={full:1500,small:850,software:160};
 // Where the crowns stand, thick on the slopes, clear of the road and the shore.
 export function crownSpots(count){
@@ -104,7 +110,7 @@ export function createRange(materials,quality='full'){
   vec3 green=mix(${linear('#4f8a34')},${linear('#86ad45')},n),strata=vec3(vSpot.x*.5,vSpot.y*1.9+dab(vSpot*.31)*2.,vSpot.z*.5);float grain=mix(dab(strata),dab(strata*2.7+3.),.45);
   green*=.86+.28*mix(.5,dab(vSpot*1.9),exp(-away*.006));vec3 stone=mix(${linear('#7d7257')},${linear('#cdbd95')},grain);
   vec3 tone=mix(green,stone,smoothstep(.35,.7,rock))*mix(vec3(.5,.6,.78),vec3(1.16,1.1,.96),smoothstep(-.15,.75,lit));${NIGHT}`})));
- const spots=crownSpots(CROWNS[quality]),crown=crownGeometry(),leaves=painted('crowns',materials,{colour:`
+ const spots=crownSpots(CROWNS[quality]),crowns=[crownGeometry(quality==='software'?1:2),crownGeometry(1)],leaves=painted('crowns',materials,{colour:`
   // Three tones with soft borders: in the light, half in it, and the cool shade below.
   float n=dab(vSpot*.9),leafy=dab(vSpot*2.7+4.)+.6*dab(vSpot*5.9)-.8,k=lit*.62+.42*vTint.x+.2*(n-.5)+.34*leafy*exp(-away*.004);
   vec3 tone=mix(${linear('#2f6a4a')},${linear('#4c8f3c')},smoothstep(-.12,.1,k));tone=mix(tone,${linear('#8dbb4a')},smoothstep(.42,.62,k));
@@ -112,15 +118,17 @@ export function createRange(materials,quality='full'){
   float tuft=max(dab(vSpot*2.3+7.),.75*dab(vSpot*4.6)),facing=dot(normalize(cameraLocal-vSpot),face);if(facing<.52*(1.-tuft)*exp(-away*.0022))discard;
   tone*=instanceTone*mix(.78,1.,smoothstep(.0,.5,facing));${NIGHT}`});
  {const base=leaves.onBeforeCompile;leaves.onBeforeCompile=shader=>{base(shader);shader.vertexShader='attribute vec3 crownTone;varying vec3 instanceTone;\n'+shader.vertexShader.replace('vTint=tint;','vTint=tint;instanceTone=crownTone;');shader.fragmentShader='varying vec3 instanceTone;\n'+shader.fragmentShader;};}
- // In a few arcs, so that what is behind the camera costs nothing.
+ // In a few arcs, so that what is behind the camera costs nothing; rounder on
+ // the slopes that are near.
  const arcs=5,m=new T.Matrix4(),q=new T.Quaternion(),up=new T.Vector3(0,1,0),p=new T.Vector3(),s=new T.Vector3();
- for(let k=0;k<arcs;k++){
-  const part=spots.filter(o=>min(arcs-1,Math.floor((Math.atan2(o.x,o.z)*180/PI-RANGE.from)/(RANGE.to-RANGE.from)*arcs))===k);if(!part.length)continue;
-  const geometry=crown.clone(),tones=new Float32Array(part.length*3),mesh=new T.InstancedMesh(geometry,leaves,part.length);
+ for(let k=0;k<arcs*2;k++){
+  const far=k>=arcs;
+  const part=spots.filter(o=>min(arcs-1,Math.floor((Math.atan2(o.x,o.z)*180/PI-RANGE.from)/(RANGE.to-RANGE.from)*arcs))===k%arcs&&(Math.hypot(o.x,o.z)>NEARBY[quality])===far);if(!part.length)continue;
+  const geometry=crowns[far?1:0].clone(),tones=new Float32Array(part.length*3),mesh=new T.InstancedMesh(geometry,leaves,part.length);
   part.forEach((o,i)=>{mesh.setMatrixAt(i,m.compose(p.set(o.x,o.y,o.z),q.setFromAxisAngle(up,o.turn),s.set(o.size,o.size*(.85+.4*o.shade),o.size)));tones.set([.84+.36*o.shade,.86+.24*o.shade,.9+.12*(1-o.shade)],i*3);});
   geometry.setAttribute('crownTone',new T.InstancedBufferAttribute(tones,3));mesh.computeBoundingSphere();put(`crowns-${k}`,mesh);
  }
- crown.dispose();
+ for(const crown of crowns)crown.dispose();
  put('road',new T.Mesh(roadGeometry(quality==='software'?2:.5),painted('road',materials,{side:T.DoubleSide,colour:`
   vec3 tone=vTint*mix(vec3(.74,.74,.78),vec3(1.24,1.14,.96),smoothstep(-.2,.6,lit))*(.84+.3*dab(vSpot*1.7));
   // Courses of stone, and a buttress every so often.

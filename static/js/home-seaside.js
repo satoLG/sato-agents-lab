@@ -29,7 +29,7 @@ export {CRT,PADS,COFFEE} from './seaside-layout.js';
 // forest-materials.js): sunlit meadow, sand, and a level that breathes.
 const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',import.meta.url).href,map:LIGHT_MAP,groundHeight,soilAt,sun:new T.Vector3(...SUN).normalize(),cell:.36,
  water:SEA_LEVEL_GLSL,
- open:true,
+ open:true,cliffs:true,
  // Pale sand throws back more of the light that plays under the water.
  web:.42,
  moss:.3,

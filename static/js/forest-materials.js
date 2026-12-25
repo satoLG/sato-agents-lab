@@ -173,7 +173,11 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    ${add('vSoils.x','earth','.55','1.')}
    ${add('vSoils.y','pebbles','.8','1.5')}
    {float w=vSoils.z;if(w>.004){vec3 r=textureGrad(uRelief,vec3(uv*.9,${layer.moss}),dx*.9,dy*.9).xyz;w*=.35+r.z*r.z*1.3;w*=w;sum+=w;colour+=w*meadow(vForest.xz)*(.84+.32*r.z);slope+=w*(r.xy*2.-1.)*.5;}}
-   ${add('vSoils.w','rock','.5','1.2')}
+   ${place.cliffs?`{float w=vSoils.w;if(w>.004){
+    // Rock faces are looked at from the side, so the stone is laid on them from there.
+    vec3 face=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));face=face*face*face*face;face/=face.x+face.y+face.z;vec3 r=vec3(0.),c=vec3(0.);
+    ${['x|vForest.zy','y|uv','z|vForest.xy'].map(side=>{const [axis,at]=side.split('|');return `if(face.${axis}>.02){vec2 on=${at}*.42,a=dFdx(vForest).${at==='uv'?'xz':at.slice(8)}*.42,b=dFdy(vForest).${at==='uv'?'xz':at.slice(8)}*.42;vec3 uvw=vec3(on,${layer.rock});r+=face.${axis}*textureGrad(uRelief,uvw,a,b).xyz;c+=face.${axis}*textureGrad(uSurface,uvw,a,b).rgb;}`;}).join('\n    ')}
+    w*=.18+r.z*r.z*1.2;w*=w;sum+=w;colour+=w*c*vec3(1.16,1.04,.86);slope+=w*(r.xy*2.-1.)*(.4+.6*face.y);}}`:add('vSoils.w','rock','.5','1.2')}
    diffuseColor.rgb=colour/max(sum,1e-5);slope/=max(sum,1e-5);
    ${place.paint||''}
    diffuseColor.rgb=underwater(diffuseColor.rgb,depth,forestLight.r);`)
