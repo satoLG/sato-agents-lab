@@ -224,3 +224,9 @@ test('the coast is drawn within its budget, clear of the road',()=>{
  }
  assert.ok(crownSpots(CROWNS.full).length>CROWNS.full*.8,`${crownSpots(CROWNS.full).length}`);
 });
+
+test('the road is painted where the road is, and nowhere else',async()=>{
+ const {TERRAIN}=await import('../static/js/home-seaside.js');
+ for(let x=-40;x<=40;x+=1.7)for(let z=-20;z<=80;z+=1.3){const [d]=TERRAIN.lane(x,z);assert.ok(d>=0);if(d<2)assert.ok(ROAD.near(x,z).d<2&&z<62);}
+ const mid=ROAD.points[Math.floor(ROAD.points.length/2)];assert.ok(TERRAIN.lane(mid[0],mid[1])[0]<.05);
+});

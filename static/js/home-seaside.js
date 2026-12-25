@@ -39,9 +39,9 @@ const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',impor
  return mix(mix(vec3(.13,.31,.045),vec3(.23,.4,.06),a),vec3(.35,.45,.08),b*b*.45);
 }`,
  // The road: worn concrete the colour of warm stone, paler where the wheels go,
- // laid in slabs, with earth and grass eating into its edges. vLane: across it
- // from its middle and along it, in metres (TERRAIN's `lane`).
- paint:`{float d=abs(vLane.x)+.07*sin(vForest.x*3.1+1.7*sin(vForest.z*2.3))+.05*sin(vForest.z*7.7-vForest.x*5.1),on=smoothstep(1.86,1.74,d);if(on>0.){
+ // laid in slabs, with earth and grass eating into its edges. vLane: how far its
+ // middle is and how far along it one stands, in metres (TERRAIN's `lane`).
+ paint:`{float d=vLane.x+.07*sin(vForest.x*3.1+1.7*sin(vForest.z*2.3))+.05*sin(vForest.z*7.7-vForest.x*5.1),on=smoothstep(1.86,1.74,d);if(on>0.){
   vec3 r=textureGrad(uRelief,vec3(uv*.42,8.),dx*.42,dy*.42).xyz;float far=smoothstep(.02,.12,max(length(dx),length(dy)));
   float blot=.5+.5*sin(vForest.x*.8+2.*sin(vForest.z*.55))*sin(vForest.z*.7-vForest.x*.3),wheel=exp(-pow((abs(d)-.82)/.3,2.));
   vec3 slab=mix(vec3(.43,.355,.255),vec3(.55,.465,.35),blot)*(.86+.26*r.z)*(1.+.13*wheel);
@@ -62,7 +62,8 @@ export const TERRAIN={X0:-TERRAIN_X,Z0:-36,X1:TERRAIN_X,Z1:TERRAIN_Z,groundHeigh
   const out=coastDistance(x,z);if(z>8&&shoreDistance(x,z)>-1-reach&&out<5+reach)return 1;if(z>40&&x<0&&Math.abs(out-farRoadDistance(turnOf(x,z)))<5+reach)return 1;if(z>40&&out>=5)return 4;
   return Math.min(shore,cove)<.8+reach&&z<-8&&x<0?.25:Math.min(home,cove)<reach?.5:shore<3+reach||home<9+reach||cove<6+reach?1:z>30+reach||shore>12+reach&&shoreDistance(x,z)<0?4:2;
  },
- lane(x,z){const {d,s,side}=z>.5&&z<TUNNEL.z+1.4?ROAD.near(x,z):{d:9,s:0,side:1};return [d*side,s];},
+ // Without a sign: two corners on different sides would have a road between them.
+ lane(x,z){const {d,s}=ROAD.near(x,z);return [z>.5&&z<TUNNEL.z+1.4?d:Math.max(d,9),s];},
  // The house stands on its own foundations, and the tunnel is open.
  skip:(x,z,size)=>inHouse(x,z,-size*.75-.1)||inTunnel(x,z,.2)};
 
