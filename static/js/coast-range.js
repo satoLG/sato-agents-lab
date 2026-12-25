@@ -107,8 +107,8 @@ export function createRange(materials,quality='full'){
  const meshes=[],put=(name,mesh)=>{mesh.name=`coast-${name}`;mesh.userData.dynamic=true;meshes.push(mesh);return mesh;};
  put('land',new T.Mesh(landGeometry(quality==='full'?1.05:1.6),painted('land',materials,{colour:`
   float n=dab(vSpot*.23),rock=clamp(vTint.x+.25*(n-.5),0.,1.);
-  vec3 green=mix(${linear('#4f8a34')},${linear('#86ad45')},n),strata=vec3(vSpot.x*.5,vSpot.y*1.9+dab(vSpot*.31)*2.,vSpot.z*.5);float grain=mix(dab(strata),dab(strata*2.7+3.),.45);
-  green*=.86+.28*mix(.5,dab(vSpot*1.9),exp(-away*.006));vec3 stone=mix(${linear('#7d7257')},${linear('#cdbd95')},grain);
+  vec3 green=mix(${linear('#4f8a34')},${linear('#86ad45')},n),strata=vec3(vSpot.x*.8,vSpot.y*1.1+dab(vSpot*.31)*2.,vSpot.z*.8);float grain=.4*dab(strata)+.35*dab(strata*2.7+3.)+.25*dab(strata*6.1+1.);
+  green*=.86+.28*mix(.5,dab(vSpot*1.9),exp(-away*.006));vec3 stone=mix(${linear('#6c6a60')},${linear('#aca692')},grain);
   vec3 tone=mix(green,stone,smoothstep(.35,.7,rock))*mix(vec3(.5,.6,.78),vec3(1.16,1.1,.96),smoothstep(-.15,.75,lit));${NIGHT}`})));
  const spots=crownSpots(CROWNS[quality]),crowns=[crownGeometry(quality==='software'?1:2),crownGeometry(1)],leaves=painted('crowns',materials,{colour:`
   // Three tones with soft borders: in the light, half in it, and the cool shade below.
