@@ -262,23 +262,44 @@ const patchy=(x,z)=>.5+.5*sin(x*.62+1.9*sin(z*.41+.6))*cos(z*.55-x*.21+1.1*sin(x
 // How much earth, pebbles, grass and rock covers a spot; the rest is sand.
 export function soilAt(x,z,up=1){
  const shore=shoreDistance(x,z),y=groundHeight(x,z)-SEA,n=patchy(x*2.1,z*2.3),path=PATH.near(x,z),road=ROAD.near(x,z);
- const sand=smoothstep(y+.5*(n-.5),1.55,.95),pebbles=.55*smoothstep(abs(y-.12-.1*n),.16,.03)*smoothstep(n,.3,.8)*(shore>-2?1:0);
- const rock=smoothstep(up,.72,.56)*(1-sand)+.8*smoothstep(up,.86,.7)*smoothstep(y,1.6,.2)*(covering(x,z)>-1.5?0:1);
+ // Sand lies where it can lie: a steep face stays bare rock down to the water.
+ const sand=smoothstep(y+.5*(n-.5),1.55,.95)*smoothstep(up,.62,.84),pebbles=.55*smoothstep(abs(y-.12-.1*n),.16,.03)*smoothstep(n,.3,.8)*(shore>-2?1:0);
+ const rock=smoothstep(up,.72,.56)*(1-sand)+.8*smoothstep(up,.86,.7)*smoothstep(y,1.6,.2)*(1-sand)*(covering(x,z)>-1.5?0:1);
  const stony=clamp(rock,0,1)*(1-pebbles);
  const worn=max(smoothstep(path.d+.25*n,1.15,.5),smoothstep(WALK.near(x,z).d+.2*n,.95,.45)*.75,smoothstep(GARDEN.near(x,z).d+.35*n,.8,.25)*.65,z<TUNNEL.z+1.4?smoothstep(road.d+.35*n,2.7,1.7):0,onDeck(x,z,.35)||inHouse(x,z,.35)?.9:0);
  const bare=1-pebbles-stony,earth=clamp(worn*(1-sand),0,1)*bare;
  return [earth,pebbles,(1-sand)*(bare-earth),stony];
 }
 
+// Half the width of what a tree stands on at its foot, wide roots included.
+const WOODY={fig:1.4,jequitiba:.9,jucara:.2,cecropia:.35};
+const around=(x,z,r)=>[[0,0],[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,.7],[.7,-.7],[-.7,-.7]].map(([a,b])=>groundHeight(x+a*r,z+b*r));
+// Whether a plant can live there: how steep it is at its foot and a stride
+// around it, and how much of the ground is green.
+export function rooted(kind,x,z,size=1){
+ const slope=r=>{const [,e,w,n,s]=around(x,z,r);return hypot(e-w,n-s)/(2*r);},near=slope(.4),wide=slope(1.3),tree=WOODY[kind];
+ if(max(near,wide)>(tree?.8:kind==='fern'?1.2:1))return false;
+ // From soil to rock is a short way: look at it from every side.
+ const green=(a,b)=>soilAt(x+a,z+b,1/hypot(1,max(near,wide)))[2],r=tree?.9*size:.45*size;
+ return kind==='jucara'?shoreDistance(x,z)>1.8&&groundHeight(x,z)>SEA+.4:min(green(0,0),green(r,0),green(-r,0),green(0,r),green(0,-r))>.5;
+}
 export const plantSeaside=()=>{const steps=plantSteps();for(;;){const step=steps.next();if(step.done)return step.value;}};
 export function* plantSteps(){
  const random=randomFrom(41233),items=[];
- const put=(kind,x,z,{size=1,turn=random()*PI*2,sink=.04,lean=0,shade=.88+random()*.26}={})=>{items.push({kind,x,z,y:groundHeight(x,z)-sink,size,turn,lean,shade});};
+ const put=(kind,x,z,{size=1,turn=random()*PI*2,sink=.04,lean=0,shade=.88+random()*.26}={})=>{
+  // No pebble comes up through the bottom of the boat.
+  if(kind.startsWith('rock')){if(hypot(x-BOAT.x,z-BOAT.z)>1.9)items.push({kind,x,z,y:groundHeight(x,z)-sink,size,turn,lean,shade});return;}
+  // Nothing takes root on rock, on a face too steep to hold it or, but for the
+  // palms, on sand. A trunk stands on the lowest ground around it, so that no
+  // root hangs in the air on the side of the slope.
+  const broad=WOODY[kind],low=broad?min(...around(x,z,broad*size)):groundHeight(x,z);if(!rooted(kind,x,z,size))return;
+  items.push({kind,x,z,y:low-sink,size,turn,lean,shade});
+ };
  const clear=(x,z,r)=>!items.some(p=>hypot(p.x-x,p.z-z)<r);
  // By hand: what frames the house, the garden and the views.
  for(const [kind,x,z,size,turn] of [
-  ['fig',9.6,-3.6,1.05,.6],['jequitiba',11.4,2.2,.9,2],['fig',-7.6,10.4,.8,2.4],['cecropia',12.6,8.6,.85,1],
-  ['jucara',-18.6,-12.8,.95,.4],['jucara',-20,-14.6,.8,2],['jucara',-6.6,-15.2,.85,4],['jucara',-9.2,-5.2,.8,1.2],
+  ['fig',9.6,-3.6,1.05,.6],['jequitiba',11.4,2.2,.9,2],['fig',-7.6,10.4,.8,2.4],['cecropia',12.4,8,.85,1],
+  ['jucara',-17.3,-14,.95,.4],['jucara',-15.6,-13.6,.8,2],['jucara',-9.3,-17.2,.85,4],['jucara',-8.4,-6.2,.8,1.2],
   ['jequitiba',-11.6,21.4,1,3],['fig',5.4,23.6,1.05,1.4],['jequitiba',12.4,28,1.1,.3],['fig',-13.4,33,1.1,5],['cecropia',8.2,17.8,.9,2],
  ])put(kind,x,z,{size,turn,sink:.08});
  for(const [kind,x,z,size,turn] of [

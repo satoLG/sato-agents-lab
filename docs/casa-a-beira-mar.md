@@ -18,6 +18,7 @@ As medidas são as do próprio cenário, antes de dobrar (`SCENE_SCALE`, ADR 003
 | `static/js/seaside-house.js` | Carrega a casa e a desenha: superfície pintada × cor × luz assada, e o traço |
 | `static/js/coast-map.js` | As montanhas em volta da baía e a estrada na encosta, em números |
 | `static/js/coast-range.js` | Desenha essa costa: encosta, copas, mureta e lampiões |
+| `static/js/coast-paint.js` | Os tons de mato, areia e rocha e o ar da distância, os mesmos para o terreno, as plantas e a costa |
 | `static/js/seaside-water.js` | O mar: ondas, espuma na areia, transparência no raso |
 | `static/js/waterline.js` | O contorno de cada pedra na superfície, para a espuma do mar e do córrego |
 | `static/js/seaside-sky.js` | Céu, nuvens, estrelas e lua |
@@ -47,6 +48,13 @@ dela, e `paint` a desenha. As guias, o corrimão e a boca do túnel saem do Blen
 `ROPE`, `TUNNEL`), que são também as da colisão. Um obstáculo novo leva `top` se dá para passar por cima dele
 ([ADR 0039](adr/0039-obstaculos-por-altura-e-costa-aberta.md)).
 
+## Plantas, pedras e a costa ao longe
+
+Uma planta posta no mapa só nasce se `rooted` aceita o lugar: verde e pouco íngreme, com a palmeira também na areia.
+Mudou o relevo? As que perderam o chão somem sozinhas. A cor da costa e a névoa saem de `coast-paint.js`; não crie um
+tom à parte num dos lados, ou a emenda entre o terreno e a serra volta a aparecer
+([ADR 0040](adr/0040-nada-aos-pedacos-e-um-so-ar.md)).
+
 ## Dia e noite
 
 As luzes são assadas duas vezes: de dia o sol entra pelas janelas e portas; de noite há luar, as lâmpadas da casa
@@ -55,6 +63,7 @@ e o monitor. `sceneNight.uNight` mistura as duas. O alfa do vértice marca o que
 ## Verificação
 
 `node --test tests/seaside.test.mjs` anda pelo mapa: do tapete se chega a todos os cômodos, à estrada, à prainha e
-ao mar, sem degrau que o robô não vença; nada tapa a vista da janela; a câmera fica dentro da casa e atravessa as
+ao mar, sem degrau que o robô não vença; nada tapa a vista da janela; nenhuma planta nasce na rocha
+nem em paredão; a câmera fica dentro da casa e atravessa as
 portas sem salto; o computador está onde o jogo espera; os arquivos cabem no orçamento e cada som está no lugar.
 `tests/browser/scenic-nature.spec.cjs` compila os shaders de verdade.

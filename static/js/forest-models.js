@@ -34,7 +34,38 @@ async function loadModels(){
   for(const p of list)if(!LAYERS.includes(p.surface))made[p.surface==='leaf'?'leaves':p.surface]=joinSurfaces([p]);
   models.set(model,made);
  }
+ for(const [model,{solid}] of models)if(solid&&models.has(`${model}-far`))await restOn(solid,models.get(`${model}-far`).solid);
  return models;
+}
+// Where each vertex of a model goes as it takes the shape of its lighter twin
+// (`melt` in forest-materials.js): the nearest spot of the twin's skin. A part
+// the twin does not have, such as a hanging vine, is drawn in where it grows
+// from; without a twin a model shrinks to its own middle.
+async function restOn(solid,twin){
+ const {position:p,normal:n}=solid.attributes,rest=new Float32Array(p.count*3),off=new Float32Array(p.count),face=new Int8Array(p.count*4),at=new T.Vector3(),spot=new T.Vector3(),best=new T.Vector3(),up=new T.Vector3(),triangles=[];
+ if(twin){const {position:q}=twin.attributes,{index}=twin;for(let i=0;i<index.count;i+=3){const [a,b,c]=[0,1,2].map(k=>index.getX(i+k)),t=new T.Triangle(...[a,b,c].map(k=>new T.Vector3().fromBufferAttribute(q,k)));t.of=[a,b,c].map(k=>new T.Vector3().fromBufferAttribute(twin.attributes.normal,k));t.ball=new T.Box3().setFromPoints([t.a,t.b,t.c]).getBoundingSphere(new T.Sphere());triangles.push(t);}}
+ for(let i=0;i<p.count;i++){
+  if(i%200===199)await pause();
+  at.fromBufferAttribute(p,i);let least=1e9,on=null;
+  for(const t of triangles){const {center,radius}=t.ball,far=center.distanceTo(at)-radius;if(far>0&&far*far>=least)continue;t.closestPointToPoint(at,spot);const d=spot.distanceToSquared(at);if(d<least){least=d;on=t;best.copy(spot);}}
+  if(on){on.getInterpolation(best,...on.of,up);if(!(up.lengthSq()>1e-6))up.fromBufferAttribute(n,i);up.normalize();}else{best.set(0,at.y,0);up.fromBufferAttribute(n,i);}
+  off[i]=on?Math.sqrt(least):0;best.toArray(rest,i*3);face.set([up.x*127,up.y*127,up.z*127],i*4);
+ }
+ for(const part of partsOf(solid)){
+  let most=0,root=part[0];for(const i of part){most=Math.max(most,off[i]);if(off[i]<off[root])root=i;}
+  if(most>STRAY)for(const i of part)rest.copyWithin(i*3,root*3,root*3+3);
+ }
+ solid.setAttribute('rest',new T.BufferAttribute(rest,3));solid.setAttribute('restNormal',new T.BufferAttribute(face,4,true));
+}
+// How far from its twin's skin, in metres, a part may lie and still turn into it.
+const STRAY=.3;
+// The vertices of each piece that hangs together, seams included.
+export function partsOf({attributes:{position:p},index}){
+ const above=Array.from({length:p.count},(_,i)=>i),top=i=>{while(above[i]!==i)i=above[i]=above[above[i]];return i;},same=new Map(),parts=new Map();
+ for(let i=0;i<p.count;i++){const key=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v*1e3)).join();if(same.has(key))above[top(i)]=top(same.get(key));else same.set(key,i);}
+ for(let i=0;i<index.count;i+=3)for(const k of [1,2])above[top(index.getX(i+k))]=top(index.getX(i));
+ for(let i=0;i<p.count;i++){const t=top(i);if(!parts.has(t))parts.set(t,[]);parts.get(t).push(i);}
+ return [...parts.values()];
 }
 // Plain floats for places, small integers for the rest.
 export function joinSurfaces(parts){
