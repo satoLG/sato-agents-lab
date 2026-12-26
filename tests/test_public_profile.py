@@ -17,7 +17,7 @@ def test_public_files_open_without_login_and_even_without_career(anonymous):
         assert response.status_code == 200, path
     assert anonymous.get("/llms.txt").mimetype == "text/markdown"
     assert "Sitemap: https://satoagents.dev.br/sitemap.xml" in anonymous.get("/robots.txt").get_data(as_text=True)
-    assert "Disallow: /kanbagent" in anonymous.get("/robots.txt").get_data(as_text=True)
+    assert "Disallow: /api/" in anonymous.get("/robots.txt").get_data(as_text=True)
     assert "<loc>https://satoagents.dev.br/llms.txt</loc>" in anonymous.get("/sitemap.xml").get_data(as_text=True)
 
 

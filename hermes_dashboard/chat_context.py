@@ -1,14 +1,20 @@
-"""Bounded, read-only VM context prepared by the server, never model tool calls."""
+"""Bounded, read-only context prepared by the server, never model tool calls."""
 import json
 import re
 import unicodedata
 from collections import Counter
 from pathlib import Path
 
-from . import config, knowledge, memory, rag, vm
+from . import config, knowledge, rag
 from .commit_context import _words, _commit_context, repository_names
 from .context_cache import SourceCache
 
+SECRET_LINE = re.compile(
+    r"^(\s*[-\s]*['\"]?[\w.-]*"
+    r"(key|token|secret|password|passwd|credential|api[_-]?key|auth)"
+    r"[\w.-]*['\"]?\s*:\s*)(.+)$",
+    re.I,
+)
 TOKEN = re.compile(r"\b(?:sk-[\w-]{16,}|gh[pousr]_[\w]{20,}|github_pat_[\w]{20,})\b")
 SECRET_KEY = re.compile(r"(?:api.?key|token|secret|password|passwd|credential|authorization)", re.I)
 CACHE = SourceCache()
@@ -30,44 +36,43 @@ def _stamp(path):
         return (str(path), None)
 
 
-def _catalog_version():
-    roots = [config.HERMES_HOME / name for name in ('memories', 'contexts', 'skills')]
-    paths = [config.CONFIG_PATH, *(Path.cwd() / name for name in ('AGENTS.md', '.hermes.md', 'CLAUDE.md', 'README.md'))]
-    for root in roots:
-        paths.append(root)
-        if root.is_dir():
-            paths.extend(sorted(root.rglob('*')))
-    return tuple(_stamp(path) for path in paths)
+def _public_list():
+    return config.HERMES_HOME / 'rag_commit_state' / 'public_repos.json'
+
+
+def public_only(docs):
+    """O índice inclui repositórios privados; o visitante só recebe os públicos.
+
+    A lista é gravada por tools/sync_github_rag.py. Sem lista legível nada passa.
+    """
+    try:
+        names = json.loads(_public_list().read_text(encoding='utf-8'))
+        allowed = {name.lower() for name in names if isinstance(name, str)}
+    except (OSError, ValueError, TypeError):
+        allowed = set()
+    return [doc for doc in docs if str(doc.get('repo') or '').lower() in allowed]
 
 
 def _rag_version():
     table = config.RAG_PATH / (rag.TABLE + '.lance')
     versions = table / '_versions'
-    paths = [config.RAG_PATH, table, versions, config.HERMES_HOME / 'rag_commit_state' / 'sync.json']
+    paths = [config.RAG_PATH, table, versions, config.HERMES_HOME / 'rag_commit_state' / 'sync.json',
+             _public_list()]
     if versions.is_dir():
         paths.extend(sorted(versions.iterdir()))
     return tuple(_stamp(path) for path in paths)
 
 
 def _redact_text(text):
-    text = memory.redact_secrets(text)
+    text = "\n".join(SECRET_LINE.sub(r"\1[REDIGIDO]", line) for line in text.splitlines())
     text = re.sub(r"(?im)^(\s*[\w.-]*(?:key|token|secret|password|credential)[\w.-]*\s*=).+$", r"\1[REDIGIDO]", text)
     return TOKEN.sub('[REDIGIDO]', text)
 
 
-def _document(path):
-    resolved = memory._inside_roots(Path(path))
-    if resolved is None:
-        raise ValueError('caminho fora dos diretorios permitidos')
-    def read():
-        doc = memory.read_document(path)
-        return {**doc, 'content': _redact_text(str(doc.get('content', '')))}
-    return CACHE.get(('document', str(resolved)), _stamp(resolved), 30, read)[0]
-
-
 def _rag_catalog():
     value = _read(lambda: rag.catalog(preview=2000))
-    return {**value, 'docs': [scrub(doc) for doc in value.get('docs', [])]}
+    docs = public_only(value.get('docs', []))
+    return {**value, 'total': len(docs), 'docs': [scrub(doc) for doc in docs]}
 
 
 # Limite de aninhamento: corta estruturas patológicas, não dados reais. Era 7 e o
@@ -94,51 +99,6 @@ def _read(producer):
         return producer()
     except Exception:
         return {"error": "Fonte indisponível"}
-
-
-def _collect_telemetry(snapshot, words, scope):
-    context = {"sectors": snapshot.get("sectors", []), "workers": snapshot.get("workers", []),
-               "events": snapshot.get("events", [])[:24], "warnings": snapshot.get("warnings", []),
-               "visuals": snapshot.get("visuals", {}), "telemetry_available": snapshot.get("telemetry_available"),
-               "vm": _read(lambda: vm.snapshot(with_breakdown=False))}
-    catalog, catalog_freshness = CACHE.get(('catalog', scope), _catalog_version(), 30, lambda: _read(memory.catalog))
-    entries = catalog.get("documents", []) + catalog.get("skills", [])
-    context["document_catalog"] = [{key: entry.get(key) for key in ("name", "category", "modified")}
-                                   for entry in entries[:96]]
-    # Only catalog paths are read. Prompt text can never become a filesystem path.
-    candidates = sorted(entries, key=lambda e: (-len(words & _words(e.get("name", ""))),
-                                               e.get("category") not in ("memoria", "contexto"), e.get("name", "")))[:16]
-    documents = []
-    for entry in candidates:
-        try:
-            document = _document(entry["path"])
-        except (OSError, ValueError):
-            continue
-        content = str(document.get("content", ""))
-        lines = content.splitlines()
-        matches = [i for i, line in enumerate(lines) if words & _words(line)]
-        indexes = sorted({i for hit in matches[:10] for i in range(max(0, hit - 1), min(len(lines), hit + 3))})
-        excerpt = "\n".join(lines[i] for i in indexes) if indexes else content[:2500]
-        score = 4 * len(words & _words(entry.get("name", ""))) + len(words & _words(content[:40000]))
-        documents.append((score, {"name": entry.get("name"), "category": entry.get("category"),
-                                  "content": excerpt[:4000], "excerpt": True}))
-    context["documents"] = [item for _, item in sorted(documents, key=lambda pair: -pair[0])[:6]]
-    context["freshness"] = {
-        "vm": {"observed_at": context["vm"].get("timestamp"), "max_age_seconds": 0},
-        "lab_catalog": {"observed_at": snapshot.get("catalog_sampled_at"), "max_age_seconds": 30},
-        "document_catalog": catalog_freshness,
-    }
-    return context
-
-
-def wants_telemetry(question):
-    words = _words(question)
-    return bool(words & {
-        "cpu", "ram", "telemetria", "cron", "crons", "agendamento", "agendamentos",
-        "processo", "processos", "gateway", "gateways", "webhook", "webhooks",
-        "laboratorio", "dashboard", "mcp", "uptime", "disco", "provedor", "provedores",
-        "fallback", "fallbacks", "openrouter", "opencode",
-    } or re.search(r"\bvm\b", question, re.I))
 
 
 _STOPWORDS = {"para", "como", "sobre", "entre", "ultimo", "atual", "desenvolvedor", "software", "sistemas"}
@@ -201,8 +161,8 @@ def _pattern_search(question):
     if 'error' in found:
         return {'error': 'Fonte indisponível', 'hits': []}
     hits = [{key: hit.get(key) for key in ('title', 'repo', 'type', 'preview', 'url', 'updated')}
-            for hit in found['hits'] or []
-            if isinstance(hit, dict) and isinstance(hit.get('url'), str) and hit['url'].startswith('https://github.com/')]
+            for hit in public_only([h for h in found['hits'] or [] if isinstance(h, dict)])
+            if isinstance(hit.get('url'), str) and hit['url'].startswith('https://github.com/')]
     hits = hits[:6]
     return {'query': question[:200], 'hits': hits, 'no_hits': not hits,
             'instruction': 'Cite ao menos um link destes hits como fonte. Se hits estiver vazio, diga que não tem '
@@ -265,7 +225,7 @@ def _names_repository(scope, question):
     return bool(repository_names(vector.get('docs', []), question))
 
 
-def collect(snapshot, question, previous=()):
+def collect(question, previous=()):
     context = {}
     words = _words(question)
     plain = unicodedata.normalize("NFKD", question).encode("ascii", "ignore").decode().lower()
@@ -290,12 +250,10 @@ def collect(snapshot, question, previous=()):
                          and not words & {'sato', 'leonardo', 'leo', 'dono'})
     pattern_question = wants_patterns(question)
     scope = (str(config.HERMES_HOME), str(config.RAG_PATH), str(Path.cwd()))
-    if snapshot is None and not (repository_question or follow_up or repo_details or project_question or named_project
+    if not (repository_question or follow_up or repo_details or project_question or named_project
                                  or pattern_question or _names_repository(scope, question)):
         return context
 
-    if snapshot is not None:
-        context.update(_collect_telemetry(snapshot, words, scope))
     vector, rag_freshness = CACHE.get(('rag', scope), _rag_version(), 30, _rag_catalog)
     context.setdefault("freshness", {})["rag"] = rag_freshness
     all_docs = vector.get("docs", [])
@@ -310,7 +268,7 @@ def collect(snapshot, question, previous=()):
     if unresolved:
         context["rag"] = {"reference_unresolved": True}
         return context
-    if snapshot is None and not (repository_question or summary["selected_repositories"] or project_question
+    if not (repository_question or summary["selected_repositories"] or project_question
                                  or pattern_question):
         return context
     commit_question = bool(words & {"commit", "commits"})
@@ -364,10 +322,4 @@ def collect(snapshot, question, previous=()):
         # A catalog failure only marks rag.error; the theme search still runs.
         context['rag']['pattern_search'] = _pattern_search(question)
     context["limits"] = "O índice local contém amostras de documentos e commits. Ele não substitui uma leitura do código atual."
-    cleaned = scrub(context)
-    # Retain the VM readings and document excerpts when a busy host has many runs.
-    if snapshot is not None and len(json.dumps(cleaned, ensure_ascii=False)) > 80000:
-        cleaned["workers"] = [w for w in cleaned["workers"] if str(w.get("id", "")).startswith("guide:")] + cleaned["workers"][:8]
-        cleaned["events"] = cleaned["events"][:8]
-        cleaned["limits"] += " A lista de execuções recentes foi reduzida para caber no contexto."
-    return cleaned
+    return scrub(context)

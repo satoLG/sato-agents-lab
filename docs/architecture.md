@@ -14,15 +14,11 @@ Quando um PR errar um padrão, prefira transformar o erro em teste ali.
 
 ```
 navegador ──HTTP/SSE──> Flask (app.py, um processo) ──> hermes_dashboard/*
-                                │                         ├─ leituras read-only: events.db, state.db,
-                                │                         │  ~/.hermes, /proc, LanceDB
+                                │                         ├─ leituras read-only: base de carreira,
+                                │                         │  LanceDB (só repositórios públicos)
                                 │                         └─ web_chat: fila SQLite própria
                                 └─ worker do chat ──> warm_runner ──> processo Hermes sem tools
 ```
-
-Os processos de ponta a ponta (chat, Hermes, RAG, kanbagent, deploy) estão explicados e
-acontecendo ao vivo em `/fluxos`. Quem muda um desses mecanismos atualiza
-`hermes_dashboard/flow_map.py` no mesmo PR; `tests/test_flow_map.py` aponta referências quebradas.
 
 Uma máquina, um serviço (`hermes-dashboard.service`), sem orquestrador, sem
 serviços externos além do provedor de modelo do Hermes.
@@ -48,9 +44,9 @@ serviços externos além do provedor de modelo do Hermes.
    → [ADR 0006](adr/0006-front-vendorizado-sem-framework.md)
 7. **Deploy por pull seguro.** Só fast-forward da `main`, validação em cópia,
    rollback automático; merge só pelo dono. → [ADR 0007](adr/0007-deploy-por-pull-com-rollback.md)
-8. **Observabilidade read-only e tolerante.** O dashboard nunca escreve nas
-   fontes do Hermes, descobre schema em runtime e mostra "sem dados" em vez de 5xx;
-   nunca expõe segredos, headers ou corpos. → [ADR 0008](adr/0008-dashboard-read-only-tolerante.md)
+8. **Só o que é público sai.** As fontes do chat são abertas somente para leitura,
+   documentos de repositórios privados nunca chegam ao visitante e erros não expõem
+   detalhes internos. → [ADR 0041](adr/0041-site-publico-so-com-home-e-chat.md)
 
 ## Checklist de design para PRs e issues
 
@@ -79,7 +75,6 @@ Responda no PR (ou na issue, em "Requisitos não funcionais") quando se aplicar:
 | Cache de contexto | 30 s, 48 entradas, 16 MiB serializados |
 | Fila do chat | 3 tentativas, backoff quadrático (15 s × n²); 429 quando cheia |
 | Login do chat | 12 tentativas por 15 min |
-| `subprocess` do dashboard | 5–8 s por chamada (`du`, `ps`, `crontab`) |
 | Cena 3D | 30 fps parada e 60 em movimento, sempre num número inteiro de atualizações da tela (29 e 72 numa tela de 144 Hz); DPR ≤ 1,75 |
 | Papel de parede da home | um canvas com bitmaps dos 32 desenhos; só os desenhos em movimento são simulados (~1 ms de CPU por quadro com o mouse passando num desktop); some de vez (`content-visibility`) fora do cenário padrão |
 | Casa à beira-mar (`seaside.glb` e `textures/seaside`) | 170 mil triângulos em 5 malhas, 3,2 MB; texturas 4 MB, luz ≤ 2048 px (metade no celular); em cena até 60 desenhos e 450 mil triângulos no desktop; sons próprios 1 MB, carregados com a cena |

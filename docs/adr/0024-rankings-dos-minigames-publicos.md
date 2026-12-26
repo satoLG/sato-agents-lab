@@ -2,7 +2,7 @@
 
 - Status: Aceito
 - Data: 2026-12-05
-- Complementa: [0010](0010-login-do-site-protege-dashboard-e-kanbagent.md) (lista pública) e
+- Complementa: 0010 (lista pública) e
   [0016](0016-chat-da-home-aberto-a-visitantes.md) (limite por IP de visitantes)
 
 ## Contexto

@@ -164,14 +164,11 @@ def description(p=None):
 ROBOTS = f"""User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /dashboard
-Disallow: /kanbagent
-Disallow: /login
 
 Sitemap: {SITE}/sitemap.xml
 """
 
-SITEMAP_PATHS = ('/', '/llms.txt', '/llms-full.txt', '/fluxos')
+SITEMAP_PATHS = ('/', '/llms.txt', '/llms-full.txt')
 
 
 def sitemap(updated=None):

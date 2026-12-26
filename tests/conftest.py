@@ -3,16 +3,11 @@
 Cada teste monta a "VM" que quer (schema do banco, formato do config, permissoes)
 e chama as rotas de verdade pelo test_client do Flask.
 """
-import os
 import sqlite3
 import sys
 from pathlib import Path
 
 import pytest
-
-# Os testes nunca disparam o Hermes de verdade.
-os.environ.setdefault("KANBAGENT_HERMES_WORKER", "0")
-os.environ.setdefault("KANBAGENT_GITHUB", "0")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -43,8 +38,9 @@ def vm(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CONFIG_PATH", hermes / "config.yaml")
     monkeypatch.setattr(config, "CRON_DIR", hermes / "cron")
     monkeypatch.setattr(config, "LOG_PATH", None)
-    from hermes_dashboard import kanbagent
-    monkeypatch.setattr(kanbagent, "DB_PATH", tmp_path / "kanbagent.sqlite3")
+    from hermes_dashboard import chat_context
+    # Os testes de contexto usam repositórios fictícios; o filtro tem teste próprio.
+    monkeypatch.setattr(chat_context, "public_only", lambda docs: list(docs))
     return Fake(tmp_path, hermes, obs, monkeypatch)
 
 
@@ -128,29 +124,6 @@ ROUTES = [
     "/llms-full.txt",
     "/robots.txt",
     "/sitemap.xml",
-    "/dashboard",
-    "/fluxos",
-    "/api/lab/state",
-    "/api/stats",
-    "/api/activity/heatmap?days=365",
-    "/api/activity/heatmap?days=90&kinds=tool",
-    "/api/activity/day/2026-09-08",
-    "/api/live",
-    "/fragments/live",
-    "/api/vmstats",
-    "/api/vmstats?breakdown=0",
-    "/api/tools",
-    "/api/tools?days=7",
-    "/api/mcps",
-    "/api/memory",
-    "/api/rag/graph",
-    "/api/rag/graph?parent=repo:x/y",
-    "/api/rag/list",
-    "/api/rag/search?q=teste",
-    "/api/cronjobs",
-    "/api/webhooks",
-    "/api/models",
-    "/api/status",
-    "/api/recent",
-    "/api/day/2026-09-08",
+    "/api/sato-agent/suggestions",
+    "/api/sato-agent/mimic/tools",
 ]

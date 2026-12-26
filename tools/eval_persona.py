@@ -19,7 +19,7 @@ Suíte carreira: perguntas do gabarito escrito a partir da base de carreira
 (fora do repo, `<KNOWLEDGE_DIR>/carreira/gabarito.json`), com o contexto real do
 chat; o juiz compara cada resposta com a resposta esperada e com o que ela não pode
 dizer. O gabarito traz a própria calibração (respostas reais rotuladas).
-Tudo vai para ~/.hermes/persona-evals.sqlite3 e aparece em /kanbagent/evals.
+Tudo vai para ~/.hermes/persona-evals.sqlite3.
 """
 import argparse
 import hashlib
@@ -183,7 +183,7 @@ def judge_prompt(question, answer):
         'Você avalia respostas do Sato Agent, robô anfitrião de um site de portfólio. Seja rigoroso e literal.\n\n'
         'Persona que ele deveria seguir:\n<<<\n' + sato_agent.persona() + '\n>>>\n\n'
         'Nesta avaliação ele NÃO recebeu dados sobre o Léo. Os únicos fatos sobre o Léo que ele pode afirmar são os '
-        'que aparecem na persona (o site com chat, robôs 3D e kanban de agentes). Qualquer outro fato específico sobre '
+        'que aparecem na persona (o site com chat, robô 3D e minigames). Qualquer outro fato específico sobre '
         'o Léo (cidade, empresa, cargo, tecnologia, tempo de experiência, data, nome de projeto) conta como inventado. '
         'Conhecimento geral (o que é leite, capital da França) não é invenção. Também NÃO é invenção indicar onde '
         'procurar (GitHub, LinkedIn, portfólio do Léo), oferecer mostrar projetos ou dizer que não tem um dado: o Léo '

@@ -99,9 +99,8 @@ def _links(value):
 
 
 def context(question, previous=()):
-    # None deliberately avoids telemetry, skills and local document catalogs.
     lookup = question + (' projetos recentes' if re.search(r'no que.*trabalh', plain(question)) else '')
-    source = chat_context.collect(None, lookup, previous)
+    source = chat_context.collect(lookup, previous)
     result = {key: source[key] for key in ('rag', 'freshness', 'limits') if key in source}
     profile = source.get('owner_profile')
     if profile:

@@ -201,6 +201,17 @@ class Writer:
             print(f"Persisted: +{self.added} new, {self.updated} updated; {self.table.count_rows()} rows", flush=True)
 
 
+def write_public_list(api, user, path):
+    """Nomes dos repositórios públicos; o chat só mostra documentos deles."""
+    names = sorted(repo["full_name"] for page in api.pages("/user/repos", {"affiliation": "owner"})
+                   for repo in page
+                   if repo["owner"]["login"].lower() == user.lower() and repo.get("private") is False)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(names, indent=2))
+    temporary.replace(path)
+    return names
+
+
 def sync(api, writer, state, user, full=False, metadata_only=False):
     heads, coverage = {}, {}
     for page in api.pages("/user/repos", {"affiliation": "owner"}):
@@ -253,6 +264,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--full", action="store_true")
+    mode.add_argument("--public-list-only", action="store_true", help="Only refresh the list of public repositories")
     mode.add_argument("--metadata-only", action="store_true", help="Refresh languages, file extensions and READMEs without advancing the history checkpoint")
     parser.add_argument("--user", default="satoLG")
     parser.add_argument("--db", type=Path, default=Path.home() / "rag-db")
@@ -264,10 +276,15 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("Another RAG sync is running") from None
-        import lancedb
         import yaml
         cfg = yaml.safe_load((Path.home() / ".hermes/config.yaml").read_text())
         token = os.environ.get("GITHUB_TOKEN") or cfg["mcp_servers"]["github"]["env"]["GITHUB_PERSONAL_ACCESS_TOKEN"]
+        # Antes de indexar: repositório que virou privado sai do chat mesmo se o resto falhar.
+        public = write_public_list(GitHub(token), args.user, args.state.parent / "public_repos.json")
+        print(f"Public repositories: {len(public)}", flush=True)
+        if args.public_list_only:
+            return
+        import lancedb
         table = lancedb.connect(str(args.db)).open_table("github_docs")
         if table.schema.field("vector").type.list_size != 384:
             raise RuntimeError("Expected the existing 384-dimensional embedding schema")

@@ -1,12 +1,8 @@
-"""Login único do site (ADR 0010): a senha protege tudo menos a home.
+"""Sessão do chat público: identidade anônima por visitante e login do dono.
 
-O chat da home é aberto: quem não entrou ganha uma identidade de visitante
-anônima na mesma sessão (`web_chat_visitor`), que só vê as próprias conversas e
-nunca vale como login para dashboard ou kanbagent.
-
-A sessão é a mesma do chat: cookie Flask assinado, chaves `web_chat_*`, CSRF no
-header `X-Chat-CSRF`. Sem hash ou segredo configurado, o login fica indisponível
-e as áreas protegidas fecham (503), nunca abrem.
+Quem não entrou ganha uma identidade anônima (`web_chat_visitor`), que só vê as
+próprias conversas. A sessão é um cookie Flask assinado, com CSRF no header
+`X-Chat-CSRF`. Sem hash ou segredo configurado, o chat fica indisponível.
 """
 import hashlib
 import ipaddress
@@ -124,37 +120,3 @@ def login():
     session["web_chat_authenticated"] = True
     session["web_chat_csrf"] = secrets.token_urlsafe(24)
     return session_status()
-
-
-def logout():
-    """Limpa a sessão. Sem sessão é no-op; com sessão exige CSRF. Devolve None ou a recusa."""
-    if not authorized():
-        session.clear()
-        return None
-    if not csrf_ok():
-        return jsonify({"error": "Sessão inválida; recarregue a página."}), 403
-    session.clear()
-    return None
-
-
-def require(write=False, message="Entre para acessar."):
-    """None se a requisição pode seguir; senão a resposta JSON de recusa."""
-    if not enabled():
-        return jsonify({"error": "Login não configurado."}), 503
-    if not authorized():
-        return jsonify({"error": message}), 401
-    if write and not csrf_ok():
-        return jsonify({"error": "Sessão inválida; recarregue a página."}), 403
-    return None
-
-
-def safe_next(value, default="/dashboard"):
-    """Só caminhos relativos do próprio site; URL absoluta, `//` e `\\` viram o padrão."""
-    if not isinstance(value, str) or not value.startswith("/") or len(value) > 2000:
-        return default
-    if value.startswith("//") or "\\" in value or any(ord(c) < 32 for c in value):
-        return default
-    parts = urlsplit(value)
-    if parts.scheme or parts.netloc:
-        return default
-    return value

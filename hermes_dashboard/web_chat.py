@@ -16,7 +16,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
-from . import auth, config, lab, streaming, chat_context, sato_agent, mimic
+from . import auth, config, streaming, chat_context, sato_agent, mimic
 from .warm_runner import ModelUnavailable, WarmRunner
 
 LOG = logging.getLogger(__name__)
@@ -582,7 +582,7 @@ def _finish(row, answer=None, error=None, retry=True):
 def _worker():
     try:
         RUNNER.start()
-        chat_context.collect(None, 'rag')
+        chat_context.collect('rag')
     except Exception:
         LOG.warning('Hermes warm-up unavailable; will retry when a job arrives')
     while True:

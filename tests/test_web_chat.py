@@ -19,13 +19,7 @@ def private_chat(vm, tmp_path, monkeypatch):
     monkeypatch.setattr(auth, "SESSION_SECRET", "test-session-secret")
     monkeypatch.setattr(auth, "PASSWORD_HASH", generate_password_hash("senha-forte-de-teste"))
     monkeypatch.setattr(web_chat, "DB_PATH", tmp_path / "private" / "queue.db")
-    monkeypatch.setattr(web_chat.chat_context.vm, "snapshot", lambda **_: {"cpu": {"total": 42}})
-    monkeypatch.setattr(web_chat.chat_context.memory, "catalog", lambda: {"documents": [], "skills": []})
     monkeypatch.setattr(web_chat.chat_context.rag, "catalog", lambda: {"docs": [], "total": 0})
-    monkeypatch.setattr(web_chat.lab, "snapshot", lambda: {
-        "now": "2026-09-23T12:00:00Z", "metrics": {"cpu": 42, "memory": 61, "processes": 3},
-        "workers": [{"id": "guide:hermes", "name": "Hermes", "sector": "hermes", "kind": "guide", "status": "observed", "description": "Núcleo", "facts": ["CPU real"]}],
-    })
     app.secret_key = "test-session-secret"
     app.config.update(TESTING=True, SESSION_COOKIE_SECURE=False)
     with app.test_client() as client:
@@ -168,12 +162,6 @@ def test_submit_does_not_prepare_or_capture_stale_vm_context(private_chat,monkey
 
 
 def test_repository_question_uses_oldest_indexed_commit_without_vm_telemetry(private_chat, monkeypatch):
-    def unexpected(*args, **kwargs):
-        pytest.fail("A repository question must not collect VM telemetry or the local skills catalog")
-
-    monkeypatch.setattr(web_chat.lab, 'snapshot', unexpected)
-    monkeypatch.setattr(web_chat.chat_context.vm, 'snapshot', unexpected)
-    monkeypatch.setattr(web_chat.chat_context.memory, 'catalog', unexpected)
     docs = [
         {'type': 'commit', 'repo': 'satoLG/newer', 'title': 'Newer', 'updated': '2024-02-01',
          'url': 'https://github.com/satoLG/newer/commit/new'},
@@ -352,8 +340,8 @@ def test_visitor_chats_without_password_but_only_sees_own_conversations(private_
         legacy = visitor_message(web_chat.LEGACY_CONVERSATION)
         assert visitor.post(url, json=legacy, headers=headers).status_code == 400
         # Visitante não vira login do site.
-        assert visitor.get("/dashboard").status_code == 302
-        assert visitor.get("/kanbagent").status_code == 302
+        assert visitor.get("/dashboard").status_code == 404
+        assert visitor.get("/kanbagent").status_code == 404
     with app.test_client() as other:
         visit(other)
         assert other.get("/api/lab/hermes-chat/conversations").get_json()["conversations"] == []
