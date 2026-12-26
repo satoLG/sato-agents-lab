@@ -10,10 +10,11 @@ import {CAVE,inCave} from './forest-layout.js';
 // Nothing changes at once: over a stretch of several metres, well into the
 // haze, a plant and its lighter twin are both drawn and trade places a few
 // leaves at a time, and at the end of its reach it melts away the same way (`melt`,
-// see forest-materials.js).
+// see forest-materials.js). Rocks have no leaves to hide a change: they keep one
+// model all the way (a browser that draws in software gets the light one).
 const REACH={fern:34,bromeliad:34,'rock-1':42,'rock-2':42,'rock-3':42,heliconia:44,philodendron:44,shrub:48,'shrub-tall':52};
 // How early the small ones may change, as a share of `near`.
-const NEAR={fern:.75,shrub:.75,philodendron:.75,'rock-1':.55,'rock-2':.55,'rock-3':.55};
+const NEAR={fern:.75,shrub:.75,philodendron:.75};
 const TRADE=.36,LEAVE=.24;
 // Rough radius around the middle of each model, for the view test.
 const ROUND={fig:[5.5,4.5],jequitiba:[6,5.5],jucara:[5,4.6],cecropia:[4.6,4.2],treefern:[2.8,1.8],'shrub-tall':[1.9,1.4],shrub:[1.3,.7],heliconia:[1.9,1],philodendron:[1.3,.7],log:[2,.3]};
@@ -33,7 +34,7 @@ export function createPlanting(root,items,models,materials,{near=24,reach=1,beyo
    centres.set([item.x,item.y+middle*item.size,item.z,round*item.size],i*4);
   });
   const layers=['near','far'].map(level=>{
-   const model=models.get(level==='far'?`${kind}-far`:kind);if(!model)return null;const melt=new T.InstancedBufferAttribute(new Float32Array(total),1);melt.setUsage(T.DynamicDrawUsage);
+   const model=models.get(level==='far'?`${kind}-far`:kind);if(!model||level==='far'&&near>0&&kind.startsWith('rock'))return null;const melt=new T.InstancedBufferAttribute(new Float32Array(total),1);melt.setUsage(T.DynamicDrawUsage);
    return Object.entries(model).map(([surface,geometry])=>{
     const mesh=new T.InstancedMesh(geometry,materials[surface],total);mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(total*3),3);
     geometry.setAttribute('melt',melt);mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.instanceColor.setUsage(T.DynamicDrawUsage);
@@ -73,7 +74,7 @@ export function createPlanting(root,items,models,materials,{near=24,reach=1,beyo
      for(let i=0;i<count;i++){
       const s=order[start+i],m=s*16,o=i*16;for(let e=0;e<16;e++)a.array[o+e]=matrices[m+e];c.array[i*3]=tints[s*3];c.array[i*3+1]=tints[s*3+1];c.array[i*3+2]=tints[s*3+2];
       if(part)continue;const d=distance[s],traded=trade?Math.min(1,Math.max(0,(d-near)/trade)):1,left=Math.max(0,(d-centres[s*4+3]-reach-beyond[s]+fade)/fade);
-      melt.array[i]=traded<1&&d>=near?(level?-Math.min(1,Math.max(1e-4,traded/.65)):Math.max(0,(traded-.35)/.65)):Math.min(1,left);
+      melt.array[i]=traded<1&&d>=near?(level?-Math.min(1,Math.max(1e-4,traded/.65)):Math.max(0,(traded-.35)/.65)):left>0?2+Math.min(1,left):0;
      }
      for(const [attribute,size] of part?[[a,16],[c,3]]:[[a,16],[c,3],[melt,1]]){attribute.clearUpdateRanges();attribute.addUpdateRange(0,count*size);attribute.needsUpdate=true;}
     });

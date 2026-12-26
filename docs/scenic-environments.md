@@ -90,7 +90,9 @@ a própria sombra. De noite a mesma imagem vira luar e a fogueira ilumina a clar
 - A mata tem cerca de 2300 plantas e pedras; a cada quadro são desenhadas as que estão na câmera, em
   até 110 desenhos.
 - Entre a versão completa e a leve há alguns metros em que as duas aparecem e trocam de lugar folha
-  a folha; no fim do alcance a planta some do mesmo jeito, já dentro da névoa.
+  a folha, enquanto o tronco toma a forma do outro. Pedra tem um modelo só. No fim do alcance a planta some, já
+  dentro da névoa: as folhas aos poucos, o tronco e a pedra afundando no chão
+  ([ADR 0040](adr/0040-nada-aos-pedacos-e-um-so-ar.md)).
 - Celular recebe texturas pela metade, menos grama e troca para a versão leve mais perto. Sem placa de vídeo
   (testes no CI), só as versões leves.
 - O vento, a água e o fogo rodam na placa de vídeo, com um relógio só. Com movimento reduzido ele para.

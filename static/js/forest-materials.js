@@ -104,12 +104,19 @@ ${meadow}
 // One even value per pixel, for things that melt in and out as fine grain.
 float grainAt(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 `;
-// Plants trade places with their light twins, and leave, a few leaves (or a
-// hand's breadth of bark) at a time (forest-planting.js): `melt` is the share
-// that is gone, or, when negative, the share of a twin that is already there.
-// Whole leaves and not pixels, so no screen of dots shows.
-const MELT='attribute float melt;varying float vMelt;\n';
+// Plants trade places with their light twins, and leave, a few leaves at a time
+// (forest-planting.js): `melt` is the share that is gone, or, when negative, the
+// share of a twin that is already there. Whole leaves and not pixels, so no
+// screen of dots shows. From 2 on the plant is leaving for good.
+//
+// Trunks and rocks are never seen through: they would break into blocks. A
+// trunk takes the shape of its twin while the leaves trade (`rest`, made in
+// forest-models.js), so that one can stand in for the other; and what leaves
+// sinks into the ground.
+const MELT='attribute float melt;varying float vMelt;\n',MORPH='attribute float melt;attribute vec3 rest;attribute vec3 restNormal;\n';
 const melted=spot=>`{vec3 spot=floor(${spot});float turn=fract(sin(dot(spot,vec3(12.9898,78.233,37.719)))*43758.5453);if(vMelt>0.?turn<vMelt:vMelt<0.&&turn>=-vMelt)discard;}\n`;
+const morph=`float turned=melt<1.5?max(melt,0.):0.,left=max(0.,melt-2.);
+   transformed=mix(transformed,rest,turned)*vec3(1.-left,1.-left*left,1.-left)*step(0.,melt);`;
 const caustics=({web=1})=>`
 // Two drifting webs of light; where they cross, the sun gathers on the bed.
 float web(vec2 p){p+=.35*sin(p.yx*1.7+uForestTime*.6);vec2 q=abs(fract(p*.5)-.5);return min(q.x,q.y);}
@@ -150,10 +157,15 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
  const owned=[light,height];
 
  const wire=(material,key,vertex,fragment)=>{
-  material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,uniforms);vertex(shader);fragment(shader);};
-  material.customProgramCacheKey=()=>`${place.name}-${key}-v2`;return material;
+  material.onBeforeCompile=shader=>{
+   Object.assign(shader.uniforms,uniforms);vertex(shader);fragment(shader);
+   // A place may have an air of its own instead of the scene's fog.
+   if(place.air)shader.fragmentShader=`${shader.fragmentShader.includes('uniform vec3 cameraLocal')?'':'uniform vec3 cameraLocal;'}\n${shader.fragmentShader}`.replace('void main() {',`${place.air}\nvoid main() {`)
+    .replace('#include <fog_fragment>','gl_FragColor.rgb=hazed(gl_FragColor.rgb,length(cameraLocal-vForest),vForest.y,1.-uForestNight,exteriorBrightness);');
+  };
+  material.customProgramCacheKey=()=>`${place.name}-${key}-v3`;return material;
  };
- const spot='#include <begin_vertex>\nvec4 forestPoint=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nforestPoint=instanceMatrix*forestPoint;\n#endif\nvForest=forestPoint.xyz;';
+ const spotAfter=change=>`#include <begin_vertex>\n${change}\nvec4 forestPoint=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nforestPoint=instanceMatrix*forestPoint;\n#endif\nvForest=forestPoint.xyz;`,spot=spotAfter('');
 
  const ground=wire(new T.MeshLambertMaterial({color:'#ffffff'}),'ground',shader=>{
   shader.vertexShader=`attribute vec4 soils;varying vec4 vSoils;${place.paint?'attribute vec2 lane;varying vec2 vLane;':''}${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`${spot}\nvSoils=soils;${place.paint?'vLane=lane;':''}`);
@@ -177,22 +189,23 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
     // Rock faces are looked at from the side, so the stone is laid on them from there.
     vec3 face=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));face=face*face*face*face;face/=face.x+face.y+face.z;vec3 r=vec3(0.),c=vec3(0.);
     ${['x|vForest.zy','y|uv','z|vForest.xy'].map(side=>{const [axis,at]=side.split('|');return `if(face.${axis}>.02){vec2 on=${at}*.42,a=dFdx(vForest).${at==='uv'?'xz':at.slice(8)}*.42,b=dFdy(vForest).${at==='uv'?'xz':at.slice(8)}*.42;vec3 uvw=vec3(on,${layer.rock});r+=face.${axis}*textureGrad(uRelief,uvw,a,b).xyz;c+=face.${axis}*textureGrad(uSurface,uvw,a,b).rgb;}`;}).join('\n    ')}
-    w*=.18+r.z*r.z*1.2;w*=w;sum+=w;colour+=w*c*vec3(1.16,1.04,.86);slope+=w*(r.xy*2.-1.)*(.4+.6*face.y);}}`:add('vSoils.w','rock','.5','1.2')}
+    w*=.18+r.z*r.z*1.2;w*=w;sum+=w;colour+=w*${place.stone||'c*vec3(1.16,1.04,.86)'};slope+=w*(r.xy*2.-1.)*(.4+.6*face.y);}}`:add('vSoils.w','rock','.5','1.2')}
    diffuseColor.rgb=colour/max(sum,1e-5);slope/=max(sum,1e-5);
    ${place.paint||''}
    diffuseColor.rgb=underwater(diffuseColor.rgb,depth,forestLight.r);`)
    .replace('#include <normal_fragment_maps>','normal=bend(normal,-vViewPosition,slope*.9,dx,dy);')
-   .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>\n${shade}`);
+   .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>\n${shade}`)
+   .replace('#include <opaque_fragment>',`${place.distance||''}\n#include <opaque_fragment>`);
  });
 
  const solid=wire(new T.MeshLambertMaterial({color:'#ffffff',vertexColors:true}),'solid',shader=>{
-  shader.vertexShader=`${MELT}attribute float surface;varying float vSurface;varying vec2 vTile,vLightAt;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`${spot}
-   vSurface=surface;vTile=uv;vMelt=melt;
+  shader.vertexShader=`${MORPH}attribute float surface;varying float vSurface;varying vec2 vTile,vLightAt;${shared}\n${shader.vertexShader}`.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nif(melt>0.&&melt<1.5)objectNormal=normalize(mix(objectNormal,restNormal,melt));').replace('#include <begin_vertex>',`${spotAfter(morph)}
+   vSurface=surface;vTile=uv;
    float above=aboveGround(vForest);
    vLightAt=lightAt(vForest.xz-uSun.xz/uSun.y*min(above,5.));`);
  },shader=>{
-  shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying float vSurface,vMelt;varying vec2 vTile,vLightAt;${shared}${caustics(place)}${relief}\n${shader.fragmentShader}`
-   .replace('#include <map_fragment>',`if(vMelt!=0.)${melted('vForest*7.')}
+  shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray uSurface,uRelief;varying float vSurface;varying vec2 vTile,vLightAt;${shared}${caustics(place)}${relief}\n${shader.fragmentShader}`
+   .replace('#include <map_fragment>',`
    vec4 forestLight=texture2D(uLight,vLightAt).bgra;vec3 cave=caveLight(vForest);float hollow=cave.z;forestLight.rg=mix(forestLight.rg,cave.xy,hollow);
    vec2 dx=dFdx(vTile),dy=dFdy(vTile);float surface=floor(vSurface+.5);
    vec3 r=texture(uRelief,vec3(vTile,surface)).xyz,colour=texture(uSurface,vec3(vTile,surface)).rgb;vec2 slope=r.xy*2.-1.;
@@ -222,7 +235,7 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
  // sun glowing through from behind, sky from above and the wood's green dusk.
  const foliage=wire(new T.MeshBasicMaterial({color:'#ffffff',map:leaves,alphaTest:.42,side:T.DoubleSide,vertexColors:true}),'leaves',shader=>{
   shader.vertexShader=`${MELT}flat varying float vSeed;varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>
-   vMelt=melt;vSeed=fract(dot(color.rgb,vec3(71.3,133.7,37.1)));vec3 root=vec3(0.),leafNormal=normal;
+   vMelt=melt>1.5?melt-2.:melt;vSeed=fract(dot(color.rgb,vec3(71.3,133.7,37.1)));vec3 root=vec3(0.),leafNormal=normal;
    #ifdef USE_INSTANCING
    root=instanceMatrix[3].xyz;leafNormal=mat3(instanceMatrix)*normal;
    #endif

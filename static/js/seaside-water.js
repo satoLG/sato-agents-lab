@@ -73,8 +73,10 @@ export function createSeaMaterial({uniforms,shared},line){
    // Crests: far out, short strokes of white that come and go; near the shore,
    // long rounded lines that roll in over the shallows and break into lace.
    float lace=wave(p*3.4+vec2(t*.13,-t*.1)),torn=wave(p*7.+3.);
-   vec2 stroke=vec2(p.x*.2,p.y*.95+t*.16)+swell*3.;
-   float crest=smoothstep(.79,.86,wave(stroke)+.12*torn-.085)*smoothstep(8.,22.,away)*smoothstep(1.,2.4,depth)*smoothstep(150.,50.,away)*.34;
+   // Each is a sliver along a bent line, never the shape of a cell of the noise.
+   vec2 stroke=vec2(p.x*.3,p.y*.8+t*.16)+vec2(.8*a,1.1*swell);
+   float row=fract(stroke.y),thin=smoothstep(.11,.0,abs(row-.5)),cell=wave(vec2(stroke.x*1.6,floor(stroke.y)*5.7)+.35*torn);
+   float crest=thin*smoothstep(.66,.82,cell)*smoothstep(8.,22.,away)*smoothstep(1.,2.4,depth)*smoothstep(120.,40.,away)*.4;
    float run=depth*4.6+t*.42+2.1*fbm(p*.27),turnOf=fract(run),wavelet=smoothstep(.0,.1,turnOf)*smoothstep(.34,.1,turnOf);
    float roll=wavelet*smoothstep(1.25,.45,depth)*smoothstep(.04,.2,depth)*smoothstep(.38,.62,wave(p*.42+floor(run)*7.3));
    roll*=mix(1.,smoothstep(.32,.62,lace*.6+torn*.4),smoothstep(.05,.26,turnOf));
@@ -97,7 +99,7 @@ export function createSeaMaterial({uniforms,shared},line){
    // `exteriorBrightness` is the scenario's own (createExteriorFade).
    .replace('#include <fog_fragment>',`gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(${srgb(HAZE.night)},${srgb(HAZE.day)},day)*exteriorBrightness,smoothstep(70.,900.,away)*.94);`);
  };
- material.customProgramCacheKey=()=>'seaside-sea-v2';return material;
+ material.customProgramCacheKey=()=>'seaside-sea-v3';return material;
 }
 // Colours as they reach the screen: the haze is mixed in after everything else.
 const srgb=hex=>`vec3(${[1,3,5].map(i=>(parseInt(hex.slice(i,i+2),16)/255).toFixed(4)).join(',')})`;

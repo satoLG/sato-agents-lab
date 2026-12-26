@@ -11,7 +11,8 @@ import {underfoot} from './seaside-sound.js';
 import {SWELL,createSeaMaterial,seaGeometry} from './seaside-water.js';
 import {createWaterline} from './waterline.js';
 import {TERRAIN_X,TERRAIN_Z,createRange} from './coast-range.js';
-import {coastDistance,farRoadDistance,turnOf} from './coast-map.js';
+import {PAINT} from './coast-paint.js';
+import {coastDistance} from './coast-map.js';
 import {HAZE,createSeasideSky} from './seaside-sky.js';
 import {coffeeSteam,idleScreen,softPatch} from './old-computer.js';
 import {inSlices,pause} from './in-slices.js';
@@ -48,6 +49,12 @@ const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',impor
   slab*=1.-.32*smoothstep(1.3,1.8,d)*(.5+r.z);float moss=smoothstep(.0,.12,d-1.5-.9*(r.z-.5)-.22*sin(vForest.x*5.3+2.*sin(vForest.z*4.1)));slab=mix(slab,meadow(vForest.xz)*.85,moss*.55*(1.-far));
   float seam=smoothstep(.045,.015,abs(fract(vLane.y/3.4)-.5)*3.4)*(1.-far);slab*=1.-.34*seam;
   diffuseColor.rgb=mix(diffuseColor.rgb,slab,on);slope=mix(slope,(r.xy*2.-1.)*.22,on);}}`,
+ // Far off the ground is painted as the mountains are (coast-paint.js), and all
+ // that stands on it is seen through the same air: the two meet without a line.
+ air:PAINT,
+ stone:'stoneTone(beds(vForest))*vec3(1.06,1.02,.95)*(.72+2.1*dot(c,vec3(.3,.6,.1)))',
+ distance:`{float away=length(cameraLocal-vForest),rim=min(${TERRAIN_X.toFixed(1)}-abs(vForest.x),${TERRAIN_Z.toFixed(1)}-vForest.z),far=max(smoothstep(24.,56.,away),smoothstep(9.,1.,rim))*smoothstep(.02,-.12,depth)*smoothstep(1.75,2.5,vLane.x);
+  if(far>0.)outgoingLight=mix(outgoingLight,landTone(vForest,inverseTransformDirection(normalize(vNormal),viewMatrix),vSoils.w,max(0.,1.-vSoils.x-vSoils.y-vSoils.z-vSoils.w),away,1.-uForestNight),far);}`,
  // Sand: pale and warm, combed by the wind, with a few darker grains.
  base:(soil,layer)=>`{float w=max(0.,1.-vSoils.x-vSoils.y-vSoils.z-vSoils.w);if(w>.004){
   vec3 r=textureGrad(uRelief,vec3(uv*.5,${layer.earth}),dx*.5,dy*.5).xyz;float comb=.5+.5*sin(vForest.z*7.+2.2*sin(vForest.x*.9+vForest.z*.4)+r.z*1.6);
@@ -59,7 +66,8 @@ export const TERRAIN={X0:-TERRAIN_X,Z0:-36,X1:TERRAIN_X,Z1:TERRAIN_Z,groundHeigh
   const reach=size*.75,shore=Math.abs(shoreDistance(x,z)),home=Math.hypot(Math.max(0,Math.abs(x)-10),Math.max(0,Math.abs(z-1)-12)),cove=Math.max(0,Math.hypot(x+13,z+16)-9);
   // The road is painted on it, and where one can walk it follows every bump.
   const road=z>1&&z<TUNNEL.z+4?ROAD.near(x,z).d:99,mouth=Math.hypot(x-TUNNEL.x,z-TUNNEL.z-1);if(mouth<6+reach)return .5;if(road<2.6+reach)return .5;
-  const out=coastDistance(x,z);if(z>8&&shoreDistance(x,z)>-1-reach&&out<5+reach)return 1;if(z>40&&x<0&&Math.abs(out-farRoadDistance(turnOf(x,z)))<5+reach)return 1;if(z>40&&out>=5)return 4;
+  const out=coastDistance(x,z);if(out>-3-reach&&Math.min(TERRAIN_X-Math.abs(x),TERRAIN_Z-z)<4+reach)return x<0&&out>14-reach&&out<36+reach?.5:1; // where coast-range.js goes on, finer where its road is cut into the slope
+  if(z>8&&shoreDistance(x,z)>-1-reach&&out<5+reach)return 1;if(z>40&&out>=5)return 4;
   return Math.min(shore,cove)<.8+reach&&z<-8&&x<0?.25:Math.min(home,cove)<reach?.5:shore<3+reach||home<9+reach||cove<6+reach?1:z>30+reach||shore>12+reach&&shoreDistance(x,z)<0?4:2;
  },
  // Without a sign: two corners on different sides would have a road between them.

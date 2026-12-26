@@ -35,7 +35,7 @@ const query=new URLSearchParams(location.search);
 if(query.has('phone')){const ask=window.matchMedia.bind(window);window.matchMedia=text=>text==='(pointer:coarse)'?{matches:true}:ask(text);}
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'});document.body.prepend(renderer.domElement);
 renderer.toneMapping=T.ACESFilmicToneMapping;
-const world=new T.Scene(),camera=new T.PerspectiveCamera(50,1,.05,160),started=performance.now();
+const world=new T.Scene(),camera=new T.PerspectiveCamera(50,1,.1,460),started=performance.now();
 // The home's lights and its look for the house (home-scene.js).
 const DAY={sky:1.5,key:3.2,fill:.4,rim:.5,exposure:1.1};
 const hemisphere=new T.HemisphereLight('#e3f4ff','#7d8a5c',DAY.sky),key=new T.DirectionalLight('#fff0d2',DAY.key),fill=new T.DirectionalLight('#95ceff',DAY.fill),rim=new T.DirectionalLight('#79c6ff',DAY.rim);

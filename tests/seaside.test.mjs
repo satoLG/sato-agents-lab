@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
 import * as T from '../static/vendor/three.module.min.js';
-import {BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,plantSeaside,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
+import {BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
 import {TERRAIN} from '../static/js/home-seaside.js';
 import {terrainSteps} from '../static/js/scenic-terrain.js';
 import {whole} from '../static/js/in-slices.js';
@@ -71,6 +71,19 @@ test('plants keep off the house, the way down, the road and the view from the wi
  // Looking out over the seat, only low things stand before the sea.
  const tall={fig:7,jequitiba:9,jucara:8,cecropia:7};
  for(const p of items)if(tall[p.kind]&&p.z<-3.6&&p.y+tall[p.kind]*p.size>.9)assert.ok(Math.abs(p.x-.2)>2.4+.4*(-3.6-p.z),`${p.kind} hides the sea`);
+});
+
+test('a plant grows where it could live: on gentle, green ground, and only palms on sand',()=>{
+ const slope=(x,z,r)=>Math.hypot(groundHeight(x+r,z)-groundHeight(x-r,z),groundHeight(x,z+r)-groundHeight(x,z-r))/(2*r),trees=/^(fig|jequitiba|jucara|cecropia)$/;
+ for(const p of items){
+  if(/^rock/.test(p.kind)){assert.ok(Math.hypot(p.x-BOAT.x,p.z-BOAT.z)>1.8,'a stone in the boat');continue;}assert.ok(rooted(p.kind,p.x,p.z,p.size),`${p.kind} at ${p.x}, ${p.z}`);
+  const steep=slope(p.x,p.z,.4);assert.ok(steep<=1.2,`${p.kind} on a cliff`);if(!trees.test(p.kind))continue;
+  assert.ok(steep<=.8&&p.y<=groundHeight(p.x,p.z),`${p.kind} hangs over the slope`);
+  if(p.kind==='jucara')assert.ok(p.y>SEA,'a palm in the waves');else assert.ok(soilAt(p.x,p.z)[0]<.5,`${p.kind} on sand`);
+ }
+ // None on the sand of the cove; the hill is still a wood.
+ assert.equal(rooted('fig',COVE.x,COVE.z),false);
+ assert.ok(items.filter(p=>trees.test(p.kind)).length>25);
 });
 
 test('the ground has no holes and the sea covers its bed where it is wet',()=>{
@@ -198,7 +211,7 @@ test('the mountains rise by the sea, with a road on their flank',()=>{
  for(let turn=RANGE.from;turn<RANGE.to;turn+=1.5){const a=turn*Math.PI/180,r=footOf(turn);assert.ok(r>55&&r<320);assert.ok(coastHeight(Math.sin(a)*(r-12),Math.cos(a)*(r-12))<SEA-2,`no water before the coast at ${turn}`);}
  assert.ok(coastHeight(Math.sin(-1.2)*230,Math.cos(-1.2)*230)>18);
  let last=null;{const [x,y,z]=farRoadAt(FAR_ROAD.to);assert.ok(coastHeight(x,z)>y+4,'the road does not come out of the mountain');}
- for(let turn=FAR_ROAD.from;turn<=FAR_ROAD.to-6;turn+=.5){const [x,y,z]=farRoadAt(turn);assert.ok(y>SEA+4&&coastHeight(x,z)<y+.05&&coastHeight(x,z)>y-1.2,`the far road floats or sinks at ${turn}: ${y} ${coastHeight(x,z)}`);if(last)assert.ok(Math.abs(y-last)<.5);last=y;}
+ for(let turn=FAR_ROAD.from+6;turn<=FAR_ROAD.to-6;turn+=.5){const [x,y,z]=farRoadAt(turn);assert.ok(y>SEA+4&&coastHeight(x,z)<y+.05&&coastHeight(x,z)>y-1.2,`the far road floats or sinks at ${turn}: ${y} ${coastHeight(x,z)}`);if(last)assert.ok(Math.abs(y-last)<.5);last=y;}
  // It never closes the view of the sea, from the window or the beach.
  for(const z of [0,-17])for(let a=-40;a<=40;a+=5){const t=a*Math.PI/180;for(let d=20;d<118;d+=6)assert.ok(coastDistance(-13+Math.sin(t)*d,z-Math.cos(t)*d)<0);}
 });

@@ -48,6 +48,8 @@ export const BLADE_VERTEX={
   float rank=blade.z,grown=smoothstep(.34,.8,soil.g+.12*(blade.w-.5));
   grown*=1.-smoothstep(carpet.y*.42,carpet.y,away+rank*carpet.y*.22);
   grown*=smoothstep(.5,1.5,distance(cameraLocal,vec3(stand.x,soil.r+.1,stand.y)));
+  // The map ends there, and with it what is known of the ground.
+  vec2 at=abs(lightAt(stand)-.5);grown*=step(max(at.x,at.y),.497);
   float wild=.62+.38*sin(stand.x*.39+sin(stand.y*.3))*cos(stand.y*.42);
   float tall=(.13+.17*blade.w)*(.55+.75*wild)*grown,wide=(.016+.013*rank)*(1.+away*.1)*smoothstep(0.,.3,grown);
   vec3 objectNormal=normalize(vec3(soil.r-textureLod(uGround,lightAt(stand+vec2(.4,0.)),0.).r,.4,soil.r-textureLod(uGround,lightAt(stand+vec2(0.,.4)),0.).r));`,

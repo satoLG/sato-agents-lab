@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../static/vendor/three.module.min.js';
 import {createForestTerrain,overCave} from '../static/js/home-forest.js';
-import {joinSurfaces} from '../static/js/forest-models.js';
+import {joinSurfaces,partsOf} from '../static/js/forest-models.js';
 import {creekGeometry,createRipples,rippleUniforms} from '../static/js/forest-water.js';
 import {createPlanting} from '../static/js/forest-planting.js';
 import {ARCHERY,BEACH,BOUNDS,CAMPFIRE,CREEK,CREEK_LEVEL_GLSL,CROSSING,CAVE,FLOAT,HOVER,RUIN,SHELTER,STONES,cameraRoom,caveFloor,creekAt,creekLevel,inCave,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,soilAt,trailAt,walkHeight,waterDepth,walkable} from '../static/js/forest-layout.js';
@@ -106,7 +106,7 @@ test('only plants in view are drawn, near ones first, far ones with the light mo
 test('a plant trades places with its light twin little by little, never at once',()=>{
  const root=new T.Group(),box=()=>new T.BoxGeometry(),models=new Map([['fig',{solid:box()}],['fig-far',{solid:box()}]]);
  const planting=createPlanting(root,[{kind:'fig',x:0,z:0,y:0,size:1,turn:0,lean:0,shade:1}],models,{solid:new T.MeshBasicMaterial()},{near:16}),camera=new T.PerspectiveCamera(50,1,.1,200),[near,far]=root.children;root.updateMatrixWorld();
- const shown=mesh=>{if(!mesh.count)return 0;const v=mesh.geometry.attributes.melt.array[0];return v>=0?1-v:-v;};
+ const shown=mesh=>{if(!mesh.count)return 0;const v=mesh.geometry.attributes.melt.array[0];return v>=2?3-v:v>=0?1-v:-v;};
  let last=null,both=0;
  for(let d=70;d>6;d-=.2){
   camera.position.set(0,4.5,d);camera.updateMatrixWorld();planting.update(camera);const now=[shown(near),shown(far)];
@@ -114,6 +114,20 @@ test('a plant trades places with its light twin little by little, never at once'
   if(now[0]>0&&now[1]>0)both++;if(d<21&&d>16)assert.ok(now[0]+now[1]>=.99,`thin at ${d.toFixed(1)} m`);last=now;
  }
  assert.ok(both>10);assert.deepEqual(last,[1,0]);
+});
+
+test('a rock keeps one model at every distance, and what leaves sinks instead of breaking up',()=>{
+ const root=new T.Group(),box=()=>new T.BoxGeometry(),models=new Map(['rock-1','rock-1-far'].map(k=>[k,{solid:box()}]));
+ const planting=createPlanting(root,[{kind:'rock-1',x:0,z:0,y:0,size:1,turn:0,lean:0,shade:1}],models,{solid:new T.MeshBasicMaterial()},{near:16}),camera=new T.PerspectiveCamera(50,1,.1,200);root.updateMatrixWorld();
+ assert.equal(root.children.length,1);const [rock]=root.children;let sinking=0;
+ for(let d=70;d>3;d-=.2){camera.position.set(0,2,d);camera.updateMatrixWorld();planting.update(camera);if(!rock.count)continue;const melt=rock.geometry.attributes.melt.array[0];assert.ok(melt===0||melt>=2,`melts at ${d.toFixed(1)} m`);if(melt)sinking++;}
+ assert.ok(sinking>3);assert.equal(rock.count,1);
+});
+
+test('the pieces of a model are told apart, whatever its seams',()=>{
+ // A box has its own vertices on each face: six patches, one piece.
+ const at=x=>{const geometry=new T.BoxGeometry().translate(x,0,0),n=geometry.attributes.position.count;geometry.setAttribute('color',new T.BufferAttribute(new Float32Array(n*4),4));return {surface:'bark',geometry,matrix:new T.Matrix4()};};
+ assert.deepEqual(partsOf(joinSurfaces([at(0),at(3)])).map(part=>part.length),[24,24]);
 });
 
 test('grass grows on green ground only: not in the water, on the path or by the fire',()=>{
