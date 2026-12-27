@@ -187,7 +187,7 @@ html,body,#home{background:#111b21}
 /* A status line of fixed height so loading text never resizes the dialog. */
 #settings-status{height:16px;min-height:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 /* Language: a two-option segmented switch. */
-#home-settings .lang-field{margin:0 0 22px}
+#home-settings :is(.lang-field,.look-field){margin:0 0 22px}
 .lang-options{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:#ffffff08}
 .lang-option{position:relative;display:grid;place-items:center;min-height:40px;border-radius:12px;cursor:pointer;font-size:13px;font-weight:700;color:var(--muted);transition:background .2s,color .2s}
 .lang-option input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}

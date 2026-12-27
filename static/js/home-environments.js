@@ -59,6 +59,8 @@ export async function createMiniEnvironment(kind,art){
  const skyNight=new T.Color(nature?.night?.sky||'#ffffff'),skyTint=new T.Color(1,1,1);let level=0;
  const paintSky=()=>own?own.setLevel(level):skybox.material.forEach(material=>material.color.copy(skyTint).multiplyScalar(level));
  return {root,skybox,navigation:navigationInWorld(nature?.navigation),groundHeight:spot(nature?.groundHeight),waterDepth:spot(nature?.waterDepth),headroom:spot(nature?.headroom),
+  // How much of a spot is under a roof, 0 to 1.
+  shelter:(x,z)=>nature?.shelter?.(x/SCENE_SCALE,z/SCENE_SCALE)||0,
   // The colour of what a step kicks up there.
   dust:nature?.dust?(x,z)=>nature.dust(x/SCENE_SCALE,z/SCENE_SCALE):null,
   interactions:(nature?.interactions||[]).map(({position,radius,...item})=>({...item,position:position.clone().multiplyScalar(SCENE_SCALE),radius:inWorld(radius)})),game:nature?.game||null,

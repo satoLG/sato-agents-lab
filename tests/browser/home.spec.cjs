@@ -175,7 +175,7 @@ async function instrumentScene(page){
    const cloth=cloak?.stats();
    window.__companionFrames.push({stage:container.dataset.arrival,reaction:container.dataset.reaction,y:rig.root.position.y,cameraY:camera.position.y,body:rig.root.rotation.y,arm:rig.arms[0].travel,power:rig.face.power,cloak:!!cloak?.group.visible,clothLow:cloth?.low,clothHigh:cloth?.high,clothBad:cloth?.bad,looseArms:looseArms.filter(m=>m.visible).length,looseFeet:looseFeet.filter(m=>m.visible).length,feet:rig.feet.filter(foot=>foot.mesh.visible).length});
   }`;
-  await route.fulfill({response,body:frameLimitedSource(source.replace('return {arrive,react,setScenario,','window.__companionQA={world,rig,chute,renderer,camera,get transition(){return transition;},get time(){return time;}};return {arrive,react,setScenario,').replace(/renderer.render\(world,camera\);report\(\);(\r?\n) \}/,`renderer.render(world,camera);report();${sample}\n }`))});
+  await route.fulfill({response,body:frameLimitedSource(source.replace('return {arrive,react,setScenario,','window.__companionQA={world,rig,chute,renderer,camera,get transition(){return transition;},get time(){return time;}};return {arrive,react,setScenario,').replace(/draw\(\);report\(\);(\r?\n) \}/,`draw();report();${sample}\n }`))});
  });
 }
 

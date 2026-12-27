@@ -40,7 +40,7 @@ const PORTAL_Y=1.95,HOP=1.05,GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=n
 // the ball held out in front of it and the spot it hits stay in view.
 const TWIST=.85,GATHER=1.5,WIND=.36,THRUST=.13,IMPACT=1.75,LUNGE=.22;
 
-export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,onSpawnCue,onHear,onMove}={}){
+export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,onSpawnCue,onHear,onMove,onAnimeFail}={}){
  // Nintendo 64 era textures with smooth edges: MSAA is nearly free on the
  // tile-based GPUs of phones, so it stays on unless the browser draws in
  // software (no GPU, or test runners), where it would cost every frame.
@@ -48,6 +48,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // budget (see applyResize); sustained slow frames shrink it by up to two
  // more steps of 30%.
  const software=softwareRenderer(),renderer=new T.WebGLRenderer({antialias:!software,alpha:true,powerPreference:'low-power'});
+ // The retro anime look (anime-look.js), loaded the first time it is asked for.
+ const light=software||matchMedia('(pointer: coarse)').matches;let anime=null,animeWanted=false;
  let coarseness=0,qualityTimes=[],slowWindows=0,fastWindows=0,downgrades=0,refresh=1000/60;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
  container.append(renderer.domElement);onProgress?.(40,'Montando o robô…');
@@ -280,7 +282,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // At most 2 device pixels per CSS pixel and about 2.4 million pixels in
   // all: a phone renders near its own sharpness (with MSAA on top) and a big
   // desktop window costs no more than that phone screen.
-  const scale=Math.min(devicePixelRatio,2,Math.sqrt(2.4e6/(width*height)))*Math.pow(.8,coarseness),columns=Math.ceil(width*scale),lines=Math.ceil(height*scale);
+  // The anime look melts fine detail anyway: on a phone it draws fewer pixels,
+  // which pays for its passes.
+  const scale=Math.min(devicePixelRatio,2,Math.sqrt((anime?.on&&light?1.5e6:2.4e6)/(width*height)))*Math.pow(.8,coarseness),columns=Math.ceil(width*scale),lines=Math.ceil(height*scale);
   if(bufferWidth!==columns||bufferHeight!==lines){renderer.setSize(columns,lines,false);bufferWidth=columns;bufferHeight=lines;}
   pixelScale=scale;for(const set of sets.values())set.setPixelScale(scale,bufferWidth,bufferHeight);
   const neutral=new T.Matrix4().makeRotationY(.12),corners=bodyCorners.map(v=>v.clone().applyMatrix4(neutral).project(camera)),xs=corners.map(p=>(p.x+1)*width/2),ys=corners.map(p=>(1-p.y)*height/2);
@@ -572,8 +576,29 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   try{await loadSet(kind);}catch(error){if(revision===scenarioRevision)endCharge();throw error;}
   if(disposed||revision!==scenarioRevision)return false;
   desiredScenario=kind;if(kind===currentScenario)endCharge();
-  if(immediate&&!transition){endCharge();sets.get(currentScenario)?.setLevel(0);activateScenario(kind);sets.get(kind)?.setLevel(1);renderer.render(world,camera);}
+  if(immediate&&!transition){endCharge();sets.get(currentScenario)?.setLevel(0);activateScenario(kind);sets.get(kind)?.setLevel(1);draw();}
   return true;
+ }
+ // Every frame goes through here: straight to the canvas, or through the look.
+ function draw(){
+  if(!anime?.on){drawPortal();renderer.render(world,camera);return;}
+  const {x,z}=rig.root.position,dark=sceneNight.uNight.value;
+  anime.tone(dark,sets.get(currentScenario)?.shelter?.(x,z)||0);
+  // The robot is held between drawings only when nothing but its own body
+  // moves it: not as loose parts, with a ball of energy, or in a game.
+  anime.begin(camera,time,{still:!!(arrival||transition||charge||game||leaving||reduced.matches)});
+  drawPortal();renderer.render(world,camera);
+  anime.finish(camera,time,{dark});
+ }
+ async function setAnime(on){
+  animeWanted=!!on;
+  if(animeWanted&&!anime){
+   const {createAnimeLook}=await import('./anime-look.js');if(disposed)return false;
+   anime??=createAnimeLook(renderer,{world,rig,parts:[...looseArms,...looseFeet],light,samples:software?0:light?2:4,reduced:()=>reduced.matches,onFail(){delete container.dataset.look;resizePending=true;onAnimeFail?.();}});
+  }
+  anime?.set(animeWanted);resizePending=true;
+  if(anime?.on)container.dataset.look='anime';else delete container.dataset.look;
+  return !!anime?.on;
  }
  function render(stamp){
   if(disposed)return;frame=requestAnimationFrame(render);if(document.hidden){last=stamp;return;}
@@ -611,8 +636,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:navigation.active?navigation.floorAt:undefined});
   warmStep();if(!transition)sets.get(currentScenario)?.visit(rig.root.position);sets.get(currentScenario)?.view(camera);
   if(onHear&&!transition){const heard=sets.get(currentScenario)?.hearing(camera);if(heard)onHear({...heard,night,close:navigation.active||!!game,steps,airborne:rig.gait.air>.5},dt);}
-  drawPortal();
-  renderer.render(world,camera);report();
+  draw();report();
  }
  // A scenario's mini game takes over the robot, the camera and the input
  // layer until it is stopped; the page owns the menus and the ranking.
@@ -684,8 +708,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function disposeSet(set){set.dispose?.();for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
  onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;if(cloak)cloak.group.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,chute,portal.group,revealFloor,power.group,fx.group,...looseArms,...looseFeet),world.fog);rig.root.visible=false;chute.visible=false;if(cloak)cloak.group.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
- return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get leaving(){return !!(leaving||homing);},get near(){return near;},get robot(){return rig.root.position;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;if(leaving||homing){exploreAfter=!!value;return !!value;}return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
-  stopMimic();disposed=true;stopGame();settleExit();rig.face.dispose();arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
+ return {arrive,react,setScenario,setAnime,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get leaving(){return !!(leaving||homing);},get near(){return near;},get robot(){return rig.root.position;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;if(leaving||homing){exploreAfter=!!value;return !!value;}return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
+  stopMimic();disposed=true;stopGame();settleExit();anime?.dispose();rig.face.dispose();arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
   geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer.dispose();renderer.domElement.remove();
  }};

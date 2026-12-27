@@ -11,6 +11,8 @@ function frameLimitedSource(source){
   +source
   .replace('let coarseness=0', 'let coarseness=2')
   .replace('function applyResize(){', 'function applyResize(){__testLastFrame=-Infinity;')
+  // The anime look works over the finished picture, so it waits for a new one.
+  .replace('draw();report();','if(!anime?.on||performance.now()-__testLastFrame>=Math.max(1000,Math.min(4000,2*__testCost)))draw();report();')
   .replaceAll('renderer.render(world,camera);',
    'world.updateMatrixWorld(true);camera.updateMatrixWorld(true);if(performance.now()-__testLastFrame>=Math.max(1000,Math.min(4000,2*__testCost))){const start=performance.now();renderer.render(world,camera);__testDrew(start);}');
 }

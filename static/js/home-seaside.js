@@ -7,7 +7,7 @@ import {createGrass} from './forest-grass.js';
 import {createRipples} from './forest-water.js';
 import {terrainSteps} from './scenic-terrain.js';
 import {loadHouse} from './seaside-house.js';
-import {underfoot} from './seaside-sound.js';
+import {indoors as shelter,underfoot} from './seaside-sound.js';
 import {SWELL,createSeaMaterial,seaGeometry} from './seaside-water.js';
 import {createWaterline} from './waterline.js';
 import {TERRAIN_X,TERRAIN_Z,createRange} from './coast-range.js';
@@ -123,7 +123,7 @@ export async function createHomeSeaside(root,art){
 
  const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);let close=false;
  const indoors=new T.Vector3(.2,2.3,.8);
- return {navigation:{...BOUNDS,obstacles:seasideObstacles(items),inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,headroom,dust:(x,z)=>DUST[underfoot(x,z)],
+ return {navigation:{...BOUNDS,obstacles:seasideObstacles(items),inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,headroom,shelter,dust:(x,z)=>DUST[underfoot(x,z)],
   interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05}],game:'story',sky,
   // Night: a clear one, with the moon over the sea and the lamps lit. The two
   // lights are for the robot; the house has its own in the light maps.
