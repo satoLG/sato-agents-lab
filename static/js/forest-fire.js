@@ -20,8 +20,9 @@ export function createFire(){
  const uniforms={uFireTime:{value:0},uFireNight:{value:0}},group=new T.Group();group.name='forest-fire';
  function layer(name,geometry,order,{varyings,attributes='',vertex,fragment,additive=false}){
   const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false,side:T.DoubleSide,fog:false,toneMapped:false,blending:additive?T.AdditiveBlending:T.NormalBlending});
-  // The fire makes its own light: the night's tint leaves it alone.
-  material.userData.keepsLight=true;
+  // The fire makes its own light: the night's tint leaves it alone. Being see-
+  // through already, it neither hides the robot nor opens around it.
+  material.userData.keepsLight=true;material.userData.staysWhole=true;
   material.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,uniforms);
    shader.vertexShader=`uniform float uFireTime;${attributes}${varyings}\n${shader.vertexShader}`.replace('#include <begin_vertex>',vertex);

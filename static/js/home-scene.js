@@ -11,7 +11,7 @@ import {createSceneArt} from './scene-art.js';
 import {createHomeNavigation,allowedPosition} from './home-navigation.js';
 import {createPortal,riftRadii} from './home-portal.js';
 import {createPortalPower} from './portal-power.js';
-import {aimSeeThrough} from './see-through.js';
+import {aimSeeThrough,createCover} from './see-through.js';
 import {sceneNight} from './scene-night.js';
 import {SCENE_SCALE} from './scene-scale.js';
 import {validMimicPlan} from './robot-mimic.js';
@@ -226,7 +226,13 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   const before=world.fog;world.fog=fog;renderer.setScissor(0,0,1,1);renderer.setScissorTest(true);
   try{renderer.render(world, camera);}finally{renderer.setScissorTest(false);world.fog=before;meshes.forEach((mesh,i)=>{mesh.frustumCulled=culled[i];});for(const o of shown)o.visible=false;for(const child of hidden)child.visible=true;}
  }
+ // The canvas keeps nothing between two frames: a draw outside the frame loop,
+ // even of a single pixel, shows a canvas with nothing else on it until the
+ // next frame, and the robot blinks. What has to draw waits for its turn here,
+ // right before a whole frame is drawn.
+ const turns=[],myTurn=draws=>new Promise((resolve,reject)=>turns.push(()=>{try{resolve(draws());}catch(error){reject(error);}}));
  function warmStep(){
+  for(const turn of turns.splice(0))turn();
   // A crossing already draws two worlds a frame; a new program built in the
   // middle of it (on a phone, or a software renderer) stalls the dive.
   // Scenarios still warming wait for it to end.
@@ -547,8 +553,11 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
    await set.prepare(renderer);if(disposed){disposeSet(set);return;}
    // Built off the page's thread, and with the planes its materials carry:
    // compileAsync keeps whatever clipping the last draw left (see warmSet).
-   warmDraw([clippedProbe],looks[kind].fog);
-   const fog=world.fog;world.fog=looks[kind].fog;const compiled=renderer.compileAsync(set.root,camera,world);world.fog=fog;
+   // The promise goes in a box: awaited here, not by the frame that starts it.
+   const {compiled}=await myTurn(()=>{
+    warmDraw([clippedProbe],looks[kind].fog);
+    const fog=world.fog;world.fog=looks[kind].fog;try{return {compiled:renderer.compileAsync(set.root,camera,world)};}finally{world.fog=fog;}
+   });
    await compiled;if(disposed){disposeSet(set);return;}
    await warmSet(kind,set);if(disposed){disposeSet(set);return;}sets.set(kind,set);return set;
   })().finally(()=>pendingSets.delete(kind)));
@@ -579,6 +588,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(immediate&&!transition){endCharge();sets.get(currentScenario)?.setLevel(0);activateScenario(kind);sets.get(kind)?.setLevel(1);draw();}
   return true;
  }
+ // How much of the robot is hidden while it is played (see-through.js).
+ const cover=createCover(renderer,world,{every:software?.6:.2});
  // Every frame goes through here: straight to the canvas, or through the look.
  function draw(){
   if(!anime?.on){drawPortal();renderer.render(world,camera);return;}
@@ -633,8 +644,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // A blow or a hard landing shakes the view a little.
   if(kick>.002){if(!blend.restore){capture(goal);blend.restore=true;}camera.position.y+=kick*Math.sin(time*88);camera.position.x+=kick*.6*Math.sin(time*71);camera.updateMatrixWorld(true);kick*=Math.exp(-dt*11);}
   moveFeet(dt);dressCloak(dt);
-  aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:navigation.active&&!game&&!transition,floor:navigation.active?navigation.floorAt:undefined});
+  const walking=navigation.active&&!game&&!transition;aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:walking,floor:navigation.active?navigation.floorAt:undefined});
   warmStep();if(!transition)sets.get(currentScenario)?.visit(rig.root.position);sets.get(currentScenario)?.view(camera);
+  cover.update(dt,time,{root:sets.get(currentScenario)?.root,camera,robot:rig.root,active:walking,still:reduced.matches});
   if(onHear&&!transition){const heard=sets.get(currentScenario)?.hearing(camera);if(heard)onHear({...heard,night,close:navigation.active||!!game,steps,airborne:rig.gait.air>.5},dt);}
   draw();report();
  }
@@ -709,7 +721,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
  onProgress?.(75,'Acendendo as luzes…');rig.root.visible=true;chute.visible=true;if(cloak)cloak.group.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,chute,portal.group,revealFloor,power.group,fx.group,...looseArms,...looseFeet),world.fog);rig.root.visible=false;chute.visible=false;if(cloak)cloak.group.visible=false;renderer.render(world,camera);report();frame=requestAnimationFrame(render);
  return {arrive,react,setScenario,setAnime,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get leaving(){return !!(leaving||homing);},get near(){return near;},get robot(){return rig.root.position;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;if(leaving||homing){exploreAfter=!!value;return !!value;}return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
-  stopMimic();disposed=true;stopGame();settleExit();anime?.dispose();rig.face.dispose();arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
+  stopMimic();disposed=true;stopGame();settleExit();anime?.dispose();cover.dispose();rig.face.dispose();arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
   geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer.dispose();renderer.domElement.remove();
  }};
