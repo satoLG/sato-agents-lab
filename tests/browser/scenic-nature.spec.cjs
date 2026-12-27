@@ -11,9 +11,11 @@ test('forest shaders compile, the creek is see-through, the plants are instanced
   const plants=[];world.traverse(o=>{if(o.isInstancedMesh&&/-(near|far)-/.test(o.name))plants.push(o);});
   const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info');
   return {software:/swiftshader|software|llvmpipe/i.test(info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):''),transparent:water.material.transparent,falls:!!world.getObjectByName('forest-falls'),fire:!!world.getObjectByName('forest-fire'),grass:!!world.getObjectByName('forest-grass-near'),drawn:plants.reduce((n,o)=>n+o.count,0),
+   // What glows must leave the alpha of the picture alone: the anime look keeps the robot's pieces there.
+   glows:(()=>{const seen=[];world.getObjectByName('companion-forest').traverse(o=>{for(const m of [o.material||[]].flat())if(m.blending===2&&!m.premultipliedAlpha)seen.push(o.name);});return seen;})(),
    calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,programs:renderer.info.programs.every(p=>p.diagnostics?.runnable!==false)};
  });
- expect(initial.programs).toBe(true);expect(initial.transparent).toBe(true);expect(initial.falls).toBe(true);expect(initial.fire).toBe(true);expect(initial.grass).toBe(true);
+ expect(initial.programs).toBe(true);expect(initial.transparent).toBe(true);expect(initial.falls).toBe(true);expect(initial.fire).toBe(true);expect(initial.grass).toBe(true);expect(initial.glows).toEqual([]);
  // Thousands of plants stand in the wood; only those in view are drawn, a few draws in all.
  expect(initial.drawn).toBeGreaterThan(100);expect(initial.calls).toBeLessThan(110);// The budgets of docs/architecture.md: a software GPU gets the phone's plants.
  expect(initial.triangles).toBeLessThan(initial.software?270000:400000);

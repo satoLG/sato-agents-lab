@@ -79,9 +79,11 @@ test('forest works all around, stops where the wood closes and returns to the ro
   const limit=await edge(side);await page.evaluate(x=>__homeQA.place(x,4),limit/2-side*1.5);await hold(page,key,2500);pos=(await sample(page)).position;
   expect(pos[0]*side,`side ${side}`).toBeGreaterThan(limit*side-2.5);expect(pos[0]*side,`side ${side}`).toBeLessThanOrEqual(limit*side+.1);
  }
+ // Looking around and the front view, in the clearing: up against the trees a software GPU takes seconds a frame.
+ await page.evaluate(()=>__homeQA.place(2,3));await page.waitForTimeout(500);
  for(let i=0;i<4;i++){await drag(page,1100,400,-262,0);await page.waitForTimeout(500);const view=await sample(page);expect(Math.hypot(view.camera[0]-view.position[0],view.camera[1]-view.position[1]-1.15,view.camera[2]-view.position[2])).toBeGreaterThan(1.5);expect(Math.abs(view.center[0])).toBeLessThan(.5);expect(Math.abs(view.center[1])).toBeLessThan(.85);}
- // It stops where it is. In the clearing: up against the trees, the front view takes a software GPU seconds a frame.
- await page.evaluate(()=>__homeQA.place(2,3));await rest(page);pos=(await sample(page)).position;
+ // It stops where it is.
+ await rest(page);pos=(await sample(page)).position;
  await page.getByRole('button',{name:'Parar exploração',exact:true}).click();await page.waitForTimeout(1700);const stopped=await sample(page);expect(stopped.position[0]).toBeCloseTo(pos[0],2);
  await scenario(page,'Padrão','black');await expect(page.locator('#home-explore')).toBeHidden();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);
 });
