@@ -69,10 +69,19 @@ test('front view stays visible beside walls and laboratory equipment',async({pag
  }
 });
 
-test('forest works all around, stops at shore/hedges and returns to the robot',async({page},info)=>{
+test('forest works all around, stops where the wood closes and returns to the robot',{tag:'@smoke'},async({page})=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'forest');await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();
- await hold(page,'d',5000);let pos=(await sample(page)).position;expect(pos[0]).toBeLessThan(15.6);expect(pos[0]).toBeGreaterThan(-20.8);
+ // The limit comes from the map itself, so a bigger forest does not break this:
+ // from a metre and a half inside the edge, on either side, it walks up to it and no further.
+ const edge=side=>page.evaluate(async side=>{const {walkable}=await import('/static/js/forest-layout.js');let x=0;while(Math.abs(x)<40&&walkable(x+side*.05,4,.45))x+=side*.05;return x*2;},side);
+ let pos;
+ for(const [key,side] of [['a',-1],['d',1]]){
+  const limit=await edge(side);await page.evaluate(x=>__homeQA.place(x,4),limit/2-side*1.5);await hold(page,key,2500);pos=(await sample(page)).position;
+  expect(pos[0]*side,`side ${side}`).toBeGreaterThan(limit*side-2.5);expect(pos[0]*side,`side ${side}`).toBeLessThanOrEqual(limit*side+.1);
+ }
  for(let i=0;i<4;i++){await drag(page,1100,400,-262,0);await page.waitForTimeout(500);const view=await sample(page);expect(Math.hypot(view.camera[0]-view.position[0],view.camera[1]-view.position[1]-1.15,view.camera[2]-view.position[2])).toBeGreaterThan(1.5);expect(Math.abs(view.center[0])).toBeLessThan(.5);expect(Math.abs(view.center[1])).toBeLessThan(.85);}
+ // It stops where it is. In the clearing: up against the trees, the front view takes a software GPU seconds a frame.
+ await page.evaluate(()=>__homeQA.place(2,3));await rest(page);pos=(await sample(page)).position;
  await page.getByRole('button',{name:'Parar exploração',exact:true}).click();await page.waitForTimeout(1700);const stopped=await sample(page);expect(stopped.position[0]).toBeCloseTo(pos[0],2);
  await scenario(page,'Padrão','black');await expect(page.locator('#home-explore')).toBeHidden();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);
 });
@@ -98,7 +107,7 @@ test('forest front view keeps its framing; exploring starts farther and the whee
  expect(errors).toEqual([]);
 });
 
-test('the house by the sea is explorable and offers the computer within reach',async({page})=>{
+test('the house by the sea is explorable and offers the computer within reach',{tag:'@smoke'},async({page})=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'room');
  await expect(page.locator('#home-art')).toHaveCSS('opacity','0');
  const interact=page.locator('#home-interact');await expect(interact).toBeHidden();
@@ -145,7 +154,7 @@ test('wallpaper bounces, displaces neighbors, restores and ignores composer inpu
  const restored=await drawings();expect(restored[index].moved).toBe(false);expect(restored.filter(d=>d.moved).length).toBe(0);
 });
 
-test('mobile reveals one floating stick only during movement and supports simultaneous look',async({browser},info)=>{
+test('mobile reveals one floating stick only during movement and supports simultaneous look',{tag:'@smoke'},async({browser},info)=>{
  const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await context.newPage();
  try{
   const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'forest');await page.getByRole('button',{name:'Explorar cenário',exact:true}).tap();await expect(page.locator('#home-joystick')).toBeHidden();

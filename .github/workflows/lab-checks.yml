@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -13,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       browser: ${{ steps.scope.outputs.browser }}
+      suites: ${{ steps.scope.outputs.suites }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,10 +23,19 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        # A PR runs the interface and the essential scene tests (@smoke). Every
+        # scene test runs on main, by hand, and when the test setup changes.
         run: |
+          changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)"
+          ui='{"label":"ui","args":"--project=ui --workers=2"}'
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! grep -Eq '^(tests/browser/fixtures\.cjs|playwright\.config\.cjs|\.github/workflows/)' <<< "$changed"; then
+            echo "suites=[$ui,{\"label\":\"scenes, essential\",\"args\":\"--project=scenes --grep=@smoke\"}]" >> "$GITHUB_OUTPUT"
+          else
+            echo "suites=[$ui,{\"label\":\"scenes 1/2\",\"args\":\"--project=scenes --shard=1/2\"},{\"label\":\"scenes 2/2\",\"args\":\"--project=scenes --shard=2/2\"}]" >> "$GITHUB_OUTPUT"
+          fi
           if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             echo 'browser=true' >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -Eq '^(app\.py|static/|templates/|tests/browser/|playwright\.config\.cjs|package(-lock)?\.json|\.github/workflows/)'; then
+          elif grep -Eq '^(app\.py|static/|templates/|tests/browser/|playwright\.config\.cjs|package(-lock)?\.json|\.github/workflows/)' <<< "$changed"; then
             echo 'browser=true' >> "$GITHUB_OUTPUT"
           else
             echo 'browser=false' >> "$GITHUB_OUTPUT"
@@ -55,16 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - suite: ui
-            shard: 1/1
-            label: ui
-          - suite: scenes
-            shard: 1/2
-            label: scenes 1/2
-          - suite: scenes
-            shard: 2/2
-            label: scenes 2/2
+        include: ${{ fromJSON(needs.changes.outputs.suites) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -91,7 +93,7 @@ jobs:
           cat /tmp/sato-site.log
           exit 1
       - name: Run Playwright suite
-        run: npm run test:browser -- --project=${{ matrix.suite }} --shard=${{ matrix.shard }} --fully-parallel --reporter=list
+        run: npm run test:browser -- ${{ matrix.args }} --fully-parallel --reporter=list
         timeout-minutes: 10
       - uses: actions/upload-artifact@v4
         if: failure() || cancelled()

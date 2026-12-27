@@ -10,7 +10,8 @@ module.exports = defineConfig({
   testDir: './tests/browser', timeout: 90000, workers: 1,
   expect:{timeout:10000},
   forbidOnly:!!process.env.CI,
-  maxFailures:process.env.CI?1:undefined,
+  // A few, so one failure does not hide the rest, nor a broken page run for long.
+  maxFailures:process.env.CI?5:undefined,
   reporter:process.env.CI?'list':'line',
   use: {baseURL: process.env.SITE_TEST_URL || 'http://127.0.0.1:8080', locale:'pt-BR', colorScheme:'dark', viewport: {width: 1440, height: 1100}, reducedMotion:'reduce',trace:{mode:'retain-on-failure',screenshots:false},screenshot:'only-on-failure',...localGpu},
   projects:[

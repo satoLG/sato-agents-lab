@@ -15,7 +15,7 @@ async function setup(page){
  await ready(page);return {asked,errors};
 }
 
-test('the look is a choice: off at first, kept on this device, and undone in full',async({page})=>{
+test('the look is a choice: off at first, kept on this device, and undone in full',{tag:'@smoke'},async({page})=>{
  const {asked,errors}=await setup(page);
  // Whoever does not choose it downloads nothing of it.
  expect(asked).toEqual([]);await expect(scene(page)).not.toHaveAttribute('data-look');await expect(choice(page,'standard')).toBeChecked();
