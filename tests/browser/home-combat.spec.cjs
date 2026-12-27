@@ -38,7 +38,7 @@ async function arena(page){
  await qa(page,()=>__gameQA.game.qa.manual());
 }
 
-test('the sword cuts robots down, they fall like rag dolls, and a lost fight is ranked',async({page})=>{
+test('the sword cuts robots down, they fall like rag dolls, and a lost fight is ranked',{tag:'@smoke'},async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);
  expect(await page.evaluate(()=>__gameQA.marker)).toBe(false);
  await begin(page);

@@ -45,7 +45,7 @@ async function standingTarget(page){
  expect(index).toBeGreaterThan(-1);return index;
 }
 
-test('play from the forest: aim, draw, hit, then the score shows and the playable mode comes back',async({page})=>{
+test('play from the forest: aim, draw, hit, then the score shows and the playable mode comes back',{tag:'@smoke'},async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);
  await expect(page.locator('#home-play')).toHaveCount(0);expect(await page.evaluate(()=>__gameQA.marker)).toBe(false);
  // The countdown lasts 3 s; record what it shows, so a slow runner cannot miss it.

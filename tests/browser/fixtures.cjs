@@ -5,11 +5,16 @@ const {test:base,expect}=require('@playwright/test');
 // draw a second, and further apart when one takes long, so the scene's own
 // clock (which counts at most 60 ms a frame) always gets most of the time.
 // `__testDraws` keeps what each draw cost, printed when a scene test fails.
+// With motion on, the robot takes 10 s to arrive before the page answers. Only
+// the arrival test watches it (`__fullArrival`); the others join at its end.
 function frameLimitedSource(source){
  return 'let __testLastFrame=-Infinity,__testCost=0;const __testDraws=window.__testDraws=[];\n'
   +'function __testDrew(start){__testLastFrame=performance.now();requestAnimationFrame(()=>requestAnimationFrame(()=>{__testCost=performance.now()-start;__testDraws.push(Math.round(__testCost));__testLastFrame=Math.max(__testLastFrame,start+__testCost);}));}\n'
   +source
   .replace('let coarseness=0', 'let coarseness=2')
+  .replace('arrival={at:time,','arrival={at:time-(window.__fullArrival?0:SPAWN_SECONDS-.3),')
+  // Getting the other scenarios ready in the background freezes a software GPU.
+  .replace('setTimeout(preload,2500)','if(window.__fullArrival)setTimeout(preload,2500)')
   .replace('function applyResize(){', 'function applyResize(){__testLastFrame=-Infinity;')
   // The anime look works over the finished picture, so it waits for a new one.
   .replace('draw();report();','if(!anime?.on||performance.now()-__testLastFrame>=Math.max(1000,Math.min(4000,2*__testCost)))draw();report();')

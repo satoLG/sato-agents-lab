@@ -106,7 +106,7 @@ test('production on fire sends the robot to defend the lab',async({page})=>{
  expect(errors).toEqual([]);
 });
 
-test('on a phone the computer fills the view and the desk buttons answer to taps',async({page})=>{
+test('on a phone the computer fills the view and the desk buttons answer to taps',{tag:'@smoke'},async({page})=>{
  await page.setViewportSize({width:393,height:852});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await setup(page);await begin(page);
  // The screen overlay follows the zoomed-in CRT; the blue button confirms START.

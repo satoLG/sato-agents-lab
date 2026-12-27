@@ -110,7 +110,7 @@ test('suggestion chips pop in one at a time',async({page})=>{
  expect(states).toContain('100');expect(states).toContain('110');
 });
 
-test('a generated tool timeline executes once and reports the actual browser outcome @scene',async({page},testInfo)=>{
+test('a generated tool timeline executes once and reports the actual browser outcome @scene',{tag:'@smoke'},async({page},testInfo)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await routes(page,{authenticated:true});
  // Captured from the real model, not a runtime preset. Only shorten playback for the test.
  const plan=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/mimic-bird.json'),'utf8'));plan.duration=3;

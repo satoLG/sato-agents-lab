@@ -179,7 +179,7 @@ async function instrumentScene(page){
  });
 }
 
-test('settings lazily reuse miniature lab and forest with smooth scenario changes @scene',async({page},testInfo)=>{
+test('settings lazily reuse miniature lab and forest with smooth scenario changes @scene',{tag:'@smoke'},async({page},testInfo)=>{
  await page.setViewportSize({width:393,height:852});await chatRoutes(page);await instrumentScene(page);let environmentRequests=0;page.on('request',request=>{if(request.url().includes('/js/home-laboratory.js'))environmentRequests++;});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await ready(page);expect(environmentRequests).toBe(0);await page.locator('#home-settings-toggle').click();await expect(page.getByRole('dialog')).toBeVisible();
  await page.evaluate(()=>{const r=__companionQA.renderer,compile=r.compileAsync.bind(r);r.compileAsync=async(...args)=>{await new Promise(resolve=>{window.__releaseCompanionCompile=resolve;});return compile(...args);};window.__restoreCompanionCompile=()=>{r.compileAsync=compile;};});
@@ -192,10 +192,10 @@ test('settings lazily reuse miniature lab and forest with smooth scenario change
  await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');
 });
 
-test('tube arrival drops the parts, the cloak covers them, the robot rises and dance makes complete turns @scene',async({browser},testInfo)=>{
+test('tube arrival drops the parts, the cloak covers them, the robot rises and dance makes complete turns @scene',{tag:'@smoke'},async({browser},testInfo)=>{
  const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:'no-preference'}),page=await context.newPage();
  try{
-  await chatRoutes(page);await instrumentScene(page);await page.addInitScript(()=>{window.__companionFrames=[];});await page.goto('/');
+  await chatRoutes(page);await instrumentScene(page);await page.addInitScript(()=>{window.__companionFrames=[];window.__fullArrival=true;});await page.goto('/');
   await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','tube',{timeout:10000});await expect(page.locator('#home-loading')).toBeHidden();await page.waitForTimeout(1100);
   for(const name of ['drop','cloak','rise','reveal'])await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival',name,{timeout:10000});
   await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:10000});await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent',{timeout:10000});
@@ -336,7 +336,7 @@ test('robot touch never stretches the sphere or arms @scene',async({browser},tes
  }finally{await context.close();}
 });
 
-test('a rift opens behind the robot, shows the next scenario and carries it across @scene',async({browser})=>{
+test('a rift opens behind the robot, shows the next scenario and carries it across @scene',{tag:'@smoke'},async({browser})=>{
  const context=await browser.newContext({viewport:{width:393,height:852},reducedMotion:'no-preference'}),page=await context.newPage();
  try{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));await chatRoutes(page);await instrumentScene(page);await ready(page);

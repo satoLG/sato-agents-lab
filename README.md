@@ -89,7 +89,7 @@ npm ci && npm run test:unit
 npm run test:browser                 # com app.py rodando e login configurado
 ```
 
-O Playwright tem dois projetos: `ui` (chat e interface) e `scenes` (WebGL, marcado com `@scene`). O CI (`.github/workflows/lab-checks.yml`) roda os testes de navegador só quando a mudança toca a web.
+O Playwright tem dois projetos: `ui` (chat e interface) e `scenes` (WebGL, marcado com `@scene`). O CI (`.github/workflows/lab-checks.yml`) roda os testes de navegador só quando a mudança toca a web. No PR, a cena roda só com os testes essenciais (`@smoke`); todos rodam na `main`, à mão e quando a configuração dos testes muda ([ADR 0043](docs/adr/0043-testes-de-cena-essenciais-no-pr.md)). Localmente: `npm run test:browser -- --project=scenes --grep=@smoke`.
 
 ## Deploy e fluxo
 
