@@ -1,4 +1,4 @@
-name: Site and dashboard checks
+name: Site checks
 on:
   push:
     branches: [main]
@@ -77,9 +77,8 @@ jobs:
       - run: pip install flask pyyaml lancedb pandas
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Start local dashboard
+      - name: Start local site
         run: |
-          # ADR 0010: o dashboard exige login; a senha de teste fica em tests/browser/fixtures.cjs.
           export HERMES_WEB_CHAT_PASSWORD_HASH="$(python -c 'from werkzeug.security import generate_password_hash as h; print(h("senha-de-teste-do-site"))')"
           export HERMES_WEB_CHAT_SESSION_SECRET=ci-session-secret
           export HERMES_WEB_CHAT_WORKER=0

@@ -54,8 +54,7 @@ fi
 
 healthy=false
 for attempt in $(seq 1 20); do
-  if curl --fail --silent --show-error --max-time 3 http://127.0.0.1:8080/ -o /dev/null 2>/dev/null &&
-     curl --fail --silent --show-error --max-time 3 http://127.0.0.1:8080/dashboard -o /dev/null 2>/dev/null; then
+  if curl --fail --silent --show-error --max-time 3 http://127.0.0.1:8080/ -o /dev/null 2>/dev/null; then
     healthy=true
     break
   fi
@@ -66,11 +65,11 @@ if [[ $healthy != true ]]; then
   systemctl --user restart "$service" || true
   die 'health check failed; restored previous revision'
 fi
-printf 'Dashboard updated: %s -> %s; / and /dashboard healthy.\n' "${old:0:8}" "${new:0:8}"
+printf 'Dashboard updated: %s -> %s; / healthy.\n' "${old:0:8}" "${new:0:8}"
 
 # Evals do Sato Agent, persona e carreira (docs/evals-persona.md): quando o deploy mexe no comportamento do
-# chat, roda em segundo plano e grava em ~/.hermes/persona-evals.sqlite3 (página
-# /kanbagent/evals). Nunca bloqueia nem desfaz o deploy.
+# chat, roda em segundo plano e grava em ~/.hermes/persona-evals.sqlite3.
+# Nunca bloqueia nem desfaz o deploy.
 if git diff --name-only "$old" "$new" -- hermes_dashboard/personas hermes_dashboard/sato_agent.py \
      hermes_dashboard/chat_context.py hermes_dashboard/knowledge.py \
      tools/web_chat_runner.py tools/eval_persona.py | grep -q .; then

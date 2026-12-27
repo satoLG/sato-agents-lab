@@ -2,7 +2,7 @@
 
 Banco próprio no Hermes, fora do git: cada rodada guarda o que disparou, a versão
 do código e da persona, o modelo avaliado, o juiz, a calibração do juiz e cada
-resposta com as checagens. A página `/kanbagent/evals` só lê daqui.
+resposta com as checagens.
 """
 import json
 import os

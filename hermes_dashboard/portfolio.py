@@ -12,10 +12,10 @@ ENTREGAS = (
         'name': 'Sato Agents Lab',
         'repo': 'satoLG/sato-agents-lab',
         'url': 'https://github.com/satoLG/sato-agents-lab',
-        'pt': 'Home lab de IA com um agente próprio: RAG dos repositórios, este chat com o robô 3D e um '
-              'kanban onde um time de agentes leva ideias até o pull request.',
-        'en': 'AI home lab around his own agent: RAG over his repositories, this chat with the 3D robot '
-              'and a kanban where a team of agents takes ideas to a pull request.',
+        'pt': 'Site com um agente próprio: RAG dos repositórios e este chat com o robô 3D, '
+              'com cenários e minigames.',
+        'en': 'A site around his own agent: RAG over his repositories and this chat with the 3D robot, '
+              'with scenes and mini games.',
     },
     {
         'name': 'Biscoidino',

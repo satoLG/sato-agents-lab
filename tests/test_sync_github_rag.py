@@ -153,3 +153,16 @@ def test_repository_evidence_uses_default_head_and_keeps_formats_separate():
     assert detail['file_extensions'] == {'.js': 1, '.png': 1}
     assert detail['file_tree_truncated'] is True
     assert readme['id'] == 'satoLG/game/README' and readme['content'] == '3D with Three.js'
+
+
+def test_public_list_keeps_only_own_public_repositories(tmp_path):
+    class Repos:
+        def pages(self, path, params=None):
+            yield [{"full_name": "satoLG/open", "owner": {"login": "satoLG"}, "private": False},
+                   {"full_name": "satoLG/secret", "owner": {"login": "satoLG"}, "private": True},
+                   {"full_name": "satoLG/unknown", "owner": {"login": "satoLG"}},
+                   {"full_name": "other/open", "owner": {"login": "other"}, "private": False}]
+
+    path = tmp_path / "public_repos.json"
+    assert syncer.write_public_list(Repos(), "satoLG", path) == ["satoLG/open"]
+    assert json.loads(path.read_text()) == ["satoLG/open"]

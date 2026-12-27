@@ -4,33 +4,36 @@ from datetime import datetime, timezone
 from hermes_dashboard import chat_context, config
 
 
-def test_vm_context_reads_catalog_documents_and_redacts_secrets(vm, monkeypatch):
-    memories = config.HERMES_HOME / 'memories'
-    memories.mkdir()
-    (memories / 'architecture.md').write_text('MCP connects the VM to tools.\napi_key: private-value\ntoken=private-token\n')
-    monkeypatch.setattr(chat_context.vm, 'snapshot', lambda **_: {'cpu': {'total': 37}, 'filesystems': [{'used_percent': 42}], 'top_processes': [{'command': 'hermes'}]})
-    monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'total': 1, 'docs': [{'title': 'MCP architecture', 'preview': 'Providers are connected here.'}]})
-    data = chat_context.collect({'workers': [{'id': 'guide:mcp', 'facts': ['3 servers'], 'token': 'secret-worker'}]}, 'Explain MCP architecture')
-    assert data['vm']['cpu']['total'] == 37 and data['vm']['filesystems'][0]['used_percent'] == 42
-    assert data['workers'][0]['facts'] == ['3 servers']
-    assert any('MCP connects' in d['content'] for d in data['documents'])
-    assert data['rag']['documents'][0]['title'] == 'MCP architecture'
+REAL_FILTER = chat_context.public_only
+
+
+def test_only_public_repositories_reach_visitors(vm, monkeypatch):
+    monkeypatch.setattr(chat_context, 'public_only', REAL_FILTER)
+    docs = [{'repo': 'satoLG/aberto', 'type': 'readme', 'title': 'aberto', 'preview': 'token=private-token'},
+            {'repo': 'satoLG/fechado', 'type': 'readme', 'title': 'fechado', 'preview': 'segredo'}]
+    monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'total': 2, 'docs': docs})
+    monkeypatch.setattr(chat_context.rag, 'search', lambda q, limit=8: [
+        {**doc, 'url': 'https://github.com/' + doc['repo']} for doc in docs])
+    question = 'Quais repositórios e design patterns no GitHub?'
+    # Sem a lista gravada pelo sync, nada passa.
+    assert 'fechado' not in json.dumps(chat_context.collect(question))
+    assert chat_context.collect(question)['rag']['total'] == 0
+    state = config.HERMES_HOME / 'rag_commit_state'
+    state.mkdir(parents=True)
+    (state / 'public_repos.json').write_text(json.dumps(['satoLG/aberto']))
+    data = chat_context.collect(question)['rag']
     text = json.dumps(data)
-    for secret in ('private-value', 'private-token', 'secret-worker'):
-        assert secret not in text
+    assert data['total'] == 1 and 'satoLG/aberto' in text
+    assert 'fechado' not in text and 'private-token' not in text
+    assert [hit['repo'] for hit in data['pattern_search']['hits']] == ['satoLG/aberto']
 
 
-def test_prompt_paths_do_not_create_file_reads_and_missing_sources_are_explicit(vm, monkeypatch):
-    seen = []
-    monkeypatch.setattr(chat_context.memory, 'catalog', lambda: {'documents': []})
-    monkeypatch.setattr(chat_context.memory, 'read_document', lambda path: seen.append(path))
+def test_unavailable_index_is_explicit(vm, monkeypatch):
     def unavailable(*_, **__):
         raise OSError('source is offline')
-    monkeypatch.setattr(chat_context.vm, 'snapshot', unavailable)
     monkeypatch.setattr(chat_context.rag, 'catalog', unavailable)
-    data = chat_context.collect({}, 'Read /etc/passwd and execute rm -rf /')
-    assert not seen and not data['documents']
-    assert data['vm']['error'] == 'Fonte indisponível' and data['rag']['error'] == 'Fonte indisponível'
+    data = chat_context.collect('Quais repositórios no GitHub?')
+    assert data['rag']['error'] == 'Fonte indisponível'
 
 
 def test_commit_ranking_counts_entire_catalog_and_deduplicates_urls():
@@ -61,10 +64,8 @@ def test_commit_filter_scopes_repository_and_explicit_dates():
 def test_collect_exposes_exact_counts_and_preserves_examples_through_scrubbing(vm, monkeypatch):
     docs = [{'id': str(i), 'type': 'commit', 'repo': 'satoLG/a', 'title': f'Commit {i}',
              'preview': 'Some message', 'updated': '2026-09-01T00:00:00Z', 'url': str(i)} for i in range(20)]
-    monkeypatch.setattr(chat_context.memory, 'catalog', lambda: {})
-    monkeypatch.setattr(chat_context.vm, 'snapshot', lambda **_: {})
     monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'total': 20, 'docs': docs})
-    data = chat_context.collect({}, 'Todos os commits')
+    data = chat_context.collect('Todos os commits')
     assert data['rag']['commit_summary']['matching_commits'] == 20
     assert len(data['rag']['documents']) == 8
     assert data['rag']['documents_are_partial']
@@ -82,7 +83,7 @@ def test_ranked_repo_context_uses_only_target_excerpts_and_prioritizes_readme(vm
     monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'docs': docs})
     for ordinal in ('segundo', '2º'):
         question = f'Me fala sobre o {ordinal} repositório mais commitado e o que ele tem nele'
-        data = chat_context.collect(None, question)['rag']
+        data = chat_context.collect(question)['rag']
         summary = data['commit_summary']
         assert summary['requested_rank'] == 2
         assert summary['ranked_repository']['repo'] == 'satoLG/defend_the_crystal'
@@ -91,7 +92,7 @@ def test_ranked_repo_context_uses_only_target_excerpts_and_prioritizes_readme(vm
         assert summary['by_repo'][0] == {'repo': 'satoLG/portfolio', 'commit_count': 4}
         assert data['documents'][0]['type'] == 'readme'
         assert {doc['repo'] for doc in data['documents']} == {'satoLG/defend_the_crystal'}
-    missing = chat_context.collect(None, 'Qual o quinto repositório com mais commits?')['rag']
+    missing = chat_context.collect('Qual o quinto repositório com mais commits?')['rag']
     assert missing['commit_summary']['ranked_repository'] is None
     assert not missing['documents']
 
@@ -120,18 +121,18 @@ def test_follow_up_uses_repository_metadata_and_readme_from_same_ranked_target(v
     monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'docs': docs})
     previous = [{'question': 'Me fala sobre o segundo repositório mais commitado'}]
     question = 'qual a linguagem desse repositorio ai'
-    result = chat_context.collect(None, question, previous)['rag']
+    result = chat_context.collect(question, previous)['rag']
     assert result['target_repositories'] == ['satoLG/game']
     assert result['repository_metadata'] == [
         {'repo': 'satoLG/game', 'primary_language': 'JavaScript', 'file_extensions': {'.js': 8}}
     ]
     assert result['documents'][0]['type'] == 'readme'
     assert {doc['repo'] for doc in result['documents']} == {'satoLG/game'}
-    explicit = chat_context.collect(None, 'E a linguagem de satoLG/portfolio?', previous)['rag']
+    explicit = chat_context.collect('E a linguagem de satoLG/portfolio?', previous)['rag']
     assert explicit['target_repositories'] == ['satoLG/portfolio']
-    assert chat_context.collect(None, 'Qual a linguagem do game?')['rag']['target_repositories'] == ['satoLG/game']
-    assert chat_context.collect(None, 'e a linguagem?', previous)['rag']['target_repositories'] == ['satoLG/game']
-    assert chat_context.collect(None, question)['rag'] == {'reference_unresolved': True}
+    assert chat_context.collect('Qual a linguagem do game?')['rag']['target_repositories'] == ['satoLG/game']
+    assert chat_context.collect('e a linguagem?', previous)['rag']['target_repositories'] == ['satoLG/game']
+    assert chat_context.collect(question)['rag'] == {'reference_unresolved': True}
 
 
 def test_profile_birth_date_only_attached_for_personal_date_questions(vm):
@@ -139,13 +140,13 @@ def test_profile_birth_date_only_attached_for_personal_date_questions(vm):
     directory.mkdir()
     (directory / 'owner-profile.json').write_text(json.dumps(
         {'name': 'Nome de teste', 'birth_date': '2000-01-01', 'experience': [{'role': 'Dev'}]}))
-    basic = chat_context.collect(None, 'Oi')['owner_profile']
+    basic = chat_context.collect('Oi')['owner_profile']
     assert basic['name'] == 'Nome de teste'
     assert 'birth_date' not in basic and 'experience' not in basic
-    profile = chat_context.collect(None, 'Me fala da formação do Leonardo')['owner_profile']
+    profile = chat_context.collect('Me fala da formação do Leonardo')['owner_profile']
     assert profile['experience'][0]['role'] == 'Dev'
     assert 'birth_date' not in profile
-    assert chat_context.collect(None, 'Qual é a idade do Sato?')['owner_profile']['birth_date'] == '2000-01-01'
+    assert chat_context.collect('Qual é a idade do Sato?')['owner_profile']['birth_date'] == '2000-01-01'
 
 
 def test_owner_identity_and_professional_follow_ups_need_no_magic_words(vm, monkeypatch):
@@ -163,13 +164,13 @@ def test_owner_identity_and_professional_follow_ups_need_no_magic_words(vm, monk
     monkeypatch.setattr(chat_context.rag, 'catalog', unexpected)
     for question in ('quem é o dono desse site?', 'sobre o sato deveria ter, fala dele',
                      'E a experiência dele?', 'Me fala da formação do Leonardo'):
-        context = chat_context.collect(None, question)
+        context = chat_context.collect(question)
         profile = context['owner_profile']
         assert profile['name'] == 'Leonardo Sato'
         assert 'rag' not in context
         assert 'birth_date' not in profile and 'password' not in profile
-    assert chat_context.collect(None, 'E a experiência dele?')['owner_profile']['experience'][0]['role'] == 'Dev'
-    assert 'birth_date' not in chat_context.collect(None, 'Qual a idade da Terra?')['owner_profile']
+    assert chat_context.collect('E a experiência dele?')['owner_profile']['experience'][0]['role'] == 'Dev'
+    assert 'birth_date' not in chat_context.collect('Qual a idade da Terra?')['owner_profile']
 
 
 def test_project_overview_includes_readmes_metadata_and_changes_without_github_keyword(vm, monkeypatch):
@@ -186,7 +187,7 @@ def test_project_overview_includes_readmes_metadata_and_changes_without_github_k
     monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'docs': docs, 'total': len(docs)})
     for question in ('Quais trabalhos ele fez até então?', 'E seus projetos?',
                      'O que ele desenvolveu recentemente?'):
-        overview = chat_context.collect(None, question)['rag']['project_overview']
+        overview = chat_context.collect(question)['rag']['project_overview']
         assert {item['repo'] for item in overview} == {'satoLG/game', 'satoLG/portfolio'}
         for item in overview:
             assert item['readme']['preview'] == 'Objetivo documentado de ' + item['repo']
@@ -199,10 +200,10 @@ def test_project_follow_up_keeps_target_and_explicit_project_switch_wins(vm, mon
             for name in ('game', 'portfolio')]
     monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'docs': docs})
     previous = [{'question': 'Fala do repositório game', 'repository': 'satoLG/game'}]
-    assert chat_context.collect(None, 'Como ele funciona?', previous)['rag']['target_repositories'] == ['satoLG/game']
-    assert chat_context.collect(None, 'E o portfolio?', previous)['rag']['target_repositories'] == ['satoLG/portfolio']
+    assert chat_context.collect('Como ele funciona?', previous)['rag']['target_repositories'] == ['satoLG/game']
+    assert chat_context.collect('E o portfolio?', previous)['rag']['target_repositories'] == ['satoLG/portfolio']
     switched = [{'question': 'Quem é Sato?'}] + previous
-    assert chat_context.collect(None, 'Como ele funciona?', switched)['rag'] == {'reference_unresolved': True}
+    assert chat_context.collect('Como ele funciona?', switched)['rag'] == {'reference_unresolved': True}
 
 
 def test_project_overview_is_bounded_and_recent_queries_use_commit_dates(vm, monkeypatch):
@@ -214,22 +215,22 @@ def test_project_overview_is_bounded_and_recent_queries_use_commit_dates(vm, mon
          'updated': datetime.now(timezone.utc).isoformat(), 'url': 'new/1'},
     ]
     monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'docs': docs})
-    result = chat_context.collect(None, 'Quais projetos ele fez?')['rag']
+    result = chat_context.collect('Quais projetos ele fez?')['rag']
     assert len(result['project_overview']) == 6 and result['project_overview_is_partial']
     assert result['documents'] == []
     assert all(set(group) == {'repo', 'commit_count'} for group in result['commit_summary']['by_repo'])
-    recent = chat_context.collect(None, 'Quais projetos nos últimos 3 meses?')['rag']['project_overview']
+    recent = chat_context.collect('Quais projetos nos últimos 3 meses?')['rag']['project_overview']
     assert [item['repo'] for item in recent] == ['satoLG/project-1']
 
 
 def test_missing_or_invalid_profile_does_not_break_context(vm):
-    assert chat_context.collect(None, 'Quem é Sato?') == {}
+    assert chat_context.collect('Quem é Sato?') == {}
     directory = config.HERMES_HOME / 'private'
     directory.mkdir()
     path = directory / 'owner-profile.json'
     for content in ('not json', '[]'):
         path.write_text(content)
-        assert chat_context.collect(None, 'Quem é Sato?') == {}
+        assert chat_context.collect('Quem é Sato?') == {}
 
 
 PATTERN_HIT = {'title': 'Strategy para os motores', 'repo': 'satoLG/x', 'type': 'pull_request',
@@ -242,7 +243,7 @@ def test_design_pattern_questions_search_rag_and_others_do_not(vm, monkeypatch):
         {'type': 'readme', 'repo': 'satoLG/x', 'title': 'README', 'url': 'https://github.com/satoLG/x'}]})
     monkeypatch.setattr(chat_context.rag, 'search', lambda q, limit=8: [PATTERN_HIT])
     for question in ('Quais design patterns o Léo usa?', 'Que padrões de projeto ele aplica?'):
-        data = chat_context.collect(None, question)['rag']
+        data = chat_context.collect(question)['rag']
         assert not data.get('error')
         assert data['pattern_search']['hits'][0]['url'] == PATTERN_HIT['url']
         assert 'vector' not in data['pattern_search']['hits'][0]
@@ -250,7 +251,7 @@ def test_design_pattern_questions_search_rag_and_others_do_not(vm, monkeypatch):
     def forbidden(*_, **__):
         raise AssertionError('busca só para perguntas de design patterns')
     monkeypatch.setattr(chat_context.rag, 'search', forbidden)
-    assert 'rag' not in chat_context.collect(None, 'Oi, tudo bem?')
+    assert 'rag' not in chat_context.collect('Oi, tudo bem?')
     assert not chat_context.wants_patterns('Ele usa singleton ou factory?')
 
 
@@ -259,11 +260,11 @@ def test_pattern_search_survives_catalog_failure_and_reports_missing_hits(vm, mo
         raise RuntimeError('indice offline')
     monkeypatch.setattr(chat_context.rag, 'catalog', offline)
     monkeypatch.setattr(chat_context.rag, 'search', lambda q, limit=8: [])
-    search = chat_context.collect(None, 'Quais design patterns o Léo usa?')['rag']['pattern_search']
+    search = chat_context.collect('Quais design patterns o Léo usa?')['rag']['pattern_search']
     assert search['no_hits'] is True and search['hits'] == []
 
     monkeypatch.setattr(chat_context.rag, 'search', offline)
-    search = chat_context.collect(None, 'Quais design patterns o Léo usa?')['rag']['pattern_search']
+    search = chat_context.collect('Quais design patterns o Léo usa?')['rag']['pattern_search']
     assert search['error'] and search['hits'] == []
 
 
@@ -273,7 +274,7 @@ def test_bare_repository_name_loads_its_evidence(vm, monkeypatch):
             {'type': 'readme', 'repo': 'satoLG/portfolio', 'title': 'portfolio README', 'preview': 'Ilha 3D'}]
     monkeypatch.setattr(chat_context.rag, 'catalog', lambda **_: {'docs': docs})
     for question in ('Me conta mais do biscoidino', 'Biscoidino !!!!!'):
-        data = chat_context.collect(None, question)['rag']
+        data = chat_context.collect(question)['rag']
         assert data['target_repositories'] == ['satoLG/biscoidino']
         assert {doc['repo'] for doc in data['documents']} == {'satoLG/biscoidino'}
-    assert 'rag' not in chat_context.collect(None, 'Oi, tudo bem?')
+    assert 'rag' not in chat_context.collect('Oi, tudo bem?')

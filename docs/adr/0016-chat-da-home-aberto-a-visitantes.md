@@ -2,7 +2,7 @@
 
 - Status: Aceito
 - Data: 2026-11-30
-- Complementa: [0010](0010-login-do-site-protege-dashboard-e-kanbagent.md) (o login continua
+- Complementa: 0010 (o login continua
   protegendo dashboard e kanbagent; só o chat da home deixa de exigir senha)
 
 ## Contexto

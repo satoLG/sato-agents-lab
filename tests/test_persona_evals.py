@@ -85,28 +85,6 @@ def test_calibration_set_covers_each_failure_the_persona_must_avoid():
     assert {'fingiu_ignorancia', 'inventou_fato', 'redirecionou', 'copiou_exemplo', 'humor_min', 'humor_max'} <= fields
 
 
-def test_evals_pages_are_private_and_show_history(anonymous, client, tmp_path, monkeypatch):
-    db = tmp_path / 'evals.sqlite3'
-    monkeypatch.setattr(persona_evals, 'DB_PATH', db)
-    assert anonymous.get('/kanbagent/evals').status_code == 302
-    assert 'Nenhuma rodada ainda' in client.get('/kanbagent/evals').get_data(as_text=True)
-    verdict = {'humor': 0, 'inventou_fato': True, 'fato_inventado': 'nasceu em Paris', 'fingiu_ignorancia': False,
-               'redirecionou': True, 'copiou_exemplo': False, 'comentario': 'inventou origem'}
-    run_id = persona_evals.save_run(
-        {'trigger': 'semanal', 'model': 'nvidia/modelo:free', 'started_at': 1796074163.0, 'judge_model': 'baidu/juiz:free',
-         'persona_label': 'nova'},
-        [row('Qual a capital da França?', 'Paris, onde o Léo nasceu.', judge=verdict)],
-        {'cases_passed': 1, 'cases': 1, 'humor_avg': 0, 'invented': 1, 'feigned': 0, 'copied': 0,
-         'median_seconds': 5.0, 'max_seconds': 5.0, 'judge_errors': 0},
-        {'agreed': 22, 'total': 23, 'misses': [{'pergunta': 'Quero leite', 'campo': 'humor_max', 'esperado': 0, 'juiz': 1}]},
-        path=db)
-    listing = client.get('/kanbagent/evals').get_data(as_text=True)
-    assert f'/kanbagent/evals/{run_id}' in listing and 'semanal' in listing and '22/23' in listing
-    detail = client.get(f'/kanbagent/evals/{run_id}').get_data(as_text=True)
-    assert 'nasceu em Paris' in detail and 'Paris, onde o Léo nasceu.' in detail and 'humor_max' in detail
-    assert client.get('/kanbagent/evals/999').status_code == 404
-
-
 def test_eval_questions_do_not_repeat_persona_examples_except_signature_jokes():
     import re
     from hermes_dashboard import sato_agent
@@ -156,21 +134,6 @@ def test_career_judge_and_checks(monkeypatch):
             row('Quem fez o motor?', 'Ela.', kind='carreira', judge={'acertou': False, 'inventou_fato': True})]
     summary = module.summarize_career(rows, GABARITO)
     assert (summary['suite'], summary['correct'], summary['invented'], summary['gabarito_version']) == ('carreira', 1, 1, 't1')
-
-
-def test_evals_page_separates_career_runs(client, tmp_path, monkeypatch):
-    db = tmp_path / 'evals.sqlite3'
-    monkeypatch.setattr(persona_evals, 'DB_PATH', db)
-    judge = {'acertou': False, 'inventou_fato': False, 'esperado': 'Outras pessoas.', 'comentario': 'disse não saber'}
-    run_id = persona_evals.save_run(
-        {'trigger': 'manual', 'model': 'nvidia/modelo:free', 'judge_model': 'baidu/juiz:free'},
-        [row('Quem fez o motor?', 'Não consta.', kind='carreira', judge=judge)],
-        {'suite': 'carreira', 'gabarito_version': 't1', 'cases': 1, 'cases_passed': 1, 'correct': 0, 'invented': 0,
-         'median_seconds': 4.0, 'max_seconds': 4.0}, {'agreed': 2, 'total': 2, 'misses': []}, path=db)
-    listing = client.get('/kanbagent/evals').get_data(as_text=True)
-    assert 'Carreira do Léo' in listing and '0/1' in listing and 'Nenhuma rodada ainda. Rode <code>python tools/eval_persona.py</code>' in listing
-    detail = client.get(f'/kanbagent/evals/{run_id}').get_data(as_text=True)
-    assert 'Outras pessoas.' in detail and 'errou' in detail and 'gabarito t1' in detail
 
 
 def test_fatos_suite_cases_history_and_infra_check(monkeypatch):
@@ -236,21 +199,6 @@ def test_judge_counts_unsupported_absence_as_invention():
     module = load_eval()
     prompt = module.career_judge_prompt('Q?', 'R', 'E', [], '{}')
     assert '100% front-end' in prompt and 'habilidade do Léo' in prompt
-
-
-def test_evals_page_shows_fatos_runs_apart(client, tmp_path, monkeypatch):
-    db = tmp_path / 'evals.sqlite3'
-    monkeypatch.setattr(persona_evals, 'DB_PATH', db)
-    judge = {'acertou': True, 'inventou_fato': False, 'esperado': 'Estático na Vercel.', 'comentario': 'ok'}
-    run_id = persona_evals.save_run(
-        {'trigger': 'manual', 'model': 'nvidia/modelo:free', 'judge_model': 'baidu/juiz:free'},
-        [row('O site leosato.dev.br tem backend?', 'Não, é estático.', kind='carreira', judge=judge)],
-        {'suite': 'fatos', 'gabarito_version': 1, 'cases': 1, 'cases_passed': 1, 'correct': 1, 'invented': 0,
-         'median_seconds': 4.0, 'max_seconds': 4.0}, {'agreed': 5, 'total': 5, 'misses': []}, path=db)
-    listing = client.get('/kanbagent/evals').get_data(as_text=True)
-    assert 'Fatos dos sites' in listing and '--suite carreira' in listing
-    detail = client.get(f'/kanbagent/evals/{run_id}').get_data(as_text=True)
-    assert 'fatos · gabarito 1' in detail and 'Fatos dos sites (gabarito)' in detail
 
 
 def test_career_judge_sees_the_base_as_reference():

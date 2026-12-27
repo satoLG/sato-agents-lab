@@ -27,6 +27,8 @@ async function setup(page,{claim,range=true}={}){
 async function open(page,x,z){
  if(await page.locator('#home-explore').getAttribute('aria-pressed')!=='true')await page.locator('#home-explore').click();await page.evaluate(([x,z])=>__gameQA.place(x,z),[x,z]);
  await expect(page.locator('#home-interact')).toBeVisible();await page.keyboard.press('e');await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-dialog')).toBeHidden();
+ // The layer shows before the game module has loaded.
+ await page.waitForFunction(()=>!!__gameQA.game,null,{timeout:30000});
 }
 async function begin(page,name='Robô Azul'){
  await open(page,-2.7,2.8);

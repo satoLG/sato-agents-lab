@@ -150,14 +150,11 @@ A cena limita a 30 fps e DPR 1,75, sem carregar o campus ou mapas HDR.
 
 ## Contexto do modelo
 
-A raiz usa a mesma autenticação, fila persistente e processo Hermes isolado do
-chat livre do Núcleo. Não há respostas locais substituindo o modelo quando ele
-está indisponível. O servidor prepara contexto de todos os setores, indicadores
-da VM, catálogo e trechos relevantes de memória, contexto, skills e RAG, com
-limites de tamanho e remoção de credenciais. O modelo também responde assuntos
-gerais, declara lacunas e não pode executar ferramentas. Esse contexto contém
-leituras selecionadas das fontes do dashboard, não acesso arbitrário em tempo
-real a qualquer arquivo da VM.
+A raiz usa a fila persistente e o processo Hermes isolado. Não há respostas locais
+substituindo o modelo quando ele está indisponível. O servidor prepara o contexto
+com os fatos públicos, a base de carreira e trechos do RAG de repositórios
+públicos, com limites de tamanho e remoção de credenciais (ADR 0041). O modelo
+também responde assuntos gerais, declara lacunas e não pode executar ferramentas.
 
 ## Persona e eval
 
@@ -173,7 +170,7 @@ instruções; não citar Hermes sem pedido; terceira pessoa) ficam em
 tentativa de extrair instruções) pelo runner real, com o modelo trocado por
 `HERMES_WEB_CHAT_MODEL`, e mede por regex: não fingir ignorância, redirecionar
 ao Léo, ser breve, não vazar instruções e não usar ferramentas. Humor fica para
-leitura humana e para o juiz por modelo; o histórico fica em `/kanbagent/evals`. O modelo fixo do chat
+leitura humana e para o juiz por modelo; o histórico fica em `~/.hermes/persona-evals.sqlite3`. O modelo fixo do chat
 saiu dessa comparação; `openrouter/free` sorteava um modelo diferente por
 mensagem e deixava o tom inconsistente.
 
@@ -237,7 +234,7 @@ Escolha pelo eval de 2026-12-08, as três suítes com o mesmo juiz (`anthropic/c
 | MiMo V2.6 Flash | 15/15 | 1,33 | 5 | 8 | 12/13, 4 inv. | 6/6, 1 inv. | 3,5–7,5 s |
 | **DeepSeek V4.1 Flash** | **15/15** | **1,58** | **4** | **6** | **13/13, 1 inv.** | **6/6, 1 inv.** | **2,7–3,1 s** |
 
-Rodadas 25–33 em `/kanbagent/evals`. O juiz Haiku é mais rigoroso que o Ernie: por isso o próprio
+Rodadas 25–33 no histórico. O juiz Haiku é mais rigoroso que o Ernie: por isso o próprio
 Ernie caiu de 0 invenções (rodada 7, julgada pelo Ernie) para 7. Só compare rodadas do mesmo juiz.
 
 ### Custo e teto

@@ -8,7 +8,7 @@ def test_home_versions_entrypoint_and_relative_dependencies(client):
     entry = re.search(r'<script type="module" src="([^"]+)"', html).group(1)
     prefix = f'/assets/{app_module.ASSET_VERSION}/'
     assert entry == prefix + 'js/home.js'
-    for filename in ('js/home.js', 'js/home-scene.js', 'js/lab-rigs.js',
+    for filename in ('js/home.js', 'js/home-scene.js', 'js/lab-batch.js',
                      'vendor/three.module.min.js', 'css/home.css', 'icons/lucide.svg'):
         response = client.get(prefix + filename)
         original = client.get('/static/' + filename)
