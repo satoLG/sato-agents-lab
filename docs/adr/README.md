@@ -35,6 +35,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0042](0042-visual-de-anime-retro-por-cima-da-cena.md) | O visual de anime retrô é uma camada por cima da cena, e uma escolha | Aceito |
 | [0043](0043-testes-de-cena-essenciais-no-pr.md) | No PR rodam os testes essenciais da cena; na `main`, todos | Aceito |
 | [0044](0044-folha-toma-a-forma-do-gemeo.md) | Folha toma a forma da versão leve, e luz não mexe no recorte do robô | Aceito |
+| [0045](0045-janela-so-para-quem-tapa-o-robo-todo.md) | A janela de ver através só abre quando o robô está quase todo tapado | Aceito |
 
 ## Modelo
 

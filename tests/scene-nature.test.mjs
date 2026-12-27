@@ -7,6 +7,7 @@ import {creekGeometry,createRipples,rippleUniforms} from '../static/js/forest-wa
 import {createPlanting} from '../static/js/forest-planting.js';
 import {ARCHERY,BEACH,BOUNDS,CAMPFIRE,CREEK,CREEK_LEVEL_GLSL,CROSSING,CAVE,FLOAT,HOVER,RUIN,SHELTER,STONES,cameraRoom,caveFloor,creekAt,creekLevel,inCave,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,soilAt,trailAt,walkHeight,waterDepth,walkable} from '../static/js/forest-layout.js';
 import {allowedPosition} from '../static/js/home-navigation.js';
+import {COVER,coverOf,opensAt,outline} from '../static/js/see-through.js';
 
 const items=plantForest(),obstacles=forestObstacles(items);
 const area={...BOUNDS,obstacles,inside:walkable},free=(x,z)=>allowedPosition(x,z,area,.9);
@@ -168,4 +169,16 @@ test('floating over the creek leaves rings on it, standing on the ground none',(
  const above=rippleUniforms();createRipples({uniforms:above}).visit({x,y:y+1,z},1);assert.ok(above.uRipples.value.every(v=>v.w===0));
  // With the clock stopped (reduced motion) the water stays still.
  const still=rippleUniforms();createRipples({uniforms:still}).visit({x,y,z},0);assert.ok(still.uRipples.value.every(v=>v.w===0));
+});
+
+// What hides the robot, as the scene reads it back: 12 by 20 pixels, white where
+// something stands in front of it.
+test('the window opens for what hides the robot almost whole, and never flutters',()=>{
+ const picture=hides=>{const p=new Uint8Array(12*20*4);for(let y=0;y<20;y++)for(let x=0;x<12;x++)if(hides(x,y))p[(y*12+x)*4]=255;return p;};
+ const wall=coverOf(picture(()=>true)),nothing=coverOf(picture(()=>false)),trunk=coverOf(picture(x=>x<6)),logs=coverOf(picture((x,y)=>y<7)),corners=coverOf(picture(x=>x===0||x===11));
+ assert.equal(wall,1);assert.equal(nothing,0);assert.ok(Math.abs(trunk-.5)<.01);assert.ok(logs<.4);assert.ok(corners<.12);
+ assert.ok(opensAt(wall,false));
+ for(const some of [nothing,trunk,logs])for(const open of [true,false])assert.equal(opensAt(some,open),false);
+ const between=(COVER.open+COVER.close)/2;assert.equal(opensAt(between,true),true);assert.equal(opensAt(between,false),false);
+ assert.ok(outline.length>170&&outline.length<200);
 });
