@@ -32,6 +32,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0039](0039-obstaculos-por-altura-e-costa-aberta.md) | O que barra o robô é a altura das coisas, e a costa segue até o horizonte | Aceito |
 | [0040](0040-nada-aos-pedacos-e-um-so-ar.md) | Tronco e pedra não somem aos pedaços, planta só nasce onde vive, e o longe tem um ar só | Aceito |
 | [0041](0041-site-publico-so-com-home-e-chat.md) | O site público tem só a home e o chat | Aceito |
+| [0042](0042-visual-de-anime-retro-por-cima-da-cena.md) | O visual de anime retrô é uma camada por cima da cena, e uma escolha | Aceito |
 
 ## Modelo
 

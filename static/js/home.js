@@ -499,6 +499,16 @@ async function foldBubblesForPortal(kind){
 async function changeScenario(kind,options){const revision=++settingsRevision;$('settings-status').textContent=t('Carregando cenário…');try{if(!scene)throw new Error(t('O cenário precisa de WebGL 2.'));if(!options?.immediate){await foldBubblesForPortal(kind);if(revision!==settingsRevision)return;}const applied=await scene.setScenario(kind,options);if(applied&&revision===settingsRevision)$('settings-status').textContent='';}catch(error){if(revision===settingsRevision){$('settings-status').textContent=error.message;const current=$('home-scene').dataset.scenario||'black';document.querySelector(`[name="home-scenario"][value="${current}"]`).checked=true;}}}
 // Choosing another scenario closes the dialog at once, so the rift is visible.
 document.querySelectorAll('[name="home-scenario"]').forEach(input=>input.addEventListener('change',()=>{if(input.value!==($('home-scene').dataset.scenario||'black'))settings.close();changeScenario(input.value);}));
+// The look of the 3D scene: as it is, or as a retro anime. The choice stays on
+// this device; if the graphics chip refuses it, the scene goes back by itself.
+const LOOK_KEY='sato-home-look',showLook=value=>{document.querySelector(`[name="home-look"][value="${value}"]`).checked=true;};
+function saveLook(value){try{if(value==='anime')localStorage.setItem(LOOK_KEY,value);else localStorage.removeItem(LOOK_KEY);}catch{}}
+function lookFailed(){showLook('standard');saveLook('standard');$('settings-status').textContent=t('O visual anime não funcionou neste aparelho.');}
+async function applyLook(value){
+ try{if(!scene)throw new Error('no scene');const on=await scene.setAnime(value==='anime');if(value==='anime'&&!on&&document.querySelector('[name="home-look"]:checked').value==='anime')lookFailed();}
+ catch(error){console.warn('Look unavailable',error);if(value==='anime')lookFailed();}
+}
+document.querySelectorAll('[name="home-look"]').forEach(input=>input.addEventListener('change',()=>{saveLook(input.value);applyLook(input.value);}));
 // The rift plays behind the settings dialog, so it steps aside to show it.
 function portalStage(stage){if(stage==='open'&&settings.open)settings.close();audio.ui({open:'portalOpen',enter:'portalEnter',arrive:'portalArrive'}[stage]);}
 function changeTheme(theme){if(theme==='violet')theme='red';if(!['cyan','mint','red','amber'].includes(theme))return;$('home').dataset.theme=theme;document.querySelector(`[name="home-theme"][value="${theme}"]`).checked=true;try{localStorage.setItem('sato-home-theme',theme);}catch{}}
@@ -619,9 +629,11 @@ new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()
 function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);loadingBot.set(value);}
 async function start(){
  const chatReady=initializeChat();
- try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch}),onMove:audio.move,onHear:audio.hear});scene.setNight(renderedScheme()==='dark',{immediate:true});games=createHomeGames({home:$('home'),scene,audio,onLeave:()=>leaveGame({playing:true}),async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
+ try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch}),onMove:audio.move,onHear:audio.hear,onAnimeFail:lookFailed});scene.setNight(renderedScheme()==='dark',{immediate:true});games=createHomeGames({home:$('home'),scene,audio,onLeave:()=>leaveGame({playing:true}),async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
   // The site always opens on the light drawn wallpaper; heavier scenarios load when chosen.
   try{localStorage.removeItem('sato-home-scenario');localStorage.removeItem('sato-home-ascii');}catch{}
+  let look=null;try{look=localStorage.getItem(LOOK_KEY);}catch{}
+  if(look==='anime'){showLook('anime');await applyLook('anime');}
  }
  catch(error){console.warn('Companion scene unavailable',error);$('home-fallback').hidden=false;}
  if(disposed)return;progress(100,t('Pronto!'));
