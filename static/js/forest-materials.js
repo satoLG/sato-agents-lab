@@ -104,19 +104,18 @@ ${meadow}
 // One even value per pixel, for things that melt in and out as fine grain.
 float grainAt(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 `;
-// Plants trade places with their light twins, and leave, a few leaves at a time
-// (forest-planting.js): `melt` is the share that is gone, or, when negative, the
-// share of a twin that is already there. Whole leaves and not pixels, so no
-// screen of dots shows. From 2 on the plant is leaving for good.
+// Plants turn into their light twins, and leave, over a walk of several metres
+// (forest-planting.js): `melt` is how far a plant has turned, 0 to 1, and from 2
+// on how far it has left for good. Nothing is ever dropped or added on the
+// way, neither leaves nor pixels, so nothing blinks and no screen of dots shows.
 //
-// Trunks and rocks are never seen through: they would break into blocks. A
-// trunk takes the shape of its twin while the leaves trade (`rest`, made in
-// forest-models.js), so that one can stand in for the other; and what leaves
-// sinks into the ground.
-const MELT='attribute float melt;varying float vMelt;\n',MORPH='attribute float melt;attribute vec3 rest;attribute vec3 restNormal;\n';
-const melted=spot=>`{vec3 spot=floor(${spot});float turn=fract(sin(dot(spot,vec3(12.9898,78.233,37.719)))*43758.5453);if(vMelt>0.?turn<vMelt:vMelt<0.&&turn>=-vMelt)discard;}\n`;
-const morph=`float turned=melt<1.5?max(melt,0.):0.,left=max(0.,melt-2.);
-   transformed=mix(transformed,rest,turned)*vec3(1.-left,1.-left*left,1.-left)*step(0.,melt);`;
+// Trunk and leaves take the shape of the twin (`rest`, made in
+// forest-models.js) until one can stand in for the other. What leaves sinks
+// into the ground, its leaves drawn back into where they are held (`root`).
+const MORPH='attribute float melt;attribute vec3 rest;attribute vec3 restNormal;\n',MELT=`${MORPH}attribute vec3 root;attribute vec4 restColor;\n`;
+const share='float turned=melt<1.5?melt:0.,left=max(0.,melt-2.);';
+const morph=`${share}
+   transformed=mix(transformed,rest,turned)*vec3(1.-left,1.-left*left,1.-left);`;
 const caustics=({web=1})=>`
 // Two drifting webs of light; where they cross, the sun gathers on the bed.
 float web(vec2 p){p+=.35*sin(p.yx*1.7+uForestTime*.6);vec2 q=abs(fract(p*.5)-.5);return min(q.x,q.y);}
@@ -163,7 +162,7 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    if(place.air)shader.fragmentShader=`${shader.fragmentShader.includes('uniform vec3 cameraLocal')?'':'uniform vec3 cameraLocal;'}\n${shader.fragmentShader}`.replace('void main() {',`${place.air}\nvoid main() {`)
     .replace('#include <fog_fragment>','gl_FragColor.rgb=hazed(gl_FragColor.rgb,length(cameraLocal-vForest),vForest.y,1.-uForestNight,exteriorBrightness);');
   };
-  material.customProgramCacheKey=()=>`${place.name}-${key}-v3`;return material;
+  material.customProgramCacheKey=()=>`${place.name}-${key}-v4`;return material;
  };
  const spotAfter=change=>`#include <begin_vertex>\n${change}\nvec4 forestPoint=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nforestPoint=instanceMatrix*forestPoint;\n#endif\nvForest=forestPoint.xyz;`,spot=spotAfter('');
 
@@ -234,17 +233,20 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
  // Leaves: lit without the scene's lights. Sun on the side that faces it,
  // sun glowing through from behind, sky from above and the wood's green dusk.
  const foliage=wire(new T.MeshBasicMaterial({color:'#ffffff',map:leaves,alphaTest:.42,side:T.DoubleSide,vertexColors:true}),'leaves',shader=>{
-  shader.vertexShader=`${MELT}flat varying float vSeed;varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>
-   vMelt=melt>1.5?melt-2.:melt;vSeed=fract(dot(color.rgb,vec3(71.3,133.7,37.1)));vec3 root=vec3(0.),leafNormal=normal;
+  shader.vertexShader=`${MELT}varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>
+   ${share}
+   transformed=mix(mix(transformed,rest,turned),root,left);
+   vec4 painted=mix(color,restColor,turned);vColor.rgb*=painted.rgb/max(color.rgb,vec3(.004));
+   vec3 base=vec3(0.),leafNormal=mix(normal,restNormal,turned);
    #ifdef USE_INSTANCING
-   root=instanceMatrix[3].xyz;leafNormal=mat3(instanceMatrix)*normal;
+   base=instanceMatrix[3].xyz;leafNormal=mat3(instanceMatrix)*leafNormal;
    #endif
    leafNormal=normalize(leafNormal);
    // Slow swell of the whole plant, quick flutter at the leaf's tip.
-   float sway=color.a,phase=root.x*.7+root.z*.5;
-   vec2 gust=vec2(sin(uForestTime*.8+phase)+.5*sin(uForestTime*1.9+phase*1.7+position.y),cos(uForestTime*.7+phase*1.3)+.4*sin(uForestTime*2.3+position.x*2.));
-   transformed.xz+=gust*sway*(.018+.012*min(position.y,4.));
-   transformed.y+=sway*sway*.022*sin(uForestTime*3.1+position.x*5.+position.z*4.+phase);
+   vec3 spot=mix(position,rest,turned);float sway=painted.a,phase=base.x*.7+base.z*.5;
+   vec2 gust=vec2(sin(uForestTime*.8+phase)+.5*sin(uForestTime*1.9+phase*1.7+spot.y),cos(uForestTime*.7+phase*1.3)+.4*sin(uForestTime*2.3+spot.x*2.));
+   transformed.xz+=gust*sway*(.018+.012*min(spot.y,4.));
+   transformed.y+=sway*sway*.022*sin(uForestTime*3.1+spot.x*5.+spot.z*4.+phase);
    vec4 forestPoint=vec4(transformed,1.);
    #ifdef USE_INSTANCING
    forestPoint=instanceMatrix*forestPoint;
@@ -260,7 +262,7 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    vLeafLight=mix(vec3(.15,.25,.25),vec3(.4,.54,.48),leafNormal.y*.5+.5)*mix(.5-.42*cave.z,1.,sky)+vec3(1.16,1.04,.58)*smoothstep(-.1,1.,facing)*sun;
    vGlow=sun*(.35+.65*smoothstep(.4,-.8,facing));`);
  },shader=>{
-  shader.fragmentShader=`flat varying float vSeed;varying vec3 vLeafLight;varying float vGlow,vMelt;${shared}\n${shader.fragmentShader}`
+  shader.fragmentShader=`varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.fragmentShader}`
    .replace('#include <color_fragment>','')
    .replace('#include <alphatest_fragment>',`
    // Smaller mipmaps thin the leaves out: give the lost cover back. And
@@ -268,8 +270,7 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    vec2 texel=vMapUv*vec2(2048.,1024.);float mip=max(0.,.5*log2(max(dot(dFdx(texel),dFdx(texel)),dot(dFdy(texel),dFdy(texel)))));
    diffuseColor.a*=1.+mip*.28;
    float lens=smoothstep(2.2,2.9,vViewDepth),grain=grainAt(gl_FragCoord.xy);
-   if(diffuseColor.a<alphaTest||lens<grain)discard;
-   if(vMelt!=0.)${melted('vec3(vMapUv*vec2(46.,23.),vSeed*997.)')}`)
+   if(diffuseColor.a<alphaTest||lens<grain)discard;`)
    .replace('#include <opaque_fragment>',`
    vec3 leaf=diffuseColor.rgb*vColor.rgb*2.;
    float behind=pow(max(0.,dot(normalize(vForest-cameraLocal),uSun)*.5+.5),3.);

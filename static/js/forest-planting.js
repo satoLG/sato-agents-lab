@@ -7,10 +7,10 @@ import {CAVE,inCave} from './forest-layout.js';
 // one instance buffer per model and surface; far ones use a lighter model.
 // So the cost follows what is on screen, not the size of the map.
 //
-// Nothing changes at once: over a stretch of several metres, well into the
-// haze, a plant and its lighter twin are both drawn and trade places a few
-// leaves at a time, and at the end of its reach it melts away the same way (`melt`,
-// see forest-materials.js). Rocks have no leaves to hide a change: they keep one
+// Nothing changes at once: over a stretch of several metres a plant takes the
+// shape of its lighter twin, leaf by leaf and trunk and all, and only then is
+// the twin drawn in its place; at the end of its reach it draws back into the
+// ground (`melt`, see forest-materials.js). Rocks have no leaves to hide a change: they keep one
 // model all the way (a browser that draws in software gets the light one).
 const REACH={fern:34,bromeliad:34,'rock-1':42,'rock-2':42,'rock-3':42,heliconia:44,philodendron:44,shrub:48,'shrub-tall':52};
 // How early the small ones may change, as a share of `near`.
@@ -63,18 +63,18 @@ export function createPlanting(root,items,models,materials,{near=24,reach=1,beyo
     if(inside){seen[n++]=i;distance[i]=d;}
    }
    const order=seen.subarray(0,n).sort((a,b)=>distance[a]-distance[b]);
-   // Near models up to the end of the trade, far ones from its start.
+   // Near models up to the end of the trade, far ones from there.
    const {near,reach}=group,trade=near*TRADE,fade=reach*LEAVE;
-   let from=0,to=0;while(from<n&&distance[order[from]]<near)from++;to=from;while(to<n&&distance[order[to]]<near+trade)to++;
-   if(!group.layers[0])from=to=0;if(!group.layers[1])from=to=n;
+   let to=0;while(to<n&&distance[order[to]]<near+trade)to++;
+   if(!group.layers[0])to=0;if(!group.layers[1])to=n;
    group.layers.forEach((meshes,level)=>{
-    if(!meshes)return;const start=level?from:0,count=(level?n:to)-start;
+    if(!meshes)return;const start=level?to:0,count=(level?n:to)-start;
     meshes.forEach((mesh,part)=>{
      mesh.count=count;mesh.visible=count>0;if(!count)return;drawn+=count;const a=mesh.instanceMatrix,c=mesh.instanceColor,melt=mesh.geometry.attributes.melt;
      for(let i=0;i<count;i++){
       const s=order[start+i],m=s*16,o=i*16;for(let e=0;e<16;e++)a.array[o+e]=matrices[m+e];c.array[i*3]=tints[s*3];c.array[i*3+1]=tints[s*3+1];c.array[i*3+2]=tints[s*3+2];
-      if(part)continue;const d=distance[s],traded=trade?Math.min(1,Math.max(0,(d-near)/trade)):1,left=Math.max(0,(d-centres[s*4+3]-reach-beyond[s]+fade)/fade);
-      melt.array[i]=traded<1&&d>=near?(level?-Math.min(1,Math.max(1e-4,traded/.65)):Math.max(0,(traded-.35)/.65)):left>0?2+Math.min(1,left):0;
+      if(part)continue;const d=distance[s],traded=level||!group.layers[1]?0:Math.max(0,(d-near)/trade),left=Math.max(0,(d-centres[s*4+3]-reach-beyond[s]+fade)/fade);
+      melt.array[i]=left>0?2+Math.min(1,left):Math.min(1,traded);
      }
      for(const [attribute,size] of part?[[a,16],[c,3]]:[[a,16],[c,3],[melt,1]]){attribute.clearUpdateRanges();attribute.addUpdateRange(0,count*size);attribute.needsUpdate=true;}
     });

@@ -30,6 +30,13 @@ function createSkybox(kind){
  const materials=faces.map(canvas=>{const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;return new T.MeshBasicMaterial({map,side:T.BackSide,depthWrite:false,toneMapped:false,fog:false});});
  const sky=new T.Mesh(new T.BoxGeometry(140,140,140),materials);sky.name=`${kind}-skybox`;sky.renderOrder=-10;sky.visible=false;return sky;
 }
+// Beams, flames and halos add light and nothing else. By default three also
+// raises the alpha of what lies behind them, which is where the anime look
+// keeps the robot's pieces (anime-look.js): under a sunbeam it lost its ink.
+// Behind a scenario there is always its sky, so that alpha is never needed.
+function lightOnly(root){
+ root.traverse(o=>{for(const m of [o.material||[]].flat())if(m.blending===T.AdditiveBlending&&!m.premultipliedAlpha)Object.assign(m,{blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor});});
+}
 // Each scenario's own module loads only when it is first chosen. Reuse the lab's finishes, garden assets and existing forest-floor photograph.
 export async function createMiniEnvironment(kind,art){
  const root=new T.Group();root.name=`companion-${kind}`;
@@ -47,7 +54,7 @@ export async function createMiniEnvironment(kind,art){
  const fade=createExteriorFade(root);fade(1);
  // The fade's copies belong to this scenario, so the see-through window
  // around the companion can be added to them in place.
- addNight(root);addSeeThrough(root);
+ addNight(root);addSeeThrough(root);lightOnly(root);
  // A scenario may bring a sky of its own, which looks after its level and night.
  const own=nature?.sky,skybox=own?.mesh||createSkybox(kind);
  // Built in the scenario's own metres, shown around a robot half that size.

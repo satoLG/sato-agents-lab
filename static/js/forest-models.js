@@ -35,7 +35,55 @@ async function loadModels(){
   models.set(model,made);
  }
  for(const [model,{solid}] of models)if(solid&&models.has(`${model}-far`))await restOn(solid,models.get(`${model}-far`).solid);
+ for(const [model,{leaves}] of models)if(leaves&&!ONCE.has(model)){await pause();rootLeaves(leaves);const twin=models.get(`${model}-far`)?.leaves;if(twin)leavesOn(leaves,twin);}
  return models;
+}
+// What stands in one place and is always drawn whole.
+const ONCE=new Set(['cliff','temple','cave','shelter','campfire','stump','bow']);
+// Where each leaf (a card, or a frond of a few) is held: a plant that leaves
+// draws its leaves back into there (`melt` in forest-materials.js).
+export function rootLeaves(leaves){
+ const {position:p,color:c}=leaves.attributes,root=new Float32Array(p.count*3),at=new T.Vector3(),spot=new T.Vector3();
+ for(const part of partsOf(leaves)){
+  // The wind moves the tip most and the stalk least.
+  let still=1;for(const i of part)still=Math.min(still,c.getW(i));
+  const held=part.filter(i=>c.getW(i)<=still+.06);at.set(0,0,0);for(const i of held)at.add(spot.fromBufferAttribute(p,i));at.divideScalar(held.length);
+  for(const i of part)at.toArray(root,i*3);
+ }
+ leaves.setAttribute('root',new T.BufferAttribute(root,3));
+}
+// Where each leaf goes as the plant takes the shape of its lighter twin: onto
+// the nearest leaf of the twin that shows the same picture, spot by spot of
+// that picture. Every leaf of the twin gets at least one, so that at the end
+// one model stands exactly where the other does. A leaf with no such twin (a
+// climber on the trunk) draws back into where it is held.
+export function leavesOn(leaves,twin){
+ const {position:p,normal:n,color:c,uv,root}=leaves.attributes,rest=root.array.slice(),restNormal=n.array.slice(),restColor=c.array.slice();
+ const cards=geometry=>{const {position:q,uv:u}=geometry.attributes;return partsOf(geometry).map(part=>{
+  const box=new T.Box2(),at=new T.Vector2();for(const i of part)box.expandByPoint(at.fromBufferAttribute(u,i));
+  const corners=[[box.min.x,box.min.y],[box.max.x,box.min.y],[box.min.x,box.max.y],[box.max.x,box.max.y]].map(([x,y])=>{let best=part[0],least=9;for(const i of part){const d=Math.hypot(u.getX(i)-x,u.getY(i)-y);if(d<least){least=d;best=i;}}return new T.Vector3().fromBufferAttribute(q,best);});
+  return {part,corners,tile:[box.min.x,box.min.y,box.max.x,box.max.y].map(v=>Math.round(v*32)).join()};
+ });};
+ const mine=cards(leaves),theirs=cards(twin),pairs=[],owner=new Map(),turned=new Map();
+ mine.forEach((a,i)=>theirs.forEach((b,k)=>{if(a.tile===b.tile)pairs.push([a.corners.reduce((sum,v,m)=>sum+v.distanceTo(b.corners[m]),0),i,k]);}));
+ pairs.sort((a,b)=>a[0]-b[0]);
+ for(const [,i,k] of pairs)if(!turned.has(i)&&!owner.has(k)){turned.set(i,k);owner.set(k,i);}
+ for(const [,i,k] of pairs)if(!turned.has(i))turned.set(i,k);
+ // The twin's leaves by triangle, to look a spot of the picture up.
+ const faces=new Map(theirs.flatMap(({part},k)=>part.map(i=>[i,k]))),sheets=theirs.map(()=>[]),{index,attributes:t}=twin;
+ for(let i=0;i<index.count;i+=3){const at=[0,1,2].map(m=>index.getX(i+m));sheets[faces.get(at[0])].push(at);}
+ const spot=new T.Vector3(),weight=new T.Vector3(),corner=[0,1,2].map(()=>new T.Vector3());
+ for(const [i,k] of turned){
+ // A bend of the twin goes to the nearest vertex, the rest lies in between.
+ const bends=new Map(theirs[k].part.map(w=>{let near=0,least=9;for(const v of mine[i].part){const d=Math.hypot(uv.getX(v)-t.uv.getX(w),uv.getY(v)-t.uv.getY(w));if(d<least){least=d;near=v;}}return [near,w];}));
+ for(const v of mine[i].part){
+  const w=bends.get(v);w===undefined?spot.set(uv.getX(v),uv.getY(v),0):spot.set(t.uv.getX(w),t.uv.getY(w),0);let on=null,inside=-1e9,share=null;
+  for(const at of sheets[k]){at.forEach((w,m)=>corner[m].set(t.uv.getX(w),t.uv.getY(w),0));if(!T.Triangle.getBarycoord(spot,...corner,weight))continue;const least=Math.min(weight.x,weight.y,weight.z);if(least>inside){inside=least;on=at;share=weight.toArray();}}
+  if(!on)continue;
+  for(const [name,size,to] of [['position',3,rest],['normal',4,restNormal],['color',4,restColor]])for(let e=0;e<size;e++)to[v*size+e]=on.reduce((sum,w,m)=>sum+t[name].array[w*size+e]*share[m],0);
+ }
+ }
+ leaves.setAttribute('rest',new T.BufferAttribute(rest,3));leaves.setAttribute('restNormal',new T.BufferAttribute(restNormal,4,true));leaves.setAttribute('restColor',new T.BufferAttribute(restColor,4,true));
 }
 // Where each vertex of a model goes as it takes the shape of its lighter twin
 // (`melt` in forest-materials.js): the nearest spot of the twin's skin. A part
