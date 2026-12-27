@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../static/vendor/three.module.min.js';
 import {createForestTerrain,overCave} from '../static/js/home-forest.js';
-import {joinSurfaces,partsOf} from '../static/js/forest-models.js';
+import {leavesOn,rootLeaves,joinSurfaces,partsOf} from '../static/js/forest-models.js';
 import {creekGeometry,createRipples,rippleUniforms} from '../static/js/forest-water.js';
 import {createPlanting} from '../static/js/forest-planting.js';
 import {ARCHERY,BEACH,BOUNDS,CAMPFIRE,CREEK,CREEK_LEVEL_GLSL,CROSSING,CAVE,FLOAT,HOVER,RUIN,SHELTER,STONES,cameraRoom,caveFloor,creekAt,creekLevel,inCave,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,soilAt,trailAt,walkHeight,waterDepth,walkable} from '../static/js/forest-layout.js';
@@ -103,17 +103,29 @@ test('only plants in view are drawn, near ones first, far ones with the light mo
  camera.rotation.y+=Math.PI;camera.updateMatrixWorld();planting.update(camera);assert.equal(near.count,1);
 });
 
-test('a plant trades places with its light twin little by little, never at once',()=>{
+test('a plant turns into its light twin little by little, and one stands in for the other only then',()=>{
  const root=new T.Group(),box=()=>new T.BoxGeometry(),models=new Map([['fig',{solid:box()}],['fig-far',{solid:box()}]]);
  const planting=createPlanting(root,[{kind:'fig',x:0,z:0,y:0,size:1,turn:0,lean:0,shade:1}],models,{solid:new T.MeshBasicMaterial()},{near:16}),camera=new T.PerspectiveCamera(50,1,.1,200),[near,far]=root.children;root.updateMatrixWorld();
- const shown=mesh=>{if(!mesh.count)return 0;const v=mesh.geometry.attributes.melt.array[0];return v>=2?3-v:v>=0?1-v:-v;};
- let last=null,both=0;
+ // How far it has turned into the twin: the twin itself counts as all the way.
+ let last=null,turning=0;
  for(let d=70;d>6;d-=.2){
-  camera.position.set(0,4.5,d);camera.updateMatrixWorld();planting.update(camera);const now=[shown(near),shown(far)];
-  if(last)for(const k of [0,1])assert.ok(Math.abs(now[k]-last[k])<.12,`a jump at ${d.toFixed(1)} m`);
-  if(now[0]>0&&now[1]>0)both++;if(d<21&&d>16)assert.ok(now[0]+now[1]>=.99,`thin at ${d.toFixed(1)} m`);last=now;
+  camera.position.set(0,4.5,d);camera.updateMatrixWorld();planting.update(camera);assert.ok(near.count+far.count<2,`drawn twice at ${d.toFixed(1)} m`);
+  const mesh=near.count?near:far,melt=mesh.count?mesh.geometry.attributes.melt.array[0]:3,left=melt>=2?melt-2:0,turned=melt>=2||mesh===far?1:melt,now=[left,turned];
+  if(last)now.forEach((v,k)=>assert.ok(Math.abs(v-last[k])<.12,`a jump at ${d.toFixed(1)} m`));
+  if(turned>0&&turned<1)turning++;last=now;
  }
- assert.ok(both>10);assert.deepEqual(last,[1,0]);
+ assert.ok(turning>10);assert.deepEqual(last,[0,0]);assert.equal(near.count,1);
+});
+
+test('the leaves of a plant end up exactly on those of its light twin, whatever their number',()=>{
+ // Three leaves of three spans each turn into two of one span; a fourth shows another picture.
+ const leaves=(places,spans,tile=()=>0)=>{const position=[],normal=[],uv=[],color=[],index=[];places.forEach((x,k)=>{const from=position.length/3;for(let i=0;i<=spans;i++)for(const side of [0,1]){position.push(x+side,i/spans*2,0);normal.push(0,0,1,0);uv.push((side+tile(k))*.25,i/spans*.5);color.push(.5,.5,.5,i/spans);}for(let i=0;i<spans;i++){const a=from+i*2;index.push(a,a+1,a+2,a+1,a+3,a+2);}});
+  const geometry=new T.BufferGeometry().setIndex(index);for(const [name,data,size] of [['position',position,3],['normal',normal,4],['uv',uv,2],['color',color,4]])geometry.setAttribute(name,new T.Float32BufferAttribute(data,size));return geometry;};
+ const near=leaves([0,2,5,9],3,k=>k===3?1:0),far=leaves([.4,5.5],1);rootLeaves(near);leavesOn(near,far);
+ const {rest,root}=near.attributes,q=far.attributes.position,a=new T.Vector3(),b=new T.Vector3();
+ for(let i=0;i<q.count;i++){a.fromBufferAttribute(q,i);let least=9;for(let k=0;k<rest.count;k++)least=Math.min(least,a.distanceTo(b.fromBufferAttribute(rest,k)));assert.ok(least<1e-5,`vertex ${i} of the twin is left bare`);}
+ for(let k=0;k<24;k++){const x=rest.getX(k);assert.ok(x>.399&&x<1.401||x>5.499&&x<6.501,'on a leaf of the twin');}
+ for(let k=24;k<32;k++)assert.deepEqual([rest.getX(k),rest.getY(k)],[root.getX(k),root.getY(k)],'a leaf of its own draws back to where it is held');
 });
 
 test('a rock keeps one model at every distance, and what leaves sinks instead of breaking up',()=>{
