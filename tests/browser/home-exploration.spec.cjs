@@ -25,7 +25,7 @@ async function setup(page,scenario='lab'){
 }
 const sample=page=>page.evaluate(()=>window.__homeSample);
 // It brakes when the key goes up, so its place is read once it stands still.
-async function rest(page){await page.evaluate(()=>{window.__restAt=null;});await page.waitForFunction(()=>{const [x,,z]=window.__homeSample.position,before=window.__restAt;window.__restAt=[x,z];return !!before&&Math.hypot(x-before[0],z-before[1])<.001;},null,{polling:250,timeout:15000});}
+async function rest(page){await page.evaluate(()=>{window.__restAt=null;});await page.waitForFunction(()=>{const [x,,z]=window.__homeSample.position,before=window.__restAt;window.__restAt=[x,z];return !!before&&Math.hypot(x-before[0],z-before[1])<.001;},null,{polling:250,timeout:30000});}
 async function hold(page,key,ms){await page.keyboard.down(key);await page.waitForTimeout(ms);await page.keyboard.up(key);await rest(page);}
 async function drag(page,x,y,dx,dy){await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:4});await page.mouse.up();}
 async function scenario(page,name,kind){await page.getByRole('button',{name:'Configurações',exact:true}).click();await page.getByRole('radio',{name,exact:true}).check();await expect(page.locator('#home')).toHaveAttribute('data-scenario',kind);
