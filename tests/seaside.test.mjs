@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
 import * as T from '../static/vendor/three.module.min.js';
-import {BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,MEADOW,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,meadowDistance,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
+import {BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,MEADOW,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,meadowDistance,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
 import {TERRAIN} from '../static/js/home-seaside.js';
 import {terrainSteps} from '../static/js/scenic-terrain.js';
 import {whole} from '../static/js/in-slices.js';
@@ -255,4 +255,17 @@ test('the road is painted where the road is, and nowhere else',async()=>{
  const {TERRAIN}=await import('../static/js/home-seaside.js');
  for(let x=-40;x<=40;x+=1.7)for(let z=-20;z<=80;z+=1.3){const [d]=TERRAIN.lane(x,z);assert.ok(d>=0);if(d<2)assert.ok(ROAD.near(x,z).d<2&&z<62);}
  const mid=ROAD.points[Math.floor(ROAD.points.length/2)];assert.ok(TERRAIN.lane(mid[0],mid[1])[0]<.05);
+});
+
+test('the page opens on the meadow: open flat grass, the robot facing the camera with the cloud behind it',()=>{
+ const {x,z,yaw,horizon,feet,size}=FRONT,here=groundHeight(x,z);
+ assert.ok(meadowDistance(x,z)<MEADOW.top&&!inHouse(x,z));
+ // Room to land, to stand and to be seen: every part that falls and the way
+ // from the camera, which stands in front of the robot, are clear.
+ for(let a=0;a<12;a++)for(const r of [.5,1]){const px=x+Math.sin(a*Math.PI/6)*r,pz=z+Math.cos(a*Math.PI/6)*r;assert.ok(walkable(px,pz),`${px},${pz}`);assert.ok(Math.abs(groundHeight(px,pz)-here)<.45,`${groundHeight(px,pz)-here}`);}
+ for(let d=0;d<=4.6;d+=.2)assert.ok(walkable(x+Math.sin(yaw)*d,z+Math.cos(yaw)*d));
+ // Behind it, the way the painting is looked at from its eye.
+ assert.ok(Math.abs(Math.atan2(x-MEADOW.eye.x,MEADOW.eye.z-z)*180/Math.PI-MEADOW.turn)<.01);
+ // Its head leaves the upper half of the screen to the words.
+ assert.ok(feet-size>.54&&feet<.86&&horizon>.6);
 });

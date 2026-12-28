@@ -10,7 +10,7 @@ import {plainText,dismissInline} from './chat-media.js';
 import {createHomeWallpaper} from './home-wallpaper.js';
 import {createHomeJuice} from './home-juice.js';
 import {planMimic} from './robot-mimic.js';
-import {createLoadingBot} from './loading-bot.js';
+import {createOpening} from './home-opening.js';
 import {t,locale,getLang,setLang,applyI18n} from './i18n.js';
 import {createCommandMenu,createSuggestions,runnableCommand} from './home-composer.js';
 import {createHomeGames,GAMES} from './home-games.js';
@@ -22,10 +22,10 @@ const speechTime=document.createElement('time'),speechMeta=document.createElemen
 const preview=(text,limit)=>Array.from(text).length>limit?`${Array.from(text).slice(0,limit).join('').trimEnd()}…`:text;
 const answerPreview=text=>{const lines=text.split('\n').slice(0,5).join('\n'),value=preview(lines,420);return lines!==text&&value===lines?value+'…':value;};
 let wallpaper,scene,pose,csrf=null,authenticated=false,available=false,jobs=[],pollTimer,requesting=false,refreshing=null,disposed=false,lastSpoken='',reactionIndex=0;
-let currentQuestion='',speechPending=false,previewTimer;
+let currentQuestion='',speechPending=false;
 let conversations=[],conversationId=null,conversationTitle='',conversationRevision=0,historyView='sessions',hasEarlier=false,loadedEarlier=false,retryMessage=null;
 const awaitingAnswers=new Set(),animatedAnswers=new Set(),playedMimics=new Set(),mimicReports=new Map();
-const loadingBot=createLoadingBot($('home-loading').querySelector('.loading-core'));
+const opening=createOpening($('home-loading').querySelector('.loading-core'));
 const PLACEHOLDER='Pergunte algo…';
 // The robot opens every visit by presenting Léo, whose head pops into the
 // balloon; the head shrinks away and the robot introduces itself. That greeting
@@ -54,14 +54,9 @@ const juiceOptions={'home-loading':{shrink:'.loading-core'},'home-chat':{stagger
 for(const el of document.querySelectorAll('#home [id]'))if(!['robot-touch','home-suggestions','home-commands','history-thread','home-explore','home-interact'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
 juice.watch(bubble.copy);
 createHomeWallpaper($('home'),$('home-art')).then(value=>{if(disposed)value.dispose();else{wallpaper=value;prepareBackgrounds();}}).catch(error=>console.warn('Wallpaper animation unavailable',error));
-const typing=createChatTypewriter(audio,()=>{measurePreviews();placeSpeech();historyScroll();schedulePreviewCollapse();});
+const typing=createChatTypewriter(audio,()=>{measurePreviews();placeSpeech();historyScroll();});
 
-function schedulePreviewCollapse(){
- if(previewTimer||!jobs.length||speechPending||!$('home-history').hidden||$('home').dataset.previewCollapsed==='true'||bubble.body.dataset.typing==='true'||document.querySelector('#home-speech:hover,#last-question:hover,#home-speech:focus-within,#last-question:focus-within'))return;
- previewTimer=setTimeout(()=>{previewTimer=null;if($('home-history').hidden&&!speechPending)setPreviewCollapsed(true);},5000);
-}
 function setPreviewCollapsed(collapsed){
- clearTimeout(previewTimer);previewTimer=null;
  const wasCollapsed=$('home').dataset.previewCollapsed==='true',bubbles=['home-speech','last-question'].map($).filter(el=>!el.hidden&&el.checkVisibility?.()),rects=collapsed&&!wasCollapsed?bubbles.map(el=>el.getBoundingClientRect()):[];
  $('home').dataset.previewCollapsed=String(collapsed);if(!collapsed)delete $('home').dataset.previewDismissed;
  for(const id of ['home-speech','last-question']){$(id).inert=collapsed;$(id).setAttribute('aria-hidden',String(collapsed));}
@@ -81,13 +76,7 @@ $('home').addEventListener('click',event=>{
  else if($('home').dataset.previewDismissed!=='true')dismissPeek();
 });
 
-$('chat-peek').addEventListener('click',()=>{setPreviewCollapsed(false);schedulePreviewCollapse();});
-for(const id of ['home-speech','last-question']){
- $(id).addEventListener('pointerenter',()=>{clearTimeout(previewTimer);previewTimer=null;});
- $(id).addEventListener('pointerleave',schedulePreviewCollapse);
- $(id).addEventListener('focusin',()=>{clearTimeout(previewTimer);previewTimer=null;});
- $(id).addEventListener('focusout',schedulePreviewCollapse);
-}
+$('chat-peek').addEventListener('click',()=>setPreviewCollapsed(false));
 
 function status(text,error=false){text=t(text);$('home-chat-status').textContent=text;$('home-chat-status').dataset.error=String(error);$('home-chat-status').dataset.busy=String(/Enviando|preparando|Reconectando|Sending|Preparing|Reconnecting/i.test(text));}
 function inputState(){const canSend=authenticated&&!requesting;$('home-input').disabled=!canSend;$('home-send').disabled=!canSend;$('history-new').disabled=requesting;document.querySelectorAll('.session-card').forEach(button=>button.disabled=requesting);}
@@ -99,15 +88,12 @@ function placeSpeech(){
  if(!pose)return;
  const {head,body} = pose,root=$('home').getBoundingClientRect(),touch=$('robot-touch');
  touch.style.left=`${body.left}px`;touch.style.top=`${body.top}px`;touch.style.width=`${body.right-body.left}px`;touch.style.height=`${body.bottom-body.top}px`;
- const speech=$('home-speech'),navBottom=document.querySelector('.home-header').getBoundingClientRect().bottom-root.top+16;
- const chatTop=$('home-chat').hidden?root.height:$('home-chat').getBoundingClientRect().top-root.top;
- const speechX=Math.max(speech.offsetWidth/2+15,Math.min(root.width-speech.offsetWidth/2-15,head.x)),height=speech.offsetHeight;
- let top=Math.min((pose.speechAnchor||head).y-height-27,chatTop-height-20);
- top=Math.max(navBottom,top);
- speech.style.left=`${speechX}px`;speech.style.top=`${top}px`;
+ const speech=$('home-speech'),talk=$('home-talk').getBoundingClientRect(),navBottom=document.querySelector('.home-header').getBoundingClientRect().bottom-root.top+16;
  const peek=$('chat-peek'),peekY=Math.max(navBottom+24,head.y-36);peek.style.left=`${head.x}px`;peek.style.top=`${peekY}px`;
- speech.style.setProperty('--collapse-y',`${peekY-top-speech.offsetHeight/2}px`);
- const question=$('last-question'),chat=$('home-chat').getBoundingClientRect();question.style.setProperty('--collapse-y',`${peekY-(chat.top-root.top+question.offsetTop)-question.offsetHeight/2}px`);question.style.setProperty('--collapse-x',`${head.x-(chat.left-root.left+question.offsetLeft)-question.offsetWidth/2}px`);
+ // offsetTop ignores the folding transform itself, so the target stays put.
+ const top=$('home-talk').offsetTop;
+ speech.style.setProperty('--collapse-y',`${peekY-top-speech.offsetTop-speech.offsetHeight/2}px`);
+ const question=$('last-question');question.style.setProperty('--collapse-y',`${peekY-top-question.offsetTop-question.offsetHeight/2}px`);question.style.setProperty('--collapse-x',`${head.x-(talk.left-root.left)-question.offsetLeft-question.offsetWidth/2}px`);
 }
 function say(text,{reaction,sound=true,pending=false,animate=false,timestamp,formatted,onFinish}={}){
  if(disposed||!text)return;const wasHidden=$('home-speech').hidden,indicator=pending&&speechPending?bubble.body.querySelector('.thinking-indicator'):null;lastSpoken=text;speechPending=pending;$('home-speech').hidden=false;if(!portalBusy())setPreviewCollapsed(false);
@@ -121,7 +107,7 @@ function say(text,{reaction,sound=true,pending=false,animate=false,timestamp,for
  }
  bubble.copy.hidden=pending;
  setClock(speechTime,timestamp);
- $('home-speech').hidden=false;measurePreviews();placeSpeech();schedulePreviewCollapse();if(!pending)scene?.speak(Math.min(6,Math.max(2,text.length/35)));if(reaction)scene?.react(reaction);if(sound)audio.cue(reaction||'hello');
+ $('home-speech').hidden=false;measurePreviews();placeSpeech();if(!pending)scene?.speak(Math.min(6,Math.max(2,text.length/35)));if(reaction)scene?.react(reaction);if(sound)audio.cue(reaction||'hello');
  if(!indicator)juice.pop($('home-speech'),{sound:pending?'pop':'message',fade:wasHidden});
 }
 function measurePreviews(){speechMore.hidden=speechPending||!(plainText(lastSpoken)!==bubble.body.textContent);const q=$('last-question-text');$('question-more').hidden=!(currentQuestion!==q.textContent);}
@@ -325,7 +311,7 @@ function historyOpen(open,role){
  if(open&&$('home-history').hidden&&floating&&!matchMedia('(prefers-reduced-motion: reduce)').matches){home.dataset.historyEntering='true';historyEntering=setTimeout(()=>{historyEntering=0;delete home.dataset.historyEntering;historyOpenNow(true,role);},170);return;}
  delete home.dataset.historyEntering;historyOpenNow(open,role);
 }
-function historyOpenNow(open,role){if(open){scene?.setExploring(false);delete $('home').dataset.historyLeaving;}else cancelReveal();clearTimeout(previewTimer);previewTimer=null;$('home-history').hidden=!open;typing.finishAll();$('home').dataset.history=String(open);$('home-history-toggle').setAttribute('aria-expanded',String(open));$('home-history-toggle').setAttribute('aria-label',open?t('Fechar histórico da conversa'):t('Abrir histórico da conversa'));setHistoryView(role||conversationId?'thread':'sessions');updateSuggestions();if(open){if(role&&jobs.length)expandedMessages.add(`${jobs.at(-1).id}:${role}`);if(historyView==='sessions'&&authenticated)loadConversations().catch(error=>status(error.message,true));renderHistory();const land=()=>{const log=$('home-messages'),target=role?log.querySelector('.history-turn:last-child .history-'+role):null;if(target)log.scrollTop=target.offsetTop-8;else log.scrollTop=log.scrollHeight;historyScroll();};land();requestAnimationFrame(land);juice.settled().then(()=>new Promise(requestAnimationFrame)).then(()=>{if(!$('home-history').hidden)land();});$('history-close').focus({preventScroll:true});historyScroll();}else{$('home-history-toggle').focus({preventScroll:true});setPreviewCollapsed(false);schedulePreviewCollapse();revealAfterHistory();}}
+function historyOpenNow(open,role){if(open){scene?.setExploring(false);delete $('home').dataset.historyLeaving;}else cancelReveal();$('home-history').hidden=!open;typing.finishAll();$('home').dataset.history=String(open);$('home-history-toggle').setAttribute('aria-expanded',String(open));$('home-history-toggle').setAttribute('aria-label',open?t('Fechar histórico da conversa'):t('Abrir histórico da conversa'));setHistoryView(role||conversationId?'thread':'sessions');updateSuggestions();if(open){if(role&&jobs.length)expandedMessages.add(`${jobs.at(-1).id}:${role}`);if(historyView==='sessions'&&authenticated)loadConversations().catch(error=>status(error.message,true));renderHistory();const land=()=>{const log=$('home-messages'),target=role?log.querySelector('.history-turn:last-child .history-'+role):null;if(target)log.scrollTop=target.offsetTop-8;else log.scrollTop=log.scrollHeight;historyScroll();};land();requestAnimationFrame(land);juice.settled().then(()=>new Promise(requestAnimationFrame)).then(()=>{if(!$('home-history').hidden)land();});$('history-close').focus({preventScroll:true});historyScroll();}else{$('home-history-toggle').focus({preventScroll:true});setPreviewCollapsed(false);revealAfterHistory();}}
 // Leaving the history, the overlay shrinks away first; only then do the logo,
 // the reply and the question pop back in, instead of appearing under it at once.
 function revealAfterHistory(){
@@ -616,17 +602,19 @@ darkQuery.addEventListener('change',showScheme);showScheme();
 const scrolling=new Map();
 document.addEventListener('scroll',event=>{const el=event.target===document?document.documentElement:event.target;if(!(el instanceof Element))return;el.dataset.scrolling='true';clearTimeout(scrolling.get(el));scrolling.set(el,setTimeout(()=>{delete el.dataset.scrolling;scrolling.delete(el);},900));},{capture:true,passive:true});
 new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()=>{measurePreviews();placeSpeech();}).observe($('home-speech'));window.visualViewport?.addEventListener('resize',layoutViewport);window.visualViewport?.addEventListener('scroll',layoutViewport);window.addEventListener('resize',()=>{layoutViewport();typing.finishAll();if(lastSpoken&&!speechPending)typing.set(bubble.body,fitChatPreview(bubble.body,answerPreview(lastSpoken)));renderHistory();measurePreviews();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&authenticated)refresh();});layoutViewport();
-function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);loadingBot.set(value);}
+function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);opening.set(value);}
 async function start(){
  const chatReady=initializeChat();
- try{await document.fonts.load('700 16px Nunito');progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch}),onMove:audio.move,onHear:audio.hear});scene.setNight(renderedScheme()==='dark',{immediate:true});games=createHomeGames({home:$('home'),scene,audio,onLeave:()=>leaveGame({playing:true}),async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
-  // The site always opens on the light drawn wallpaper; heavier scenarios load when chosen.
+ try{await document.fonts.load("400 17px 'Klee One'");progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);
+  // The settings mark whatever is on screen, the opening one included.
+  const chosen=document.querySelector(`[name="home-scenario"][value="${kind}"]`);if(chosen)chosen.checked=true;$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch}),onMove:audio.move,onHear:audio.hear});scene.setNight(renderedScheme()==='dark',{immediate:true});games=createHomeGames({home:$('home'),scene,audio,onLeave:()=>leaveGame({playing:true}),async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
+  // The site always opens in the same scenario (the scene chooses it); nothing is remembered.
   try{localStorage.removeItem('sato-home-scenario');localStorage.removeItem('sato-home-ascii');localStorage.removeItem('sato-home-look');}catch{}
  }
  catch(error){console.warn('Companion scene unavailable',error);$('home-fallback').hidden=false;}
  if(disposed)return;progress(100,t('Pronto!'));
- // The robot finishes assembling before the loading screen leaves.
- await loadingBot.done();
+ // The line drawing is completed before the opening leaves.
+ await opening.done();
  await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:220));
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(disposed)return;$('home-loading').hidden=true;$('home').dataset.sceneReady='true';
  // The interface waits for the robot to land, then everything pops in together.
@@ -650,6 +638,6 @@ async function introduce(reduced){
  if(disposed||lastSpoken!==owner)return;
  greeting=t(GREETING);say(greeting,{sound:false,animate:!reduced});
 }
-window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);clearTimeout(previewTimer);typing.dispose();loadingBot.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
+window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);typing.dispose();opening.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
 window.addEventListener('pageshow',event=>{if(event.persisted){inputState();layoutViewport();refresh();}});
 start();

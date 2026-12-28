@@ -185,11 +185,12 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  }
  // Out of the playable mode it stays on what it stood on.
  const perch=(x,z)=>Math.hypot(x-motor.state.x,z-motor.state.z)<.3?motor.state.y:-Infinity;
- function frameFront(basePosition,baseTarget,dt,baseFov){
+ function frameFront(basePosition,baseTarget,dt,baseFov,{x,z}=rig.root.position){
   if(active)return;
-  // Framing follows ground translation, never the fall or hover animation.
-  const floor=ground()?.floor(rig.root.position.x,rig.root.position.z,perch(rig.root.position.x,rig.root.position.z)+.02)||0;
-  desired.set(rig.root.position.x,floor,rig.root.position.z);
+  // Framing follows ground translation, never the fall or hover animation;
+  // while the robot arrives in pieces, the spot where it will stand.
+  const floor=ground()?.floor(x,z,perch(x,z)+.02)||0;
+  desired.set(x,floor,z);
   if(alignFront){
    // Keep the camera's side when the view from there is clear; by a wall,
    // take the nearest clear angle instead.
@@ -227,5 +228,5 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  }
  return {setActive,hold,press,motor,
   // The height the robot stands at where it is: what it jumped onto counts.
-  floorAt(x,z){return ground()?.floor(x,z,(active?motor.state.y:perch(x,z))+.02)||0;},get held(){return held;},get active(){return active;},get speed(){return speed;},get travelAngle(){return travelAngle;},get returning(){return returning;},get facingYaw(){return frontYaw+.12;},get zoom(){return zoom;},update,frameFront,reset,resetFront(){frontYaw=0;alignFront=false;returning=false;},dispose(){reset();listeners.forEach(remove=>remove());}};
+  floorAt(x,z){return ground()?.floor(x,z,(active?motor.state.y:perch(x,z))+.02)||0;},get held(){return held;},get active(){return active;},get speed(){return speed;},get travelAngle(){return travelAngle;},get returning(){return returning;},get facingYaw(){return frontYaw+.12;},get zoom(){return zoom;},update,frameFront,reset,resetFront(yaw=0){frontYaw=yaw;alignFront=false;returning=false;},dispose(){reset();listeners.forEach(remove=>remove());}};
 }

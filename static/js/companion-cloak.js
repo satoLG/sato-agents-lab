@@ -6,8 +6,8 @@ import * as T from '../vendor/three.module.min.js';
 // cloak.glb). Here every vertex of the robe and the capelet is a particle
 // (Verlet integration): springs along every triangle edge, softer ones across
 // each pair of triangles to resist bending, gravity, air drag, a little wind,
-// and collisions with the ball, the arms, the floor and, while it falls out
-// of it, the delivery tube. Each particle is also pulled towards its place on
+// and collisions with the ball, the arms, the floor and, while it falls
+// bunched up, a narrow column of air that ends where it opens (the `tube`). Each particle is also pulled towards its place on
 // the worn cloak, carried by the head, as hard as its _PIN weight says times
 // `attach`: 0 lets the whole cloak fall free (the spawn), 1 wears it (the
 // hood almost rigid, the torn hem nearly free).
@@ -175,9 +175,9 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  // leaves the mouth opens out a little and floats down slower, in the air. at is the tube's axis at its mouth; turn spins it about
  // the vertical (radians), so the hood lands with its opening to one side.
  // lift starts it that much higher up the tube (out of sight), falling.
- function drop(at,{radius=.75,squeeze=.5,speed=2.4,turn=0,limp=.2,lift=0}={}){
+ function drop(at,{radius=.75,squeeze=.5,speed=2.4,turn=0,limp=.2,lift=0,facing=0}={}){
   state.attach=0;state.air=.9;state.limp=limp;state.tube={x:at.x,z:at.z,y:at.y,radius};state.twist=turn;out.fill(0);state.lastStep=STEP;for(const rope of ropes)rope.ready=false;
-  const c=Math.cos(turn),s=Math.sin(turn);
+  const c=Math.cos(turn+facing),s=Math.sin(turn+facing);
   // The worn shape, turned, lifted above the mouth and squeezed.
   for(let i=0;i<count;i++){
    const rx=rest[i*3]*c+rest[i*3+2]*s,rz=-rest[i*3]*s+rest[i*3+2]*c;

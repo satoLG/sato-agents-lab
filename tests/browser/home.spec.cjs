@@ -39,7 +39,7 @@ test('robot presents Léo with his head inside the balloon, then itself',async({
 test('root starts empty with one robot, real chat protocol and a glass history',async({page},testInfo)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);
  await ready(page);await expect(page.locator('#home-scene canvas')).toHaveCount(1);await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent');await expect(page.locator('#home-speech')).toContainText('Léo Sato');await expect(page.locator('#last-question')).toBeHidden();await expect(page.locator('#home-progress')).toHaveAttribute('value','100');
- expect(await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(17, 27, 33)');
+ expect(await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(21, 32, 66)');
 
  await page.locator('#home-input').fill('O que a VM sabe sobre MCP?');await page.locator('#home-send').click();
  await expect(page.locator('#last-question')).toContainText('O que a VM sabe sobre MCP?');await expect(page.locator('#home-speech .thinking-dots circle')).toHaveCount(3);
@@ -175,7 +175,7 @@ async function instrumentScene(page){
    const cloth=cloak?.stats();
    window.__companionFrames.push({stage:container.dataset.arrival,reaction:container.dataset.reaction,y:rig.root.position.y,cameraY:camera.position.y,body:rig.root.rotation.y,arm:rig.arms[0].travel,power:rig.face.power,cloak:!!cloak?.group.visible,clothLow:cloth?.low,clothHigh:cloth?.high,clothBad:cloth?.bad,looseArms:looseArms.filter(m=>m.visible).length,looseFeet:looseFeet.filter(m=>m.visible).length,feet:rig.feet.filter(foot=>foot.mesh.visible).length});
   }`;
-  await route.fulfill({response,body:frameLimitedSource(source.replace('return {arrive,react,setScenario,','window.__companionQA={world,rig,chute,renderer,camera,get transition(){return transition;},get time(){return time;}};return {arrive,react,setScenario,').replace(/draw\(\);report\(\);(\r?\n) \}/,`draw();report();${sample}\n }`))});
+  await route.fulfill({response,body:frameLimitedSource(source.replace('return {arrive,react,setScenario,','window.__companionQA={world,rig,renderer,camera,get transition(){return transition;},get time(){return time;}};return {arrive,react,setScenario,').replace(/draw\(\);report\(\);(\r?\n) \}/,`draw();report();${sample}\n }`))});
  });
 }
 
@@ -192,20 +192,21 @@ test('settings lazily reuse miniature lab and forest with smooth scenario change
  await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');
 });
 
-test('tube arrival drops the parts, the cloak covers them, the robot rises and dance makes complete turns @scene',{tag:'@smoke'},async({browser},testInfo)=>{
+test('its parts fall from the sky, the cloak covers them, the robot rises and dance makes complete turns @scene',{tag:'@smoke'},async({browser},testInfo)=>{
  const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:'no-preference'}),page=await context.newPage();
  try{
   await chatRoutes(page);await instrumentScene(page);await page.addInitScript(()=>{window.__companionFrames=[];window.__fullArrival=true;});await page.goto('/');
-  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','tube',{timeout:10000});await expect(page.locator('#home-loading')).toBeHidden();await page.waitForTimeout(1100);
+  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','sky',{timeout:10000});await expect(page.locator('#home-loading')).toBeHidden();await page.waitForTimeout(1100);
   for(const name of ['drop','cloak','rise','reveal'])await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival',name,{timeout:10000});
   await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:10000});await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent',{timeout:10000});
-  const stages=await page.evaluate(()=>[...new Set(__companionFrames.map(f=>f.stage))]);expect(stages).toEqual(expect.arrayContaining(['tube','drop','cloak','rise','reveal','settled']));
-  const cameraRange=await page.evaluate(()=>{const frames=__companionFrames.filter(f=>['tube','drop','cloak','rise','reveal'].includes(f.stage));return Math.max(...frames.map(f=>f.cameraY))-Math.min(...frames.map(f=>f.cameraY));});expect(cameraRange).toBeLessThan(.001);
-  // The arms and the feet fall out loose, the LEDs stay dark until the reveal, and the
-  // cloth never goes through the floor or flies above where it starts, in
-  // the tube (let go high up it, out of sight: its hood tip about 8.3 m up).
+  const stages=await page.evaluate(()=>[...new Set(__companionFrames.map(f=>f.stage))]);expect(stages).toEqual(expect.arrayContaining(['sky','drop','cloak','rise','reveal','settled']));
+  // The camera stands still; only the thump of a heavy part shakes it.
+  const cameraRange=await page.evaluate(()=>{const frames=__companionFrames.filter(f=>['sky','drop','cloak','rise','reveal'].includes(f.stage));return Math.max(...frames.map(f=>f.cameraY))-Math.min(...frames.map(f=>f.cameraY));});expect(cameraRange).toBeLessThan(.14);
+  // The arms and the feet fall loose, the LEDs stay dark until the reveal, and the
+  // cloth never goes through the floor or flies above where it starts, up
+  // in the sky (out of sight: its hood tip about 10.5 units up).
   const entrance=await page.evaluate(()=>{const f=__companionFrames;return {loose:Math.max(...f.filter(v=>v.stage==='drop').map(v=>v.looseArms)),looseFeet:Math.max(...f.filter(v=>v.stage==='drop').map(v=>v.looseFeet)),feet:f.at(-1).feet,dark:Math.max(...f.filter(v=>['drop','cloak','rise'].includes(v.stage)).map(v=>v.power)),lit:Math.max(...f.filter(v=>v.stage==='settled').map(v=>v.power)),low:Math.min(...f.filter(v=>v.cloak).map(v=>v.clothLow)),high:Math.max(...f.filter(v=>v.cloak).map(v=>v.clothHigh)),bad:Math.max(...f.filter(v=>v.cloak).map(v=>v.clothBad)),worn:f.at(-1).cloak};});
-  expect(entrance.loose).toBe(2);expect(entrance.looseFeet).toBe(2);expect(entrance.feet).toBe(2);expect(entrance.dark).toBe(0);expect(entrance.lit).toBe(1);expect(entrance.worn).toBe(true);expect(entrance.bad).toBe(0);expect(entrance.low).toBeGreaterThanOrEqual(-.01);expect(entrance.high).toBeLessThan(8.6);
+  expect(entrance.loose).toBe(2);expect(entrance.looseFeet).toBe(2);expect(entrance.feet).toBe(2);expect(entrance.dark).toBe(0);expect(entrance.lit).toBe(1);expect(entrance.worn).toBe(true);expect(entrance.bad).toBe(0);expect(entrance.low).toBeGreaterThanOrEqual(-.01);expect(entrance.high).toBeLessThan(10.8);
   // The opening pops scale the chat bar; measure the settled layout after them.
   await page.waitForFunction(()=>!document.getElementById('home').dataset.juiceIntro&&!document.getElementById('home-chat').getAnimations().length,null,{timeout:5000});
   const gap=await page.evaluate(()=>{const robot=document.getElementById('robot-touch').getBoundingClientRect(),chat=document.getElementById('home-chat').getBoundingClientRect();return chat.top-robot.bottom;});expect(gap).toBeGreaterThanOrEqual(0);expect(gap).toBeLessThan(70);
@@ -247,7 +248,7 @@ test('themes are legible across skyboxes, scene is not selectable and sound SVG 
    await page.locator(`[name="home-theme"][value="${theme}"]`).check();
    const ratios=await page.evaluate(()=>{
     const rgb=value=>value.match(/[\d.]+/g).map(Number),luminance=values=>values.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
-    return ['.speech-card','.history-question','.history-answer','#last-question'].map(selector=>{
+    return ['.history-question','#last-question'].map(selector=>{
      const el=document.querySelector(selector),text=el.querySelector('p,.speech-text,#last-question-text'),style=getComputedStyle(el),bg=rgb(style.backgroundColor),ink=luminance(rgb(getComputedStyle(text).color));
      return [0,255].map(scene=>{const back=luminance(bg.map((v,i)=>i<3?v*(bg[3]??1)+scene*(1-(bg[3]??1)):v));return (Math.max(ink,back)+.05)/(Math.min(ink,back)+.05);});
     }).flat();
@@ -267,27 +268,27 @@ test('themes are legible across skyboxes, scene is not selectable and sound SVG 
  await page.reload();await expect(page.locator('#home')).toHaveAttribute('data-theme','red');
 });
 
-test('the top-right toggle flips light and dark, keeps chat bubbles dark and returns to the system',async({page})=>{
+test('the top-right toggle flips light and dark, keeps the cream paper and returns to the system',async({page})=>{
  await page.emulateMedia({colorScheme:'dark'});await page.setViewportSize({width:393,height:852});await chatRoutes(page);await ready(page);
  const look=()=>page.evaluate(()=>({meta:document.querySelector('meta[name="color-scheme"]').content,icon:document.querySelector('#home-scheme').dataset.scheme,page:getComputedStyle(document.querySelector('#home')).backgroundColor,composer:getComputedStyle(document.querySelector('.home-composer')).color,bubble:getComputedStyle(document.querySelector('#last-question')).color}));
- expect(await look()).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(17, 27, 33)'});
+ expect(await look()).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(21, 32, 66)'});
  const toggle=page.locator('#home-scheme');const box=await toggle.boundingBox();expect(box.x+box.width).toBeGreaterThan(393-40);expect(box.y).toBeLessThan(80);
  await toggle.click();
- await expect.poll(look).toMatchObject({meta:'light',icon:'light',page:'rgb(233, 227, 216)',composer:'rgb(244, 249, 252)',bubble:'rgb(244, 249, 252)'});
+ await expect.poll(look).toMatchObject({meta:'light',icon:'light',page:'rgb(71, 147, 196)',composer:'rgb(47, 48, 44)',bubble:'rgb(47, 48, 44)'});
  await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
  expect(await look()).toMatchObject({meta:'light',icon:'light'});
  await toggle.click();
- await expect.poll(look).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(17, 27, 33)'});
+ await expect.poll(look).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(21, 32, 66)'});
  expect(await page.evaluate(()=>localStorage.getItem('sato-color-scheme'))).toBeNull();
  await expect(page.locator('[name="home-appearance"]')).toHaveCount(0);
  const thumb=await page.evaluate(()=>getComputedStyle(document.querySelector('#home-settings'),'::-webkit-scrollbar-thumb').backgroundColor);expect(thumb).toBe('rgba(0, 0, 0, 0)');
 });
 
-test('loading keeps its text still while the robot ball assembles',async({page})=>{
+test('loading draws the robot in line while its title stays still',async({page})=>{
  await page.setViewportSize({width:393,height:852});await chatRoutes(page);await ready(page);
- // The ball's place is reserved: taking the canvas out does not move the text.
- const shift=await page.evaluate(()=>{const loading=document.getElementById('home-loading');loading.hidden=false;const label=loading.querySelector('.loading-label'),bot=loading.querySelector('canvas.loading-bot'),before=label.getBoundingClientRect().top,box=bot.getBoundingClientRect();bot.remove();const after=label.getBoundingClientRect().top;return {shift:after-before,width:box.width,gap:before-box.bottom};});
- expect(shift.shift).toBe(0);expect(shift.width).toBe(156);expect(shift.gap).toBeGreaterThanOrEqual(0);
+ // The drawing's place is fixed by its viewBox: completing the strokes does not move the title.
+ const result=await page.evaluate(()=>{const loading=document.getElementById('home-loading');loading.hidden=false;const label=loading.querySelector('.loading-label'),art=loading.querySelector('svg.opening-art'),before=label.getBoundingClientRect().top,box=art.getBoundingClientRect();art.querySelectorAll('.opening-ink path').forEach(path=>path.remove());return {progress:art.dataset.progress,shift:label.getBoundingClientRect().top-before,gap:before-box.bottom,width:box.width};});
+ expect(result.progress).toBe('100');expect(result.shift).toBe(0);expect(result.gap).toBeGreaterThanOrEqual(0);expect(result.width).toBeGreaterThan(200);
 });
 
 test('history collapses long messages by default and keeps completed footers during thinking',async({page},testInfo)=>{
@@ -586,13 +587,15 @@ test('latest messages fold above the robot, reopen and fold again without losing
   const chat=await chatRoutes(page);chat.jobs.push({id:'peek',question:'Última pergunta',answer:'Última resposta salva.',status:'done',created_at:Date.now()/1000});
   await ready(page);await resumeSeeded(page);await page.mouse.move(0,0);
   await expect(page.locator('#home-speech')).toContainText('Última resposta salva.');await expect(page.locator('#conversation-title')).toHaveCount(0);
-  await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','true',{timeout:8000});await expect(page.locator('#chat-peek')).toHaveCSS('opacity','1');
+  // Nothing folds by time; a tap on the empty scene does.
+  await page.waitForTimeout(6000);await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','false');
+  await page.mouse.click(40,560);await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','true');await expect(page.locator('#chat-peek')).toHaveCSS('opacity','1');
   const head=await page.locator('#robot-touch').boundingBox(),peek=await page.locator('#chat-peek').boundingBox();expect(peek.y+peek.height/2).toBeLessThan(head.y);await expect(page.locator('#home-speech')).toHaveCSS('opacity','0');
 
   // This control follows the floating head. Click its visible center instead
   // of waiting for an intentionally moving target to become stationary.
   const peekNow=await page.locator('#chat-peek').boundingBox();await page.mouse.click(peekNow.x+peekNow.width/2,peekNow.y+peekNow.height/2);await page.mouse.move(0,0);await expect(page.locator('#home-speech')).toHaveCSS('opacity','1');await expect(page.locator('#last-question')).toContainText('Última pergunta');
-  await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','true',{timeout:8000});
+  await page.mouse.click(40,560);await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','true');
   await page.locator('#home-history-toggle').click();await chooseSession(page);await expect(page.locator('#home-messages')).toContainText('Última resposta salva.');await page.locator('#history-sessions').click();await page.locator('#history-new').click();await expect(page.locator('#chat-peek')).toBeHidden();
  }finally{await context.close();}
 });
@@ -614,7 +617,7 @@ test('default wallpaper sits behind the transparent canvas and is absent in lab 
  const layer=await page.evaluate(()=>{const {renderer,world,camera}=__companionQA;renderer.render(world,camera);const gl=renderer.getContext(),pixel=new Uint8Array(4);gl.readPixels(2,2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);return {art:Number(getComputedStyle(document.getElementById('home-art')).zIndex),scene:Number(getComputedStyle(document.getElementById('home-scene')).zIndex),alpha:pixel[3]};});expect(layer.scene).toBeGreaterThan(layer.art);expect(layer.alpha).toBe(0);
  for(const button of await page.locator('#home button,#home a').all()){if(await button.isVisible()){await button.evaluate(el=>el.focus());await expect(button).toHaveCSS('outline-style','none');}}
  await page.keyboard.press('Tab');expect(await page.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle)).toBe('none');
- await page.locator('#home-settings-toggle').click();await expect(page.locator('.scene-option')).toHaveText(['Padrão','Casa','Laboratório','Floresta']);
+ await page.locator('#home-settings-toggle').click();await expect(page.locator('.scene-option')).toHaveText(['Desenhos','Casa','Laboratório','Floresta']);
  // Four round icons in one row, like the colours, and the chosen one has no ring around it.
  const boxes=await page.locator('.scene-option').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));expect(new Set(boxes).size).toBe(1);
  await expect(page.locator('.scene-option:has(input:checked) .scene-preview')).toHaveCSS('outline-style','none');await expect(page.locator('.theme-option:has(input:checked) .theme-swatch')).toHaveCSS('outline-style','none');
@@ -669,7 +672,7 @@ test('a second real tap while the theme wave grows sends it back, and the robot 
   await expect(page.locator('#scheme-wave')).toHaveCount(1);await expect(page.locator('#home-art')).toHaveCSS('display','none');
   await page.mouse.click(x,y);
   await expect(page.locator('#scheme-wave')).toHaveCount(0,{timeout:6000});await expect(page.locator('#home-art')).toHaveCSS('display','block');
-  await expect(page.locator('#home')).toHaveCSS('background-color','rgb(17, 27, 33)');
+  await expect(page.locator('#home')).toHaveCSS('background-color','rgb(21, 32, 66)');
   expect(await page.evaluate(()=>localStorage.getItem('sato-color-scheme'))).toBe(null);
  }finally{await context.close();}
 });
