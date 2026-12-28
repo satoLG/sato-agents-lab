@@ -52,6 +52,7 @@ export const BLADE_VERTEX={
   vec2 at=abs(lightAt(stand)-.5);grown*=step(max(at.x,at.y),.497);
   float wild=.62+.38*sin(stand.x*.39+sin(stand.y*.3))*cos(stand.y*.42);
   float tall=(.13+.17*blade.w)*(.55+.75*wild)*grown,wide=(.016+.013*rank)*(1.+away*.1)*smoothstep(0.,.3,grown);
+  /* place */
   vec3 objectNormal=normalize(vec3(soil.r-textureLod(uGround,lightAt(stand+vec2(.4,0.)),0.).r,.4,soil.r-textureLod(uGround,lightAt(stand+vec2(0.,.4)),0.).r));`,
  place:`
   float yaw=(fract(blade.w*7.3)-.5)*1.1;vec2 face=toEye/max(away,.001);face=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw))*face;

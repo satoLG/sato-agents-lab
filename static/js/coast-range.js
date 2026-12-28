@@ -13,7 +13,7 @@ const {sin,cos,PI,abs,min,max}=Math;
 export const TERRAIN_X=56,TERRAIN_Z=84;
 // The hand that paints all three: a surface has a colour, faces the sun or
 // not, and gives way to the haze with distance.
-function painted(name,{uniforms},{head='',vertex='',colour,side=T.FrontSide}){
+function painted(name,{uniforms},{head='',vertex='',colour,side=T.FrontSide,air=1}){
  const material=new T.MeshBasicMaterial({color:'#ffffff',side});material.userData.keepsLight=true;
  material.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,{uForestNight:uniforms.uForestNight,cameraLocal:uniforms.cameraLocal});
@@ -30,7 +30,7 @@ function painted(name,{uniforms},{head='',vertex='',colour,side=T.FrontSide}){
    float day=1.-uForestNight,away=length(cameraLocal-vSpot);vec3 face=normalize(vFace);
    ${colour}
    diffuseColor=vec4(tone,1.);`)
-   .replace('#include <fog_fragment>','gl_FragColor.rgb=hazed(gl_FragColor.rgb,away,vSpot.y,day,exteriorBrightness);');
+   .replace('#include <fog_fragment>',`gl_FragColor.rgb=hazed(gl_FragColor.rgb,away*${air.toFixed(2)},vSpot.y,day,exteriorBrightness);`);
  };
  material.customProgramCacheKey=()=>`coast-${name}-v2`;return material;
 }
@@ -116,15 +116,44 @@ export function crownSpots(count){
  }
  return list;
 }
+// A wooded islet out in the bay, long and low: from the painted meadow (MEADOW in
+// seaside-layout.js) its trees stand behind the grass, where the painting has them.
+export const ISLET={x:81.5,z:-150.5,along:[.94,.342],half:64,wide:17,high:18};
+export function isletHeight(x,z){
+ const {along:[a,b],half,wide,high}=ISLET,dx=x-ISLET.x,dz=z-ISLET.z,t=(dx*a+dz*b)/half,w=(dz*a-dx*b)/(wide*(1+.16*sin(t*7+1)+.1*sin(t*17)));
+ return LEVEL-3+(high*(.8+.24*t)+1.3*sin(t*9+2)+.8*sin(t*21))*smoothstep(1-t*t*t*t-w*w,0,.8);
+}
+function isletGeometry(step){
+ const position=[],normal=[],tint=[],index=[],up=new T.Vector3(),{along:[a,b],half,wide}=ISLET,rows=Math.round(2.6*wide/step),columns=Math.round(2.3*half/step/1.6),e=.8;
+ for(let i=0;i<=columns;i++)for(let j=0;j<=rows;j++){
+  const t=(i/columns-.5)*2.3*half,w=(j/rows-.5)*2.6*wide,x=ISLET.x+t*a-w*b,z=ISLET.z+t*b+w*a,y=isletHeight(x,z);position.push(x,y,z);
+  up.set(isletHeight(x-e,z)-isletHeight(x+e,z),2*e,isletHeight(x,z-e)-isletHeight(x,z+e)).normalize();normal.push(up.x,up.y,up.z);
+  const sand=smoothstep(y-LEVEL,1.5,.8);tint.push(smoothstep(up.y,.86,.6)*(1-sand),sand*.8,0);
+  if(i&&j){const k=i*(rows+1)+j,c=k-rows-1;index.push(c-1,c,k-1,c,k,k-1);}
+ }
+ return build(position,normal,tint,index);
+}
+export function isletSpots(count){
+ const random=randomFrom(907),list=[],{along:[a,b],half,wide}=ISLET;
+ for(let tries=0;tries<count*14&&list.length<count;tries++){
+  const t=(random()*2-1)*half*.95,w=(random()*2-1)*wide*.9,x=ISLET.x+t*a-w*b,z=ISLET.z+t*b+w*a,y=isletHeight(x,z);if(y<LEVEL+1.9||list.some(o=>Math.hypot(o.x-x,o.z-z)<o.size*.62))continue;
+  // Clumps of it stand higher, and here and there a tall one.
+  const tall=random()<.07&&t>half*.1,size=(2.5+1.6*random()+1.5*sin(t*.16)*sin(t*.07+1))*(count<90?1.3:1)*(tall?1.05:1);list.push({x,y:y+size*(tall?.95:.3),z,size,turn:random()*6.3,shade:random()*.8,tall:tall?1.7:1});
+ }
+ return list;
+}
 export function createRange(materials,quality='full'){
  const meshes=[],put=(name,mesh)=>{mesh.name=`coast-${name}`;mesh.userData.dynamic=true;meshes.push(mesh);return mesh;};
- put('land',new T.Mesh(landGeometry(quality==='full'?.75:1.2),painted('land',materials,{colour:`
+ // The islet is nearer than the mountains and keeps more of its colour.
+ const NEAR=.3,land=(name,air)=>painted(name,materials,{air,colour:`
   vec3 tone=landTone(vSpot,face,vTint.x,vTint.y,away,day);
   // Wet at its foot, and a line of surf that comes and goes along it.
   float up=vSpot.y-(${LEVEL.toFixed(2)}),n=dab(vSpot*.6),wide=mix(.3,1.,smoothstep(25.,110.,away));tone*=mix(.78,1.,smoothstep(.1,.75,up/wide+.3*n));
-  tone=mix(tone,mix(vec3(.12,.17,.32),vec3(.93,.95,.92),day),smoothstep(.42,.2,up/wide-.3*n*n)*mix(.55,.85,wide));`})));
+  tone=mix(tone,mix(vec3(.12,.17,.32),vec3(.93,.95,.92),day),smoothstep(.42,.2,up/wide-.3*n*n)*mix(.55,.85,wide));`});
+ put('land',new T.Mesh(landGeometry(quality==='full'?.75:1.2),land('land',1)));
+ put('islet',new T.Mesh(isletGeometry(quality==='full'?1.6:2.6),land('islet',NEAR)));
  const spots=crownSpots(CROWNS[quality]),atlas=materials.leaves?.map,tufted=atlas&&quality!=='software',crowns=[crownGeometry(tufted?38:0,1),tufted?crownGeometry(22,0):crownGeometry(0,1)];
- const leaves=painted('crowns',materials,{head:'uniform sampler2D uTufts;varying vec3 vCrown;varying float vDepth;\n',vertex:`
+ const foliage=(name,air)=>{const leaves=painted(name,materials,{air,head:'uniform sampler2D uTufts;varying vec3 vCrown;varying float vDepth;\n',vertex:`
    vCrown=crownTone;vec3 toEye=normalize(cameraLocal-spot.xyz),across=normalize(cross(vec3(0.,1.,0.),toEye));
    #ifdef USE_INSTANCING
    // A tuft on the far side would show its shaded back over the edge.
@@ -141,15 +170,17 @@ export function createRange(materials,quality='full'){
   float lit=dot(face,sunwards),k=lit*.58+.4*vTint.x+.22*(dab(vSpot*.9)-.5);
   vec3 tone=mix(${linear('#2f6a4c')},${linear('#4f9040')},smoothstep(-.22,.12,k));tone=mix(tone,${linear('#8ab84a')},smoothstep(.32,.8,k));
   tone=nightTone(tone*vCrown*shade,face,day);`});
- {const base=leaves.onBeforeCompile;leaves.onBeforeCompile=shader=>{base(shader);shader.uniforms.uTufts={value:atlas||null};shader.vertexShader='attribute vec3 crownTone;attribute vec2 card;varying vec3 vCrown;\n'+shader.vertexShader;};}
+  const base=leaves.onBeforeCompile;leaves.onBeforeCompile=shader=>{base(shader);shader.uniforms.uTufts={value:atlas||null};shader.vertexShader='attribute vec3 crownTone;attribute vec2 card;varying vec3 vCrown;\n'+shader.vertexShader;};return leaves;};
+ const leaves=foliage('crowns',1),nearLeaves=foliage('islet-crowns',NEAR);
  // In a few arcs, so that what is behind the camera costs nothing; thicker with
  // leaves on the slopes that are near.
+ const wood=isletSpots({full:200,small:100,software:30}[quality]);
  const arcs=5,m=new T.Matrix4(),q=new T.Quaternion(),up=new T.Vector3(0,1,0),p=new T.Vector3(),s=new T.Vector3();
- for(let k=0;k<arcs*2;k++){
+ for(let k=0;k<=arcs*2;k++){
   const far=k>=arcs;
-  const part=spots.filter(o=>min(arcs-1,Math.floor((Math.atan2(o.x,o.z)*180/PI-RANGE.from)/(RANGE.to-RANGE.from)*arcs))===k%arcs&&(Math.hypot(o.x,o.z)>NEARBY[quality])===far);if(!part.length)continue;
-  const geometry=crowns[far?1:0].clone(),tones=new Float32Array(part.length*3),mesh=new T.InstancedMesh(geometry,leaves,part.length);
-  part.forEach((o,i)=>{mesh.setMatrixAt(i,m.compose(p.set(o.x,o.y,o.z),q.setFromAxisAngle(up,o.turn),s.set(o.size,o.size*(.85+.4*o.shade),o.size)));tones.set([.84+.36*o.shade,.86+.24*o.shade,.9+.12*(1-o.shade)],i*3);});
+  const part=k===arcs*2?wood:spots.filter(o=>min(arcs-1,Math.floor((Math.atan2(o.x,o.z)*180/PI-RANGE.from)/(RANGE.to-RANGE.from)*arcs))===k%arcs&&(Math.hypot(o.x,o.z)>NEARBY[quality])===far);if(!part.length)continue;
+  const geometry=crowns[far?1:0].clone(),tones=new Float32Array(part.length*3),mesh=new T.InstancedMesh(geometry,part===wood?nearLeaves:leaves,part.length);
+  part.forEach((o,i)=>{mesh.setMatrixAt(i,m.compose(p.set(o.x,o.y,o.z),q.setFromAxisAngle(up,o.turn),s.set(o.size,o.size*(o.tall||1)*(.85+.4*o.shade),o.size)));tones.set(part===wood?[.4+.2*o.shade,.52+.18*o.shade,.95]:[.84+.36*o.shade,.86+.24*o.shade,.9+.12*(1-o.shade)],i*3);});
   geometry.setAttribute('crownTone',new T.InstancedBufferAttribute(tones,3));mesh.computeBoundingSphere();put(`crowns-${k}`,mesh);
  }
  for(const crown of crowns)crown.dispose();

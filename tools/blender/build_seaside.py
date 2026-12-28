@@ -1,11 +1,10 @@
-"""Build the files of the house by the sea: paintings, models, light, clouds.
+"""Build the files of the house by the sea: paintings, models, light.
 
 `npm run build:seaside` writes the map (static/js/seaside-layout.js) to
 tools/blender/out/seaside-layout.json and runs this in Blender (or with the
 `bpy` module). It writes
 
   static/textures/seaside/surfaces.webp, art.webp    seaside_textures.py
-  static/textures/seaside/clouds.webp                seaside_clouds.py
   tools/blender/out/seaside.raw.glb                  the house, the garden, the ship
   static/textures/seaside/light-{in,out}-{day,night}.webp   light on them
   static/textures/seaside/light.webp                 the light on the ground
@@ -16,7 +15,7 @@ The house is painted twice over: a small tiling surface, tinted by the colours
 of its vertices, times a light map traced by Cycles, by day and by night. The
 two have their own UVs, so the brush strokes stay sharp and the light soft.
 
-Options after `--`: --only=textures,clouds,models,light,ground,preview
+Options after `--`: --only=textures,models,light,ground,preview
 (default: all but preview); --samples=N; --size=N, --when=day,night and
 --maps=in,out for the light maps.
 """
@@ -33,7 +32,6 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import seaside_clouds  # noqa: E402
 import seaside_kit as kit  # noqa: E402
 import seaside_textures  # noqa: E402
 from seaside_garden import Garden, coffee, computer, ship  # noqa: E402
@@ -43,7 +41,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(HERE, "out")
 TEX = os.path.join(ROOT, "static", "textures", "seaside")
 option = lambda name, default: next((a.split("=", 1)[1] for a in sys.argv if a.startswith(f"--{name}=")), default)
-ONLY = option("only", "textures,clouds,models,light,ground").split(",")
+ONLY = option("only", "textures,models,light,ground").split(",")
 SAMPLES, SIZE = int(option("samples", "64")), int(option("size", "2048"))
 BLEND = os.path.join(OUT, "seaside.blend")
 SCALE = {"day": 3.0, "night": 1.5}  # what a light map's white stands for
@@ -659,8 +657,6 @@ def main():
         layout = json.load(f)
     if "textures" in ONLY:
         seaside_textures.write(TEX)
-    if "clouds" in ONLY:
-        seaside_clouds.write(TEX)
     objects = None
     if "models" in ONLY:
         objects = model(layout)

@@ -108,23 +108,32 @@ export const GARDEN=line([[1.2,7.4,LAWN],[-2.4,7.5,LAWN],[-5.6,6.6,LAWN],[-7.9,4
 export const COVE={x:-13.5,z:-16.8,rx:8.7,rz:7.6};
 export const SWIM={x:-14,z:-24.6,rx:9.2,rz:8.2};
 const covering=(x,z)=>COVE.rz-hypot((x-COVE.x)/(COVE.rx/COVE.rz),z-COVE.z);
+// The painted meadow: a headland east of the road, one open slope of grass under
+// a great cloud. Seen from `eye` towards `look` it is a painting: the crest
+// climbs from left to right and hides the sea, a far wood stands low on the
+// left and the cloud (seaside-clouds.js) heaps up behind the top.
+export const MEADOW={x:21,z:34,shore:17.5,top:11.5,crest:{x:25.5,z:39,rise:3.7,wide:10},eye:{x:11.4,z:42.2,up:1.25},turn:47,pitch:13.5,fov:50};
+const headland=(x,z)=>hypot(x-MEADOW.x,z-MEADOW.z);
+// How far inside its open grass a spot is.
+export const meadowDistance=(x,z)=>max(MEADOW.top+1.5-headland(x,z),6.5-hypot(x-MEADOW.eye.x-1.5,z-MEADOW.eye.z+1));
 // How far inland a spot is; negative out at sea.
 export function shoreDistance(x,z){
  const a=Math.atan2(x-1.2,z-1.5),lobe=17.4-hypot((x-1.2)*.95,z-1.5)+.55*sin(a*5+1)+.35*sin(a*9);
  const neck=min(16+.5*(z-10)-abs(x-1),z-3)+.8*sin(z*.21);
- return smax(smax(lobe,neck,3),covering(x,z)+.25*sin(x*.9),1.6);
+ const b=Math.atan2(x-MEADOW.x,z-MEADOW.z),field=MEADOW.shore-headland(x,z)+.7*sin(b*4+.6)+.4*sin(b*9+2);
+ return smax(smax(smax(lobe,neck,3),field,3),covering(x,z)+.25*sin(x*.9),1.6);
 }
 // How far inside the hill's flat top a spot is.
 export function hilltop(x,z){
  const lobe=11-hypot((x-1.2)*.95,z-1.5),z1=clamp(z,14,70),spine=7+.1*(z-12)-abs(x-(1+3*sin((z1-12)*.09)));
- return smax(lobe,min(spine,z-9),3);
+ return smax(smax(lobe,min(spine,z-9),3),MEADOW.top-headland(x,z),3);
 }
-const topAt=z=>LAWN-2.94*smoothstep(z,13,56);
+const topAt=(x,z)=>{const {x:cx,z:cz,rise,wide}=MEADOW.crest,d=hypot(x-cx,z-cz)/wide;return LAWN-2.94*smoothstep(z,13,56)+rise*Math.exp(-d*d);};
 export function groundHeight(x,z){
  const shore=shoreDistance(x,z),top=hilltop(x,z);
  // Below: a beach that leans gently into the sea, deeper farther out.
  const low=SEA+(shore>0?min(1.9,.115*shore+.012*shore*shore):max(-3.4,.125*shore-.004*shore*shore));
- let y=lerp(low,topAt(z),smoothstep(top,-8.2,.4)*smoothstep(shore,-.3,1.3));
+ let y=lerp(low,topAt(x,z),smoothstep(top,-8.2,.4)*smoothstep(shore,-.3,1.3));
  const rough=smoothstep(top,.6,-2)*smoothstep(shore,.4,2.4);
  y+=.05*sin(x*.45+z*.31)*sin(z*.5)*smoothstep(top,-.5,2)+rough*(.3*sin(x*.62+1)*sin(z*.55)+.14*sin(x*1.5+z*1.1));
  y+=.03*sin(x*1.9+z*.7)*sin(z*1.6-x*.4)*smoothstep(shore,3,0);
@@ -295,22 +304,24 @@ export function* plantSteps(){
   const broad=WOODY[kind],low=broad?min(...around(x,z,broad*size)):groundHeight(x,z);if(!rooted(kind,x,z,size))return;
   items.push({kind,x,z,y:low-sink,size,turn,lean,shade});
  };
- const clear=(x,z,r)=>!items.some(p=>hypot(p.x-x,p.z-z)<r);
+ const clear=(x,z,r)=>!items.some(p=>hypot(p.x-x,p.z-z)<r),open=(x,z)=>meadowDistance(x,z)>-1.2;
  // By hand: what frames the house, the garden and the views.
  for(const [kind,x,z,size,turn] of [
   ['fig',9.6,-3.6,1.05,.6],['jequitiba',11.4,2.2,.9,2],['fig',-7.6,10.4,.8,2.4],['cecropia',12.4,8,.85,1],
   ['jucara',-17.3,-14,.95,.4],['jucara',-15.6,-13.6,.8,2],['jucara',-9.3,-17.2,.85,4],['jucara',-8.4,-6.2,.8,1.2],
-  ['jequitiba',-11.6,21.4,1,3],['fig',5.4,23.6,1.05,1.4],['jequitiba',12.4,28,1.1,.3],['fig',-13.4,33,1.1,5],['cecropia',8.2,17.8,.9,2],
+  ['jequitiba',-11.6,21.4,1,3],['fig',5.4,23.6,1.05,1.4],['fig',-13.4,33,1.1,5],['cecropia',8.2,17.8,.9,2],
  ])put(kind,x,z,{size,turn,sink:.08});
  for(const [kind,x,z,size,turn] of [
   ['shrub',-4.1,-5.3,.62,1],['shrub',-5.6,-4.6,.8,2],['philodendron',4.4,-4.8,.7,1],['shrub',5.8,-5.2,.85,3],['shrub',6.2,-2.2,.75,4],['heliconia',5.7,.2,.7,1],
   ['shrub',-3.6,6.9,.55,2],['shrub',-1.6,6.5,.5,3],['shrub',3.6,6.6,.52,1],['shrub',5.6,7.4,.6,5],['shrub',-5.9,5.5,.7,4],['fern',-.4,6.3,.55,1],['fern',2.75,6.3,.5,3],
   ['shrub',-8.4,-2.4,.7,1],['heliconia',-8.7,-3.6,.75,2],['shrub',-9.4,5.4,.8,0],['shrub-tall',-9.6,7.6,.8,3],['shrub-tall',10.4,-.4,.8,2],
  ])put(kind,x,z,{size,turn});
+ // Bushes behind the crest of the painted meadow: only their tops are seen from its foot.
+ for(const [x,z,size,turn] of [[31.6,36.4,1.5,1],[32.6,37.6,1.25,3],[33.1,39.2,1.4,2],[33.4,41.2,1.1,5],[31.4,34.6,1.1,4],[30.6,32.2,.9,0]])put('shrub-tall',x,z,{size,turn,shade:.55});
  const steep=(x,z)=>hypot(groundHeight(x+.4,z)-groundHeight(x-.4,z),groundHeight(x,z+.4)-groundHeight(x,z-.4))/.8;
  for(let z=-21;z<56;z+=1.35){yield;for(let x=-24;x<30;x+=1.35){
   const px=x+random()*1.35,pz=z+random()*1.35,roll=random(),pick=random(),top=hilltop(px,pz),shore=shoreDistance(px,pz),y=groundHeight(px,pz)-SEA;
-  if(shore<1.2||y<1.5||top>-.2&&pz<14||PATH.near(px,pz).d<1.75||ROAD.near(px,pz).d<3.1)continue;
+  if(shore<1.2||y<1.5||top>-.2&&pz<14||PATH.near(px,pz).d<1.75||ROAD.near(px,pz).d<3.1||open(px,pz))continue;
   // The sea stays in sight from the window: nothing tall in front of it.
   const view=pz<-4&&abs(px-.2)<4.6+.55*(-4-pz);
   if(view&&(roll>.28||y>4.4))continue;
@@ -335,12 +346,18 @@ export function* plantSteps(){
  const wild=randomFrom(7411);
  for(let z=14;z<78;z+=2.2){yield;for(let x=-43;x<43;x+=2.2){
   const px=x+wild()*2.2,pz=z+wild()*2.2,roll=wild(),pick=wild(),scale=wild(),turn=wild()*PI*2,shade=.88+wild()*.26,far=coastDistance(px,pz),old=pz<57.3&&px>-24&&px<31.3;
-  if(old||shoreDistance(px,pz)<1.6||far>15||ROAD.near(px,pz).d<3.4&&pz<TUNNEL.z+2)continue;const [across,into]=intoTunnel(px,pz);if(abs(across)<6.6&&into>-7&&into<2.2)continue;
+  if(old||open(px,pz)||shoreDistance(px,pz)<1.6||far>15||ROAD.near(px,pz).d<3.4&&pz<TUNNEL.z+2)continue;const [across,into]=intoTunnel(px,pz);if(abs(across)<6.6&&into>-7&&into<2.2)continue;
   const wood=far>-9;if(roll>(wood?.74:.4)||!clear(px,pz,wood?1.5:1.2))continue;
   const tree=wood&&pick<.5&&clear(px,pz,3);
   put(tree?(pick<.2?'jequitiba':pick<.42?'fig':'cecropia'):pick<.75?'shrub':pick<.92?'shrub-tall':'philodendron',px,pz,{size:tree?.72+scale*.4:.75+scale*.7,sink:tree?.1:.04,turn,shade});
  }}
+ // Boulders at the foot of the painted meadow, where the sea eats at it.
+ const worn=randomFrom(3301);
+ for(let i=0;i<150;i++){
+  const a=worn()*PI*1.25-.3,ring=MEADOW.shore+(worn()-.5)*4.4,x=MEADOW.x+cos(a-PI/2)*ring,z=MEADOW.z+sin(a-PI/2)*ring,s=shoreDistance(x,z),size=.35+worn()**2.4*1.7,kind=`rock-${1+Math.floor(worn()*3)}`,turn=worn()*PI*2,shade=.88+worn()*.26;
+  if(s<-2.6||s>1.8||!clear(x,z,size*.85))continue;put(kind,x,z,{size,sink:size*.32,turn,shade});
+ }
  return items;
 }
 // The baked light on the ground (tools/blender/build_seaside.py).
-export const LIGHT_MAP={minX:-44,minZ:-34,width:84,depth:110,pixelsX:1152,pixelsZ:1508};
+export const LIGHT_MAP={minX:-44,minZ:-34,width:92,depth:110,pixelsX:1262,pixelsZ:1508};

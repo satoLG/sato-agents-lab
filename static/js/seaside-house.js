@@ -16,14 +16,14 @@ const at=name=>new URL(`../textures/seaside/${name}.webp`,import.meta.url).href;
 export async function loadHouse({small=false,software=false}={}){
  const {GLTFLoader,MeshoptDecoder}=await import('../vendor/gltf-loader.module.js');
  const names=['light-in-day','light-in-night','light-out-day','light-out-night'],size=small?256:512;
- const [{scene},surfaces,art,clouds,...lights]=await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(SEASIDE_MODEL),tileArray(at('surfaces'),size,SURFACES.length,software?1:4),picture(at('art')),picture(at('clouds')),...names.map(name=>picture(at(name)))]);
+ const [{scene},surfaces,art,clouds,relief,brush,...lights]=await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(SEASIDE_MODEL),tileArray(at('surfaces'),size,SURFACES.length,software?1:4),picture(at('art')),picture(at('clouds')),picture(at('clouds-relief')),picture(at('brush')),...names.map(name=>picture(at(name)))]);
  const texture=(image,{mips=false}={})=>{
   const map=new T.Texture(image);map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=mips;map.minFilter=mips?T.LinearMipmapLinearFilter:T.LinearFilter;map.needsUpdate=true;return map;
  };
  // Phones keep half of each light map: it is soft light, and four of them.
  const half=image=>{if(!small||image.width<=1024)return image;const canvas=document.createElement('canvas');canvas.width=image.width/2;canvas.height=image.height/2;canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);image.close?.();return canvas;};
- const maps=Object.fromEntries(names.map((name,i)=>[name,texture(half(lights[i]))])),pictures=texture(art,{mips:true}),sky=texture(clouds);
- pictures.anisotropy=software?1:4;sky.wrapS=T.RepeatWrapping;sky.colorSpace=T.NoColorSpace;
+ const maps=Object.fromEntries(names.map((name,i)=>[name,texture(half(lights[i]))])),pictures=texture(art,{mips:true}),sky={clouds:texture(clouds,{mips:true}),relief:texture(relief),brush:texture(brush)};
+ pictures.anisotropy=software?1:4;sky.brush.wrapS=sky.brush.wrapT=T.RepeatWrapping;sky.brush.colorSpace=sky.relief.colorSpace=T.NoColorSpace;
  const uniforms={uPainted:{value:surfaces},uArt:{value:pictures},uPixel:{value:new T.Vector2(1/960,1/540)},uNight:sceneNight.uNight};
 
  // `where` is the pair of light maps, or null for what is far out at sea.
@@ -70,9 +70,9 @@ export async function loadHouse({small=false,software=false}={}){
   source.matrixWorld.decompose(mesh.position,mesh.quaternion,mesh.scale);meshes.push(mesh);
   if(kind==='painted'&&!software&&where!=='ship'){const line=new T.Mesh(source.geometry,ink);line.name=`seaside-${where}-ink`;line.userData.dynamic=true;mesh.add(line);}
  });
- return {meshes,clouds:sky,
+ return {meshes,sky,
   // The width of a pixel, for the line.
   setPixel(width,height){uniforms.uPixel.value.set(1/Math.max(1,width),1/Math.max(1,height));},
-  async upload(renderer){for(const map of [surfaces,pictures,sky,...Object.values(maps)]){renderer.initTexture(map);await new Promise(done=>requestAnimationFrame(done));}},
-  dispose(){for(const map of [surfaces,pictures,sky,...Object.values(maps)])map.dispose();}};
+  async upload(renderer){for(const map of [surfaces,pictures,...Object.values(sky),...Object.values(maps)]){renderer.initTexture(map);await new Promise(done=>requestAnimationFrame(done));}},
+  dispose(){for(const map of [surfaces,pictures,...Object.values(sky),...Object.values(maps)])map.dispose();}};
 }
