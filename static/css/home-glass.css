@@ -101,7 +101,6 @@ body{color:var(--ink)}
 
 /* Loading: the robot's place is reserved, so the text never moves when it appears. */
 #home-loading .loading-core{position:relative;padding-top:178px}
-#home-loading .loading-bot{position:absolute;top:0;left:50%;translate:-50% 0;margin:0}
 
 /* Scrollbars: no track, no arrow buttons, a thin thumb that shows only while scrolling.
    Chromium and Safari draw arrows unless ::-webkit-scrollbar is styled, so they get the
@@ -124,7 +123,6 @@ html,#home{--scroll-thumb-fallback:rgb(150 160 165/.4)}
 
 /* The loading ball's glow is a soft round light behind it, not a filter on
    the canvas, which some browsers clip to the canvas square. */
-#home-loading .loading-bot{filter:none}
 #home-loading .loading-core::before{content:"";position:absolute;top:-42px;left:50%;width:240px;height:240px;translate:-50% 0;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 20%,transparent),transparent);pointer-events:none}
 /* A tap on the background folds the bubbles, a second puts the icon away. */
 #home[data-preview-dismissed=true] #chat-peek{opacity:0;transform:translate(-50%,-50%) scale(.4);pointer-events:none}

@@ -1,4 +1,3 @@
-{% from 'fragments/site-ui.html' import loading %}
 {% macro icon(name) -%}<svg aria-hidden="true" focusable="false"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/lucide.svg') }}#{{ name }}"/></svg>{%- endmacro %}
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -19,7 +18,7 @@
   <meta property="og:url" content="{{ site }}/">
   <meta property="og:image" content="{{ site }}{{ url_for('versioned_asset', version=asset_version, filename='sato-logo.png') }}">
   <script type="application/ld+json">{{ json_ld | tojson }}</script>
-  <link rel="preload" href="{{ url_for('versioned_asset', version=asset_version, filename='fonts/Nunito.ttf') }}" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="{{ url_for('versioned_asset', version=asset_version, filename='fonts/KleeOne.ttf') }}" as="font" type="font/ttf" crossorigin>
   <link rel="icon" href="{{ url_for('versioned_asset', version=asset_version, filename='sato-logo.png') }}" type="image/png">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/identity.css') }}">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/scene-ui.css') }}">
@@ -28,12 +27,12 @@
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/sato-ui.css') }}">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/home-games.css') }}">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/home-glass.css') }}">
+  <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/home-sky.css') }}">
 </head>
 <body data-page="home" data-ready="false">
 <main id="home" data-theme="cyan" data-scenario="black" aria-label="Converse com o Sato Agent" data-i18n-attr="aria-label">
-  <svg class="logo-filters" aria-hidden="true"><defs><filter id="home-logo-ink" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.3333 -.3333 -.3333 1 0"/></filter></defs></svg>
   <header class="home-header">
-    <a class="brand" href="/" aria-label="Sato Agents · início"><img src="{{ url_for('versioned_asset', version=asset_version, filename='sato-logo.png') }}" alt="Sato Agents" width="30" height="30"></a>
+    <a class="brand" href="/" aria-label="Sato Agents · início">sato agents lab</a>
     <button id="home-scheme" class="scheme-toggle" type="button" aria-label="Alternar tema" title="Alternar tema" data-i18n-attr="aria-label,title"><svg class="scheme-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><mask id="scheme-cutout"><rect x="-4" y="-4" width="32" height="32" fill="#fff" stroke="none"/><circle class="scheme-bite" cx="17.5" cy="6.5" r="7" fill="#000" stroke="none"/></mask><g mask="url(#scheme-cutout)" stroke="currentColor" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><g stroke-width="2"><path d="M12 1.4v2.4"/><path d="M12 20.2v2.4"/><path d="M1.4 12h2.4"/><path d="M20.2 12h2.4"/><path d="M3.7 3.7l2.5 2.5"/><path d="M17.8 17.8l2.5 2.5"/><path d="M17.8 6.2l2.5-2.5"/><path d="M3.7 20.3l2.5-2.5"/></g></g></svg></button>
   </header>
   <div id="home-scene" aria-hidden="true"></div>
@@ -58,8 +57,11 @@
   </section>
   <button id="chat-peek" class="glass scene-icon" type="button" aria-label="Mostrar últimas mensagens" data-i18n-attr="aria-label" aria-expanded="true" aria-controls="home-speech last-question" hidden>{{ icon('history') }}</button>
   <button id="robot-touch" type="button" aria-label="Cumprimentar o robô" data-i18n-attr="aria-label" hidden></button>
-  <div id="home-speech" aria-live="polite" aria-atomic="true" hidden></div>
-  {{ loading('home-loading','home-progress','home-loading-stage','Carregando robô…','Sato Agent') }}
+  <div id="home-talk">
+    <div id="last-question" class="glass" hidden><span data-i18n>Você</span><span id="last-question-text"></span><div class="bubble-actions"><button id="question-more" class="text-button" type="button" hidden><span data-i18n>Ver mais</span></button><span class="bubble-meta"><button id="question-copy" class="copy-button" type="button" aria-label="Copiar pergunta" title="Copiar pergunta" data-i18n-attr="aria-label,title">{{ icon('copy') }}</button><time id="question-time"></time></span></div></div>
+    <div id="home-speech" aria-live="polite" aria-atomic="true" hidden></div>
+  </div>
+  <div id="home-loading" class="site-loading" role="status"><div class="loading-core"><span class="loading-label">SATO AGENTS LAB</span><small class="loading-kanji" lang="ja" aria-hidden="true">佐藤の小さな研究室</small><progress id="home-progress" max="100" value="0" aria-label="Carregando"></progress><small id="home-loading-stage">Carregando robô…</small></div></div>
   <p id="home-fallback" class="glass" data-i18n hidden>O robô precisa de WebGL 2 para aparecer. Você pode continuar conversando abaixo.</p>
   <section id="home-history" aria-label="Histórico da conversa" data-i18n-attr="aria-label" hidden>
     <header class="history-header glass"><button id="history-close" class="icon-button" type="button" aria-label="Fechar histórico" data-i18n-attr="aria-label">{{ icon('arrow-left') }}</button><div><h2 id="history-title">Conversas</h2><span id="history-subtitle">Seu histórico com Sato Agent</span></div><button id="history-new" class="text-button" type="button" data-i18n>Nova conversa</button><button id="history-sessions" class="text-button" type="button" data-i18n hidden>Lista de sessões</button></header>
@@ -68,7 +70,6 @@
     <button id="history-bottom" class="icon-button glass" type="button" aria-label="Ir para a mensagem mais recente" data-i18n-attr="aria-label" hidden>{{ icon('chevron-down') }}</button>
   </section>
   <section id="home-chat" aria-label="Chat com Sato Agent" data-i18n-attr="aria-label" hidden>
-    <div id="last-question" class="glass" hidden><span data-i18n>Você</span><span id="last-question-text"></span><div class="bubble-actions"><button id="question-more" class="text-button" type="button" hidden><span data-i18n>Ver mais</span></button><span class="bubble-meta"><button id="question-copy" class="copy-button" type="button" aria-label="Copiar pergunta" title="Copiar pergunta" data-i18n-attr="aria-label,title">{{ icon('copy') }}</button><time id="question-time"></time></span></div></div>
     <div id="home-suggestions" role="group" aria-label="Sugestões para começar" data-i18n-attr="aria-label" hidden>
       <button class="suggestion-chip glass" type="button" data-suggestion="about" data-i18n>Quem é Sato?</button>
       <button class="suggestion-chip glass" type="button" data-suggestion="work" data-i18n>No que ele tem trabalhado?</button>

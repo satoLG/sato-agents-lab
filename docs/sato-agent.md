@@ -34,6 +34,9 @@ some quando a resposta ou o erro chega. Movimento reduzido desativa a animação
 
 ## Chat, histórico e balões
 
+Ao carregar, o robô encapuzado é desenhado em traço e se completa com o progresso;
+com movimento reduzido o desenho aparece pronto.
+
 O campo fica compacto no rodapé e expande ao digitar. A pergunta aparece no
 balão e o input é limpo imediatamente, mesmo com a confirmação do servidor
 demorada. Em uma falha, o texto volta ao campo; um ID de mensagem permite
@@ -76,11 +79,11 @@ Lucide, servidos localmente; licença e revisão em `static/icons/README.md`.
 O layout acompanha o viewport disponível quando o teclado móvel abre e respeita
 a preferência por movimento reduzido. Sem WebGL, chat e navegação continuam.
 
-Os últimos balões recolhem após cinco segundos de leitura para um ícone de chat
-acima do robô. Clicar revela ambos novamente e reinicia o ciclo. Durante a
-resposta pendente, digitação ou interação nos balões, a leitura permanece
-visível. As transições respeitam movimento reduzido. O título fica no histórico,
-sem uma segunda cópia solta acima da pergunta.
+A conversa fica numa coluna no alto da tela ([ADR 0048](adr/0048-home-escrita-no-ceu.md)):
+a resposta é escrita direto sobre a cena e só a pergunta fica num balão. Nada se
+recolhe por tempo. Tocar no fundo dobra a conversa num ícone de chat acima do
+robô; tocar nele revela tudo de novo. As transições respeitam movimento reduzido.
+O título fica no histórico, sem uma segunda cópia solta acima da pergunta.
 
 ## Fundos e cenários
 

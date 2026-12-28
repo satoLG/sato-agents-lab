@@ -39,7 +39,7 @@ test('robot presents Léo with his head inside the balloon, then itself',async({
 test('root starts empty with one robot, real chat protocol and a glass history',async({page},testInfo)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);
  await ready(page);await expect(page.locator('#home-scene canvas')).toHaveCount(1);await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent');await expect(page.locator('#home-speech')).toContainText('Léo Sato');await expect(page.locator('#last-question')).toBeHidden();await expect(page.locator('#home-progress')).toHaveAttribute('value','100');
- expect(await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(17, 27, 33)');
+ expect(await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(21, 32, 66)');
 
  await page.locator('#home-input').fill('O que a VM sabe sobre MCP?');await page.locator('#home-send').click();
  await expect(page.locator('#last-question')).toContainText('O que a VM sabe sobre MCP?');await expect(page.locator('#home-speech .thinking-dots circle')).toHaveCount(3);
@@ -247,7 +247,7 @@ test('themes are legible across skyboxes, scene is not selectable and sound SVG 
    await page.locator(`[name="home-theme"][value="${theme}"]`).check();
    const ratios=await page.evaluate(()=>{
     const rgb=value=>value.match(/[\d.]+/g).map(Number),luminance=values=>values.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
-    return ['.speech-card','.history-question','.history-answer','#last-question'].map(selector=>{
+    return ['.history-question','#last-question'].map(selector=>{
      const el=document.querySelector(selector),text=el.querySelector('p,.speech-text,#last-question-text'),style=getComputedStyle(el),bg=rgb(style.backgroundColor),ink=luminance(rgb(getComputedStyle(text).color));
      return [0,255].map(scene=>{const back=luminance(bg.map((v,i)=>i<3?v*(bg[3]??1)+scene*(1-(bg[3]??1)):v));return (Math.max(ink,back)+.05)/(Math.min(ink,back)+.05);});
     }).flat();
@@ -267,27 +267,27 @@ test('themes are legible across skyboxes, scene is not selectable and sound SVG 
  await page.reload();await expect(page.locator('#home')).toHaveAttribute('data-theme','red');
 });
 
-test('the top-right toggle flips light and dark, keeps chat bubbles dark and returns to the system',async({page})=>{
+test('the top-right toggle flips light and dark, keeps the cream paper and returns to the system',async({page})=>{
  await page.emulateMedia({colorScheme:'dark'});await page.setViewportSize({width:393,height:852});await chatRoutes(page);await ready(page);
  const look=()=>page.evaluate(()=>({meta:document.querySelector('meta[name="color-scheme"]').content,icon:document.querySelector('#home-scheme').dataset.scheme,page:getComputedStyle(document.querySelector('#home')).backgroundColor,composer:getComputedStyle(document.querySelector('.home-composer')).color,bubble:getComputedStyle(document.querySelector('#last-question')).color}));
- expect(await look()).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(17, 27, 33)'});
+ expect(await look()).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(21, 32, 66)'});
  const toggle=page.locator('#home-scheme');const box=await toggle.boundingBox();expect(box.x+box.width).toBeGreaterThan(393-40);expect(box.y).toBeLessThan(80);
  await toggle.click();
- await expect.poll(look).toMatchObject({meta:'light',icon:'light',page:'rgb(233, 227, 216)',composer:'rgb(244, 249, 252)',bubble:'rgb(244, 249, 252)'});
+ await expect.poll(look).toMatchObject({meta:'light',icon:'light',page:'rgb(71, 147, 196)',composer:'rgb(47, 48, 44)',bubble:'rgb(47, 48, 44)'});
  await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
  expect(await look()).toMatchObject({meta:'light',icon:'light'});
  await toggle.click();
- await expect.poll(look).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(17, 27, 33)'});
+ await expect.poll(look).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(21, 32, 66)'});
  expect(await page.evaluate(()=>localStorage.getItem('sato-color-scheme'))).toBeNull();
  await expect(page.locator('[name="home-appearance"]')).toHaveCount(0);
  const thumb=await page.evaluate(()=>getComputedStyle(document.querySelector('#home-settings'),'::-webkit-scrollbar-thumb').backgroundColor);expect(thumb).toBe('rgba(0, 0, 0, 0)');
 });
 
-test('loading keeps its text still while the robot ball assembles',async({page})=>{
+test('loading draws the robot in line while its title stays still',async({page})=>{
  await page.setViewportSize({width:393,height:852});await chatRoutes(page);await ready(page);
- // The ball's place is reserved: taking the canvas out does not move the text.
- const shift=await page.evaluate(()=>{const loading=document.getElementById('home-loading');loading.hidden=false;const label=loading.querySelector('.loading-label'),bot=loading.querySelector('canvas.loading-bot'),before=label.getBoundingClientRect().top,box=bot.getBoundingClientRect();bot.remove();const after=label.getBoundingClientRect().top;return {shift:after-before,width:box.width,gap:before-box.bottom};});
- expect(shift.shift).toBe(0);expect(shift.width).toBe(156);expect(shift.gap).toBeGreaterThanOrEqual(0);
+ // The drawing's place is fixed by its viewBox: completing the strokes does not move the title.
+ const result=await page.evaluate(()=>{const loading=document.getElementById('home-loading');loading.hidden=false;const label=loading.querySelector('.loading-label'),art=loading.querySelector('svg.opening-art'),before=label.getBoundingClientRect().top,box=art.getBoundingClientRect();art.querySelectorAll('.opening-ink path').forEach(path=>path.remove());return {progress:art.dataset.progress,shift:label.getBoundingClientRect().top-before,gap:before-box.bottom,width:box.width};});
+ expect(result.progress).toBe('100');expect(result.shift).toBe(0);expect(result.gap).toBeGreaterThanOrEqual(0);expect(result.width).toBeGreaterThan(200);
 });
 
 test('history collapses long messages by default and keeps completed footers during thinking',async({page},testInfo)=>{
@@ -586,13 +586,15 @@ test('latest messages fold above the robot, reopen and fold again without losing
   const chat=await chatRoutes(page);chat.jobs.push({id:'peek',question:'Última pergunta',answer:'Última resposta salva.',status:'done',created_at:Date.now()/1000});
   await ready(page);await resumeSeeded(page);await page.mouse.move(0,0);
   await expect(page.locator('#home-speech')).toContainText('Última resposta salva.');await expect(page.locator('#conversation-title')).toHaveCount(0);
-  await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','true',{timeout:8000});await expect(page.locator('#chat-peek')).toHaveCSS('opacity','1');
+  // Nothing folds by time; a tap on the empty scene does.
+  await page.waitForTimeout(6000);await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','false');
+  await page.mouse.click(40,560);await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','true');await expect(page.locator('#chat-peek')).toHaveCSS('opacity','1');
   const head=await page.locator('#robot-touch').boundingBox(),peek=await page.locator('#chat-peek').boundingBox();expect(peek.y+peek.height/2).toBeLessThan(head.y);await expect(page.locator('#home-speech')).toHaveCSS('opacity','0');
 
   // This control follows the floating head. Click its visible center instead
   // of waiting for an intentionally moving target to become stationary.
   const peekNow=await page.locator('#chat-peek').boundingBox();await page.mouse.click(peekNow.x+peekNow.width/2,peekNow.y+peekNow.height/2);await page.mouse.move(0,0);await expect(page.locator('#home-speech')).toHaveCSS('opacity','1');await expect(page.locator('#last-question')).toContainText('Última pergunta');
-  await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','true',{timeout:8000});
+  await page.mouse.click(40,560);await expect(page.locator('#home')).toHaveAttribute('data-preview-collapsed','true');
   await page.locator('#home-history-toggle').click();await chooseSession(page);await expect(page.locator('#home-messages')).toContainText('Última resposta salva.');await page.locator('#history-sessions').click();await page.locator('#history-new').click();await expect(page.locator('#chat-peek')).toBeHidden();
  }finally{await context.close();}
 });
@@ -669,7 +671,7 @@ test('a second real tap while the theme wave grows sends it back, and the robot 
   await expect(page.locator('#scheme-wave')).toHaveCount(1);await expect(page.locator('#home-art')).toHaveCSS('display','none');
   await page.mouse.click(x,y);
   await expect(page.locator('#scheme-wave')).toHaveCount(0,{timeout:6000});await expect(page.locator('#home-art')).toHaveCSS('display','block');
-  await expect(page.locator('#home')).toHaveCSS('background-color','rgb(17, 27, 33)');
+  await expect(page.locator('#home')).toHaveCSS('background-color','rgb(21, 32, 66)');
   expect(await page.evaluate(()=>localStorage.getItem('sato-color-scheme'))).toBe(null);
  }finally{await context.close();}
 });

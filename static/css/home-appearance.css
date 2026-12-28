@@ -170,7 +170,6 @@ html,body,#home{background:#111b21}
 #home[data-juice-intro=pending] .home-header .brand,#home[data-juice-intro=pending] .home-header .site-nav a{opacity:0}
 /* Home loading: the Vendedor robot assembles square by square in the site's type. */
 #home-loading .loading-core{width:min(320px,calc(100% - 64px));gap:14px;justify-items:center;font-family:Nunito,sans-serif}
-#home-loading .loading-bot{display:block;margin-bottom:6px;filter:drop-shadow(0 0 22px color-mix(in srgb,var(--accent) 22%,transparent))}
 #home-loading .loading-label{font:800 17px/1.2 Nunito,sans-serif;letter-spacing:.2px;text-transform:none;color:var(--ink);animation:home-loading-breathe 1.8s ease-in-out infinite}
 #home-loading small{font:600 13px/1.4 Nunito,sans-serif;color:var(--muted)}
 #home-loading progress{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden}
