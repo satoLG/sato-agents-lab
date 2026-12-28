@@ -14,7 +14,7 @@ O site é publicado em [satoagents.dev.br](https://satoagents.dev.br) por um Clo
 
 - **Chat:** aberto a visitantes; o login do dono usa senha (veja [Senha do chat](#senha-do-chat)). Cada pergunta entra numa fila durável e é respondida por um processo Hermes isolado e já aquecido, que **não executa ferramentas**. O servidor monta o contexto de cada pergunta com a base de carreira e trechos do RAG de repositórios públicos, já sem credenciais.
 - **Conversas:** várias sessões salvas, cada uma com histórico e contexto próprios. As respostas chegam por SSE com efeito de digitação. As prévias na cena são curtas e o **Ver mais** abre a mensagem completa.
-- **Cena 3D (Three.js):** o robô chega em peças por um tubo e se ergue debaixo de um manto de tecido simulado ([`docs/robo-manto.md`](docs/robo-manto.md)), reage a toques e tem som opcional. Há fundos Padrão, Laboratório e Floresta, e a troca entre Laboratório e Floresta é feita por um portal. O **Play** assume o controle do robô (WASD ou analógico no celular).
+- **Cena 3D (Three.js):** a home abre numa campina pintada; o robô cai do céu em peças e se ergue debaixo de um manto de tecido simulado ([`docs/robo-manto.md`](docs/robo-manto.md)), reage a toques e tem som opcional. Há fundos Padrão, Laboratório e Floresta, e a troca entre Laboratório e Floresta é feita por um portal. O **Play** assume o controle do robô (WASD ou analógico no celular).
 - **Imitações (Sato Mimic):** o modelo descreve uma coreografia usando um catálogo limitado de tools do próprio robô (visor, braços, corpo). Detalhes em [`docs/mimic-tools.md`](docs/mimic-tools.md).
 - Respeita `prefers-reduced-motion`. Sem WebGL, o chat continua funcionando.
 

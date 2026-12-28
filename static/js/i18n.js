@@ -96,14 +96,14 @@ const EN={
  'Entre para acessar suas conversas.':'Sign in to see your conversations.',
  '{n} mensagem':'{n} message','{n} mensagens':'{n} messages','Respondendo…':'Answering…',
  // settings
- 'Cenário':'Scene','Padrão':'Default','Casa':'House','Laboratório':'Lab','Floresta':'Forest',
+ 'Cenário':'Scene','Desenhos':'Doodles','Padrão':'Default','Casa':'House','Laboratório':'Lab','Floresta':'Forest',
  'Cor do chat':'Chat color','Azul':'Blue','Verde':'Green','Vermelho':'Red','Âmbar':'Amber',
  'Som':'Sound','Geral':'Master','Efeitos':'Effects','Ambiente':'Ambience','Silenciar som':'Mute sound','Ativar som':'Turn on sound',
  'Silenciar efeitos':'Mute effects','Ativar efeitos':'Turn on effects','Silenciar ambiente':'Mute ambience','Ativar ambiente':'Turn on ambience',
  'Idioma':'Language','Alternar tema':'Toggle theme',
  'Carregando cenário…':'Loading scene…','O cenário precisa de WebGL 2.':'The scene needs WebGL 2.',
  // loading
- 'Carregando robô…':'Loading robot…','Montando o robô…':'Assembling the robot…','Acendendo as luzes…':'Turning on the lights…',
+ 'Carregando robô…':'Loading robot…','Montando o robô…':'Assembling the robot…','Acendendo as luzes…':'Turning on the lights…','Pintando a campina…':'Painting the meadow…',
  'Preparando cenário…':'Preparing the scene…','Pronto!':'Ready!','Carregando…':'Loading…',
  // status
  'Chat conectado.':'Chat connected.','Carregando conversa…':'Loading conversation…','Enviando sua mensagem…':'Sending your message…',

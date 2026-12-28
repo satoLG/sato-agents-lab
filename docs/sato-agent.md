@@ -4,9 +4,9 @@ Especificação da página `/` e do worker do chat. Visão geral no [README](../
 
 ## Cena e robô
 
-`/` apresenta um robô do laboratório próximo ao campo de mensagem. Após o
-carregamento, o tubo da recepção desce e cospe as peças do robô (a bola e os
-dois braços), depois o manto marrom, que cai por cima; o robô se ergue por baixo
+`/` abre na campina da casa à beira-mar, com o robô embaixo e o céu livre para a conversa
+([ADR 0048](adr/0048-abertura-na-campina-e-chegada-do-ceu.md)). Após o carregamento, as peças do
+robô (a bola, os braços e os pés) caem do céu, depois o manto marrom, que cai por cima; o robô se ergue por baixo
 do pano já vestido, e os olhos acendem (as cinco cenas e o tecido estão em
 [`robo-manto.md`](robo-manto.md)). Sem conversa ativa, ele se apresenta em dois tempos: primeiro
 diz de quem é o site, "Leonardo Sato", e a foto recortada da cabeça do Léo, do
@@ -79,7 +79,7 @@ Lucide, servidos localmente; licença e revisão em `static/icons/README.md`.
 O layout acompanha o viewport disponível quando o teclado móvel abre e respeita
 a preferência por movimento reduzido. Sem WebGL, chat e navegação continuam.
 
-A conversa fica numa coluna no alto da tela ([ADR 0048](adr/0048-home-escrita-no-ceu.md)):
+A conversa fica numa coluna no alto da tela ([ADR 0049](adr/0049-home-escrita-no-ceu.md)):
 a resposta é escrita direto sobre a cena e só a pergunta fica num balão. Nada se
 recolhe por tempo. Tocar no fundo dobra a conversa num ícone de chat acima do
 robô; tocar nele revela tudo de novo. As transições respeitam movimento reduzido.
@@ -87,14 +87,14 @@ O título fica no histórico, sem uma segunda cópia solta acima da pergunta.
 
 ## Fundos e cenários
 
-As configurações oferecem Padrão, laboratório e floresta, além de quatro cores
+A home abre na campina da casa à beira-mar. As configurações oferecem Desenhos, casa, laboratório e floresta, além de quatro cores
 de chat: azul, verde, violeta e âmbar. As escolhas ficam salvas neste navegador.
-O fundo Padrão é cinza escuro, com os 32 desenhos genéricos disponíveis da coleção
+O fundo Desenhos é o céu (azul de dia, anil de noite), com os 32 desenhos genéricos disponíveis da coleção
 Popsy Hand Drawn do SVG Repo, sem marcas de sites ou plataformas. Os ícones pequenos
 preenchem uma malha compacta de espaçamento uniforme, com cerca de 1px de separação
 mínima, sem sobreposição inclusive nas emendas do padrão. O canvas transparente fica acima dos
 desenhos: nenhum deles cobre os modelos 3D. Laboratório e floresta não exibem
-esses desenhos. Fontes e licenças: `static/images/doodles/README.md`. No fundo Padrão, cada desenho reage ao cursor ou ao toque com uma mola: cresce,
+esses desenhos. Fontes e licenças: `static/images/doodles/README.md`. No fundo Desenhos, cada desenho reage ao cursor ou ao toque com uma mola: cresce,
 empurra os vizinhos e volta ao encaixe quando o contato termina. A interação ignora
 o chat, menus e o robô, e respeita movimento reduzido. O laboratório é uma sala
 fechada com portal de testes, gerador helicoidal, bancadas, racks e equipamentos
@@ -145,8 +145,8 @@ unidade dentro da abertura mecânica; o conjunto óptico fica fixo na carcaça.
 
 ## Câmera e desempenho
 
-A câmera inicial segue a posição no chão, sem acompanhar a queda do tubo.
-Fora da exploração, a câmera depende somente do viewport: perguntas, balões e histórico não alteram
+A câmera inicial segue a posição no chão, sem acompanhar a queda das peças.
+Fora da exploração, a câmera depende somente do viewport e do cenário (o `front` dele, se houver): perguntas, balões e histórico não alteram
 o zoom, a distância nem as proporções da cena;
 resizes reais são agrupados no frame que já desenha a cena.
 A cena limita a 30 fps e DPR 1,75, sem carregar o campus ou mapas HDR.

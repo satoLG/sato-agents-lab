@@ -1,4 +1,4 @@
-# 0048. A home é escrita no céu, com abertura em traço
+# 0049. A home é escrita no céu, com abertura em traço
 
 - Status: Aceito
 - Data: 2026-12-27

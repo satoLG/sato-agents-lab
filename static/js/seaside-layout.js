@@ -113,6 +113,12 @@ const covering=(x,z)=>COVE.rz-hypot((x-COVE.x)/(COVE.rx/COVE.rz),z-COVE.z);
 // climbs from left to right and hides the sea, a far wood stands low on the
 // left and the cloud (seaside-clouds.js) heaps up behind the top.
 export const MEADOW={x:21,z:34,shore:17.5,top:11.5,crest:{x:25.5,z:39,rise:3.7,wide:10},eye:{x:11.4,z:42.2,up:1.25},turn:47,pitch:13.5,fov:50};
+// Where the site opens: the robot stands a little way into the painting, its
+// back to the cloud, and the camera is where `eye` is. `yaw` is the way it
+// faces. The rest is where things are on the screen, whatever its shape:
+// the horizon and the feet, down from the top, and how much of its height the
+// robot takes, so that the sky above its head is free for the page's words.
+export const FRONT={x:MEADOW.eye.x+4.25*Math.sin(MEADOW.turn*Math.PI/180),z:MEADOW.eye.z-4.25*Math.cos(MEADOW.turn*Math.PI/180),yaw:-MEADOW.turn*Math.PI/180,fov:MEADOW.fov,horizon:.64,feet:.83,size:.265};
 const headland=(x,z)=>hypot(x-MEADOW.x,z-MEADOW.z);
 // How far inside its open grass a spot is.
 export const meadowDistance=(x,z)=>max(MEADOW.top+1.5-headland(x,z),6.5-hypot(x-MEADOW.eye.x-1.5,z-MEADOW.eye.z+1));

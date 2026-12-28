@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,MEADOW,PADS,ROAD,SEA,SEA_LEVEL_GLSL,SUN,TUNNEL,inTunnel,cameraBlock,cameraRoom,groundHeight,headroom,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from './seaside-layout.js';
+import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,FRONT,MEADOW,PADS,ROAD,SEA,SEA_LEVEL_GLSL,SUN,TUNNEL,inTunnel,cameraBlock,cameraRoom,groundHeight,headroom,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from './seaside-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {createPlanting,foliage} from './forest-planting.js';
@@ -137,7 +137,7 @@ export async function createHomeSeaside(root,art){
 
  const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);let close=false;
  const indoors=new T.Vector3(.2,2.3,.8);
- return {navigation:{...BOUNDS,obstacles:seasideObstacles(items),inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,headroom,shelter,dust:(x,z)=>DUST[underfoot(x,z)],
+ return {front:FRONT,navigation:{...BOUNDS,obstacles:seasideObstacles(items),inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,headroom,shelter,dust:(x,z)=>DUST[underfoot(x,z)],
   interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05}],game:'story',sky,
   // Night: a clear one, with the moon over the sea and the lamps lit. The two
   // lights are for the robot; the house has its own in the light maps.

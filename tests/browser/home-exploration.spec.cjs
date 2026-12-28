@@ -85,7 +85,7 @@ test('forest works all around, stops where the wood closes and returns to the ro
  // It stops where it is.
  await rest(page);pos=(await sample(page)).position;
  await page.getByRole('button',{name:'Parar exploração',exact:true}).click();await page.waitForTimeout(1700);const stopped=await sample(page);expect(stopped.position[0]).toBeCloseTo(pos[0],2);
- await scenario(page,'Padrão','black');await expect(page.locator('#home-explore')).toBeHidden();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);
+ await scenario(page,'Desenhos','black');await expect(page.locator('#home-explore')).toBeHidden();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);
 });
 
 test('forest front view keeps its framing; exploring starts farther and the wheel or a pinch zooms',async({page})=>{
@@ -171,7 +171,7 @@ test('mobile reveals one floating stick only during movement and supports simult
   const ground=(await sample(page)).position[1];await page.getByRole('button',{name:'Pular',exact:true}).tap();
   await expect.poll(async()=>(await sample(page)).position[1]-ground,{intervals:[60]}).toBeGreaterThan(.25);await expect.poll(async()=>(await sample(page)).position[1]-ground,{timeout:15000}).toBeLessThan(.1);
   await page.getByRole('button',{name:'Parar exploração',exact:true}).tap();await expect(page.locator('#home-moves')).toBeHidden();await page.waitForTimeout(1700);
-  await scenario(page,'Padrão','black');
+  await scenario(page,'Desenhos','black');
   const drawings=()=>page.evaluate(()=>window.__wallpaperQA.drawings());expect((await drawings()).filter(d=>d.moved).length).toBe(0);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(0,70,220)]});
   for(const x of [95,125,155]){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(0,x,220)]});await page.waitForTimeout(90);}

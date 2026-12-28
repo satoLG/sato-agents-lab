@@ -175,7 +175,7 @@ async function instrumentScene(page){
    const cloth=cloak?.stats();
    window.__companionFrames.push({stage:container.dataset.arrival,reaction:container.dataset.reaction,y:rig.root.position.y,cameraY:camera.position.y,body:rig.root.rotation.y,arm:rig.arms[0].travel,power:rig.face.power,cloak:!!cloak?.group.visible,clothLow:cloth?.low,clothHigh:cloth?.high,clothBad:cloth?.bad,looseArms:looseArms.filter(m=>m.visible).length,looseFeet:looseFeet.filter(m=>m.visible).length,feet:rig.feet.filter(foot=>foot.mesh.visible).length});
   }`;
-  await route.fulfill({response,body:frameLimitedSource(source.replace('return {arrive,react,setScenario,','window.__companionQA={world,rig,chute,renderer,camera,get transition(){return transition;},get time(){return time;}};return {arrive,react,setScenario,').replace(/draw\(\);report\(\);(\r?\n) \}/,`draw();report();${sample}\n }`))});
+  await route.fulfill({response,body:frameLimitedSource(source.replace('return {arrive,react,setScenario,','window.__companionQA={world,rig,renderer,camera,get transition(){return transition;},get time(){return time;}};return {arrive,react,setScenario,').replace(/draw\(\);report\(\);(\r?\n) \}/,`draw();report();${sample}\n }`))});
  });
 }
 
@@ -192,20 +192,21 @@ test('settings lazily reuse miniature lab and forest with smooth scenario change
  await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');
 });
 
-test('tube arrival drops the parts, the cloak covers them, the robot rises and dance makes complete turns @scene',{tag:'@smoke'},async({browser},testInfo)=>{
+test('its parts fall from the sky, the cloak covers them, the robot rises and dance makes complete turns @scene',{tag:'@smoke'},async({browser},testInfo)=>{
  const context=await browser.newContext({viewport:{width:393,height:852},isMobile:true,hasTouch:true,reducedMotion:'no-preference'}),page=await context.newPage();
  try{
   await chatRoutes(page);await instrumentScene(page);await page.addInitScript(()=>{window.__companionFrames=[];window.__fullArrival=true;});await page.goto('/');
-  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','tube',{timeout:10000});await expect(page.locator('#home-loading')).toBeHidden();await page.waitForTimeout(1100);
+  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','sky',{timeout:10000});await expect(page.locator('#home-loading')).toBeHidden();await page.waitForTimeout(1100);
   for(const name of ['drop','cloak','rise','reveal'])await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival',name,{timeout:10000});
   await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:10000});await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent',{timeout:10000});
-  const stages=await page.evaluate(()=>[...new Set(__companionFrames.map(f=>f.stage))]);expect(stages).toEqual(expect.arrayContaining(['tube','drop','cloak','rise','reveal','settled']));
-  const cameraRange=await page.evaluate(()=>{const frames=__companionFrames.filter(f=>['tube','drop','cloak','rise','reveal'].includes(f.stage));return Math.max(...frames.map(f=>f.cameraY))-Math.min(...frames.map(f=>f.cameraY));});expect(cameraRange).toBeLessThan(.001);
-  // The arms and the feet fall out loose, the LEDs stay dark until the reveal, and the
-  // cloth never goes through the floor or flies above where it starts, in
-  // the tube (let go high up it, out of sight: its hood tip about 8.3 m up).
+  const stages=await page.evaluate(()=>[...new Set(__companionFrames.map(f=>f.stage))]);expect(stages).toEqual(expect.arrayContaining(['sky','drop','cloak','rise','reveal','settled']));
+  // The camera stands still; only the thump of a heavy part shakes it.
+  const cameraRange=await page.evaluate(()=>{const frames=__companionFrames.filter(f=>['sky','drop','cloak','rise','reveal'].includes(f.stage));return Math.max(...frames.map(f=>f.cameraY))-Math.min(...frames.map(f=>f.cameraY));});expect(cameraRange).toBeLessThan(.14);
+  // The arms and the feet fall loose, the LEDs stay dark until the reveal, and the
+  // cloth never goes through the floor or flies above where it starts, up
+  // in the sky (out of sight: its hood tip about 10.5 units up).
   const entrance=await page.evaluate(()=>{const f=__companionFrames;return {loose:Math.max(...f.filter(v=>v.stage==='drop').map(v=>v.looseArms)),looseFeet:Math.max(...f.filter(v=>v.stage==='drop').map(v=>v.looseFeet)),feet:f.at(-1).feet,dark:Math.max(...f.filter(v=>['drop','cloak','rise'].includes(v.stage)).map(v=>v.power)),lit:Math.max(...f.filter(v=>v.stage==='settled').map(v=>v.power)),low:Math.min(...f.filter(v=>v.cloak).map(v=>v.clothLow)),high:Math.max(...f.filter(v=>v.cloak).map(v=>v.clothHigh)),bad:Math.max(...f.filter(v=>v.cloak).map(v=>v.clothBad)),worn:f.at(-1).cloak};});
-  expect(entrance.loose).toBe(2);expect(entrance.looseFeet).toBe(2);expect(entrance.feet).toBe(2);expect(entrance.dark).toBe(0);expect(entrance.lit).toBe(1);expect(entrance.worn).toBe(true);expect(entrance.bad).toBe(0);expect(entrance.low).toBeGreaterThanOrEqual(-.01);expect(entrance.high).toBeLessThan(8.6);
+  expect(entrance.loose).toBe(2);expect(entrance.looseFeet).toBe(2);expect(entrance.feet).toBe(2);expect(entrance.dark).toBe(0);expect(entrance.lit).toBe(1);expect(entrance.worn).toBe(true);expect(entrance.bad).toBe(0);expect(entrance.low).toBeGreaterThanOrEqual(-.01);expect(entrance.high).toBeLessThan(10.8);
   // The opening pops scale the chat bar; measure the settled layout after them.
   await page.waitForFunction(()=>!document.getElementById('home').dataset.juiceIntro&&!document.getElementById('home-chat').getAnimations().length,null,{timeout:5000});
   const gap=await page.evaluate(()=>{const robot=document.getElementById('robot-touch').getBoundingClientRect(),chat=document.getElementById('home-chat').getBoundingClientRect();return chat.top-robot.bottom;});expect(gap).toBeGreaterThanOrEqual(0);expect(gap).toBeLessThan(70);
@@ -616,7 +617,7 @@ test('default wallpaper sits behind the transparent canvas and is absent in lab 
  const layer=await page.evaluate(()=>{const {renderer,world,camera}=__companionQA;renderer.render(world,camera);const gl=renderer.getContext(),pixel=new Uint8Array(4);gl.readPixels(2,2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);return {art:Number(getComputedStyle(document.getElementById('home-art')).zIndex),scene:Number(getComputedStyle(document.getElementById('home-scene')).zIndex),alpha:pixel[3]};});expect(layer.scene).toBeGreaterThan(layer.art);expect(layer.alpha).toBe(0);
  for(const button of await page.locator('#home button,#home a').all()){if(await button.isVisible()){await button.evaluate(el=>el.focus());await expect(button).toHaveCSS('outline-style','none');}}
  await page.keyboard.press('Tab');expect(await page.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle)).toBe('none');
- await page.locator('#home-settings-toggle').click();await expect(page.locator('.scene-option')).toHaveText(['Padrão','Casa','Laboratório','Floresta']);
+ await page.locator('#home-settings-toggle').click();await expect(page.locator('.scene-option')).toHaveText(['Desenhos','Casa','Laboratório','Floresta']);
  // Four round icons in one row, like the colours, and the chosen one has no ring around it.
  const boxes=await page.locator('.scene-option').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));expect(new Set(boxes).size).toBe(1);
  await expect(page.locator('.scene-option:has(input:checked) .scene-preview')).toHaveCSS('outline-style','none');await expect(page.locator('.theme-option:has(input:checked) .theme-swatch')).toHaveCSS('outline-style','none');

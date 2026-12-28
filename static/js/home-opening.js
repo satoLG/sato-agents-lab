@@ -1,5 +1,5 @@
 // Abertura: o robô de capuz desenhado só em traço. O traço fraco já está lá e o
-// traço forte se completa conforme a página carrega (ADR 0048). Mesma interface
+// traço forte se completa conforme a página carrega (ADR 0049). Mesma interface
 // da tela anterior: set(0-100), done() e dispose().
 const PATHS=[
  'M68 236C58 196 58 150 72 120C90 80 140 50 200 34C225 27 246 23 256 25C276 31 284 52 291 78C300 105 316 138 323 166C328 190 327 220 316 240',

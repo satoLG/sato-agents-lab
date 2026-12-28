@@ -1,4 +1,4 @@
-/* A home escrita no céu (ADR 0048): a resposta do robô é texto direto sobre a
+/* A home escrita no céu (ADR 0049): a resposta do robô é texto direto sobre a
    cena, só a fala de quem pergunta fica num balão, e a abertura é o robô em
    traço. Carregada por último: sobrepõe o visual anterior só na home. */
 @font-face{font-family:'Shippori Mincho';src:url('../fonts/ShipporiMincho.ttf') format('truetype');font-weight:500;font-display:swap}
@@ -29,6 +29,9 @@
 #home *{font-family:var(--hand)}
 #home #home-loading .loading-core>*{font-family:var(--title)}
 
+/* The swatch of the drawn wallpaper is the sky it is drawn on. */
+#home .preview-black{background:#4793c4}
+
 /* Name on the sky instead of the badge. */
 #home .home-header .brand{display:block;width:auto;height:auto;padding:8px 0;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:#fff;font:500 19px/1.4 var(--title);letter-spacing:.14em;white-space:nowrap;text-shadow:0 1px 10px var(--sky-shade)}
 #home .home-header .scheme-toggle{color:#fff;filter:drop-shadow(0 1px 6px var(--sky-shade))}
@@ -43,6 +46,7 @@
 #home #home-speech .speech-text:has(.inline-media.big),#home #home-speech .speech-text:has(.thinking-indicator){max-height:none}
 #home #home-speech .bubble-actions{color:#fff;text-shadow:0 1px 8px var(--sky-shade);justify-content:flex-start;gap:12px}
 #home #home-speech .bubble-actions .text-button{color:#fff;text-decoration:underline;text-underline-offset:4px}
+#home #home-speech .bubble-actions :is(svg,time){filter:drop-shadow(0 1px 2px rgb(6 28 46/.9))}
 #home #home-speech a{color:#fff;text-decoration:underline}
 /* Before the first question the greeting is the title of the page. */
 #home-talk:has(#last-question[hidden]) #home-speech .speech-text{text-align:center;font:500 25px/1.6 var(--title);max-height:8em}

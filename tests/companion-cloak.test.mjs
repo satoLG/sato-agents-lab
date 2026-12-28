@@ -8,7 +8,6 @@ globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({fillR
 globalThis.self??=globalThis;
 const {createCompanionBot,poseCompanion}=await import('../static/js/companion-bot.js');
 const {createSceneArt}=await import('../static/js/scene-art.js');
-const {createDeliveryChute}=await import('../static/js/lab-chute.js');
 const {createCloak}=await import('../static/js/companion-cloak.js');
 const {createSpawn,SPAWN_SECONDS,SPAWN_STAGES,bounceTrack}=await import('../static/js/companion-spawn.js');
 const {GLTFLoader,MeshoptDecoder}=await import('../static/vendor/gltf-loader.module.js');
@@ -21,20 +20,20 @@ async function cloakModel(){
 }
 async function stage(){
  const world=new T.Scene(),art=createSceneArt(),rig=createCompanionBot(art,{});rig.root.rotation.y=.12;world.add(rig.root);
- const chute=createDeliveryChute(world,art,{height:8,radius:.8}),cloak=createCloak(rig,await cloakModel());
+ const cloak=createCloak(rig,await cloakModel());
  const looseArms=rig.arms.map(arm=>{const mesh=new T.Mesh(arm.mesh.geometry,arm.mesh.material);world.add(mesh);return mesh;});
- return {world,rig,chute,cloak,looseArms};
+ return {world,rig,cloak,looseArms};
 }
 // Runs the entrance at 60 fps the way home-scene does, calling probe(age).
-function play({rig,chute,cloak,looseArms},until,probe,cues=[]){
- const spawn=createSpawn({rig,chute,cloak,looseArms,home:new T.Vector3(),onCue:kind=>cues.push(kind)});
+function play({rig,cloak,looseArms},until,probe,cues=[],{home=new T.Vector3(),yaw=0,floor=()=>home.y,onImpact}={}){
+ const spawn=createSpawn({rig,cloak,looseArms,home,yaw,floor,onImpact,onCue:kind=>cues.push(kind)});
  const dt=1/60;let finished=false;
  for(let age=0;age<=until;age+=dt){
-  poseCompanion(rig,age,dt,{});rig.root.rotation.set(0,.12,0);
+  poseCompanion(rig,age,dt,{});rig.root.rotation.set(0,yaw+.12,0);
   let name='settled';
-  if(age<SPAWN_SECONDS)name=spawn.update(age);else{if(!finished){spawn.finish();finished=true;}rig.root.position.set(0,Math.sin(age*1.65)*.045,0);}
+  if(age<SPAWN_SECONDS)name=spawn.update(age);else{if(!finished){spawn.finish();finished=true;}rig.root.position.copy(home).y+=Math.sin(age*1.65)*.045;}
   rig.root.updateMatrixWorld(true);
-  if(cloak.group.visible&&rig.root.visible)cloak.update(dt,{floor:0,arms:looseArms.filter(mesh=>mesh.visible)});
+  if(cloak.group.visible&&rig.root.visible)cloak.update(dt,{floor:floor(rig.root.position.x,rig.root.position.z),arms:looseArms.filter(mesh=>mesh.visible)});
   probe?.(age,name);
  }
  return cues;
@@ -52,25 +51,25 @@ test('the entrance plays the five scenes in order, with every sound of the scrip
  const scene=await stage(),seen=[];
  const cues=play(scene,SPAWN_SECONDS+.5,(age,name)=>{if(seen.at(-1)!==name)seen.push(name);});
  assert.deepEqual(seen,SPAWN_STAGES.map(([name])=>name));
- for(const kind of ['tubeWhoosh','tubeClank','spit','poc','toc','cloakFwoosh','cloakPlop','tubeZip','rustle','hum','zap','chord'])assert.ok(cues.includes(kind),kind);
- assert.ok(cues.indexOf('tubeClank')<cues.indexOf('spit')&&cues.indexOf('cloakPlop')<cues.indexOf('zap'));
+ for(const kind of ['skyFall','thump','poc','toc','cloakFwoosh','cloakPlop','rustle','hum','zap','chord'])assert.ok(cues.includes(kind),kind);
+ assert.ok(cues.indexOf('skyFall')<cues.indexOf('thump')&&cues.indexOf('cloakPlop')<cues.indexOf('zap'));
 });
 
 test('the ball lands facing the camera with the LEDs dark, which come on only at the reveal',async()=>{
  const scene=await stage(),{rig}=scene;let landed=null,darkUntil=0,litAt=Infinity;
  play(scene,SPAWN_SECONDS+.2,(age,name)=>{
-  if(age>3.5&&age<3.55)landed={centre:ballCentre(rig),yaw:rig.spine.rotation.y,roll:rig.spine.rotation.z};
+  if(age>3.7&&age<3.75)landed={centre:ballCentre(rig),yaw:rig.spine.rotation.y,roll:rig.spine.rotation.z};
   if(rig.face.power<.01)darkUntil=age;else litAt=Math.min(litAt,age);
  });
  assert.ok(Math.abs(landed.centre.y-.54)<.01,'resting on the floor');assert.ok(Math.abs(landed.yaw)<.05,'visor to the camera');
- assert.ok(darkUntil>8.25&&litAt>8.3&&litAt<8.45,`eyes on at ${litAt}`);
+ assert.ok(darkUntil>7.65&&litAt>7.7&&litAt<7.85,`eyes on at ${litAt}`);
 });
 
 test('the falling cloak covers the ball and the arms, then the hood ends on the head',async()=>{
  const scene=await stage(),{rig,cloak,looseArms}=scene;let covered=null,lowest=Infinity;
  play(scene,SPAWN_SECONDS+2,(age)=>{
   if(cloak.group.visible)lowest=Math.min(lowest,cloak.stats().low);
-  if(age>5.75&&age<5.77){
+  if(age>5.15&&age<5.17){
    // Over the ball and each arm there is cloth.
    const p=cloak.positions,over=point=>{for(let i=0;i<p.length;i+=3)if(Math.hypot(p[i]-point.x,p[i+2]-point.z)<.12&&p[i+1]>point.y)return true;return false;};
    covered={ball:over(ballCentre(rig).add(new T.Vector3(0,.54,0))),arms:looseArms.map(arm=>over(arm.getWorldPosition(new T.Vector3())))};
@@ -81,6 +80,23 @@ test('the falling cloak covers the ball and the arms, then the hood ends on the 
  const {bad,high}=cloak.stats();assert.equal(bad,0);
  const top=ballCentre(rig).y+.54;assert.ok(high>top&&high<top+.5,`hood above the ball (${high.toFixed(2)})`);
  assert.equal(cloak.attach,1);
+});
+
+test('its parts fall from the sky onto the ground of wherever it lands, facing the camera there',async()=>{
+ const scene=await stage(),{rig,cloak,looseArms}=scene,home=new T.Vector3(29,-1.4,78),yaw=-.82,floor=(x,z)=>-1.4+.1*(x-29),hits=[];let start=null,rest=null;
+ play(scene,SPAWN_SECONDS+2,age=>{
+  if(age>.13&&!start)start=ballCentre(rig);
+  if(age>3.7&&age<3.72)rest={ball:ballCentre(rig),arms:looseArms.map(arm=>arm.position.clone())};
+ },[],{home,yaw,floor,onImpact:hit=>hits.push(hit)});
+ assert.ok(start.y>home.y+12,'from high up');
+ // Seen from the camera: right is (cos,-sin) of the yaw, towards it (sin,cos).
+ const side=v=>(v.x-home.x)*Math.cos(yaw)-(v.z-home.z)*Math.sin(yaw),near=v=>(v.x-home.x)*Math.sin(yaw)+(v.z-home.z)*Math.cos(yaw);
+ assert.ok(near(start)<-10,'out of the sky behind');assert.ok(Math.abs(side(rest.ball))<.1&&Math.abs(near(rest.ball))<.1);
+ assert.ok(side(rest.arms[0])<-.4&&side(rest.arms[1])>.4,'an arm on each side of it');
+ for(const arm of rest.arms)assert.ok(Math.abs(arm.y-floor(arm.x,arm.z)-.07)<.02,'lying on the slope');
+ assert.ok(hits.length>=6);for(const hit of hits){assert.ok(Math.abs(hit.y-floor(hit.x,hit.z))<1e-6);assert.ok(Math.hypot(hit.x-home.x,hit.z-home.z)<2);}
+ const {bad,low,high}=cloak.stats();assert.equal(bad,0);assert.ok(low>home.y-.1&&high<home.y+2.4);
+ const p=cloak.positions;let far=0;for(let i=0;i<p.length;i+=3)far=Math.max(far,Math.hypot(p[i]-home.x,p[i+2]-home.z));assert.ok(far<1.2,'worn where it stands');
 });
 
 test('the worn cloak swings behind a moving robot and catches up after a jump',async()=>{
