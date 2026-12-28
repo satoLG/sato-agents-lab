@@ -67,7 +67,7 @@ som depois do primeiro toque na página, então quem chega pela primeira vez vê
 
 ## No visual de anime retrô
 
-Com "Anime retrô" ligado nas configurações, `static/js/anime-look.js` troca os materiais do robô e do manto por tons
+É o único visual do site ([ADR 0047](adr/0047-anime-retro-e-o-unico-visual.md)): `static/js/anime-look.js` troca os materiais do robô e do manto por tons
 chapados, desenha o contorno e segura cada desenho por 1/12 s. A simulação do pano não muda: ela segue a cada quadro,
 e só o que se mostra é segurado ([ADR 0042](adr/0042-visual-de-anime-retro-por-cima-da-cena.md)).
 

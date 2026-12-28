@@ -100,7 +100,6 @@ const EN={
  'Cor do chat':'Chat color','Azul':'Blue','Verde':'Green','Vermelho':'Red','Âmbar':'Amber',
  'Som':'Sound','Geral':'Master','Efeitos':'Effects','Ambiente':'Ambience','Silenciar som':'Mute sound','Ativar som':'Turn on sound',
  'Silenciar efeitos':'Mute effects','Ativar efeitos':'Turn on effects','Silenciar ambiente':'Mute ambience','Ativar ambiente':'Turn on ambience',
- 'Visual':'Look','Anime retrô':'Retro anime','O visual anime não funcionou neste aparelho.':'The anime look did not work on this device.',
  'Idioma':'Language','Alternar tema':'Toggle theme',
  'Carregando cenário…':'Loading scene…','O cenário precisa de WebGL 2.':'The scene needs WebGL 2.',
  // loading
