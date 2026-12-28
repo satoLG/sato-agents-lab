@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
 import * as T from '../static/vendor/three.module.min.js';
-import {BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
+import {BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,MEADOW,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,meadowDistance,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
 import {TERRAIN} from '../static/js/home-seaside.js';
 import {terrainSteps} from '../static/js/scenic-terrain.js';
 import {whole} from '../static/js/in-slices.js';
 import {SWELL,seaGeometry} from '../static/js/seaside-water.js';
 import {FAR,NEAR,createWaterline,outline} from '../static/js/waterline.js';
-import {CROWNS,crownSpots,createRange} from '../static/js/coast-range.js';
+import {CROWNS,ISLET,crownSpots,createRange,isletHeight} from '../static/js/coast-range.js';
 import {HAZE} from '../static/js/seaside-sky.js';
 import {SURFACES} from '../static/js/seaside-house.js';
 import {bedsAt,indoors,seasideFile,underfoot} from '../static/js/seaside-sound.js';
@@ -118,6 +118,19 @@ test('the camera stays in the room, passes the doors and does not enter the hous
  const world=navigationInWorld({...area,room:cameraRoom,block:cameraBlock});assert.equal(world.block(eye(-4,16,1.2),eye(-4,0,2.8)),wall);assert.equal(world.room(0,0).slopes[0][1],inside.slopes[0][1]*2);
 });
 
+test('the painted meadow can be walked, and from its foot it is the painting',()=>{
+ const {eye,crest,turn}=MEADOW,rad=Math.PI/180,from=groundHeight(eye.x,eye.z)+eye.up,walk=(a,b)=>{for(let i=0;i<=60;i++){const x=a.x+(b.x-a.x)*i/60,z=a.z+(b.z-a.z)*i/60;assert.ok(walkable(x,z),`stopped at ${x},${z}`);}};
+ walk({x:5,z:42},eye);walk(eye,crest);
+ // The highest thing along a look, in degrees over the horizon.
+ const rise=(yaw,near,far,height)=>{let top=-90;for(let d=near;d<far;d+=.25){const x=eye.x+Math.sin(yaw*rad)*d,z=eye.z-Math.cos(yaw*rad)*d;top=Math.max(top,Math.atan2(height(x,z)-from,d)/rad);}return top;};
+ const left=rise(turn-38,1,30,groundHeight),middle=rise(turn,1,30,groundHeight),right=rise(turn+22,1,30,groundHeight);
+ assert.ok(left>-1&&middle>left+3&&right>middle,`the slope climbs to the right: ${left} ${middle} ${right}`);
+ assert.ok(rise(turn-30,120,240,isletHeight)>rise(turn-30,1,30,groundHeight)-1,'the far wood is hidden');
+ // Nothing tall grows there but the bushes behind the crest.
+ for(const p of plantSeaside())if(!p.kind.startsWith('rock')&&p.x<crest.x+5)assert.ok(meadowDistance(p.x,p.z)<0,`${p.kind} in the open meadow at ${p.x},${p.z}`);
+ assert.ok(coastDistance(ISLET.x,ISLET.z)<0,'the islet stands in the bay');
+});
+
 test('the story game finds its computer where it was',()=>{
  assert.deepEqual({...CRT},{x:3.2,y:1.44,z:-2.716,width:.66,height:.495});assert.deepEqual({...PADS},{y:1.08,z:-2.42,red:3.01,blue:3.39,radius:.12});
  const source=text('../static/js/home-seaside.js'),game=text('../static/js/game-story.js');
@@ -128,7 +141,7 @@ test('the story game finds its computer where it was',()=>{
 test('the built files are there, within their budget, and the page reads them as Blender wrote them',()=>{
  const size=path=>statSync(new URL(path,import.meta.url)).size/1e6;
  assert.ok(size('../static/models/seaside/seaside.glb')<3.2);
- const pictures=['surfaces','art','clouds','light','light-in-day','light-in-night','light-out-day','light-out-night'];
+ const pictures=['surfaces','art','clouds','clouds-relief','brush','light','light-in-day','light-in-night','light-out-day','light-out-night'];
  assert.ok(pictures.reduce((n,name)=>n+size(`../static/textures/seaside/${name}.webp`),0)<4);
  const glb=readFileSync(new URL('../static/models/seaside/seaside.glb',import.meta.url)),head=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
  const names=head.nodes.map(n=>n.name).filter(n=>n?.includes('|')).sort();assert.deepEqual(names,['in|art','in|painted','out|art','out|painted','ship|painted']);

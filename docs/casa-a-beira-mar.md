@@ -21,10 +21,13 @@ As medidas são as do próprio cenário, antes de dobrar (`SCENE_SCALE`, ADR 003
 | `static/js/coast-paint.js` | Os tons de mato, areia e rocha e o ar da distância, os mesmos para o terreno, as plantas e a costa |
 | `static/js/seaside-water.js` | O mar: ondas, espuma na areia, transparência no raso |
 | `static/js/waterline.js` | O contorno de cada pedra na superfície, para a espuma do mar e do córrego |
-| `static/js/seaside-sky.js` | Céu, nuvens, estrelas e lua |
+| `static/js/seaside-sky.js` | Céu com as pinceladas da pintura, estrelas e lua |
+| `static/js/seaside-clouds.js` | As nuvens: relevos de verdade em volta da baía, com a pincelada da pintura |
+| `static/js/seaside-daisies.js` | As margaridas da campina |
 | `static/js/seaside-sound.js` | O que se ouve em cada lugar; o motor é `scenic-sound.js`, o mesmo da floresta |
 | `static/js/old-computer.js` | A tela do computador parado e o vapor do café |
 | `tools/blender/build-seaside.mjs` | Gera modelos, pinturas e luz com o Blender (`build_seaside.py` e `seaside_*.py`) |
+| `tools/painting/cut-clouds.py` | Recorta as nuvens, o relevo delas e a pincelada do céu de `meadow.jpg` |
 | `tools/audio/build_seaside_sounds.py` | Gera os sons e o mapa deles (`seaside-sound-map.js`) |
 | `tools/seaside-stage.html` | Página de desenvolvimento: a casa sem o robô, com vistas prontas (`?view=cove`, `?night`, `?phone`) |
 
@@ -34,12 +37,24 @@ O solo, a grama, as folhas e as ondinhas sob o robô são os da floresta
 ## Gerar de novo
 
 `npm run build:seaside`, com `BLENDER_PYTHON` apontando para um Python com o módulo `bpy` e `GLTF_TRANSFORM` para
-o executável do gltf-transform. `--only=textures,clouds,models,light,ground` faz uma parte só, e em `light` dá
+o executável do gltf-transform. `--only=textures,models,light,ground` faz uma parte só, e em `light` dá
 para escolher `--when=day|night`, `--maps=in|out`, `--samples` e `--size`.
 
 Mexeu num modelo (`models`)? Asse as quatro luzes de novo: o lugar de cada face na imagem de luz muda.
 Mexeu no relevo ou nas plantas? Asse `ground`. As peças que o jogo usa (tela, halo e os dois botões) ficam no
 código, com os nomes que `game-story.js` procura.
+
+As nuvens não passam pelo Blender: `python tools/painting/cut-clouds.py` (Pillow, numpy e scipy) grava `clouds.webp`,
+`clouds-relief.webp` e `brush.webp`. Mudou o lugar de um recorte na imagem? Mude também `PIECES`, em `seaside-clouds.js`.
+
+## A campina pintada
+
+O morro a leste da estrada foi feito a partir de uma pintura, `tools/painting/meadow.jpg`. `MEADOW`, no mapa, guarda o
+morro e o ponto de vista (`eye`, `turn`, `pitch`, `fov`): dali a cena repete o quadro, e em volta se anda à vontade.
+O que compõe esse ângulo: o cume (`crest`), que esconde o mar; a ilha (`ISLET`, em `coast-range.js`), que faz o bosque
+à esquerda; as moitas atrás do cume; e as nuvens do quadro (`THERE`, em `seaside-clouds.js`). Mexeu em um deles? Olhe de
+novo a partir do `eye`. Nada alto nasce ali: `meadowDistance` mantém o campo aberto
+([ADR 0046](adr/0046-nuvem-pintada-com-relevo.md)).
 
 ## Estrada e obstáculos
 

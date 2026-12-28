@@ -32,10 +32,12 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0039](0039-obstaculos-por-altura-e-costa-aberta.md) | O que barra o robô é a altura das coisas, e a costa segue até o horizonte | Aceito |
 | [0040](0040-nada-aos-pedacos-e-um-so-ar.md) | Tronco e pedra não somem aos pedaços, planta só nasce onde vive, e o longe tem um ar só | Aceito |
 | [0041](0041-site-publico-so-com-home-e-chat.md) | O site público tem só a home e o chat | Aceito |
-| [0042](0042-visual-de-anime-retro-por-cima-da-cena.md) | O visual de anime retrô é uma camada por cima da cena, e uma escolha | Aceito |
+| [0042](0042-visual-de-anime-retro-por-cima-da-cena.md) | O visual de anime retrô é uma camada por cima da cena, e uma escolha | Aceito; escolha substituída pelo 0047 |
 | [0043](0043-testes-de-cena-essenciais-no-pr.md) | No PR rodam os testes essenciais da cena; na `main`, todos | Aceito |
 | [0044](0044-folha-toma-a-forma-do-gemeo.md) | Folha toma a forma da versão leve, e luz não mexe no recorte do robô | Aceito |
 | [0045](0045-janela-so-para-quem-tapa-o-robo-todo.md) | A janela de ver através só abre quando o robô está quase todo tapado | Aceito |
+| [0046](0046-nuvem-pintada-com-relevo.md) | A pintura é um lugar do cenário: nuvem com relevo e um ponto de vista | Aceito |
+| [0047](0047-anime-retro-e-o-unico-visual.md) | O anime retrô é o único visual da cena | Aceito |
 
 ## Modelo
 

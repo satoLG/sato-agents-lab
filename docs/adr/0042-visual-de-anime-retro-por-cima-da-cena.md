@@ -1,6 +1,6 @@
 # 0042. O visual de anime retrô é uma camada por cima da cena, e uma escolha
 
-- Status: Aceito
+- Status: Aceito; a parte da escolha foi substituída pelo [ADR 0047](0047-anime-retro-e-o-unico-visual.md)
 - Data: 2026-12-27
 
 ## Contexto

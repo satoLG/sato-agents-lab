@@ -221,7 +221,7 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
 
  // The blades of forest-grass.js: the ground's colour, normal and light.
  const grass=wire(new T.MeshLambertMaterial({color:'#ffffff'}),'grass',shader=>{
-  shader.vertexShader=`${BLADE_VERTEX.head}${shared}\n${shader.vertexShader}`.replace('#include <beginnormal_vertex>',BLADE_VERTEX.normal).replace('#include <begin_vertex>',BLADE_VERTEX.place);
+  shader.vertexShader=`${BLADE_VERTEX.head}${shared}\n${shader.vertexShader}`.replace('#include <beginnormal_vertex>',BLADE_VERTEX.normal.replace('/* place */',place.blades||'')).replace('#include <begin_vertex>',BLADE_VERTEX.place);
  },shader=>{
   shader.fragmentShader=`varying float vTip;${shared}\n${shader.fragmentShader}`
    .replace('#include <map_fragment>','float hollow=0.;vec4 forestLight=texture2D(uLight,lightAt(vForest.xz));\ndiffuseColor.rgb=meadow(vForest.xz)*mix(.84,1.2,vTip*vTip);')

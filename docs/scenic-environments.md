@@ -99,7 +99,7 @@ a própria sombra. De noite a mesma imagem vira luar e a fogueira ilumina a clar
 - A floresta é montada em pedaços de poucos milissegundos (`static/js/in-slices.js`), as texturas
   sobem uma camada por quadro e os shaders compilam fora da página, para que carregá-la em segundo
   plano não trave o que está na tela.
-- O visual de anime retrô, quando ligado, pinta por cima da cena pronta e não muda nada na mata
+- O visual de anime retrô pinta por cima da cena pronta e não muda nada na mata
   ([ADR 0042](adr/0042-visual-de-anime-retro-por-cima-da-cena.md)).
 - O ritmo é o da home: 30 quadros por segundo parado, 60 andando ou jogando (72 em tela de 144 Hz).
 

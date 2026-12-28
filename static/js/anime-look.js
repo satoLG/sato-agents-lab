@@ -11,7 +11,8 @@ import * as T from '../vendor/three.module.min.js';
 // anything below .9 is a piece of the robot, each piece with a number of its
 // own, so ink lines can run between them.
 //
-// Loaded only when someone turns the look on.
+// It is the only look of the scene (ADR 0047). Where it cannot run, the scene is
+// shown as it is.
 const DRAWINGS=12,FILM=24;
 const NOISE=`
 float h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
