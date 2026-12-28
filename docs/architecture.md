@@ -77,7 +77,8 @@ Responda no PR (ou na issue, em "Requisitos não funcionais") quando se aplicar:
 | Login do chat | 12 tentativas por 15 min |
 | Cena 3D | 30 fps parada e 60 em movimento, sempre num número inteiro de atualizações da tela (29 e 72 numa tela de 144 Hz); DPR ≤ 1,75 |
 | Visual anime retrô (`anime-look.js`, sempre ligado) | 11 passadas de tela no desktop e 9 no celular (8 e 6 delas em tamanho reduzido); teto de 2,4 milhões de pixels no desktop e 1,5 milhão no celular; soma 0,3 a 0,7 ms por quadro numa RTX 2070 Max-Q (em celular ainda não medido); robô a 12 desenhos por segundo, grão a 24 |
-| Papel de parede da home | um canvas com bitmaps dos 32 desenhos; só os desenhos em movimento são simulados (~1 ms de CPU por quadro com o mouse passando num desktop); some de vez (`content-visibility`) fora do cenário padrão |
+| Abertura da home | ~11,8 MB até a chegada começar (cenário da campina); acima de 30 s de espera, abre no papel de parede (~3,2 MB) |
+| Papel de parede da home | um canvas com bitmaps dos 32 desenhos; só os desenhos em movimento são simulados (~1 ms de CPU por quadro com o mouse passando num desktop); some de vez (`content-visibility`) fora do cenário `black` |
 | Casa à beira-mar (`seaside.glb` e `textures/seaside`) | 170 mil triângulos em 5 malhas, 3,2 MB; texturas 4 MB, luz ≤ 2048 px (metade no celular); em cena até 60 desenhos e 450 mil triângulos no desktop; sons próprios 1 MB, carregados com a cena |
 | Floresta (`forest.glb` e `textures/forest`) | 63 mil triângulos somando os modelos, 1,1 MB; texturas 1,6 MB; em cena até 110 desenhos e 400 mil triângulos no desktop, 270 mil no celular; sons 1,9 MB, carregados com a cena |
 | Manto do robô (`cloak.glb`) | 1,5 mil partículas, 4 iterações a 60 Hz (~1,3 ms de CPU por quadro num desktop), 200 KB, textura ≤ 1024 px |

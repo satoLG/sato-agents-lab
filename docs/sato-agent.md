@@ -4,9 +4,9 @@ Especificação da página `/` e do worker do chat. Visão geral no [README](../
 
 ## Cena e robô
 
-`/` apresenta um robô do laboratório próximo ao campo de mensagem. Após o
-carregamento, o tubo da recepção desce e cospe as peças do robô (a bola e os
-dois braços), depois o manto marrom, que cai por cima; o robô se ergue por baixo
+`/` abre na campina da casa à beira-mar, com o robô embaixo e o céu livre para a conversa
+([ADR 0048](adr/0048-abertura-na-campina-e-chegada-do-ceu.md)). Após o carregamento, as peças do
+robô (a bola, os braços e os pés) caem do céu, depois o manto marrom, que cai por cima; o robô se ergue por baixo
 do pano já vestido, e os olhos acendem (as cinco cenas e o tecido estão em
 [`robo-manto.md`](robo-manto.md)). Sem conversa ativa, ele se apresenta em dois tempos: primeiro
 diz de quem é o site, "Leonardo Sato", e a foto recortada da cabeça do Léo, do
@@ -142,8 +142,8 @@ unidade dentro da abertura mecânica; o conjunto óptico fica fixo na carcaça.
 
 ## Câmera e desempenho
 
-A câmera inicial segue a posição no chão, sem acompanhar a queda do tubo.
-Fora da exploração, a câmera depende somente do viewport: perguntas, balões e histórico não alteram
+A câmera inicial segue a posição no chão, sem acompanhar a queda das peças.
+Fora da exploração, a câmera depende somente do viewport e do cenário (o `front` dele, se houver): perguntas, balões e histórico não alteram
 o zoom, a distância nem as proporções da cena;
 resizes reais são agrupados no frame que já desenha a cena.
 A cena limita a 30 fps e DPR 1,75, sem carregar o campus ou mapas HDR.

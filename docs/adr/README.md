@@ -38,6 +38,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0045](0045-janela-so-para-quem-tapa-o-robo-todo.md) | A janela de ver através só abre quando o robô está quase todo tapado | Aceito |
 | [0046](0046-nuvem-pintada-com-relevo.md) | A pintura é um lugar do cenário: nuvem com relevo e um ponto de vista | Aceito |
 | [0047](0047-anime-retro-e-o-unico-visual.md) | O anime retrô é o único visual da cena | Aceito |
+| [0048](0048-abertura-na-campina-e-chegada-do-ceu.md) | A home abre na campina, e o robô cai do céu | Aceito |
 
 ## Modelo
 

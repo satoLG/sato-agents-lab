@@ -1,6 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
 import {createCompanionBot,poseCompanion,dressForCloak} from './companion-bot.js';
-import {createDeliveryChute} from './lab-chute.js';
 import {createCloak,loadCloak} from './companion-cloak.js';
 import {poseFeet} from './companion-feet.js';
 import {createBody} from './robot-body.js';
@@ -40,7 +39,7 @@ const PORTAL_Y=1.95,HOP=1.05,GAP=1.15,DEPTH=1.8,ENTER=.5,DIVE=1.25,ARRIVE=2,UP=n
 // the ball held out in front of it and the spot it hits stay in view.
 const TWIST=.85,GATHER=1.5,WIND=.36,THRUST=.13,IMPACT=1.75,LUNGE=.22;
 
-export async function createCompanionScene(container,{onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,onSpawnCue,onHear,onMove}={}){
+export async function createCompanionScene(container,{scenario='room',onProgress,onFrame,onArrival,onScenario,onExplore,onPortal,onNear,onSpawnCue,onHear,onMove}={}){
  // Nintendo 64 era textures with smooth edges: MSAA is nearly free on the
  // tile-based GPUs of phones, so it stays on unless the browser draws in
  // software (no GPU, or test runners), where it would cost every frame.
@@ -66,22 +65,25 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // with it every shader, stays the same from one scenario to another.
  const practicals=[0,1].map(()=>{const light=new T.PointLight('#ffffff',0,10,2);world.add(light);return light;});
  const camera=new T.PerspectiveCamera(42,1,.2,460*SCENE_SCALE),art=createSceneArt();art.software=software;
+ // The scenario the site opens in is fetched and built while the robot is put
+ // together (see loadSet), so it hardly makes the opening any longer.
+ const building=new Map(),build=kind=>import('./home-environments.js').then(module=>module.createMiniEnvironment(kind,art));
+ if(scenario!=='black'){const early=build(scenario);early.catch(()=>{});building.set(scenario,early);}
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  const rig=createCompanionBot(art,{reduced:()=>reducedMotion.matches,feet:true});rig.root.name='sato-companion';rig.root.rotation.y=.12;rig.root.visible=false;world.add(rig.root);
  const performer=createMimicPerformer(rig);
- const chute=createDeliveryChute(world,art,{height:8,radius:.8,glass:true});chute.visible=false;
  // The cloak is cloth (companion-cloak.js); without its model the robot
  // still arrives, bare.
  const cloak=await loadCloak().then(model=>createCloak(rig,model,{reduced:()=>reducedMotion.matches})).catch(error=>{console.warn('Cloak unavailable',error);return null;});
  if(cloak){cloak.group.visible=false;dressForCloak(rig);}
- // During the entrance the arms fall out of the tube as loose parts.
+ // During the entrance the arms and feet fall from the sky as loose parts.
  const looseArms=rig.arms.map(arm=>{const mesh=new T.Mesh(arm.mesh.geometry,arm.mesh.material);mesh.name='loose-arm';mesh.morphTargetInfluences[0]=0;mesh.visible=false;world.add(mesh);return mesh;});
  const looseFeet=rig.feet.map(({mesh:foot})=>{const loose=foot.clone();loose.name='loose-foot';loose.visible=false;loose.userData.ball=.2;world.add(loose);return loose;});
  // What it does while it is played: its body's answer and what it stirs up.
  const mover=createBody(rig),fx=createRobotFx(world);
  const reduced=reducedMotion,sets=new Map(),pendingSets=new Map();
  let width=1,height=1,frame=0,last=0,time=0,speakingUntil=0,reaction=null,disposed=false,lookYaw=0,body,resizePending=true;
- let bufferWidth=0,bufferHeight=0,lookPitch=0,frontFov=42,transition=null,pixelScale=1,near=null,game=null,leaving=null,homing=null,exploreAfter=false;
+ let bufferWidth=0,bufferHeight=0,lookPitch=0,frontFov=42,transition=null,opening=false,pixelScale=1,near=null,game=null,leaving=null,homing=null,exploreAfter=false;
  // Once the rift covers the whole screen, a plane sweeps from it to the camera
  // and cuts away what is left of the world being left in front of it, so
  // nothing of it remains once the rift is gone. Before that, the next world
@@ -184,8 +186,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const revealSide=new T.Vector3(),revealCorners=Array.from({length:SIDES},()=>new T.Vector3()),revealA=new T.Vector3(),revealB=new T.Vector3(),revealCenter=new T.Vector3();
  function shapeReveal(tr,open){
   const rift=portal.group.position,back=tr.back,eye=camera.position,grow=1/Math.cos(Math.PI/SIDES);
-  // Just wide enough to take in the portal's glowing edge.
-  const [rx,ry]=riftRadii(open).map(r=>r*grow*1.08);
+  // It ends under the portal's glowing edge: any wider, a strip of the next
+  // world's ground shows outside the oval.
+  const [rx,ry]=riftRadii(open).map(r=>r*grow*1.01);
   revealSide.set(back.z,0,-back.x);
   revealShape[0].setFromNormalAndCoplanarPoint(back,revealA.copy(rift).addScaledVector(back,.02));
   revealCorners.forEach((corner,i)=>{const angle=i/SIDES*Math.PI*2;corner.copy(rift).addScaledVector(revealSide,Math.cos(angle)*rx).addScaledVector(UP,Math.sin(angle)*ry);});
@@ -203,7 +206,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  const revealFloor=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({colorWrite:false,clippingPlanes:revealKeep}));
  portal.keepBelow(revealKeep);revealFloor.name='portal-reveal-floor';revealFloor.renderOrder=-1000;revealFloor.frustumCulled=false;revealFloor.visible=false;world.add(revealFloor);
  // Each scenario already owns its materials (copied by its exterior fade), so
- // the companion and the chute never carry these planes.
+ // the companion never carries these planes.
  function prepareReveal(set){
   set.root.traverse(o=>{for(const m of [o.material].flat())if(m){m.clippingPlanes=reveal;m.clipIntersection=true;}});
  }
@@ -243,14 +246,18 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   const job=warming.find(j=>j.kind===wanted)||warming[0];if(!job||transition)return;const start=performance.now();
   // Every sibling of the meshes below the set's root is hidden for the draw.
   const all=job.groups.flat();
-  while(job.groups.length&&performance.now()-start<8){
+  while(job.groups.length&&performance.now()-start<(opening?40:8)){
    const group=job.groups.shift(),others=all.filter(mesh=>!group.includes(mesh)&&mesh.visible);
    for(const mesh of others)mesh.visible=false;
    try{warmDraw(group,looks[job.kind].fog);}finally{for(const mesh of others)mesh.visible=true;}
   }
   if(!job.groups.length){warming.splice(warming.indexOf(job),1);job.resolve();}
  }
- const frontPosition=new T.Vector3(),frontTarget=new T.Vector3();
+ const frontPosition=new T.Vector3(),frontTarget=new T.Vector3(),MIDDLE={x:0,z:0,yaw:0},ROBOT_HEIGHT=2.2;
+ // Where the robot stands in a scenario while it is not played, and which way
+ // the view looks there (the front of home-environments.js).
+ const spotOf=kind=>sets.get(kind)?.front||MIDDLE;
+ function standAt(kind){const spot=spotOf(kind);rig.root.position.set(spot.x,sets.get(kind)?.groundHeight?.(spot.x,spot.z)||0,spot.z);rig.root.rotation.y=spot.yaw+.12;return spot;}
  // Entering or leaving exploration never cuts: the first frame repeats the
  // last one shown and the view glides to the new framing. The view offset is
  // a virtual canvas height (stage height in front view, the viewport while
@@ -279,14 +286,24 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   resizePending=false;
   const bounds=container.getBoundingClientRect();width=Math.max(1,Math.round(bounds.width));height=Math.max(1,Math.round(bounds.height));
   // Framing depends only on the viewport, never on message or history height.
-  const stageHeight=Math.max(height*.35,height-98),span=width<600?5.4:5.6,aspect=width/stageHeight,aim=span/2-.13;
-  camera.fov=T.MathUtils.radToDeg(2*Math.atan(span/(2*Math.hypot(7,.6))));camera.aspect=aspect;
+  const spot=spotOf(currentScenario),{x,z}=arrival?.home||rig.root.position;
+  if(spot.horizon&&(sets.get(currentScenario).shelter(x,z)||0)<.5){
+   // Out in the open of such a scenario the view is mostly sky: the camera is
+   // low and far enough for the robot to stand small at the bottom, and looks
+   // up until the horizon and the feet are where the scenario wants them.
+   const tan=Math.tan(T.MathUtils.degToRad(spot.fov)/2),up=Math.atan((2*spot.horizon-1)*tan),away=ROBOT_HEIGHT/(2*tan*spot.size),eye=away*Math.tan(Math.atan((2*spot.feet-1)*tan)-up);
+   camera.fov=spot.fov;camera.aspect=width/height;camera.clearViewOffset();
+   frontPosition.set(0,eye,away);frontTarget.set(0,eye+away*Math.tan(up),0);
+  }else{
+   const stageHeight=Math.max(height*.35,height-98),span=width<600?5.4:5.6,aim=span/2-.13;
+   camera.fov=T.MathUtils.radToDeg(2*Math.atan(span/(2*Math.hypot(7,.6))));camera.aspect=width/stageHeight;
+   camera.setViewOffset(width,stageHeight,0,0,width,height);
+   frontPosition.set(.45,aim+.6,7);frontTarget.set(0,aim,0);
+  }
   frontFov=camera.fov;
-  camera.setViewOffset(width,stageHeight,0,0,width,height);
-  frontPosition.set(.45,aim+.6,7);frontTarget.set(0,aim,0);
   const owner=game||leaving?.game;
   if(owner)owner.frame(width,height);
-  else if(navigation.active){camera.clearViewOffset();camera.fov=55;camera.aspect=width/height;}else navigation.frameFront(frontPosition,frontTarget,.033,frontFov);
+  else if(navigation.active){camera.clearViewOffset();camera.fov=55;camera.aspect=width/height;}else navigation.frameFront(frontPosition,frontTarget,.033,frontFov,arrival?.home);
   camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
   // At most 2 device pixels per CSS pixel and about 2.4 million pixels in
   // all: a phone renders near its own sharpness (with MSAA on top) and a big
@@ -296,8 +313,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   const scale=Math.min(devicePixelRatio,2,Math.sqrt((anime?.on&&light?1.5e6:2.4e6)/(width*height)))*Math.pow(.8,coarseness),columns=Math.ceil(width*scale),lines=Math.ceil(height*scale);
   if(bufferWidth!==columns||bufferHeight!==lines){renderer.setSize(columns,lines,false);bufferWidth=columns;bufferHeight=lines;}
   pixelScale=scale;for(const set of sets.values())set.setPixelScale(scale,bufferWidth,bufferHeight);
-  const neutral=new T.Matrix4().makeRotationY(.12),corners=bodyCorners.map(v=>v.clone().applyMatrix4(neutral).project(camera)),xs=corners.map(p=>(p.x+1)*width/2),ys=corners.map(p=>(1-p.y)*height/2);
-  body={left:Math.max(0,Math.min(...xs)),top:Math.max(0,Math.min(...ys)),right:Math.min(width,Math.max(...xs)),bottom:Math.min(height,Math.max(...ys))};report();
+  report();
  }
  const observer=new ResizeObserver(resize);observer.observe(container);applyResize();
  function stage(name){if(container.dataset.arrival===name)return;container.dataset.arrival=name;onArrival?.(name);}
@@ -305,8 +321,15 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(arrivalPromise)return arrivalPromise;
   arrivalPromise=new Promise(resolve=>{arrivalResolve=resolve;});rig.root.visible=true;
   if(reduced.matches){if(cloak){cloak.group.visible=true;cloak.wear();}stage('settled');arrivalResolve();return arrivalPromise;}
-  const home=rig.root.position.clone().setY(0);
-  arrival={at:time,spawn:createSpawn({rig,chute,cloak,looseArms,looseFeet,home,onCue:onSpawnCue})};chute.visible=true;stage('tube');return arrivalPromise;
+  const home=rig.root.position.clone().setY(footing());
+  arrival={at:time,home,spawn:createSpawn({rig,cloak,looseArms,looseFeet,home,yaw:navigation.facingYaw-.12,floor:footing,onCue:onSpawnCue,onImpact:landed})};stage('sky');return arrivalPromise;
+ }
+ // A part hits the ground: what lies there jumps up around it.
+ function landed({x,y,z,hard}){
+  const color=sets.get(currentScenario)?.dust?.(x,z)||'#e8ecee';
+  fx.burst(x,y+.05,z,Math.round(4+12*hard),{speed:1.2+2*hard,rise:.6+1.2*hard,size:.08+.08*hard,life:.5+.2*hard,color});
+  if(hard>.3)fx.ring(x,y+.05,z,{from:.3,to:.8+1.3*hard,life:.4,color});
+  if(hard>.6)kick=Math.max(kick,.06*hard);
  }
  function arrivalPose(){
   const age=time-arrival.at;
@@ -336,7 +359,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // Skimming the water at speed it throws up a little spray behind its feet.
   if(playing&&state.swim>.5&&state.speed>2.4&&!reduced.matches&&Math.random()<dt*26)for(const foot of rig.feet)fx.burst(x+foot.side*.28*Math.cos(state.yaw),floor+.05,z-foot.side*.28*Math.sin(state.yaw),2,{way:state.yaw+Math.PI,speed:1.6,rise:1.7,size:.05,life:.4,color:'#f2fbff',fall:8,floor:floor-.05});
   const step=.3,flat=footing;slope.set(flat(x-step,z)-flat(x+step,z),step*2,flat(x,z-step)-flat(x,z+step)).normalize();
-  fx.step(dt,{rig,floor,slope,shade:rig.root.visible&&!arrival&&!transition&&currentScenario!=='black'?1-.85*swim:0,dash:playing&&state.dash>0&&!reduced.matches});
+  fx.step(dt,{rig,floor,slope,shade:rig.root.visible&&!transition&&currentScenario!=='black'?1-.85*swim:0,dash:playing&&state.dash>0&&!reduced.matches});
  }
  // What the motor says happened: the body's answer, the dust and the sound.
  let kick=0;const facing=new T.Vector3();
@@ -393,11 +416,11 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   if(reduced.matches){rig.spine.rotation.z=envelope*.08;return;}
   switch(reaction.kind){
    case 'wave':case 'hello':rig.spine.rotation.z=-.1*envelope;break;
-   case 'boop':rig.root.position.y=envelope*.16;rig.spine.rotation.x=-.16*envelope;break;
+   case 'boop':rig.root.position.y=floor+envelope*.16;rig.spine.rotation.x=-.16*envelope;break;
    case 'dance':{
     // One complete body turn while both arms orbit the ball (see companion-bot).
     const turn=smooth(p),beat=Math.sin(elapsed*10);
-    rig.root.rotation.y=navigation.facingYaw+turn*Math.PI*2;rig.hips.rotation.z=beat*.07*envelope;rig.root.position.y=Math.abs(beat)*.055*envelope;
+    rig.root.rotation.y=navigation.facingYaw+turn*Math.PI*2;rig.hips.rotation.z=beat*.07*envelope;rig.root.position.y=floor+Math.abs(beat)*.055*envelope;
     for(const leg of rig.legs){leg.upper.rotation.x=Math.sin(elapsed*10+leg.side)*.15*envelope;leg.ankle.rotation.x=-Math.max(0,beat*leg.side)*.18*envelope;}break;
    }
    case 'shy':rig.spine.rotation.z=.22*envelope;rig.spine.rotation.x=.1*envelope;break;
@@ -448,7 +471,8 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // beyond it.
  function openPortal(to,strike){
   const {start,yaw,back,floor:floorFrom,exploring}=strike?.frame||riftFrame(),next=sets.get(to);
-  const floorTo=next?.groundHeight?.(0,0)||0;
+  // The two grounds meet at the rift: the next world is parked as high as needed.
+  const spot=spotOf(to),ground=next?.groundHeight?.(spot.x,spot.z)||0,floorTo=floorFrom;
   transition={to,at:time,yaw,start,back,floorFrom,floorTo,camera:camera.position.clone(),stage:'',inNext:false,inFrom:true,coverAt:null,exploring,face:strike?rig.root.rotation.y:yaw+.12+Math.PI,lunge:strike?LUNGE:0};
   charge=null;delete container.dataset.power;
   // The rift is drawn this very frame, before crossPortal sizes it: closed,
@@ -462,7 +486,11 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   portal.place(hit.x,hit.y,hit.z,yaw,floorFrom);
   portal.set({open:0,time,jag:1});
   flatOn.copy(portal.group.quaternion);power.burst(hit,flatOn);portal.flash=Math.max(portal.flash,.16);
-  if(next){next.root.position.copy(start).addScaledVector(back,DEPTH).add(side);next.root.rotation.y=next.skybox.rotation.y=yaw;}
+  // Its own spot, seen from its own side, is what lies beyond the rift.
+  if(next){
+   const turn=yaw-spot.yaw;next.root.position.set(-spot.x,floorFrom-ground,-spot.z).applyAxisAngle(UP,turn).add(start).addScaledVector(back,DEPTH).add(side);
+   next.skybox.position.copy(next.root.position);next.root.rotation.y=next.skybox.rotation.y=turn;
+  }
   reaction=null;container.dataset.reaction='idle';home.dataset.portal=to;rig.face.mood('wide',ENTER+.2);portalStage('open');
  }
  function crossPortal(){
@@ -509,7 +537,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // the view after the crossing is exactly the last one inside it.
   if(next){
    camera.position.sub(next.root.position).applyAxisAngle(UP,-next.root.rotation.y);camera.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(UP,-next.root.rotation.y));camera.updateMatrixWorld(true);
-   next.root.position.set(0,0,0);next.root.rotation.y=next.skybox.rotation.y=0;
+   next.root.position.set(0,0,0);next.skybox.position.set(0,0,0);next.root.rotation.y=next.skybox.rotation.y=0;
+   // Scenarios are not all framed alike: from there the view glides to its own.
+   if(!tr.exploring){capture(blend.from);capture(shown);blend.at=time;blend.restore=false;}
   }
   power.hide();
   portalStage('arrive');transition=null;portal.group.visible=portal.eraser.visible=revealFloor.visible=false;portal.below=false;revealIdle();rig.root.visible=true;delete home.dataset.portal;
@@ -535,9 +565,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   // Arriving in the playable mode it carries on, the camera taken from where
   // the crossing left it; a scenario without ground to walk ends it.
   const walkable=sets.has(kind);
-  if(keep&&walkable){rig.root.position.set(0,0,0);rig.root.rotation.y=.12;currentScenario=kind;navigation.hold(false);navigation.resetFront();}
-  else{navigation.hold(false);navigation.setActive(false);navigation.resetFront();}
-  rig.root.position.set(0,0,0);rig.root.rotation.y=.12;currentScenario=kind;applyLook(kind);container.dataset.scenario=kind;home.dataset.scenario=kind;resizePending=true;nearby(null);onScenario?.(kind,sets.has(kind),sets.get(kind)?.game||null);}
+  if(keep&&walkable){standAt(kind);currentScenario=kind;navigation.hold(false);}
+  else{navigation.hold(false);navigation.setActive(false);}
+  currentScenario=kind;navigation.resetFront(standAt(kind).yaw);applyLook(kind);container.dataset.scenario=kind;home.dataset.scenario=kind;resizePending=true;nearby(null);onScenario?.(kind,sets.has(kind),sets.get(kind)?.game||null);}
  // While exploring, the closest interactive object within reach (the room's
  // book) is offered to the page, which shows the prompt and handles E/tap.
  function nearby(id){if(near===id)return;near=id;sets.get(currentScenario)?.highlight?.(id);container.dataset.near=id||'';onNear?.(id);}
@@ -551,8 +581,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function loadSet(kind){
   if(kind==='black'||sets.has(kind))return Promise.resolve(sets.get(kind));
   if(!pendingSets.has(kind))pendingSets.set(kind,(async()=>{
-   const {createMiniEnvironment}=await import('./home-environments.js');if(disposed)return;
-   const set=await createMiniEnvironment(kind,art);if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale,bufferWidth,bufferHeight);world.add(set.root,set.skybox);
+   const early=building.get(kind);building.delete(kind);const set=await (early||build(kind));if(disposed){disposeSet(set);return;}prepareReveal(set);set.setPixelScale(pixelScale,bufferWidth,bufferHeight);world.add(set.root,set.skybox);
    await set.prepare(renderer);if(disposed){disposeSet(set);return;}
    // Built off the page's thread, and with the planes its materials carry:
    // compileAsync keeps whatever clipping the last draw left (see warmSet).
@@ -613,18 +642,18 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function render(stamp){
   if(disposed)return;frame=requestAnimationFrame(render);if(document.hidden){last=stamp;return;}
   // 30 frames a second at rest; 60 while something moves on its own (the
-  // tube, a portal, the playable mode, a game).
+  // arrival, a portal, the playable mode, a game).
   // Frames are drawn on a whole number of display refreshes, the nearest to
   // that rate: on a 144 Hz screen 72 and 29 a second (a fixed 1000/fps
   // threshold fell between refreshes there and gave 48), on 60 and 120 Hz
   // exactly 60 and 30.
-  const fps=arrival||transition||charge||navigation.active||game||leaving||homing?60:30;
+  const fps=opening||arrival||transition||charge||navigation.active||game||leaving||homing?60:30;
   const tick=stamp-(render.tickStamp??stamp);render.tickStamp=stamp;if(tick>2&&tick<refresh*1.6)refresh+=(tick-refresh)*.05;
   const every=Math.max(1,Math.round(1000/fps/refresh));
   if(stamp-last<(every-.5)*refresh&&!resizePending)return;const dt=Math.min(.06,(stamp-last)/1000||.033);last=stamp;time+=dt;
   // Navigation keeps steering its own camera; only the drawn frame blended.
   if(blend.restore){apply(goal);blend.restore=false;}
-  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);if(leaving){leaving.game.update(dt);if(time>=leaving.until)finishLeaving();}updateNight(dt);updateCharge(dt);updateScenario(dt);power.step(dt,time,camera);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game&&!leaving)navigation.frameFront(frontPosition,frontTarget,dt,frontFov);sets.get(currentScenario)?.tick(reduced.matches?0:time);
+  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);if(leaving){leaving.game.update(dt);if(time>=leaving.until)finishLeaving();}updateNight(dt);updateCharge(dt);updateScenario(dt);power.step(dt,time,camera);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game&&!leaving)navigation.frameFront(frontPosition,frontTarget,dt,frontFov,arrival?.home);sets.get(currentScenario)?.tick(reduced.matches?0:time);
   // Adapt fill resolution to sustained speed, never the CSS size. The loop
   // targets 30 fps. Each window of 30 frames is judged by its median, so a
   // page hiccup (loading, a theme switch) never costs sharpness. Two slow
@@ -658,7 +687,9 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   const module=kind==='combat'?await import('./game-combat.js'):kind==='story'?await import('./game-story.js'):await import('./game-archery.js');if(disposed||game)return null;
   settleExit();
   // The cutscene starts from the frame on screen and from where the robot stands.
-  const entry=reduced.matches?null:{view:{position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov,full:camera.view?.enabled?camera.view.fullHeight:0},robot:{x:rig.root.position.x,y:rig.root.position.y,z:rig.root.position.z,yaw:rig.root.rotation.y}};
+  // From far off, such as the meadow where the site opens, it starts there at
+  // once: gliding across the whole map would go through every wall.
+  const entry=reduced.matches||(kind==='story'&&Math.hypot(rig.root.position.x,rig.root.position.z)>FAR)?null:{view:{position:camera.position.clone(),quaternion:camera.quaternion.clone(),fov:camera.fov,full:camera.view?.enabled?camera.view.fullHeight:0},robot:{x:rig.root.position.x,y:rig.root.position.y,z:rig.root.position.z,yaw:rig.root.rotation.y}};
   gameReturn={x:rig.root.position.x,y:rig.root.position.y,z:rig.root.position.z,yaw:rig.root.rotation.y};stopMimic();navigation.setActive(false);reaction=null;nearby(null);blend.at=-1;blend.restore=false;
   const create=kind==='combat'?module.createCombatGame:kind==='story'?module.createStoryGame:module.createArcheryGame;
   game=create({world,camera,rig,art,area:set.navigation,groundHeight:set.groundHeight,reduced:()=>reduced.matches,entry,...hooks});
@@ -669,17 +700,18 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  // then the camera glides from the game's last frame back to the robot. Back
  // in the playable mode the robot stays where the game left it when it can
  // move from there; otherwise it walks back to where it stood.
- let gameReturn=null;
+ const FAR=16;let gameReturn=null;
  function stopGame({keepPlace=false}={}){
   if(!game)return;const ending=game;game=null;delete container.dataset.game;
-  const target=keepPlace&&gameReturn?{...gameReturn,explore:true}:{x:0,y:0,z:0,yaw:.12,explore:false};
+  const target=keepPlace&&gameReturn?{...gameReturn,explore:true}:{...frontPlace(),explore:false};
   const seconds=reduced.matches||disposed?0:ending.leave?.()||0;
   if(seconds>0){leaving={game:ending,until:time+seconds,target};home.dataset.gameLeaving='true';return;}
   ending.dispose();returnFrom(target);
  }
+ function frontPlace(){const spot=spotOf(currentScenario);return {x:spot.x,y:sets.get(currentScenario)?.groundHeight?.(spot.x,spot.z)||0,z:spot.z,yaw:spot.yaw+.12};}
  function finishLeaving(){if(!leaving)return;const {game:ending,target}=leaving;leaving=null;ending.dispose();returnFrom(target);}
  function returnFrom(target){
-  rig.hips.rotation.set(0,0,0);navigation.resetFront();resizePending=true;
+  rig.hips.rotation.set(0,0,0);navigation.resetFront(spotOf(currentScenario).yaw);resizePending=true;
   const place=()=>{rig.root.position.set(target.x,target.y,target.z);rig.root.rotation.set(0,target.yaw,0);};
   if(reduced.matches||disposed){place();homing=null;delete home.dataset.gameLeaving;return;}
   // The camera starts from the game's last frame.
@@ -687,7 +719,7 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
   const area=sets.get(currentScenario)?.navigation,{x,z}=rig.root.position;
   if(target.explore&&area&&allowedPosition(x,z,area,.9)){homing=null;delete home.dataset.gameLeaving;if(exploreAfter){exploreAfter=false;navigation.setActive(true);}return;}
   const distance=Math.hypot(target.x-x,target.z-z);
-  if(distance<.05){place();homing=null;delete home.dataset.gameLeaving;if(exploreAfter){exploreAfter=false;navigation.setActive(true);}return;}
+  if(distance<.05||distance>FAR){if(distance>FAR)blend.at=-1;place();homing=null;delete home.dataset.gameLeaving;if(exploreAfter){exploreAfter=false;navigation.setActive(true);}return;}
   if(target.explore)home.dataset.gameLeaving='true';else delete home.dataset.gameLeaving;
   homing={from:{x,z,yaw:rig.root.rotation.y},target,at:time,duration:Math.min(1.8,Math.max(.9,.5+distance*.3)),speed:0};
   rig.root.rotation.x=rig.root.rotation.z=0;
@@ -718,7 +750,17 @@ export async function createCompanionScene(container,{onProgress,onFrame,onArriv
  function look(event){if(navigation.active||event.target.closest('dialog'))return;const bounds=container.getBoundingClientRect(),head=project(0,1.2,.4);lookYaw=T.MathUtils.clamp((event.clientX-bounds.left-head.x)/Math.max(100,bounds.width*.4),-.3,.3);lookPitch=T.MathUtils.clamp((head.y-event.clientY+bounds.top)/Math.max(100,bounds.height*.4),-.3,.3);rig.face.look(lookYaw/.3,lookPitch/.3);}
  function disposeSet(set){set.dispose?.();for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
- onProgress?.(75,'Acendendo as luzes…');await putLookOn();rig.root.visible=true;chute.visible=true;if(cloak)cloak.group.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,chute,portal.group,revealFloor,power.group,fx.group,...looseArms,...looseFeet),world.fog);rig.root.visible=false;chute.visible=false;if(cloak)cloak.group.visible=false;draw();report();frame=requestAnimationFrame(render);
+ onProgress?.(75,'Acendendo as luzes…');await putLookOn();rig.root.visible=true;if(cloak)cloak.group.visible=true;await renderer.compileAsync(world,camera);warmDraw(drawables(rig.root,portal.group,revealFloor,power.group,fx.group,...looseArms,...looseFeet),world.fog);rig.root.visible=false;if(cloak)cloak.group.visible=false;draw();report();frame=requestAnimationFrame(render);
+ // The scenario the site opens in is got ready behind the loading screen, with
+ // most of each frame for it. Without it, or if it takes too long to come, the
+ // site opens on the drawn wallpaper.
+ if(scenario!=='black'){
+  opening=true;onProgress?.(85,'Pintando a campina…');
+  const PATIENCE=30000;let late;
+  try{await Promise.race([loadSet(scenario),new Promise((_,reject)=>{late=setTimeout(()=>reject(new Error('It took too long.')),PATIENCE);})]);if(!disposed){desiredScenario=scenario;activateScenario(scenario);sets.get(scenario).setLevel(1);}}
+  catch(error){console.warn('Opening scenario unavailable',error);}
+  clearTimeout(late);opening=false;
+ }
  return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get leaving(){return !!(leaving||homing);},get near(){return near;},get robot(){return rig.root.position;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;if(leaving||homing){exploreAfter=!!value;return !!value;}return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){
   stopMimic();disposed=true;stopGame();settleExit();anime?.dispose();cover.dispose();rig.face.dispose();arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});

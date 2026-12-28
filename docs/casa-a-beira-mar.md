@@ -56,6 +56,10 @@ O que compõe esse ângulo: o cume (`crest`), que esconde o mar; a ilha (`ISLET`
 novo a partir do `eye`. Nada alto nasce ali: `meadowDistance` mantém o campo aberto
 ([ADR 0046](adr/0046-nuvem-pintada-com-relevo.md)).
 
+É ali que a home abre. `FRONT`, no mesmo mapa, diz onde o robô fica fora da exploração, para onde olha e em que altura
+da tela caem o horizonte e os pés; `tests/seaside.test.mjs` confere que o lugar é plano e que nada tapa a câmera
+([ADR 0048](adr/0048-abertura-na-campina-e-chegada-do-ceu.md)).
+
 ## Estrada e obstáculos
 
 A pista não é um modelo: `lane`, em `TERRAIN` (`home-seaside.js`), diz a cada vértice do chão a distância até o meio

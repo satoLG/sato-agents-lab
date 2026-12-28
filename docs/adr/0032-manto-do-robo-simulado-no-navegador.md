@@ -1,6 +1,6 @@
 # 0032. Manto do robô simulado como tecido no navegador
 
-- Status: Aceito
+- Status: Aceito; chegada pelo tubo substituída pelo [0048](0048-abertura-na-campina-e-chegada-do-ceu.md)
 - Data: 2026-12-23
 
 ## Contexto

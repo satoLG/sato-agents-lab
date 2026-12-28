@@ -1,4 +1,4 @@
-# O robô de manto e a chegada pelo tubo
+# O robô de manto e a chegada do céu
 
 O robô da home é a bola branca de viseira com LEDs (`static/js/companion-bot.js`) vestida com um
 manto marrom rasgado, que é tecido de verdade: cai, balança, arrasta quando ele anda e se ajeita
@@ -56,11 +56,15 @@ deitado nem vira do avesso sobre o capuz. Os dois pés (`companion-feet.js`) tam
 
 | Cena | Tempo | O que acontece | Som |
 |---|---|---|---|
-| `tube` | 0–1,4 s | o tubo de vidro desce desacelerando, assenta com um tranco leve e trava | whoosh, CLANK |
-| `drop` | 1,4–3,6 s | a bola, os dois braços e os dois pés descem pelo vidro desde o alto do tubo, fora da tela; o tubo treme e os cospe, eles quicam e rolam; a bola para de frente, viseira apagada | THOOMP ×5, poc, toc |
-| `cloak` | 3,6–5,3 s | o manto desce o tubo rápido e embolado, abre um pouco ao sair da boca e desce devagar, meio aberto, sobre tudo; o tubo sobe sem pressa | fwoosh, plop, zzzip |
-| `rise` | 5,3–8 s | o monte dá um solavanco e o robô se levanta dentro dele: a bola e os braços sobem o pano junto; o manto, que caiu torto, é virado para a frente pelos braços no capuz | farfalhar, zumbido, farfalhar |
-| `reveal` | 8–9,9 s | pausa com a barra balançando; os olhos acendem de uma vez | ZAP-BEEP, acorde |
+| `sky` | 0–1,5 s | a bola sai da nuvem rodopiando, cada vez maior, e bate no chão; a câmera dá um tranco leve e sobem poeira e folhas | assobio, tum |
+| `drop` | 1,5–3 s | os dois braços e os dois pés caem atrás dela, quicam e rolam; a bola para de frente, viseira apagada | assobio, poc, toc |
+| `cloak` | 3–4,7 s | o manto cai embolado, o ar o abre, e ele desce devagar, meio aberto, sobre tudo | fwoosh, plop |
+| `rise` | 4,7–7,4 s | o monte dá um solavanco e o robô se levanta dentro dele: a bola e os braços sobem o pano junto; o manto, que caiu torto, é virado para a frente pelos braços no capuz | farfalhar, zumbido, farfalhar |
+| `reveal` | 7,4–9,3 s | pausa com a barra balançando; os olhos acendem de uma vez | ZAP-BEEP, acorde |
+
+A queda começa quando a página chama `arrive()`, e acontece no lugar e na direção em que o cenário põe o
+robô, sobre o chão de verdade dali ([ADR 0048](adr/0048-abertura-na-campina-e-chegada-do-ceu.md)). Quem
+prefere menos movimento não vê a queda: o robô já está de pé.
 
 Os sons são sintetizados em `home-audio.js`, como os outros do site. O navegador só deixa tocar
 som depois do primeiro toque na página, então quem chega pela primeira vez vê a cena muda.

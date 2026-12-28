@@ -65,7 +65,10 @@ export async function createMiniEnvironment(kind,art){
  // crossing's own level multiplies it.
  const skyNight=new T.Color(nature?.night?.sky||'#ffffff'),skyTint=new T.Color(1,1,1);let level=0;
  const paintSky=()=>own?own.setLevel(level):skybox.material.forEach(material=>material.color.copy(skyTint).multiplyScalar(level));
- return {root,skybox,navigation:navigationInWorld(nature?.navigation),groundHeight:spot(nature?.groundHeight),waterDepth:spot(nature?.waterDepth),headroom:spot(nature?.headroom),
+ // Where the robot stands on arriving there, which way the view looks and how it
+ // is framed; without one, the middle of the scenario and the usual framing.
+ const front=nature?.front?{...nature.front,x:inWorld(nature.front.x),z:inWorld(nature.front.z)}:null;
+ return {root,skybox,front,navigation:navigationInWorld(nature?.navigation),groundHeight:spot(nature?.groundHeight),waterDepth:spot(nature?.waterDepth),headroom:spot(nature?.headroom),
   // How much of a spot is under a roof, 0 to 1.
   shelter:(x,z)=>nature?.shelter?.(x/SCENE_SCALE,z/SCENE_SCALE)||0,
   // The colour of what a step kicks up there.
