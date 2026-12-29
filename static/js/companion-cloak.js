@@ -6,11 +6,15 @@ import * as T from '../vendor/three.module.min.js';
 // cloak.glb). Here every vertex of the robe and the capelet is a particle
 // (Verlet integration): springs along every triangle edge, softer ones across
 // each pair of triangles to resist bending, gravity, air drag, a little wind,
-// and collisions with the ball, the arms, the floor and, while it falls
-// bunched up, a narrow column of air that ends where it opens (the `tube`). Each particle is also pulled towards its place on
-// the worn cloak, carried by the head, as hard as its _PIN weight says times
-// `attach`: 0 lets the whole cloak fall free (the spawn), 1 wears it (the
-// hood almost rigid, the torn hem nearly free).
+// and collisions with the ball, the arms and the floor. Each particle is also
+// pulled towards its place on the cloak's shape, as hard as `attach` says: at
+// 1 it is worn, carried by the head as hard as its _PIN weight (the hood
+// almost rigid, the torn hem nearly free); at 0 the air carries it (the
+// spawn), all of it only lightly held (see `drift`).
+// The cloth does not test itself for collisions, which a phone could not
+// afford. Instead the shape the air gives it never folds over itself: from
+// the worn cloak it only moves out or in from its own axis, by a factor that
+// depends on the direction and the height, so what lies outside stays outside.
 // The rope knot is rigid and sewn onto the cowl: it rides on three of its
 // particles, so it is there from the moment the cloak falls. Two cords hang
 // from it, each a short chain of particles of its own (gravity, drag, the
@@ -28,7 +32,16 @@ const HEAD=new T.Vector3(0,1.2,0);
 // two), so the cloth never lags the robot by a frame and then catches up.
 const STEP=1/60,MAX_DT=.05,ITERATIONS=4,GRAVITY=9.8;
 const BALL_RADIUS=.575,ARM_RADIUS=.075,ARM_HALF=.17,GLOW_RADIUS=.45;
-const WORN_AIR=.985,BEND=.32,TUBE_AIR=.996,OPEN_SPEED=.9,CARRY=.78,LIFT=.8,ALONG=.58;
+const WORN_AIR=.985,BEND=.32,CARRY=.78,LIFT=.8,ALONG=.58;
+// In the air: how firmly the shape holds the hem and, on top of that, the
+// hood; how much of its fall is weight; how much of the way it goes along.
+const DRIFT_HOLD=.035,DRIFT_FIRM=.16,DRIFT_WEIGHT=.12,DRIFT_ALONG=.86,DRIFT_AIR=.93;
+// Gathered, the skirt is pulled in to GATHERED of its width in PLEATS folds,
+// as deep as it takes for the same length of cloth to go round.
+// Empty, the hood hangs in the same folds, SLACK narrower than with the ball.
+// The hem trails the way it goes by TRAIL seconds, and each breath of air
+// under it makes it wider and shorter by PUFF.
+const PLEATS=7,GATHERED=.56,SLACK=.17,TRAIL=.16,PUFF=.07,SHOULDER=-.3,HEM=-1.12,WIDTH_BINS=48,WIDTH_TOP=.75,WIDTH_LOW=-1.2;
 const ROPE_POINTS=8,ROPE_RADIUS=.016,ROPE_SIDES=6;
 
 function clothMaterial(source,glow){
@@ -106,12 +119,12 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  }
  // Tethers: loose cloth may swing, but never hang farther from the nearest
  // held point (the neck, the cowl, the capelet's top) than it was at rest,
- // so the robe does not stretch under its own weight. Only on the robot:
- // a loose pile (the spawn) is crumpled, and pulling it taut drags it off.
+ // so the robe does not stretch under its own weight. Only on the robot: in
+ // the air the cloak opens wider than it is worn.
  const anchor=new Int32Array(count).fill(-1),reach=new Float32Array(count);
  for(let i=0;i<count;i++){if(pin[i]>=.29)continue;let best=Infinity;for(let j=0;j<count;j++){if(pin[j]<.29||partOf[j]!==partOf[i])continue;const d=restDistance(i,j);if(d<best){best=d;anchor[i]=j;}}reach[i]=best*1.03;}
- const springCount=springs.length/4,sa=new Int32Array(springCount),sb=new Int32Array(springCount),sl=new Float32Array(springCount),sk=new Float32Array(springCount),bend=new Uint8Array(springCount);
- for(let s=0;s<springCount;s++){sa[s]=springs[s*4];sb[s]=springs[s*4+1];sl[s]=springs[s*4+2];sk[s]=springs[s*4+3];bend[s]=sk[s]<1?1:0;}
+ const springCount=springs.length/4,sa=new Int32Array(springCount),sb=new Int32Array(springCount),sl=new Float32Array(springCount),sk=new Float32Array(springCount);
+ for(let s=0;s<springCount;s++){sa[s]=springs[s*4];sb[s]=springs[s*4+1];sl[s]=springs[s*4+2];sk[s]=springs[s*4+3];}
 
  // The knot rides on a frame of three cowl particles next to its centre,
  // its frontmost point, and is drawn from the start.
@@ -150,15 +163,29 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  const FRONT_BINS=24,frontRadius=new Float32Array(FRONT_BINS);
  for(let i=0;i<count;i++){const x=local[i*3],y=local[i*3+1],z=local[i*3+2];if(z<=0||Math.abs(x)>z*.6)continue;const bin=Math.round((y+1.2)/1.2*(FRONT_BINS-1));if(bin<0||bin>=FRONT_BINS)continue;frontRadius[bin]=Math.max(frontRadius[bin],Math.hypot(x,z));}
 
+ // How narrow the cloak is by height, for the ball to come up inside it.
+ const narrow=new Float32Array(WIDTH_BINS).fill(Infinity),binOf=y=>Math.max(0,Math.min(WIDTH_BINS-1,Math.round((y-WIDTH_LOW)/(WIDTH_TOP-WIDTH_LOW)*(WIDTH_BINS-1))));
+ for(let i=0;i<count;i++){const bin=binOf(local[i*3+1]),radius=Math.hypot(local[i*3],local[i*3+2]);for(let b=Math.max(0,bin-1);b<=Math.min(WIDTH_BINS-1,bin+1);b++)narrow[b]=Math.min(narrow[b],radius);}
+ // Each particle's direction from the axis, and how much of the skirt it is.
+ const around=new Float32Array(count),skirt=new Float32Array(count),hood=new Float32Array(count);
+ for(let i=0;i<count;i++){around[i]=Math.atan2(local[i*3],local[i*3+2]);const p=Math.max(0,Math.min(1,(SHOULDER-local[i*3+1])/(SHOULDER-HEM)));skirt[i]=p*(2-p);const u=Math.max(0,Math.min(1,(local[i*3+1]-SHOULDER-.05)/.35));hood[i]=u*u*(3-2*u)*Math.min(1,Math.hypot(local[i*3],local[i*3+2])/.3)*Math.min(1,Math.max(0,(.68-local[i*3+1])/.25));}
+
  // Nothing is drawn inside the robe: an invisible body (see bodyColliders)
  // holds it out, and through a rip or under the hem only cloth shows.
- const head=new T.Matrix4(),rootInverse=new T.Matrix4(),lastHead=new T.Vector3(),headAt=new T.Vector3();
- const state={attach:1,air:WORN_AIR,clock:0,lastStep:STEP,spheres:[],capsules:[],floor:0,tube:null,wind:1.6,limp:1,twist:0};
- const out=new Uint8Array(count);
+ const head=new T.Matrix4(),rootInverse=new T.Matrix4(),lastHead=new T.Vector3(),headAt=new T.Vector3(),ballAt=new T.Vector3();
+ const state={attach:1,clock:0,lastStep:STEP,spheres:[],capsules:[],floor:0,wind:1.6,twist:0};
+ // Where the air has the cloak: its middle (the head's place in it), which way
+ // it is turned, and its shape: gather (0 open, 1 folded in), slack (how empty
+ // it hangs), flare (the hem lifted open), ripple (waves running down the
+ // skirt) and puff (a breath of air under it). speed is its own, smoothed.
+ const air={on:false,at:new T.Vector3(),turn:new T.Quaternion(),gather:0,slack:0,flare:0,ripple:0,puff:0},lastAir=new T.Vector3(),speed=new T.Vector3();
+ const carrier=new T.Matrix4(),carrierAt=new T.Vector3(),carrierTurn=new T.Quaternion(),headTurn=new T.Quaternion(),twisting=new T.Quaternion(),ONE=new T.Vector3(1,1,1),widen=new Float32Array(WIDTH_BINS);
  let ready=false;
 
  function readTargets(){
-  rig.head.updateWorldMatrix(true,false);head.copy(rig.head.matrixWorld);const e=head.elements;
+  rig.head.updateWorldMatrix(true,false);head.copy(rig.head.matrixWorld);headAt.setFromMatrixPosition(head);
+  if(air.on){readDrift();return;}
+  const e=head.elements;
   // twist turns the worn shape about the head's vertical: the spawn starts it
   // at how the cloak landed and the arms turn it to the front.
   const c=Math.cos(state.twist),s=Math.sin(state.twist);
@@ -166,29 +193,41 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    const lx=local[i*3],y=local[i*3+1],lz=local[i*3+2],x=lx*c+lz*s,z=-lx*s+lz*c;
    target[i*3]=e[0]*x+e[4]*y+e[8]*z+e[12];target[i*3+1]=e[1]*x+e[5]*y+e[9]*z+e[13];target[i*3+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
   }
-  headAt.setFromMatrixPosition(head);
+ }
+ // The shape in the air, which becomes the worn one as attach goes to 1.
+ function readDrift(){
+  const worn=state.attach,loose=1-worn,t=state.clock;
+  headTurn.setFromRotationMatrix(head).multiply(twisting.setFromAxisAngle(T.Object3D.DEFAULT_UP,state.twist));
+  carrierAt.lerpVectors(air.at,headAt,worn);carrierTurn.slerpQuaternions(air.turn,headTurn,worn);
+  const e=carrier.compose(carrierAt,carrierTurn,ONE).elements;
+  // The ball is wider than the neck: that opens as much as the ball needs to
+  // come through, at each height, all the way round.
+  const ball=ballAt.setFromMatrixPosition(rig.spine.matrixWorld).y-carrierAt.y;
+  for(let b=0;b<WIDTH_BINS;b++){const y=WIDTH_LOW+b/(WIDTH_BINS-1)*(WIDTH_TOP-WIDTH_LOW)-ball,wide=Math.sqrt(Math.max(0,BALL_RADIUS*BALL_RADIUS-y*y));widen[b]=1+loose*(Math.min(1.6,Math.max(1,(wide+.02)/Math.max(.05,narrow[b])))-1);}
+  for(let b=1;b<WIDTH_BINS-1;b++)widen[b]=Math.max(widen[b],(widen[b-1]+widen[b+1])/2);
+  const gather=air.gather*loose,slack=air.slack*loose,flare=air.flare*loose,ripple=air.ripple*loose,puff=air.puff*loose*PUFF,tx=-speed.x*TRAIL*loose,tz=-speed.z*TRAIL*loose;
+  for(let i=0;i<count;i++){
+   const y=local[i*3+1],s=skirt[i],a=around[i],inwards=1-(1-GATHERED)*gather*s-slack*(SLACK*hood[i]+.07*s);
+   const pleat=Math.sqrt(2*(1-inwards*inwards))/PLEATS*Math.cos(PLEATS*a+.35*Math.sin(2*a+1));
+   const wave=ripple*s*(Math.sin(2*a+y*3.2+t*4.3)+.7*Math.sin(3*a-y*4+t*5.9)),out=flare*s*s+wave;
+   // What the hem gains outwards it loses in height.
+   const k=(inwards+pleat+out+puff)*widen[binOf(y)],x=local[i*3]*k,z=local[i*3+2]*k,up=y*(1-puff)+Math.max(0,out)*s*.35;
+   target[i*3]=e[0]*x+e[4]*up+e[8]*z+e[12]+tx*s*s;target[i*3+1]=e[1]*x+e[5]*up+e[9]*z+e[13];target[i*3+2]=e[2]*x+e[6]*up+e[10]*z+e[14]+tz*s*s;
+  }
  }
  // Snap the cloak onto the robot, at rest.
- function wear(){state.twist=0;readTargets();pos.set(target);prev.set(target);state.attach=1;state.air=WORN_AIR;state.limp=1;state.tube=null;lastHead.copy(headAt);for(const rope of ropes)rope.ready=false;ready=true;}
- // Let the cloak go: it starts squeezed into the tube above the mouth and
- // falls out, limp. Inside the tube it drops fast and compact; each bit that
- // leaves the mouth opens out a little and floats down slower, in the air. at is the tube's axis at its mouth; turn spins it about
- // the vertical (radians), so the hood lands with its opening to one side.
- // lift starts it that much higher up the tube (out of sight), falling.
- function drop(at,{radius=.75,squeeze=.5,speed=2.4,turn=0,limp=.2,lift=0,facing=0}={}){
-  state.attach=0;state.air=.9;state.limp=limp;state.tube={x:at.x,z:at.z,y:at.y,radius};state.twist=turn;out.fill(0);state.lastStep=STEP;for(const rope of ropes)rope.ready=false;
-  const c=Math.cos(turn+facing),s=Math.sin(turn+facing);
-  // The worn shape, turned, lifted above the mouth and squeezed.
-  for(let i=0;i<count;i++){
-   const rx=rest[i*3]*c+rest[i*3+2]*s,rz=-rest[i*3]*s+rest[i*3+2]*c;
-   const x=at.x+rx*squeeze,y=at.y+lift+.12+(rest[i*3+1]-.1),z=at.z+rz*squeeze;
-   pos[i*3]=x;pos[i*3+1]=y;pos[i*3+2]=z;prev[i*3]=x;prev[i*3+1]=y+speed*STEP;prev[i*3+2]=z;
-  }
-  readTargets();lastHead.copy(headAt);ready=true;
+ function wear(){air.on=false;state.twist=0;readTargets();pos.set(target);prev.set(target);state.attach=1;lastHead.copy(headAt);for(const rope of ropes)rope.ready=false;ready=true;}
+ // Let the air carry the cloak: called every frame with where and how it is
+ // (see `air`), from the first one, which puts it there, until attach is 1.
+ function drift({at,turn,gather=0,slack=0,flare=0,ripple=0,puff=0}){
+  const first=!air.on;air.on=true;air.at.copy(at);air.turn.copy(turn);Object.assign(air,{gather,slack,flare,ripple,puff});
+  if(!first)return;
+  state.attach=0;state.lastStep=STEP;for(const rope of ropes)rope.ready=false;
+  speed.set(0,0,0);rig.spine.updateWorldMatrix(true,false);readTargets();pos.set(target);prev.set(target);lastAir.copy(carrierAt);lastHead.copy(headAt);ready=true;
  }
 
  function collide(friction,r=1){
-  const spheres=state.spheres,capsules=state.capsules,floor=state.floor,tube=state.tube;
+  const spheres=state.spheres,capsules=state.capsules,floor=state.floor;
   for(let i=0;i<count;i++){
    const ix=i*3;let x=pos[ix],y=pos[ix+1],z=pos[ix+2],hit=0;
    for(const s of spheres){
@@ -201,7 +240,6 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
     const px=ax+bx*t,py=ay+by*t,pz=az+bz*t,dx=x-px,dy=y-py,dz=z-pz,d2=dx*dx+dy*dy+dz*dz,r=c.r;
     if(d2<r*r){const d=Math.sqrt(d2)||1e-6,k=r/d;x=px+dx*k;y=py+dy*k;z=pz+dz*k;}
    }
-   if(tube&&y>tube.y){const dx=x-tube.x,dz=z-tube.z,d=Math.hypot(dx,dz),r=tube.radius;if(d>r){x=tube.x+dx*r/d;z=tube.z+dz*r/d;}}
    if(y<floor+.012){y=floor+.012;hit=friction;}
    pos[ix]=x;pos[ix+1]=y;pos[ix+2]=z;
    // Friction: what touches loses part of its motion along the surface.
@@ -218,8 +256,8 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  // Per particle weights for a step, kept until attach or the step changes.
  const pinDamp=new Float32Array(count),pinPull=new Float32Array(count);let weightsFor='';
  function weights(attach,r){
-  const key=attach+','+r;if(key===weightsFor)return;weightsFor=key;
-  for(let i=0;i<count;i++){const hold=pin[i]*attach;pinDamp[i]=Math.pow(1-.4*hold,r);pinPull[i]=hold>=.99?1:hold>0?1-Math.pow(1-hold,r):0;inv[i]=hold>=.99?0:1;}
+  const key=attach+','+r+','+air.on;if(key===weightsFor)return;weightsFor=key;
+  for(let i=0;i<count;i++){const hold=pin[i]*attach+(air.on?(1-attach)*(DRIFT_HOLD+DRIFT_FIRM*pin[i]):0);pinDamp[i]=Math.pow(1-.4*hold,r);pinPull[i]=hold>=.99?1:hold>0?1-Math.pow(1-hold,r):0;inv[i]=hold>=.99?0:1;}
  }
  let lastFacing=null;
  function swirl(angle){
@@ -229,7 +267,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  function step(h){
   // r: this step against the 60 Hz step that the weights were tuned for.
   const r=h/STEP,ratio=h/state.lastStep;state.lastStep=h;state.clock+=h;
-  const air=Math.pow(state.air,r),inTube=Math.pow(TUBE_AIR,r),g=GRAVITY*h*h,attach=state.attach,t=state.clock,wind=state.wind*h*h,limp=state.limp,tube=state.tube;
+  const attach=state.attach,loose=air.on?1-attach:0,drag=Math.pow(WORN_AIR+(DRIFT_AIR-WORN_AIR)*loose,r),g=GRAVITY*h*h*(1-(1-DRIFT_WEIGHT)*loose),t=state.clock,wind=state.wind*h*h;
   weights(attach,Math.round(r*1000)/1000);
   for(let i=0;i<count;i++){
    const ix=i*3,x=pos[ix],y=pos[ix+1],z=pos[ix+2],free=1-pin[i];
@@ -237,10 +275,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    const gust=free*free*wind*(.55+.45*Math.sin(t*.7));
    // The firmer the fabric (the hood) the more its own motion dies out, so it
    // follows the head without trembling; the loose hem keeps swinging.
-   const damp=(tube&&y>tube.y?inTube:air)*pinDamp[i]*ratio;
-   let vx=(x-prev[ix])*damp,vy=(y-prev[ix+1])*damp,vz=(z-prev[ix+2])*damp;
-   // Out of the mouth: a little push outwards, so the cloak opens as it goes.
-   if(tube&&!out[i]&&y<tube.y){out[i]=1;const dx=x-tube.x,dz=z-tube.z,d=Math.hypot(dx,dz)||1;vx+=dx/d*OPEN_SPEED*h;vz+=dz/d*OPEN_SPEED*h;vy*=.55;}
+   const damp=drag*pinDamp[i]*ratio,vx=(x-prev[ix])*damp,vy=(y-prev[ix+1])*damp,vz=(z-prev[ix+2])*damp;
    pos[ix]+=vx+gust*Math.sin(t*1.3+y*2.1+z)*1.1;
    pos[ix+1]+=vy-g;
    pos[ix+2]+=vz+gust*Math.cos(t*.9+x*2.7)*.9;
@@ -252,7 +287,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    for(let s=0;s<springCount;s++){
     const a=sa[s]*3,b=sb[s]*3,wa=inv[sa[s]],wb=inv[sb[s]],w=wa+wb;if(!w)continue;
     const dx=pos[b]-pos[a],dy=pos[b+1]-pos[a+1],dz=pos[b+2]-pos[a+2],d=Math.sqrt(dx*dx+dy*dy+dz*dz);if(d<1e-7)continue;
-    const f=(d-sl[s])/(d*w)*(bend[s]?sk[s]*limp:sk[s]);
+    const f=(d-sl[s])/(d*w)*sk[s];
     pos[a]+=dx*f*wa;pos[a+1]+=dy*f*wa;pos[a+2]+=dz*f*wa;pos[b]-=dx*f*wb;pos[b+1]-=dy*f*wb;pos[b+2]-=dz*f*wb;
    }
    if(state.attach>.5)tether();
@@ -267,11 +302,11 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   if(!knot)return;
   particleFrame(pos,knot.a,knot.b,knot.c,knotFrame);knotFrame.multiply(knot.restInverse);
   headInverse.copy(head).invert();
-  const air=Math.pow(.975,r)*ratio,g=GRAVITY*h*h,worn=state.attach>.85;
+  const drag=Math.pow(.975,r)*ratio,g=GRAVITY*h*h,worn=state.attach>.85;
   for(const rope of ropes){
    const p=rope.p,q=rope.q;anchorAt.copy(rope.from).applyMatrix4(knotFrame);
    if(!rope.ready){for(let k=0;k<ROPE_POINTS;k++){p[k*3]=q[k*3]=anchorAt.x;p[k*3+1]=q[k*3+1]=anchorAt.y-k*rope.segment;p[k*3+2]=q[k*3+2]=anchorAt.z;}rope.ready=true;}
-   for(let k=1;k<ROPE_POINTS;k++){const i=k*3;for(let c=0;c<3;c++){const x=p[i+c];p[i+c]+=(x-q[i+c])*air-(c===1?g:0);q[i+c]=x;}}
+   for(let k=1;k<ROPE_POINTS;k++){const i=k*3;for(let c=0;c<3;c++){const x=p[i+c];p[i+c]+=(x-q[i+c])*drag-(c===1?g:0);q[i+c]=x;}}
    p[0]=anchorAt.x;p[1]=anchorAt.y;p[2]=anchorAt.z;
    for(let it=0;it<6;it++){
     for(let k=1;k<ROPE_POINTS;k++){
@@ -343,7 +378,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   rig.spine.updateWorldMatrix(true,false);const ball=new T.Vector3().setFromMatrixPosition(rig.spine.matrixWorld);
   spheres.push({x:ball.x,y:ball.y,z:ball.z,r:BALL_RADIUS});
   // The core holds the robe out like a body would, once the cloak is worn.
-  if(state.attach>.95){const c=new T.Vector3(0,-.75,0).applyMatrix4(rig.spine.matrixWorld);spheres.push({x:c.x,y:c.y,z:c.z,r:.48});}
+  if(state.attach>.5){const c=new T.Vector3(0,-.75,0).applyMatrix4(rig.spine.matrixWorld);spheres.push({x:c.x,y:c.y,z:c.z,r:.48*Math.min(1,state.attach*2-1)});}
   const arms=rig.arms.filter(arm=>arm.mesh.visible).map(arm=>arm.mesh);
   // Its feet, kicking at the hem, and loose round parts.
   const feet=rig.feet?rig.feet.filter(foot=>foot.mesh.visible).map(foot=>foot.mesh):[];
@@ -357,11 +392,8 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
  }
 
  return {
-  group,wear,drop,
-  get attach(){return state.attach;},set attach(value){state.attach=Math.max(0,Math.min(1,value));},
-  get air(){return state.air;},set air(value){state.air=value;},
-  set limp(value){state.limp=value;},
-  set tube(value){state.tube=value;},
+  group,wear,drift,
+  get attach(){return state.attach;},set attach(value){state.attach=Math.max(0,Math.min(1,value));if(state.attach===1)air.on=false;},
   get twist(){return state.twist;},set twist(value){state.twist=value;},
   set glow(value){glow.amount.value=value;},
   get particles(){return count;},get springs(){return springCount;},
@@ -369,7 +401,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   // arms adds loose arm meshes (the spawn) as colliders.
   update(dt,{floor=0,arms=null}={}){
    if(!ready)wear();
-   readTargets();
+   rig.spine.updateWorldMatrix(true,false);readTargets();
    if(reduced()){pos.set(target);prev.set(target);stepRopes(STEP,1,1);draw();return;}
    // A jump (a portal, a new scenario, a reset) carries the cloak along.
    if(state.attach>.9&&headAt.distanceTo(lastHead)>1.2){pos.set(target);prev.set(target);for(const rope of ropes)rope.ready=false;}
@@ -382,6 +414,8 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
     if(along||by)for(const list of [pos,prev])for(let i=0;i<count*3;i+=3){list[i]+=dx*along;list[i+1]+=dy*by;list[i+2]+=dz*along;}
    }
    lastHead.copy(headAt);
+   // In the air it goes along with itself, the hem a little behind.
+   if(air.on){for(const list of [pos,prev])for(let i=0;i<count;i++)for(let c=0;c<3;c++)list[i*3+c]+=(carrierAt.getComponent(c)-lastAir.getComponent(c))*DRIFT_ALONG;if(dt>0){const k=1-Math.exp(-dt*7);for(const c of 'xyz')speed[c]+=((carrierAt[c]-lastAir[c])/dt-speed[c])*k;}lastAir.copy(carrierAt);}
    // The robot turning on its own axis takes most of the cloak round with it,
    // so a quick turn or a twirl swirls the hem instead of throwing it flat out.
    const facing=Math.atan2(head.elements[8],head.elements[10]),spun=lastFacing===null?0:Math.atan2(Math.sin(facing-lastFacing),Math.cos(facing-lastFacing));lastFacing=facing;

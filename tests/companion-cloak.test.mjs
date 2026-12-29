@@ -6,6 +6,7 @@ import * as T from '../static/vendor/three.module.min.js';
 // The robot's grain texture draws on a canvas; node has none.
 globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({fillRect(){}})})};
 globalThis.self??=globalThis;
+const {crossings}=await import('./cloth-crossings.mjs');
 const {createCompanionBot,poseCompanion}=await import('../static/js/companion-bot.js');
 const {createSceneArt}=await import('../static/js/scene-art.js');
 const {createCloak}=await import('../static/js/companion-cloak.js');
@@ -80,6 +81,35 @@ test('the falling cloak covers the ball and the arms, then the hood ends on the 
  const {bad,high}=cloak.stats();assert.equal(bad,0);
  const top=ballCentre(rig).y+.54;assert.ok(high>top&&high<top+.5,`hood above the ball (${high.toFixed(2)})`);
  assert.equal(cloak.attach,1);
+});
+
+// The particles of each triangle: the drawn vertices lie on them once worn.
+function clothTriangles({rig,cloak}){
+ cloak.wear();rig.root.updateMatrixWorld(true);cloak.update(0);
+ const p=cloak.positions,at=new Map(),key=(x,y,z)=>[x,y,z].map(v=>Math.round(v*1e4)).join(),v=new T.Vector3(),out=[];
+ // The capelet and the robe may share a spot: a particle of each, no matter which.
+ for(let i=0;i<p.length;i+=3)at.set(key(p[i],p[i+1],p[i+2]),i/3);
+ cloak.group.updateWorldMatrix(true,true);
+ cloak.group.traverse(o=>{if(!/^cloak-(robe|cape|cowl)$/.test(o.name))return;const position=o.geometry.getAttribute('position');for(const i of o.geometry.index.array){v.fromBufferAttribute(position,i).applyMatrix4(o.matrixWorld);let id;for(const dx of [0,-1,1])for(const dy of [0,-1,1])for(const dz of [0,-1,1])id??=at.get([Math.round(v.x*1e4)+dx,Math.round(v.y*1e4)+dy,Math.round(v.z*1e4)+dz].join());assert.notEqual(id,undefined);out.push(id);}});
+ return out;
+}
+test('the cloak floats down open: it never folds through itself, and is taken from the air without a jolt',async()=>{
+ const scene=await stage(),{cloak}=scene,triangles=clothTriangles(scene),worn=crossings(cloak.positions,triangles);
+ cloak.group.visible=false;
+ let most=0,next=2.5,before=null,speeds=null,jolt=0,lastHigh=Infinity;
+ play(scene,8,age=>{
+  if(!cloak.group.visible)return;const p=cloak.positions;
+  if(age>=next&&age<7){next+=.3;most=Math.max(most,crossings(p,triangles));}
+  // Always on its way down, and slower and slower.
+  const {high}=cloak.stats();if(age<4.8){assert.ok(high<lastHigh+.004,`it rises at ${age.toFixed(2)} s`);lastHigh=high;}
+  const now=Float32Array.from(p);
+  if(before){const speed=now.map((v,i)=>(v-before[i])*60);if(speeds&&age>3.6){let sum=0;for(let i=0;i<speed.length;i+=3)sum+=Math.hypot(speed[i]-speeds[i],speed[i+1]-speeds[i+1],speed[i+2]-speeds[i+2]);jolt=Math.max(jolt,sum/(speed.length/3));}speeds=speed;}
+  before=now;
+ });
+ // As worn, the layers of the torn cloak already touch here and there; the
+ // crumpled fall it had before went up to twenty times that.
+ assert.ok(most<worn*1.8,`${most} crossings, ${worn} when worn`);
+ assert.ok(jolt<.5,`${jolt.toFixed(2)} m/s from one frame to the next`);
 });
 
 test('its parts fall from the sky onto the ground of wherever it lands, facing the camera there',async()=>{
