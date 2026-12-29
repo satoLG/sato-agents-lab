@@ -40,6 +40,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0047](0047-anime-retro-e-o-unico-visual.md) | O anime retrô é o único visual da cena | Aceito |
 | [0048](0048-abertura-na-campina-e-chegada-do-ceu.md) | A home abre na campina, e o robô cai do céu | Aceito |
 | [0049](0049-home-escrita-no-ceu.md) | A home é escrita no céu, com abertura em traço | Aceito |
+| [0050](0050-interface-em-papel-giz-e-primeiro-oi.md) | Interface de papel, abertura em giz e conversa que começa com um "oi" | Aceito |
 
 ## Modelo
 

@@ -1,4 +1,4 @@
-const {test,expect,frameLimitedSource}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
 test.describe('home exploration @scene',()=>{
 
 // The site always opens on the drawn wallpaper; other scenarios are chosen in the settings.
@@ -20,7 +20,7 @@ async function setup(page,scenario='lab'){
   const qa=`window.__wallpaperQA={drawings:()=>drawings.map(d=>({x:d.x+d.dx,y:d.y+d.dy,s:d.s,size:d.size,moved:d.dx!==0||d.dy!==0||d.s!==1}))};`;
   await route.fulfill({response,body:source.replace('const awake=new Set();','const awake=new Set();'+qa)});
  });
- await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
+ await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);
  await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await pickScenario(page,scenario);
 }
 const sample=page=>page.evaluate(()=>window.__homeSample);

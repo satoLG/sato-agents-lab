@@ -620,7 +620,7 @@ async function start(){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,returning=conversations.length>0;
  audio.cue('hello');
  if(!returning){await greet(reduced);if(disposed)return;}
- delete $('home').dataset.greet;$('robot-touch').hidden=false;
+ delete $('home').dataset.greet;if(scene)$('robot-touch').hidden=false;
  updateComposerHints();$('home-chat').hidden=false;layoutComposer();const intro=juice.reveal($('home-chat'));
  document.body.dataset.ready='true';juice.endIntro();
  await intro;
