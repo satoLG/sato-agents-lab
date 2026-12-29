@@ -69,11 +69,9 @@
     <div id="history-thread" hidden><button id="history-earlier" class="text-button glass" type="button" data-i18n hidden>Carregar mensagens anteriores</button><div id="home-messages" role="log" aria-live="polite" aria-relevant="additions text"></div></div>
     <button id="history-bottom" class="icon-button glass" type="button" aria-label="Ir para a mensagem mais recente" data-i18n-attr="aria-label" hidden>{{ icon('chevron-down') }}</button>
   </section>
+  <div id="home-hello" hidden><button id="home-hello-button" type="button" data-i18n>oi</button></div>
   <section id="home-chat" aria-label="Chat com Sato Agent" data-i18n-attr="aria-label" hidden>
-    <div id="home-suggestions" role="group" aria-label="Sugestões para começar" data-i18n-attr="aria-label" hidden>
-      <button class="suggestion-chip glass" type="button" data-suggestion="about" data-i18n>Quem é Sato?</button>
-      <button class="suggestion-chip glass" type="button" data-suggestion="work" data-i18n>No que ele tem trabalhado?</button>
-      <button class="suggestion-chip glass" type="button" data-suggestion="rabbit"><svg class="mime-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7c0-2.5 2.7-4 6-4s6 1.5 6 4M4 8h16M6.5 10v4.5a5.5 5.5 0 0 0 11 0V10M9 14l-1 2m7-2 1 2M10 18h4"/><circle cx="9.5" cy="12" r=".65" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".65" fill="currentColor" stroke="none"/></svg><span data-i18n>Imite um coelho</span></button>
+    <div id="home-suggestions" role="group" aria-label="Sugestões" data-i18n-attr="aria-label" hidden>
     </div>
     <div id="home-commands" class="glass" role="listbox" aria-label="Comandos" data-i18n-attr="aria-label" hidden></div>
     <div class="home-composer glass">
@@ -117,6 +115,7 @@
   </dialog>
   <noscript><div class="home-noscript glass"><p>Ative JavaScript para conversar com o Sato Agent. · Turn on JavaScript to chat with Sato Agent.</p></div><div class="sr-only">{% include "fragments/perfil-publico.html" %}</div></noscript>
 </main>
+<script type="module" src="{{ url_for('versioned_asset', version=asset_version, filename='js/home-opening.js') }}"></script>
 <script type="module" src="{{ url_for('versioned_asset', version=asset_version, filename='js/home.js') }}"></script>
 </body>
 </html>
