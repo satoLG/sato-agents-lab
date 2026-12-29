@@ -1,8 +1,8 @@
-const {test,expect,frameLimitedSource}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
 test.describe('retro anime look @scene',()=>{
 
 const scene=page=>page.locator('#home-scene');
-async function ready(page){await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});}
+async function ready(page){await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);}
 async function setup(page){
  const asked=[],errors=[];page.on('request',r=>{if(r.url().includes('/anime-look.js'))asked.push(r.url());});page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/api/lab/hermes-chat/session',route=>route.fulfill({json:{available:false,authenticated:false}}));

@@ -1,4 +1,4 @@
-const {test,expect,frameLimitedSource}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
 
 async function chatRoutes(page,{loggedIn=true}={}){
  let authenticated=loggedIn,submitted,csrfSeen=false;
@@ -18,27 +18,38 @@ async function chatRoutes(page,{loggedIn=true}={}){
  });
  return {jobs,get submitted(){return submitted;},get csrfSeen(){return csrfSeen;}};
 }
-async function ready(page){await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home-loading')).toBeHidden();}
+const HELLO='Oi, sou o agente representante do Leonardo Sato, pode perguntar o que quiser.';
+async function ready(page,{hello=true}={}){await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home-loading')).toBeHidden();if(hello)await sayHello(page);}
 async function openSettings(page){if(!await page.locator('#home-settings').isVisible())await page.locator('#home-settings-toggle').click();await expect(page.locator('#home-settings')).toBeVisible();}
 async function closeSettings(page){if(await page.locator('#home-settings').isVisible())await page.locator('#settings-close').click();await expect(page.locator('#home-settings')).toBeHidden();}
 async function selectScene(page,kind){await openSettings(page);const input=page.locator(`[name="home-scenario"][value="${kind}"]`),changed=!await input.isChecked();await input.check();if(changed)await expect(page.locator('#home-settings')).toBeHidden({timeout:30000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind,{timeout:60000});}
 async function chooseSession(page){await expect(page.locator('#home-history')).toBeVisible();if(await page.locator('#home-sessions').isVisible()){await expect(page.locator('.session-card').first()).toBeVisible();await page.locator('.session-card').first().click();}await expect(page.locator('.history-turn').first()).toBeVisible();}
 async function resumeSeeded(page){await page.locator('#home-history-toggle').click();await chooseSession(page);await page.keyboard.press('Escape');}
 
-test('robot presents Léo with his head inside the balloon, then itself',async({page})=>{
- // The head stays 1.2 s under reduced motion; an observer records it so a slow runner cannot miss it.
- await page.addInitScript(()=>{window.__heads=[];new MutationObserver(()=>{const img=document.querySelector('#home-speech img.inline-media');if(!img||window.__heads.some(entry=>entry.node===img))return;const box=img.getBoundingClientRect(),robot=document.getElementById('home-scene').getBoundingClientRect(),entry={node:img,alt:img.alt,big:img.classList.contains('big'),natural:0,height:box.height,robot:robot.height,text:img.parentElement.textContent};window.__heads.push(entry);img.decode().then(()=>{entry.natural=img.naturalWidth;},()=>{});}).observe(document,{subtree:true,childList:true});});
- const errors=[];page.on('pageerror',e=>errors.push(e.message));await chatRoutes(page);await ready(page);
- await page.waitForFunction(()=>window.__heads[0]?.natural>0,null,{timeout:20000});
- const head=await page.evaluate(()=>{const {node,...rest}=window.__heads[0];return rest;});
- expect(head).toMatchObject({alt:'Léo Sato',big:true});expect(head.natural).toBeGreaterThan(0);expect(head.text).toContain('Leonardo Sato');expect(head.text).not.toContain('[[img');
- expect(head.height).toBeGreaterThan(110);expect(head.height).toBeLessThan(head.robot);
- const text=page.locator('#home-speech .speech-text');await expect(text.locator('img.inline-media')).toHaveCount(0,{timeout:15000});await expect(text).toContainText('Eu sou o Sato Agent');expect(errors).toEqual([]);
+test('a first visit shows only "oi"; the answer brings the rest of the interface',async({page})=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));await chatRoutes(page);await ready(page,{hello:false});
+ const hello=page.locator('#home-hello-button');await expect(hello).toHaveText('oi');
+ for(const hidden of ['.home-header','#home-chat','#home-speech','#last-question','#home-suggestions','#home-expand'])await expect(page.locator(hidden)).toBeHidden();
+ await hello.click();await expect(page.locator('#home-hello')).toBeHidden();
+ await expect(page.locator('#last-question')).toContainText('oi');await expect(page.locator('#home-speech')).toContainText(HELLO);
+ await expect(page.locator('.home-header')).toBeVisible();await expect(page.locator('#home-input')).toBeVisible();expect(errors).toEqual([]);
 });
 
-test('root starts empty with one robot, real chat protocol and a glass history',async({page},testInfo)=>{
+test('a returning visitor is greeted without having to say "oi" again',async({page})=>{
+ const chat=await chatRoutes(page);chat.jobs.push({id:'before',question:'Quem é Sato?',answer:'Um desenvolvedor.',status:'done',created_at:Date.now()/1000});
+ await ready(page,{hello:false});await expect(page.locator('#home-hello')).toBeHidden();await expect(page.locator('#home-input')).toBeVisible();await expect(page.locator('#home-speech')).toContainText(HELLO);
+});
+
+test('the buttons fold away into one and come back',async({page})=>{
+ await page.setViewportSize({width:393,height:852});await chatRoutes(page);await ready(page);
+ await page.locator('#home-collapse').click();await expect(page.locator('#home')).toHaveAttribute('data-collapsed','true');
+ await expect(page.locator('#home-chat')).toBeHidden();await expect(page.locator('.home-header')).toBeHidden();await expect(page.locator('#home-expand')).toBeFocused();
+ await page.keyboard.press('Escape');await expect(page.locator('#home-chat')).toBeVisible();await expect(page.locator('#home')).not.toHaveAttribute('data-collapsed');
+});
+
+test('root starts empty with one robot, real chat protocol and a paper history',async({page},testInfo)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);
- await ready(page);await expect(page.locator('#home-scene canvas')).toHaveCount(1);await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent');await expect(page.locator('#home-speech')).toContainText('Léo Sato');await expect(page.locator('#last-question')).toBeHidden();await expect(page.locator('#home-progress')).toHaveAttribute('value','100');
+ await ready(page);await expect(page.locator('#home-scene canvas')).toHaveCount(1);await expect(page.locator('#home-speech')).toContainText(HELLO);await expect(page.locator('#last-question')).toContainText('oi');await expect(page.locator('#home-progress')).toHaveAttribute('value','100');
  expect(await page.locator('#home').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(21, 32, 66)');
 
  await page.locator('#home-input').fill('O que a VM sabe sobre MCP?');await page.locator('#home-send').click();
@@ -56,7 +67,7 @@ test('root starts empty with one robot, real chat protocol and a glass history',
  await expect(page.locator('#home-speech .thinking-indicator')).toHaveCount(0);
  await expect(page.locator('#home-speech')).toContainText(chat.jobs[0].answer,{timeout:10000});
  await page.locator('#home-history-toggle').click();await chooseSession(page);await expect(page.locator('#home-messages')).toContainText(chat.jobs[0].question);await expect(page.locator('#home-messages')).toContainText(chat.jobs[0].answer);
- const glass=await page.locator('#home-history').evaluate(el=>({blur:getComputedStyle(el).backdropFilter,background:getComputedStyle(el).backgroundColor}));expect(glass.blur).toContain('blur');expect(glass.background).toMatch(/^rgba/);
+ expect(await page.locator('#home-history .history-question').last().evaluate(el=>getComputedStyle(el).backgroundImage)).toContain('data:image');
  await page.keyboard.press('Escape');await expect(page.locator('#home-history')).toBeHidden();expect(errors).toEqual([]);
 });
 
@@ -102,11 +113,11 @@ test('mobile research steps yield to a formatted Markdown answer',async({page},t
   '- [Ver a fonte](https://github.com/satoLG)',
  ].join('\n');
  job.status='done';
- const answer=page.locator('.history-answer .chat-markdown');
+ const answer=page.locator('.history-answer .chat-markdown').last();
  await expect(steps).toHaveCount(0);
- await expect(page.locator('.history-answer > p')).toHaveAttribute('data-typing','true');
+ await expect(page.locator('.history-answer > p').last()).toHaveAttribute('data-typing','true');
  await expect(answer).toBeHidden();
- await page.locator('.history-answer').getByRole('button',{name:'Ver mais'}).click();
+ await page.locator('.history-answer').last().getByRole('button',{name:'Ver mais'}).click();
  await expect(answer.getByRole('heading',{name:'Commits mais antigos nos exemplos'})).toBeVisible();
  await expect(answer.locator('strong').first()).toHaveText('exemplos parciais');
  await expect(answer.getByRole('columnheader')).toHaveCount(4);
@@ -189,7 +200,7 @@ test('settings lazily reuse miniature lab and forest with smooth scenario change
  for(const kind of ['lab','black','forest']){await selectScene(page,kind);}await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','forest');await page.waitForTimeout(800);
  const actual=await page.evaluate(()=>({memory:{...__companionQA.renderer.info.memory},calls:__companionQA.renderer.info.render.calls,sets:__companionQA.world.children.filter(o=>o.name.startsWith('companion-')).length,saved:localStorage.getItem('sato-home-scenario')}));expect(actual.memory).toEqual(memory);expect(actual.calls).toBeLessThan(220);expect(actual.sets).toBe(2);expect(actual.saved).toBeNull();expect(errors).toEqual([]);
  await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toBeHidden();// The site always opens again on the light default wallpaper.
- await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');
+ await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');
 });
 
 test('its parts fall from the sky, the cloak covers them, the robot rises and dance makes complete turns @scene',{tag:'@smoke'},async({browser},testInfo)=>{
@@ -198,7 +209,7 @@ test('its parts fall from the sky, the cloak covers them, the robot rises and da
   await chatRoutes(page);await instrumentScene(page);await page.addInitScript(()=>{window.__companionFrames=[];window.__fullArrival=true;});await page.goto('/');
   await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','sky',{timeout:10000});await expect(page.locator('#home-loading')).toBeHidden();await page.waitForTimeout(1100);
   for(const name of ['drop','cloak','rise','reveal'])await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival',name,{timeout:10000});
-  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:10000});await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent',{timeout:10000});
+  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:10000});await expect(page.locator('body')).toHaveAttribute('data-ready','true');await sayHello(page);await expect(page.locator('#home-speech')).toContainText(HELLO,{timeout:10000});
   const stages=await page.evaluate(()=>[...new Set(__companionFrames.map(f=>f.stage))]);expect(stages).toEqual(expect.arrayContaining(['sky','drop','cloak','rise','reveal','settled']));
   // The camera stands still; only the thump of a heavy part shakes it.
   const cameraRange=await page.evaluate(()=>{const frames=__companionFrames.filter(f=>['sky','drop','cloak','rise','reveal'].includes(f.stage));return Math.max(...frames.map(f=>f.cameraY))-Math.min(...frames.map(f=>f.cameraY));});expect(cameraRange).toBeLessThan(.14);
@@ -230,8 +241,8 @@ test('copy preserves complete previews and history, and thinking SVG changes the
  await expect(page.locator('#home-speech .thinking-indicator')).toHaveCount(0,{timeout:10000});await expect(page.locator('#speech-more')).toBeVisible();
  await page.locator('#home-speech .copy-button').click();expect((await page.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n/g,'\n')).toBe(answer);
  await page.locator('#speech-more').click();
- await page.locator('.history-question .copy-button').click();expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(question.trim());
- await page.locator('.history-answer .copy-button').click();expect((await page.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n/g,'\n')).toBe(answer);
+ await page.locator('.history-question .copy-button').last().click();expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(question.trim());
+ await page.locator('.history-answer .copy-button').last().click();expect((await page.evaluate(()=>navigator.clipboard.readText())).replace(/\r\n/g,'\n')).toBe(answer);
  await expect(page.locator('#home-messages')).not.toContainText('HERMES');
 });
 
@@ -275,7 +286,7 @@ test('the top-right toggle flips light and dark, keeps the cream paper and retur
  const toggle=page.locator('#home-scheme');const box=await toggle.boundingBox();expect(box.x+box.width).toBeGreaterThan(393-40);expect(box.y).toBeLessThan(80);
  await toggle.click();
  await expect.poll(look).toMatchObject({meta:'light',icon:'light',page:'rgb(71, 147, 196)',composer:'rgb(47, 48, 44)',bubble:'rgb(47, 48, 44)'});
- await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});
+ await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);
  expect(await look()).toMatchObject({meta:'light',icon:'light'});
  await toggle.click();
  await expect.poll(look).toMatchObject({meta:'light dark',icon:'dark',page:'rgb(21, 32, 66)'});
@@ -284,11 +295,21 @@ test('the top-right toggle flips light and dark, keeps the cream paper and retur
  const thumb=await page.evaluate(()=>getComputedStyle(document.querySelector('#home-settings'),'::-webkit-scrollbar-thumb').backgroundColor);expect(thumb).toBe('rgba(0, 0, 0, 0)');
 });
 
-test('loading draws the robot in line while its title stays still',async({page})=>{
- await page.setViewportSize({width:393,height:852});await chatRoutes(page);await ready(page);
- // The drawing's place is fixed by its viewBox: completing the strokes does not move the title.
- const result=await page.evaluate(()=>{const loading=document.getElementById('home-loading');loading.hidden=false;const label=loading.querySelector('.loading-label'),art=loading.querySelector('svg.opening-art'),before=label.getBoundingClientRect().top,box=art.getBoundingClientRect();art.querySelectorAll('.opening-ink path').forEach(path=>path.remove());return {progress:art.dataset.progress,shift:label.getBoundingClientRect().top-before,gap:before-box.bottom,width:box.width};});
- expect(result.progress).toBe('100');expect(result.shift).toBe(0);expect(result.gap).toBeGreaterThanOrEqual(0);expect(result.width).toBeGreaterThan(200);
+test('loading draws the robot in chalk while its title stays still',async({page})=>{
+ await page.setViewportSize({width:393,height:852});await chatRoutes(page);await ready(page,{hello:false});
+ // The canvas keeps its own place, so the finished drawing never moves the title.
+ const result=await page.evaluate(()=>{const loading=document.getElementById('home-loading');loading.hidden=false;const label=loading.querySelector('.loading-label'),art=loading.querySelector('canvas.opening-art'),box=art.getBoundingClientRect();return {progress:art.dataset.progress,gap:label.getBoundingClientRect().top-box.bottom,width:box.width};});
+ expect(result.progress).toBe('100');expect(result.gap).toBeGreaterThanOrEqual(0);expect(result.width).toBeGreaterThan(200);
+});
+
+test('the chalk drawing advances stroke by stroke and never jumps after a stall',async({page})=>{
+ await page.emulateMedia({reducedMotion:'no-preference'});await chatRoutes(page);
+ await page.addInitScript(()=>{window.__progress=[];const tick=()=>{const art=document.querySelector('canvas.opening-art');if(art?.dataset.progress)window.__progress.push(+art.dataset.progress);if(window.__progress.at(-1)!==100)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
+ await page.goto('/',{waitUntil:'commit'});await page.waitForFunction(()=>window.__progress.at(-1)>5);
+ await page.evaluate(()=>{const until=performance.now()+1500;while(performance.now()<until);});
+ await page.waitForFunction(()=>window.__progress.at(-1)===100,null,{timeout:45000});
+ const steps=await page.evaluate(()=>window.__progress);
+ expect(Math.max(...steps.slice(1).map((value,i)=>value-steps[i]))).toBeLessThanOrEqual(3);
 });
 
 test('history collapses long messages by default and keeps completed footers during thinking',async({page},testInfo)=>{
@@ -306,7 +327,7 @@ test('history collapses long messages by default and keeps completed footers dur
  expect(await page.evaluate(()=>__retainedFooterNodes.every(node=>node.isConnected)&&__completedChanges.length===0)).toBe(true);
  await page.locator('#history-sessions').click();await chooseSession(page);await expect(completed.locator('.history-answer p')).toHaveText(answer);
  await completed.locator('.history-answer .history-more').click();await expect(completed.locator('.history-answer .history-more')).toHaveText('Ver mais');
- await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await page.locator('#home-history-toggle').click();await chooseSession(page);await expect(completed.locator('.history-answer .history-more')).toHaveText('Ver mais');
+ await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await sayHello(page);await page.locator('#home-history-toggle').click();await chooseSession(page);await expect(completed.locator('.history-answer .history-more')).toHaveText('Ver mais');
 });
 
 test('full viewport backgrounds keep one canvas and resize only inside a rendered frame @scene',async({page},testInfo)=>{
@@ -323,7 +344,7 @@ test('full viewport backgrounds keep one canvas and resize only inside a rendere
 
  }
  // A reload opens on the default wallpaper again, without loading any 3D set.
- let environments=0;page.on('request',request=>{if(request.url().includes('/js/home-environments.js'))environments++;});await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await expect(page.locator('#home')).toHaveAttribute('data-scenario','black');expect(environments).toBe(0);
+ let environments=0;page.on('request',request=>{if(request.url().includes('/js/home-environments.js'))environments++;});await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await sayHello(page);await expect(page.locator('#home')).toHaveAttribute('data-scenario','black');expect(environments).toBe(0);
 });
 
 test('robot touch never stretches the sphere or arms @scene',async({browser},testInfo)=>{
@@ -473,24 +494,24 @@ for(const viewport of [{width:1440,height:1000},{width:393,height:852}])test(`in
  await page.route('**/api/lab/hermes-chat/jobs',async route=>{body=route.request().postDataJSON();await new Promise(resolve=>release=resolve);const job={id:body.request_id,conversation_id:body.conversation_id,question:body.question,status:'queued',created_at:Date.now()/1000};chat.jobs.push(job);await route.fulfill({status:202,json:{id:job.id,status:job.status,job}});});
  await ready(page);await page.locator('#home-input').fill('Mensagem com confirmação demorada');await page.locator('#home-input').press('Enter');
  await expect(page.locator('#last-question')).toContainText('Mensagem com confirmação demorada');await expect(page.locator('#home-input')).toHaveValue('');await expect(page.locator('#home-input')).toBeDisabled();
- release();await expect(page.locator('#home-input')).toBeEnabled();await expect(page.locator('.history-turn')).toHaveCount(1);expect(body.request_id).toMatch(/^[a-f0-9]{32}$/);
+ release();await expect(page.locator('#home-input')).toBeEnabled();await expect(page.locator('.history-turn')).toHaveCount(2);expect(body.request_id).toMatch(/^[a-f0-9]{32}$/);
 });
 
 test('failed sends restore the draft and reuse the message ID on retry',async({page})=>{
  const chat=await chatRoutes(page);let requestId,attempts=0;
  await page.route('**/api/lab/hermes-chat/jobs/*',route=>route.fulfill({status:404,json:{error:'Mensagem não encontrada'}}));
  await page.route('**/api/lab/hermes-chat/jobs',route=>{const body=route.request().postDataJSON();attempts++;if(attempts===1){requestId=body.request_id;return route.fulfill({status:503,json:{error:'Falha temporária'}});}expect(body.request_id).toBe(requestId);const job={id:body.request_id,conversation_id:body.conversation_id,question:body.question,status:'queued',created_at:Date.now()/1000};chat.jobs.push(job);return route.fulfill({status:202,json:{id:job.id,status:job.status,job}});});
- await ready(page);await page.locator('#home-input').fill('Texto que não pode se perder');await page.locator('#home-send').click();await expect(page.locator('#home-chat-status')).toContainText('Falha temporária');await expect(page.locator('#home-input')).toHaveValue('Texto que não pode se perder');await expect(page.locator('#last-question')).toBeHidden();
+ await ready(page);await page.locator('#home-input').fill('Texto que não pode se perder');await page.locator('#home-send').click();await expect(page.locator('#home-chat-status')).toContainText('Falha temporária');await expect(page.locator('#home-input')).toHaveValue('Texto que não pode se perder');await expect(page.locator('#last-question')).not.toContainText('Texto');
  await page.locator('#home-send').click();await expect(page.locator('#home-input')).toHaveValue('');await expect(page.locator('#home-input')).toBeEnabled();expect(chat.jobs).toHaveLength(1);
 });
 
 test('sessions start empty, resume independently and keep their title after a reload',async({page},testInfo)=>{
- const chat=await chatRoutes(page);await ready(page);await expect(page.locator('#last-question')).toBeHidden();await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent');
+ const chat=await chatRoutes(page);await ready(page);await expect(page.locator('#last-question')).toContainText('oi');await expect(page.locator('#home-speech')).toContainText(HELLO);
  await page.locator('#home-input').fill('Planejamento da floresta');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();const first=chat.jobs[0].conversation_id;
  await page.locator('#home-history-toggle').click();await expect(page.locator('#history-thread')).toHaveJSProperty('hidden',false);await expect(page.locator('#home-messages')).toBeVisible();await expect(page.locator('#home-sessions')).toBeHidden();await expect(page.locator('#history-new')).toBeHidden();await expect(page.locator('#history-sessions')).toHaveText('Lista de sessões');await page.locator('#history-close').click();await expect(page.locator('#home-history')).toBeHidden();await page.locator('#home-history-toggle').click();await expect(page.locator('#history-title')).toHaveText('Planejamento da floresta');await page.locator('#history-sessions').click();await expect(page.locator('#home-sessions')).toBeVisible();await expect(page.locator('#history-sessions')).toBeHidden();await page.locator('#history-new').click();await expect(page.locator('#home-speech')).toBeHidden();await expect(page.locator('#last-question')).toBeHidden();
  await page.locator('#home-input').fill('Equipamentos do laboratório');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();const second=chat.jobs[1].conversation_id;expect(first).not.toBe(second);
  chat.jobs[0].status='done';chat.jobs[0].answer='Resposta sobre a floresta.';await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await expect(page.locator('#last-question')).toContainText('Equipamentos');await expect(page.locator('#home-speech')).not.toContainText('Resposta sobre a floresta');
- await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await expect(page.locator('#home-speech')).toContainText('Eu sou o Sato Agent');await expect(page.locator('#last-question')).toBeHidden();await page.locator('#home-history-toggle').click();await expect(page.locator('.session-card')).toHaveCount(2);
+ await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await sayHello(page);await expect(page.locator('#home-speech')).toContainText(HELLO);await expect(page.locator('#last-question')).toBeHidden();await page.locator('#home-history-toggle').click();await expect(page.locator('.session-card')).toHaveCount(2);
  await page.locator(`[data-conversation="${first}"]`).click();await expect(page.locator('#history-title')).toHaveText('Planejamento da floresta');await expect(page.locator('#home-messages')).toContainText('Resposta sobre a floresta');await expect(page.locator('#home-messages')).not.toContainText('Equipamentos');
  await page.locator('#home-input').fill('Continue o plano');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();expect(chat.jobs[2].conversation_id).toBe(first);await expect(page.locator('#history-title')).toHaveText('Planejamento da floresta');
  await page.setViewportSize({width:393,height:852});
@@ -525,14 +546,14 @@ test('a lost acknowledgement reconciles the saved message without restoring or d
  const chat=await chatRoutes(page);let saved;
  await page.route('**/api/lab/hermes-chat/jobs',route=>{const body=route.request().postDataJSON();saved={id:body.request_id,conversation_id:body.conversation_id,question:body.question,status:'queued',created_at:Date.now()/1000};chat.jobs.push(saved);return route.abort('failed');});
  await page.route('**/api/lab/hermes-chat/jobs/*',route=>route.fulfill({json:saved}));
- await ready(page);await page.locator('#home-input').fill('Confirmação perdida');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();await expect(page.locator('#home-input')).toHaveValue('');await expect(page.locator('#last-question')).toContainText('Confirmação perdida');await expect(page.locator('.history-turn')).toHaveCount(1);expect(chat.jobs).toHaveLength(1);
+ await ready(page);await page.locator('#home-input').fill('Confirmação perdida');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();await expect(page.locator('#home-input')).toHaveValue('');await expect(page.locator('#last-question')).toContainText('Confirmação perdida');await expect(page.locator('.history-turn')).toHaveCount(2);expect(chat.jobs).toHaveLength(1);
 });
 
 test('a history request started before submission cannot remove the newly registered balloon',async({page})=>{
  const chat=await chatRoutes(page);await ready(page);await page.locator('#home-input').fill('Mensagem anterior');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();let release;
  await page.route('**/api/lab/hermes-chat/history?**',async route=>{const snapshot=JSON.parse(JSON.stringify(chat.jobs));await new Promise(resolve=>release=resolve);await route.fulfill({json:{jobs:snapshot}});});
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await expect.poll(()=>!!release).toBe(true);
- await page.locator('#home-input').fill('Nova mensagem durante o refresh');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();release();await expect(page.locator('#last-question')).toContainText('Nova mensagem durante o refresh');await expect(page.locator('#home-input')).toHaveValue('');await expect(page.locator('.history-turn')).toHaveCount(2);
+ await page.locator('#home-input').fill('Nova mensagem durante o refresh');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();release();await expect(page.locator('#last-question')).toContainText('Nova mensagem durante o refresh');await expect(page.locator('#home-input')).toHaveValue('');await expect(page.locator('.history-turn')).toHaveCount(3);
 });
 
 function seedLongConversation(chat,count=8){

@@ -3,6 +3,10 @@
    traço. Carregada por último: sobrepõe o visual anterior só na home. */
 @font-face{font-family:'Shippori Mincho';src:url('../fonts/ShipporiMincho.ttf') format('truetype');font-weight:500;font-display:swap}
 @font-face{font-family:'Klee One';src:url('../fonts/KleeOne.ttf') format('truetype');font-weight:400 700;font-display:swap}
+/* Klee One and Shippori Mincho draw the ellipsis at mid height, as in Japanese:
+   in this Portuguese and English page it sits on the baseline, from Nunito. */
+@font-face{font-family:'Klee One';src:url('../fonts/Nunito.ttf') format('truetype');font-weight:400 700;font-display:swap;unicode-range:U+2026}
+@font-face{font-family:'Shippori Mincho';src:url('../fonts/Nunito.ttf') format('truetype');font-weight:500;font-display:swap;unicode-range:U+2026}
 
 #home,#home[data-theme]{
  --page:#4793c4;--page-ink:#fff;--page-muted:#eef5f6;--doodle-line:#e9f4fa;
@@ -83,14 +87,11 @@
 #home #home-history .history-question h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #home #home-history .history-question :is(footer,footer *,.history-more,.copy-button){color:var(--cream-muted)}
 
-/* Opening: the hooded robot in line, completing as the page loads. */
+/* Opening: the hooded robot drawn in chalk, stroke by stroke (ADR 0051). */
 #home #home-loading{background:var(--opening);color:var(--line)}
 #home #home-loading .loading-core{width:min(440px,calc(100% - 40px));padding:0;gap:0;justify-items:center;font-family:var(--title)}
 #home #home-loading .loading-core::before{display:none}
-.opening-art{width:min(400px,78vw,56vh);height:auto;overflow:visible;margin-bottom:30px}
-.opening-art path{fill:none;stroke:var(--line);stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.opening-faint path{stroke-width:1.1;opacity:.28}
-.opening-ink path{stroke-width:2.6;opacity:0}
+.opening-art{display:block;width:min(400px,82vw,56vh);aspect-ratio:1;margin-bottom:22px}
 #home #home-loading .loading-label{color:var(--line);font:500 clamp(17px,2.4vw,24px)/1.5 var(--title);letter-spacing:.42em;padding-left:.42em;white-space:nowrap}
 #home #home-loading .loading-kanji{color:var(--line);font-size:12px;letter-spacing:.6em;opacity:.7;margin-top:6px}
 #home #home-loading progress{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -106,5 +107,11 @@
 @media(max-height:500px){
  #home-talk{top:56px;gap:6px}
  #home #home-speech .speech-text,#home-talk:has(#last-question[hidden]) #home-speech .speech-text{-webkit-line-clamp:2;max-height:3.3em;font-size:14px}
- .opening-art{width:min(200px,50vh);margin-bottom:12px}
+ .opening-art{width:min(210px,52vh);margin-bottom:12px}
 }
+
+/* First visit (ADR 0051): the robot and one "oi" balloon, nothing else. */
+#home[data-greet] .home-header,#home[data-greet] .bubble-actions,#home[data-greet] #chat-peek{visibility:hidden}
+#home-hello{position:absolute;z-index:6;left:50%;translate:-50% 0;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 12px)}
+#home #home-hello-button{display:block;min-width:104px;min-height:56px;padding:10px 34px;border:0;border-radius:30px;background:var(--cream);color:var(--cream-ink);color-scheme:light;font:400 22px/1.4 var(--hand);cursor:pointer;box-shadow:0 18px 36px -20px rgb(8 26 12/.8)}
+#home #home-hello-button:focus-visible{outline:2px solid var(--cream);outline-offset:4px}

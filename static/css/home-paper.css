@@ -1,0 +1,109 @@
+/* A home de papel (ADR 0051): nada de vidro. Botões, caixa de texto, menus,
+   diálogos e placares são folhas levemente translúcidas, com grão e contorno
+   feito à mão. Carregada por último. */
+#home{
+ --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .3 0 0 0 0 .2 0 0 0 .32 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+ --sheet:color-mix(in srgb,var(--cream) 90%,transparent);
+ --pencil:color-mix(in srgb,var(--cream-ink) 62%,transparent);
+ --torn:26px 20px 28px 18px/20px 28px 18px 26px;
+ --blob:53% 47% 51% 49%/48% 52% 47% 53%;
+ --lift:0 14px 28px -18px rgb(8 26 30/.75);
+}
+/* Everything written on paper uses the paper's inks. */
+#home :is(.glass,.session-card,.history-day,#game-dialog,#home-settings,#home-explore-hint,.home-header .scheme-toggle,#home-hello-button,#last-question,.history-question){
+ --ink:var(--cream-ink);--muted:var(--cream-muted);--accent:var(--press);--surface:var(--cream);--answer:var(--cream);color-scheme:light;
+}
+#home :is(.glass,.session-card,.history-day,#home-explore-hint,.home-header .scheme-toggle){
+ background:var(--grain) var(--sheet);color:var(--cream-ink);border:1.5px solid var(--pencil);box-shadow:var(--lift);
+ backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:var(--torn);
+}
+#home :is(#home-commands,.home-composer,#home-fallback,.home-noscript).glass{background:var(--grain) color-mix(in srgb,var(--cream) 95%,transparent)}
+#home :is(.icon-button.glass,.scene-icon,#home-interact,#combat-attack,.home-header .scheme-toggle){border-radius:var(--blob)}
+#home #chat-peek.glass{color:var(--press)}
+#home .home-composer.glass{background:var(--grain) var(--sheet);border:1.5px solid var(--pencil);border-radius:var(--torn)}
+#home .home-composer:focus-within{border-color:var(--cream-ink)}
+#home .home-composer #home-send{border-radius:var(--blob)}
+#home :is(#last-question,.history-question,#home-hello-button){background:var(--grain) var(--cream)!important;border:1.5px solid var(--pencil)!important;border-radius:var(--torn)}
+/* home-sky.css paints the history question with two ids; match it to keep the grain. */
+#home #home-history .history-question{background:var(--grain) var(--cream)!important;border:1.5px solid var(--pencil);border-radius:var(--torn)}
+#home .suggestion-chip.glass{border:1.5px solid var(--pencil)!important;background:var(--grain) var(--sheet)}
+
+/* Icons are drawn by hand (icons/sketch.svg). */
+#home :is(.icon-button,.copy-button,#home-interact,#combat-attack) svg{stroke-width:1.7}
+#home .home-header .scheme-toggle{color:var(--cream-ink);filter:none}
+#home .home-header .scheme-toggle:focus-visible{background:var(--grain) var(--cream);color:var(--cream-ink);border-radius:var(--blob)}
+#home .home-header .scheme-toggle:focus:not(:focus-visible){outline:none}
+#home .icon-button:not(.glass):hover{background:rgb(47 48 44/.09);color:var(--cream-ink);border-radius:var(--blob)}
+#home #home-explore svg{width:22px;height:22px}
+#home #home-explore .explore-stop{display:none}
+#home #home-explore[aria-pressed=true] .explore-play{display:none}
+#home #home-explore[aria-pressed=true] .explore-stop{display:block}
+
+/* The "/" menu: a torn note above the composer. */
+#home .command-option{border-radius:var(--torn)}
+#home .command-option strong{color:var(--cream-ink)}
+#home .command-option :is(span,em){color:var(--cream-muted)}
+#home .command-option:is([aria-selected=true],:hover){background:rgb(47 48 44/.09)}
+#home .home-composer[data-command=true] #home-input{color:var(--press)}
+
+/* History chrome. */
+#home .history-header.glass h2{color:var(--cream-ink)}
+#home .history-header :is(.text-button,.icon-button,#history-subtitle){color:var(--cream-ink)}
+#home #history-earlier.glass,#home #history-bottom.glass{color:var(--cream-ink)}
+#home .history-day{color:var(--cream-muted)}
+#home .session-card:hover{background:var(--grain) var(--cream)}
+
+/* Settings and game dialogs: a whole sheet. */
+#home #home-settings,#home #game-dialog{background:var(--grain) var(--cream)!important;color:var(--cream-ink);border:1.5px solid var(--pencil);border-radius:var(--torn);backdrop-filter:none;-webkit-backdrop-filter:none}
+#home #home-settings::backdrop,#home #game-dialog::backdrop{background:rgb(8 30 46/.42);backdrop-filter:none;-webkit-backdrop-filter:none}
+#home #home-settings :is(h2,legend,label){color:var(--cream-ink)}
+#home #home-settings .scene-preview{border:1.5px solid var(--pencil);border-radius:var(--blob)}
+#home #home-settings .theme-swatch{border:1.5px solid var(--pencil);border-radius:var(--blob)}
+#home .lang-options,#home .lang-option{border-radius:var(--torn)}
+#home #game-dialog :is(h1,h2,label,.game-final strong,[data-for]>p){color:var(--cream-ink)}
+#home #game-dialog :is(p,li,#game-board .rank){color:var(--cream-muted)}
+#home #game-dialog #game-rank{color:#8a4b0c!important}
+#home #game-dialog #game-status[data-error=true]{color:#9a3412}
+#home #game-board li[data-me=true]{background:rgb(47 48 44/.1);color:var(--cream-ink)}
+#home #game-name{background:#fffdf5;color:var(--cream-ink);border:1.5px solid var(--pencil);border-radius:var(--torn)}
+#home .game-start{background:var(--press);color:#fbf8ee;border-radius:var(--torn)}
+#home .game-board{background:rgb(47 48 44/.05);border-radius:var(--torn)}
+#home .game-board h2 svg{color:#8a4b0c}
+
+/* In game: scoreboard, hint, controls. */
+#home .game-hud.glass,#home #game-hint.glass{color:var(--cream-ink)}
+#home .game-hud span>span{color:var(--cream-muted)}
+#home .game-streak[data-hot=true] strong{color:#a3470b}
+#home .game-hp-bar{background:rgb(47 48 44/.2);box-shadow:inset 0 0 0 1px var(--pencil)}
+#home #combat-attack{background:radial-gradient(circle,var(--sheet) 54%,transparent 55%),conic-gradient(var(--press) calc(var(--charge)*360deg),color-mix(in srgb,var(--cream) 50%,transparent) 0)}
+#home #combat-attack[data-full=true]{box-shadow:0 0 0 3px var(--cream),0 0 24px var(--cream)}
+#home .combat-aim-knob{background:var(--grain) var(--cream);box-shadow:inset 0 0 0 1.5px var(--pencil);border-radius:var(--blob);color:var(--cream-ink)}
+#home #combat-attack[data-pressed=true] .combat-aim-knob{background:#d9d3bf}
+#home .combat-pad button[data-pressed=true]:not(#combat-attack),#home #home-moves button[data-pressed=true]{background:#d9d3bf}
+#home #home-interact{color:var(--cream-ink)}
+#home :is(#home-joystick,.combat-stick){border:1.5px dashed color-mix(in srgb,var(--cream) 85%,transparent);background:color-mix(in srgb,var(--cream) 18%,transparent);border-radius:var(--blob);backdrop-filter:none;-webkit-backdrop-filter:none}
+#home :is(#home-joystick,.combat-stick) span{background:var(--grain) var(--sheet);border:1.5px solid var(--pencil);border-radius:var(--blob);box-shadow:none}
+
+/* Scenario without a drawing: the plain circle still has to be seen. */
+#home #home-settings .preview-black{color:#fbf8ee}
+
+/* Folded away: one small paper tab at the bottom brings everything back. */
+#home #home-expand{position:absolute;z-index:6;left:50%;translate:-50% 0;bottom:calc(10px + env(safe-area-inset-bottom));display:none;width:52px;height:38px;border-radius:var(--torn);opacity:.82}
+#home #home-collapse svg{width:20px;height:20px}
+#home[data-history=true] #home-collapse{display:none}
+#home :is(#home-chat,.home-header,#home-talk){transition:opacity .25s ease,translate .35s ease,visibility .35s}
+#home[data-collapsed] :is(#home-chat,.home-header,#home-talk){opacity:0;visibility:hidden}
+#home[data-collapsed] #home-chat{translate:0 24px}
+#home[data-collapsed] :is(#chat-peek,#robot-touch,#home-moves){display:none!important}
+#home[data-collapsed] #home-expand{display:grid;animation:history-enter .3s ease-out}
+#home[data-collapsed]:is([data-game],[data-game-leaving]) #home-expand{display:none}
+#home[data-collapsed] #home-explore-hint{bottom:calc(64px + env(safe-area-inset-bottom))}
+@media(pointer:coarse){
+ #home:lang(en) #home-explore-hint::after,:root:lang(en) #home #home-explore-hint::after{content:'Drag left to walk · right to look'}
+ #home[data-collapsed] #home-explore-hint::after{content:'Esquerda anda · direita olha · toque pula'}
+ :root:lang(en) #home[data-collapsed] #home-explore-hint::after{content:'Left walks · right looks · tap jumps'}
+}
+/* Five buttons and the field on a phone: the field keeps its one line. */
+#home #home-input::placeholder{white-space:nowrap}
+@media(max-width:480px){#home .home-composer .composer-row>.icon-button{width:36px}#home #home-form{gap:2px}}
+@media(max-width:340px){#home .home-composer .composer-row>.icon-button{width:32px}#home #home-input{font-size:16px}}

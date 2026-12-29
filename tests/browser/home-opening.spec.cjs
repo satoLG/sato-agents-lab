@@ -1,4 +1,4 @@
-const {test,expect,frameLimitedSource}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
 test.describe('the opening in the painted meadow @scene',()=>{
 
 const scene=page=>page.locator('#home-scene');
@@ -10,7 +10,7 @@ async function setup(page){
   const sample='window.__openingQA=()=>{rig.root.updateMatrixWorld(true);const at=y=>(1-rig.root.localToWorld(new T.Vector3(0,y,0)).project(camera).y)/2;return {x:rig.root.position.x,z:rig.root.position.z,across:rig.root.localToWorld(new T.Vector3(0,1,0)).project(camera).x,hood:at(2.15),feet:at(0),exploring:navigation.active};};';
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',sample+'function report(){'))});
  });
- await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:80000});return errors;
+ await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:80000});await sayHello(page);return errors;
 }
 
 test('the site opens in the meadow, the robot small at the bottom and the sky free above it',{tag:'@smoke'},async({page})=>{

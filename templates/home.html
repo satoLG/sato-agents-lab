@@ -1,4 +1,4 @@
-{% macro icon(name) -%}<svg aria-hidden="true" focusable="false"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/lucide.svg') }}#{{ name }}"/></svg>{%- endmacro %}
+{% macro icon(name) -%}<svg aria-hidden="true" focusable="false"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/sketch.svg') }}#{{ name }}"/></svg>{%- endmacro %}
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/home-games.css') }}">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/home-glass.css') }}">
   <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/home-sky.css') }}">
+  <link rel="stylesheet" href="{{ url_for('versioned_asset', version=asset_version, filename='css/home-paper.css') }}">
 </head>
 <body data-page="home" data-ready="false">
 <main id="home" data-theme="cyan" data-scenario="black" aria-label="Converse com o Sato Agent" data-i18n-attr="aria-label">
@@ -39,12 +40,12 @@
   <div id="home-art" aria-hidden="true"></div>
   <div id="home-joystick" aria-hidden="true" hidden><span></span></div>
   <div id="home-moves">
-    <button class="icon-button glass" type="button" tabindex="-1" data-move="dash" aria-label="Dash" title="Dash" data-i18n-attr="aria-label,title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 17 5-5-5-5M13 17l5-5-5-5"/></svg></button>
-    <button class="icon-button glass" type="button" tabindex="-1" data-move="hit" aria-label="Atacar" title="Atacar" data-i18n-attr="aria-label,title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.2V7.8a1.6 1.6 0 0 1 3.2 0M10.2 10V6.6a1.6 1.6 0 0 1 3.2 0V10M13.4 7.4a1.6 1.6 0 0 1 3.2 0V10M16.6 8.8a1.5 1.5 0 0 1 3 0V13a6.5 6.5 0 0 1-6.5 6.5h-1A6 6 0 0 1 6 13.5V12a2 2 0 0 1 2-2h4.5a1.6 1.6 0 0 1 0 3.2H10"/></svg></button>
-    <button class="icon-button glass" type="button" tabindex="-1" data-move="jump" aria-label="Pular" title="Pular" data-i18n-attr="aria-label,title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M6 20h12"/></svg></button>
+    <button class="icon-button glass" type="button" tabindex="-1" data-move="dash" aria-label="Dash" title="Dash" data-i18n-attr="aria-label,title">{{ icon('dash') }}</button>
+    <button class="icon-button glass" type="button" tabindex="-1" data-move="hit" aria-label="Atacar" title="Atacar" data-i18n-attr="aria-label,title">{{ icon('hit') }}</button>
+    <button class="icon-button glass" type="button" tabindex="-1" data-move="jump" aria-label="Pular" title="Pular" data-i18n-attr="aria-label,title">{{ icon('jump') }}</button>
   </div>
   <p id="home-explore-hint" role="status" data-i18n hidden>WASD · Espaço pula · Shift dash · J ataca</p>
-  <button id="home-interact" class="glass" type="button" aria-keyshortcuts="E" hidden><svg class="interact-pad" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.55-.6-6.58-.69-7.26A4 4 0 0 0 17.32 5Z"/></svg><svg class="interact-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span class="interact-label sr-only" aria-live="polite">Ligar o computador</span></button>
+  <button id="home-interact" class="glass" type="button" aria-keyshortcuts="E" hidden><svg class="interact-pad" aria-hidden="true"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/sketch.svg') }}#gamepad"/></svg><svg class="interact-x" aria-hidden="true"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/sketch.svg') }}#x"/></svg><span class="interact-label sr-only" aria-live="polite">Ligar o computador</span></button>
   <section id="game-layer" tabindex="-1" aria-labelledby="game-layer-title" hidden>
     <h2 id="game-layer-title" class="sr-only"></h2>
     <div class="game-hud glass" data-for="archery"><span><span data-i18n>Pontos</span> <strong id="game-score">0</strong></span><span><span data-i18n>Tempo</span> <strong id="game-time">60</strong></span><span class="game-streak"><span data-i18n>Sequência</span> <strong id="game-streak">0</strong></span></div>
@@ -69,11 +70,10 @@
     <div id="history-thread" hidden><button id="history-earlier" class="text-button glass" type="button" data-i18n hidden>Carregar mensagens anteriores</button><div id="home-messages" role="log" aria-live="polite" aria-relevant="additions text"></div></div>
     <button id="history-bottom" class="icon-button glass" type="button" aria-label="Ir para a mensagem mais recente" data-i18n-attr="aria-label" hidden>{{ icon('chevron-down') }}</button>
   </section>
+  <button id="home-expand" class="icon-button glass" type="button" aria-label="Mostrar botões" title="Mostrar botões" data-i18n-attr="aria-label,title">{{ icon('chevron-up') }}</button>
+  <div id="home-hello" hidden><button id="home-hello-button" type="button" data-i18n>oi</button></div>
   <section id="home-chat" aria-label="Chat com Sato Agent" data-i18n-attr="aria-label" hidden>
-    <div id="home-suggestions" role="group" aria-label="Sugestões para começar" data-i18n-attr="aria-label" hidden>
-      <button class="suggestion-chip glass" type="button" data-suggestion="about" data-i18n>Quem é Sato?</button>
-      <button class="suggestion-chip glass" type="button" data-suggestion="work" data-i18n>No que ele tem trabalhado?</button>
-      <button class="suggestion-chip glass" type="button" data-suggestion="rabbit"><svg class="mime-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7c0-2.5 2.7-4 6-4s6 1.5 6 4M4 8h16M6.5 10v4.5a5.5 5.5 0 0 0 11 0V10M9 14l-1 2m7-2 1 2M10 18h4"/><circle cx="9.5" cy="12" r=".65" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r=".65" fill="currentColor" stroke="none"/></svg><span data-i18n>Imite um coelho</span></button>
+    <div id="home-suggestions" role="group" aria-label="Sugestões" data-i18n-attr="aria-label" hidden>
     </div>
     <div id="home-commands" class="glass" role="listbox" aria-label="Comandos" data-i18n-attr="aria-label" hidden></div>
     <div class="home-composer glass">
@@ -82,8 +82,9 @@
       <div class="composer-row">
         <button id="home-history-toggle" class="icon-button" type="button" aria-label="Abrir histórico da conversa" title="Histórico" data-i18n-attr="title" aria-expanded="false" aria-controls="home-history">{{ icon('history') }}</button>
         <form id="home-form"><label class="sr-only" for="home-input" data-i18n>Sua mensagem para Sato Agent. Digite / para ver os comandos.</label><textarea id="home-input" rows="1" maxlength="4000" placeholder="Pergunte algo…" autocomplete="off" required disabled aria-autocomplete="list" aria-controls="home-commands"></textarea><button id="home-send" class="icon-button" type="submit" aria-label="Enviar mensagem" data-i18n-attr="aria-label" disabled>{{ icon('arrow-up') }}</button></form>
-        <button id="home-explore" class="icon-button" type="button" aria-label="Explorar cenário" title="Explorar cenário" aria-pressed="false" aria-describedby="home-explore-hint" hidden><svg class="explore-play" aria-hidden="true"><path d="m8 5 12 7-12 7Z"/></svg><svg class="explore-stop" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
+        <button id="home-explore" class="icon-button" type="button" aria-label="Explorar cenário" title="Explorar cenário" aria-pressed="false" aria-describedby="home-explore-hint" hidden><svg class="explore-play" aria-hidden="true"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/sketch.svg') }}#play"/></svg><svg class="explore-stop" aria-hidden="true"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/sketch.svg') }}#pause"/></svg></button>
         <button id="home-settings-toggle" class="icon-button" type="button" aria-label="Configurações" title="Configurações" data-i18n-attr="aria-label,title" aria-haspopup="dialog" aria-controls="home-settings">{{ icon('settings-2') }}</button>
+        <button id="home-collapse" class="icon-button" type="button" aria-label="Recolher botões" title="Recolher botões" data-i18n-attr="aria-label,title">{{ icon('chevron-down') }}</button>
       </div>
     </div>
   </section>
@@ -117,6 +118,7 @@
   </dialog>
   <noscript><div class="home-noscript glass"><p>Ative JavaScript para conversar com o Sato Agent. · Turn on JavaScript to chat with Sato Agent.</p></div><div class="sr-only">{% include "fragments/perfil-publico.html" %}</div></noscript>
 </main>
+<script type="module" src="{{ url_for('versioned_asset', version=asset_version, filename='js/home-opening.js') }}"></script>
 <script type="module" src="{{ url_for('versioned_asset', version=asset_version, filename='js/home.js') }}"></script>
 </body>
 </html>

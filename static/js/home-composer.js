@@ -21,10 +21,11 @@ export function matchCommand(text){
 }
 // A whole message that is exactly one of the commands that run on their own.
 export function runnableCommand(text){const value=plain(text.trim()).replace(/\s+/g,' ');return COMMANDS.find(command=>command.run&&allNames(command).includes(value))||null;}
-// Commands still matching what has been typed after "/", shown in the page language.
+// What the list offers after "/": only the imitation. The other commands still
+// run when typed in full.
 export function filterCommands(text){
  const value=plain(text.trimStart());if(!value.startsWith('/')||/\n/.test(value))return [];
- return COMMANDS.filter(command=>allNames(command).some(name=>name.startsWith(value)));
+ return COMMANDS.filter(command=>command.id==='mimic'&&allNames(command).some(name=>name.startsWith(value)));
 }
 
 export function createCommandMenu({input,menu,composer,onRun,onPick}){
