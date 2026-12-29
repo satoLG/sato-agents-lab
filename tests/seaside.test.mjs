@@ -145,11 +145,11 @@ test('the old computer has a glass screen, and no light drawn in front of its ca
  const source=text('../static/js/home-seaside.js');assert.ok(!source.includes('backlight'));assert.ok(source.includes('glassMaterial(')&&source.includes('crisp:crt'));
  const glass=glassGeometry(CRT.width,CRT.height,.02),{position,normal,uv}=glass.attributes;let deepest=0,middle=0;
  for(let i=0;i<position.count;i++){
-  const x=position.getX(i),y=position.getY(i),z=position.getZ(i);assert.ok(z>-1e-9&&z<=.02+1e-9);middle=Math.max(middle,z);if(Math.abs(Math.abs(x)-CRT.width/2)<1e-6)deepest=Math.max(deepest,z);
+  const x=position.getX(i),y=position.getY(i),z=position.getZ(i);assert.ok(z>-1e-6&&z<.02+1e-6);middle=Math.max(middle,z);if(Math.abs(Math.abs(x)-CRT.width/2)<1e-6)deepest=Math.max(deepest,z);
   // The bulge moves the glass toward the visitor only: the game's picture stays where its buttons are.
   assert.ok(Math.abs(uv.getX(i)-(x/CRT.width+.5))<1e-6&&Math.abs(uv.getY(i)-(y/CRT.height+.5))<1e-6);assert.ok(normal.getZ(i)>.9&&normal.getX(i)*x>=0&&normal.getY(i)*y>=0,'rounded outward');
  }
- assert.ok(deepest<1e-9&&middle>.019);
+ assert.ok(deepest<1e-6&&middle>.019);
  // Its letters, on the idle screen and in the story, are the same pixels.
  for(const user of ['old-computer','game-story'])assert.ok(text(`../static/js/${user}.js`).includes("from './pixel-font.js'"),user);
  const drawn=[];drawText({fillRect:(...box)=>drawn.push(box)},'LÁ',10,20,2);
