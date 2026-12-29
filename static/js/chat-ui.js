@@ -1,4 +1,4 @@
-const sprite=new URL('../icons/lucide.svg',import.meta.url).href;
+const sprite=new URL('../icons/sketch.svg',import.meta.url).href;
 export function chatIcon(name){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),use=document.createElementNS(svg.namespaceURI,'use');
  svg.setAttribute('aria-hidden','true');svg.setAttribute('viewBox','0 0 24 24');use.setAttribute('href',`${sprite}#${name}`);svg.append(use);return svg;

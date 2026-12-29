@@ -68,7 +68,7 @@ const EN={
  'Cumprimentar o robô':'Greet the robot',
  'WASD · Espaço pula · Shift dash · J ataca':'WASD · Space jumps · Shift dashes · J attacks',
  'Pular':'Jump','Dash':'Dash',
- 'Sugestões':'Suggestions',
+ 'Sugestões':'Suggestions','Recolher botões':'Hide buttons','Mostrar botões':'Show buttons',
  'Comandos':'Commands',
  'Entre para conversar com Sato Agent':'Sign in to chat with Sato Agent',
  'Senha do chat':'Chat password',

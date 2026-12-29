@@ -408,6 +408,18 @@ function explorationChanged(active){
  if(home.dataset.gameSession==='true'){home.toggleAttribute('data-exploring',true);return;}
  morphChat(active);
 }
+// Folded away (ADR 0050), only one small paper tab stays. On a touch screen the
+// whole screen then plays the robot: left half walks, right half looks, a tap
+// jumps (home-navigation.js reads data-collapsed).
+let playingFolded=false;
+function collapse(on){
+ const home=$('home');if((home.dataset.collapsed==='true')===on)return;
+ if(on){home.dataset.collapsed='true';document.activeElement?.blur();if(matchMedia('(pointer: coarse)').matches&&scene&&!scene.exploring)playingFolded=!!scene.setExploring(true);return;}
+ delete home.dataset.collapsed;if(playingFolded)scene?.setExploring(false);playingFolded=false;
+}
+$('home-collapse').addEventListener('click',()=>{collapse(true);$('home-expand').focus({preventScroll:true});});
+$('home-expand').addEventListener('click',()=>{collapse(false);$('home-collapse').focus({preventScroll:true});});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]'))collapse(false);});
 $('home-explore').addEventListener('click',()=>{if($('home').dataset.gameSession==='true'){leaveGame({playing:false});return;}scene?.setExploring(!scene.exploring);});
 // Reaching the room's computer while exploring offers it: E or a tap turns it on.
 let interactTimer=0;
