@@ -58,9 +58,13 @@ deitado nem vira do avesso sobre o capuz. Os dois pés (`companion-feet.js`) tam
 |---|---|---|---|
 | `sky` | 0–1,5 s | a bola sai da nuvem rodopiando, cada vez maior, e bate no chão; a câmera dá um tranco leve e sobem poeira e folhas | assobio, tum |
 | `drop` | 1,5–3 s | os dois braços e os dois pés caem atrás dela, quicam e rolam; a bola para de frente, viseira apagada | assobio, poc, toc |
-| `cloak` | 3–4,7 s | o manto cai embolado, o ar o abre, e ele desce devagar, meio aberto, sobre tudo | fwoosh, plop |
-| `rise` | 4,7–7,4 s | o monte dá um solavanco e o robô se levanta dentro dele: a bola e os braços sobem o pano junto; o manto, que caiu torto, é virado para a frente pelos braços no capuz | farfalhar, zumbido, farfalhar |
+| `cloak` | 3–4,7 s | o manto cai recolhido em pregas, como um guarda-chuva fechado; o ar o abre e ele flutua para lá e para cá, com a barra ondulando, girando devagar até quase ficar de frente | fwoosh, plop |
+| `rise` | 4,7–7,4 s | a bola sobe para dentro do capuz enquanto o manto termina de descer; o pano pousa nela, os braços e os pés entram, e ela ajeita o capuz | farfalhar, zumbido, farfalhar |
 | `reveal` | 7,4–9,3 s | pausa com a barra balançando; os olhos acendem de uma vez | ZAP-BEEP, acorde |
+
+O tecido não se atravessa na queda porque nunca se amontoa: o ar o segura, de leve, numa forma que só abre ou fecha
+em volta do próprio eixo (`drift` em `companion-cloak.js`), e as molas, o peso e a barra atrasada fazem o resto ([ADR 0050](adr/0050-tela-atras-do-vidro-e-manto-que-flutua.md)).
+`tests/companion-cloak.test.mjs` conta os triângulos que se cruzam durante a chegada.
 
 A queda começa quando a página chama `arrive()`, e acontece no lugar e na direção em que o cenário põe o
 robô, sobre o chão de verdade dali ([ADR 0048](adr/0048-abertura-na-campina-e-chegada-do-ceu.md)). Quem
