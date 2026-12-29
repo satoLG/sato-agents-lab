@@ -83,8 +83,8 @@
         <button id="home-history-toggle" class="icon-button" type="button" aria-label="Abrir histórico da conversa" title="Histórico" data-i18n-attr="title" aria-expanded="false" aria-controls="home-history">{{ icon('history') }}</button>
         <form id="home-form"><label class="sr-only" for="home-input" data-i18n>Sua mensagem para Sato Agent. Digite / para ver os comandos.</label><textarea id="home-input" rows="1" maxlength="4000" placeholder="Pergunte algo…" autocomplete="off" required disabled aria-autocomplete="list" aria-controls="home-commands"></textarea><button id="home-send" class="icon-button" type="submit" aria-label="Enviar mensagem" data-i18n-attr="aria-label" disabled>{{ icon('arrow-up') }}</button></form>
         <button id="home-explore" class="icon-button" type="button" aria-label="Explorar cenário" title="Explorar cenário" aria-pressed="false" aria-describedby="home-explore-hint" hidden><svg class="explore-play" aria-hidden="true"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/sketch.svg') }}#play"/></svg><svg class="explore-stop" aria-hidden="true"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/sketch.svg') }}#pause"/></svg></button>
-        <button id="home-collapse" class="icon-button" type="button" aria-label="Recolher botões" title="Recolher botões" data-i18n-attr="aria-label,title">{{ icon('chevron-down') }}</button>
         <button id="home-settings-toggle" class="icon-button" type="button" aria-label="Configurações" title="Configurações" data-i18n-attr="aria-label,title" aria-haspopup="dialog" aria-controls="home-settings">{{ icon('settings-2') }}</button>
+        <button id="home-collapse" class="icon-button" type="button" aria-label="Recolher botões" title="Recolher botões" data-i18n-attr="aria-label,title">{{ icon('chevron-down') }}</button>
       </div>
     </div>
   </section>

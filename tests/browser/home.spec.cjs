@@ -209,7 +209,7 @@ test('its parts fall from the sky, the cloak covers them, the robot rises and da
   await chatRoutes(page);await instrumentScene(page);await page.addInitScript(()=>{window.__companionFrames=[];window.__fullArrival=true;});await page.goto('/');
   await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','sky',{timeout:10000});await expect(page.locator('#home-loading')).toBeHidden();await page.waitForTimeout(1100);
   for(const name of ['drop','cloak','rise','reveal'])await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival',name,{timeout:10000});
-  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:10000});await expect(page.locator('#home-speech')).toContainText(HELLO,{timeout:10000});
+  await expect(page.locator('#home-scene')).toHaveAttribute('data-arrival','settled',{timeout:10000});await expect(page.locator('body')).toHaveAttribute('data-ready','true');await sayHello(page);await expect(page.locator('#home-speech')).toContainText(HELLO,{timeout:10000});
   const stages=await page.evaluate(()=>[...new Set(__companionFrames.map(f=>f.stage))]);expect(stages).toEqual(expect.arrayContaining(['sky','drop','cloak','rise','reveal','settled']));
   // The camera stands still; only the thump of a heavy part shakes it.
   const cameraRange=await page.evaluate(()=>{const frames=__companionFrames.filter(f=>['sky','drop','cloak','rise','reveal'].includes(f.stage));return Math.max(...frames.map(f=>f.cameraY))-Math.min(...frames.map(f=>f.cameraY));});expect(cameraRange).toBeLessThan(.14);
