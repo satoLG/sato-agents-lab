@@ -623,6 +623,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
  // How much of the robot is hidden while it is played (see-through.js).
  const cover=createCover(renderer,world,{every:software?.6:.2});
  // Every frame goes through here: straight to the canvas, or through the look.
+ let crispness=1,crispAt=0;
  function draw(){
   if(!anime?.on){drawPortal();renderer.render(world,camera);return;}
   const {x,z}=rig.root.position,dark=sceneNight.uNight.value;
@@ -631,7 +632,10 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   // moves it: not as loose parts, with a ball of energy, or in a game.
   anime.begin(camera,time,{still:!!(arrival||transition||charge||game||leaving||reduced.matches)});
   drawPortal();renderer.render(world,camera);
-  anime.finish(camera,time,{dark});
+  // What has to be read (the old computer's screen) is printed over the film,
+  // while nothing see-through crosses it (a portal, a ball of energy).
+  crispness=T.MathUtils.clamp(crispness+(transition||charge||arrival?-1:1)*(time-crispAt)*4,0,1);crispAt=time;
+  anime.finish(camera,time,{dark,screen:sets.get(currentScenario)?.crisp,amount:crispness});
  }
  // Put on before the first shaders are compiled, behind the loading screen.
  async function putLookOn(){

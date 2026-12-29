@@ -16,7 +16,8 @@ import {coastDistance} from './coast-map.js';
 import {HAZE,createSeasideSky} from './seaside-sky.js';
 import {createClouds} from './seaside-clouds.js';
 import {createDaisies} from './seaside-daisies.js';
-import {coffeeSteam,idleScreen,softPatch} from './old-computer.js';
+import {coffeeSteam,idleScreen} from './old-computer.js';
+import {glassGeometry,glassMaterial} from './crt-glass.js';
 import {inSlices,pause} from './in-slices.js';
 
 // The house by the sea: a small cottage on a green hill, with a bed, a living
@@ -120,11 +121,10 @@ export async function createHomeSeaside(root,art){
  const ripples=createRipples(materials,(x,z,y)=>shoreDistance(x,z)<.25&&y<SEA+.3),sky=createSeasideSky(house.sky.brush),clouds=createClouds(house.sky,software);root.add(...clouds.meshes);
  const daisies=createDaisies(materials,software?.3:small?.6:1);root.add(daisies.mesh);
 
- // The computer keeps what moves: its screen, the halo it throws by night and
- // the two big buttons. The names are the story game's (game-story.js).
- const idle=idleScreen(),crt=put('room-crt-screen',new T.PlaneGeometry(CRT.width,CRT.height),canvasMaterial({map:idle}));crt.position.set(CRT.x,CRT.y,CRT.z);
- const halo=put('room-crt-backlight',new T.PlaneGeometry(CRT.width*2.4,CRT.height*2.6),canvasMaterial({map:softPatch({inset:.27,blur:14,hole:[1/2.4,1/2.6]}),color:'#5d7bff',transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false}),3);
- halo.position.set(CRT.x,CRT.y,CRT.z+.03);halo.visible=false;
+ // The computer keeps what moves: its screen and the two big buttons. By night
+ // its light falls on the robot and the buttons (`night.lights`); nothing glows
+ // in front of the glass, or it would show round the edge of the screen. The names are the story game's (game-story.js).
+ const idle=idleScreen(),crt=put('room-crt-screen',glassGeometry(CRT.width,CRT.height,.02),glassMaterial(idle));crt.position.set(CRT.x,CRT.y,CRT.z);
  const pads=[['red','#e0283a','#6a0812'],['blue','#2a62e8','#0c2470']].map(([side,color,emissive])=>{
   const pad=put(`room-button-${side}`,new T.CylinderGeometry(PADS.radius,PADS.radius*1.02,.07,28),new T.MeshLambertMaterial({color,emissive}));pad.position.set(PADS[side],PADS.y,PADS.z);pad.userData.rest=PADS.y;return pad;
  });
@@ -138,7 +138,7 @@ export async function createHomeSeaside(root,art){
  const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);let close=false;
  const indoors=new T.Vector3(.2,2.3,.8);
  return {front:FRONT,navigation:{...BOUNDS,obstacles:seasideObstacles(items),inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,headroom,shelter,dust:(x,z)=>DUST[underfoot(x,z)],
-  interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05}],game:'story',sky,
+  interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05}],game:'story',crisp:crt,sky,
   // Night: a clear one, with the moon over the sea and the lamps lit. The two
   // lights are for the robot; the house has its own in the light maps.
   night:{
@@ -149,7 +149,7 @@ export async function createHomeSeaside(root,art){
     {position:new T.Vector3(CRT.x,CRT.y,CRT.z+.4),color:'#7c88ff',distance:4.5,intensity:(n,t)=>n*(1.8+.2*Math.sin(t*9)+.12*Math.sin(t*23))},
    ],
   },
-  setNight(n){uniforms.uForestNight.value=n;sky.setNight(n);clouds.setNight(n);range.setNight(n);halo.material.opacity=.5*n;halo.visible=n>.005;steam.meshes[0].material.opacity=.6-.25*n;},
+  setNight(n){uniforms.uForestNight.value=n;sky.setNight(n);clouds.setNight(n);range.setNight(n);steam.meshes[0].material.opacity=.6-.25*n;},
   setPixelScale(_,width,height){house.setPixel(width,height);},
   // While the robot is close the buttons breathe and the cursor blinks faster.
   highlight(id){close=id==='story';},
