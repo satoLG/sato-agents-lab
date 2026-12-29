@@ -1,4 +1,4 @@
-// Abertura: o robô de capuz desenhado a giz, um traço de cada vez (ADR 0050).
+// Abertura: o robô de capuz desenhado a giz, um traço de cada vez (ADR 0051).
 // Canvas próprio, sem biblioteca: o giz é um punhado de grãos ao longo de cada
 // traço, e o que já foi riscado fica no quadro. Interface: set(0-100), done() e
 // dispose().

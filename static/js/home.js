@@ -408,7 +408,7 @@ function explorationChanged(active){
  if(home.dataset.gameSession==='true'){home.toggleAttribute('data-exploring',true);return;}
  morphChat(active);
 }
-// Folded away (ADR 0050), only one small paper tab stays. On a touch screen the
+// Folded away (ADR 0051), only one small paper tab stays. On a touch screen the
 // whole screen then plays the robot: left half walks, right half looks, a tap
 // jumps (home-navigation.js reads data-collapsed).
 let playingFolded=false;
