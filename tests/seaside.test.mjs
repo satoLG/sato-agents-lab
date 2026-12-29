@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync,statSync} from 'node:fs';
 import * as T from '../static/vendor/three.module.min.js';
+import {glassGeometry} from '../static/js/crt-glass.js';
+import {drawText} from '../static/js/pixel-font.js';
 import {BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,MEADOW,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,meadowDistance,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
 import {TERRAIN} from '../static/js/home-seaside.js';
 import {terrainSteps} from '../static/js/scenic-terrain.js';
@@ -134,8 +136,24 @@ test('the painted meadow can be walked, and from its foot it is the painting',()
 test('the story game finds its computer where it was',()=>{
  assert.deepEqual({...CRT},{x:3.2,y:1.44,z:-2.716,width:.66,height:.495});assert.deepEqual({...PADS},{y:1.08,z:-2.42,red:3.01,blue:3.39,radius:.12});
  const source=text('../static/js/home-seaside.js'),game=text('../static/js/game-story.js');
- assert.ok(game.includes("from './seaside-layout.js'"));for(const name of ['room-crt-screen','room-crt-backlight','room-button-'])assert.ok(source.includes(name),name);
+ assert.ok(game.includes("from './seaside-layout.js'"));for(const name of ['room-crt-screen','room-button-'])assert.ok(source.includes(name),name);
  assert.ok(free(2.4,-1.2),'where the robot stands to play');assert.ok(Math.hypot(CHAIR.x-3.2,CHAIR.z+1.5)>.8,'the chair is in the way');
+});
+
+test('the old computer has a glass screen, and no light drawn in front of its case',()=>{
+ // A glow hung before the screen showed at its edges at night (ADR 0050).
+ const source=text('../static/js/home-seaside.js');assert.ok(!source.includes('backlight'));assert.ok(source.includes('glassMaterial(')&&source.includes('crisp:crt'));
+ const glass=glassGeometry(CRT.width,CRT.height,.02),{position,normal,uv}=glass.attributes;let deepest=0,middle=0;
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i),y=position.getY(i),z=position.getZ(i);assert.ok(z>-1e-6&&z<.02+1e-6);middle=Math.max(middle,z);if(Math.abs(Math.abs(x)-CRT.width/2)<1e-6)deepest=Math.max(deepest,z);
+  // The bulge moves the glass toward the visitor only: the game's picture stays where its buttons are.
+  assert.ok(Math.abs(uv.getX(i)-(x/CRT.width+.5))<1e-6&&Math.abs(uv.getY(i)-(y/CRT.height+.5))<1e-6);assert.ok(normal.getZ(i)>.9&&normal.getX(i)*x>=0&&normal.getY(i)*y>=0,'rounded outward');
+ }
+ assert.ok(deepest<1e-6&&middle>.019);
+ // Its letters, on the idle screen and in the story, are the same pixels.
+ for(const user of ['old-computer','game-story'])assert.ok(text(`../static/js/${user}.js`).includes("from './pixel-font.js'"),user);
+ const drawn=[];drawText({fillRect:(...box)=>drawn.push(box)},'LÁ',10,20,2);
+ assert.ok(drawn.every(([x,y,w,h])=>x%2===0&&y%2===0&&w===2&&h===2));assert.equal(Math.min(...drawn.map(([x])=>x)),10);assert.ok(Math.min(...drawn.map(([,y])=>y))<20,'the accent stands over its letter');
 });
 
 test('the built files are there, within their budget, and the page reads them as Blender wrote them',()=>{

@@ -51,7 +51,9 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  const listen=(el,event,fn,options)=>{el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));};
  const controls=()=>!held&&!document.querySelector('dialog[open]')&&home.dataset.history!=='true'&&!document.hidden&&!document.activeElement?.matches('input,textarea,[contenteditable=true]');
  const background=event=>!event.target.closest('button,a,input,textarea,dialog,#home-chat,#home-history,#home-speech');
- function reset(){keys.clear();pointers.clear();pinch=null;axis.x=axis.y=0;stickPointer=null;stick.hidden=true;knob.style.transform='';speed=0;motor.jump(false);container.dataset.moving='false';}
+ // With the buttons folded away, the screen is split in two halves and a tap jumps.
+ const bare=()=>home.dataset.collapsed==='true';let hop=0;
+ function reset(){clearTimeout(hop);keys.clear();pointers.clear();pinch=null;axis.x=axis.y=0;stickPointer=null;stick.hidden=true;knob.style.transform='';speed=0;motor.jump(false);container.dataset.moving='false';}
  // `act` is one of ACTIONS' values; only a jump cares how long it is held.
  function press(act,down=true){if(down&&(!active||!controls()))return false;if(act==='jump')motor.jump(down);else if(down)motor[act]();return true;}
  function setActive(value){
@@ -84,20 +86,21 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  listen(home,'pointerdown',event=>{
   if(!active||!controls()||!background(event)||event.button>0)return;
   event.preventDefault();const rect=home.getBoundingClientRect(),touch=event.pointerType!=='mouse';
-  const p={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,stick:touch&&event.clientX-rect.left<rect.width*.4&&stickPointer===null};
+  const p={x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,stick:touch&&event.clientX-rect.left<rect.width*(bare()?.5:.4)&&stickPointer===null};
+  const half=x=>x-rect.left<rect.width/2;p.moved=0;
   const other=[...pointers.values()].find(o=>o.touch);p.touch=touch;p.at=performance.now();p.way=0;
   // A second finger landing right after a first one that has not moved yet,
   // or beside another look finger, pinches to zoom; a stick the first one
   // started turns back into a finger.
-  if(touch&&other&&((p.at-other.at<220&&Math.hypot(other.lastX-other.x,other.lastY-other.y)<12)||(!other.stick&&!p.stick))){
+  if(touch&&other&&!(bare()&&half(p.x)!==half(other.x))&&((p.at-other.at<220&&Math.hypot(other.lastX-other.x,other.lastY-other.y)<12)||(!other.stick&&!p.stick))){
    p.stick=false;if(other.stick){stickPointer=null;axis.x=axis.y=0;stick.hidden=true;knob.style.transform='';other.stick=false;}
-   pinch={distance:Math.hypot(p.x-other.lastX,p.y-other.lastY),zoom};
+   other.pinched=p.pinched=true;pinch={distance:Math.hypot(p.x-other.lastX,p.y-other.lastY),zoom};
   }
   pointers.set(event.pointerId,p);try{home.setPointerCapture(event.pointerId);}catch{}
   if(p.stick){stickPointer=event.pointerId;stick.style.left=`${p.x-rect.left}px`;stick.style.top=`${p.y-rect.top}px`;stick.hidden=false;joystick(event,p);}
  });
  listen(home,'pointermove',event=>{
-  const p=pointers.get(event.pointerId);if(!active||!p||!controls())return;event.preventDefault();
+  const p=pointers.get(event.pointerId);if(!active||!p||!controls())return;event.preventDefault();p.moved=Math.max(p.moved,Math.hypot(event.clientX-p.x,event.clientY-p.y));
   if(pinch&&!p.stick){
    const other=[...pointers.entries()].find(([id,o])=>id!==event.pointerId&&!o.stick)?.[1];
    if(other){const d=Math.hypot(event.clientX-other.lastX,event.clientY-other.lastY);zoom=T.MathUtils.clamp(pinch.zoom*pinch.distance/Math.max(20,d),ZOOM.min,ZOOM.max);}
@@ -107,6 +110,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  const release=event=>{
   // A click that does not turn the camera is a punch.
   const p=pointers.get(event.pointerId);if(p&&!p.touch&&event.type==='pointerup'&&p.way<6&&performance.now()-p.at<350)press('hit');
+  if(p&&p.touch&&!p.pinched&&bare()&&event.type==='pointerup'&&p.moved<12&&performance.now()-p.at<300&&press('jump')){clearTimeout(hop);hop=setTimeout(()=>press('jump',false),240);}
   pointers.delete(event.pointerId);if([...pointers.values()].filter(o=>!o.stick).length<2)pinch=null;if(stickPointer===event.pointerId){stickPointer=null;axis.x=axis.y=0;stick.hidden=true;knob.style.transform='';}};
  for(const event of ['pointerup','pointercancel','lostpointercapture'])listen(home,event,release);
  listen(home,'wheel',event=>{

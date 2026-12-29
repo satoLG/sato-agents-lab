@@ -1,4 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
+import {GLASS_FRAGMENT,GLASS_VERTEX} from './crt-glass.js';
+import {sceneNight} from './scene-night.js';
 
 // The retro anime look (ADR 0042): the robot becomes a painted cel over a
 // painted background, and the whole frame goes through old film. Nothing of
@@ -10,6 +12,9 @@ import * as T from '../vendor/three.module.min.js';
 // the page behind the canvas (the default scenario has no backdrop) and
 // anything below .9 is a piece of the robot, each piece with a number of its
 // own, so ink lines can run between them.
+//
+// One thing is printed after the film instead of under it: the old computer's
+// screen, which has to be read (ADR 0050, see `crispFragment`).
 //
 // It is the only look of the scene (ADR 0047). Where it cannot run, the scene is
 // shown as it is.
@@ -138,7 +143,13 @@ void main(){
  c+=(texture2D(tFrom,u+uStep*3.231).rgb+texture2D(tFrom,u-uStep*3.231).rgb)*.0703;
  gl_FragColor=vec4(c,1.);
 }`;
-const filmFragment=`varying vec2 u;${NOISE}
+// The colour of the film: more contrast, blacks lifted and cold, whites warm.
+const PRINT=`
+vec3 printed(vec3 col){
+ col=mix(col,col*col*(3.-2.*col),.28);col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,.93);
+ return col*vec3(1.,.972,.905)+vec3(.030,.026,.048)*(1.-col);
+}`;
+const filmFragment=`varying vec2 u;${NOISE}${PRINT}
 uniform sampler2D tPaint,tGlow,tHalo;uniform vec2 px;uniform float uFrame,uNight,uScale;
 void main(){
  // Printed a touch soft, the red and the blue not quite on top of the green.
@@ -150,12 +161,40 @@ void main(){
  // Light bleeds through the film, and red furthest.
  vec3 glow=texture2D(tGlow,u).rgb,halo=texture2D(tHalo,u).rgb;float l=dot(col,vec3(.3,.59,.11));
  col+=(1.-col)*(glow*mix(.22,.6,uNight)+halo*vec3(1.,.42,.22)*mix(.20,.55,uNight))*(1.-.75*smoothstep(.75,1.,l));
- // Its colour: more contrast, blacks lifted and cold, whites warm.
- col=mix(col,col*col*(3.-2.*col),.28);col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,.93);
- col=col*vec3(1.,.972,.905)+vec3(.030,.026,.048)*(1.-col);
+ col=printed(col);
  vec2 grain=floor(u/px/(1.35*uScale));
  col+=(h21(grain+uFrame*7.13)+h21(grain*1.7+3.+uFrame*3.7)-1.)*.052*(1.-.55*l);
  col*=1.-dot(c,c)*.30;gl_FragColor=vec4(clamp(col,0.,1.)*solid,solid);
+}`;
+
+// The old computer's screen, drawn again over the finished frame: straight
+// from its picture, at the full size of the canvas, with the film's colours
+// but none of its brush, softness or colour shift. It shows only where the
+// scene's depth says the screen itself is what is seen, and it stops short of
+// the robot, so the ink round it stays whole.
+const crispVertex=`${GLASS_VERTEX}
+void main(){glassVertex();gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const crispFragment=`${NOISE}${PRINT}${GLASS_FRAGMENT}
+uniform sampler2D map,tScene,tDepth,tGlow,tHalo;uniform vec2 px,uReach;uniform float uFrame,uNight,uScale,uAmount;
+float cel(vec2 p){float a=textureLod(tScene,p,0.).a;return (1.-smoothstep(.9,.97,a))*step(.05,a);}
+float shown(vec2 p){float z=textureLod(tDepth,p,0.).r*2.-1.;return step(abs(2.*uReach.x*uReach.y/(uReach.y+uReach.x-z*(uReach.y-uReach.x))-vGlassDepth),.035);}
+void main(){
+ vec2 u=gl_FragCoord.xy*px,o=px*.6;
+ vec3 col=glassScreen(map,uNight);
+ float seen=(shown(u+vec2(o.x,o.y*.4))+shown(u+vec2(-o.x*.4,o.y))+shown(u-vec2(o.x,o.y*.4))+shown(u+vec2(o.x*.4,-o.y)))*.25;
+ float robot=cel(u);vec2 reach=px*uScale;
+ for(int i=0;i<8;i++){float t=float(i)*.7854;robot=max(robot,cel(u+vec2(cos(t),sin(t))*reach*3.6));}
+ vec2 border=min(vGlassUv,1.-vGlassUv)/max(fwidth(vGlassUv),vec2(1e-5));
+ float amount=uAmount*seen*(1.-robot)*clamp(min(border.x,border.y),0.,1.);
+ if(amount<.004)discard;
+ col=sRGBTransferOETF(vec4(min(col,vec3(1.)),1.)).rgb;
+ col*=1.-.26*(cel(u+vec2(-5.,6.)*reach)*.6+cel(u+vec2(-3.,3.5)*reach)*.4);
+ // A trace of the light that bleeds and of the grain, to sit in the same film.
+ float l=dot(col,vec3(.3,.59,.11));
+ col+=(1.-col)*(textureLod(tGlow,u,0.).rgb*mix(.05,.12,uNight)+textureLod(tHalo,u,0.).rgb*vec3(1.,.42,.22)*mix(.04,.12,uNight));
+ col=printed(col);vec2 grain=floor(u/px/(1.35*uScale)),c=u-.5;
+ col+=(h21(grain+uFrame*7.13)+h21(grain*1.7+3.+uFrame*3.7)-1.)*.016*(1.-.55*l);
+ gl_FragColor=vec4(clamp(col*(1.-dot(c,c)*.30),0.,1.),amount);
 }`;
 
 // light: fewer samples and a smaller filter, for phones. samples: MSAA of the
@@ -170,6 +209,18 @@ export function createAnimeLook(renderer,{world,rig,parts=[],light=false,samples
  const paint=pass(paintFragment,{tScene:{value:null},tDepth:{value:null},tBrush:{value:brush},px,uUnproject:{value:new T.Matrix4()},uEye:{value:new T.Vector3()},uScale:scale,uSeed:shared.uSeed,uAnchor:shared.uAnchor},light?{TAPS:2,SPREAD:'1.7'}:{TAPS:3,SPREAD:'1.1'});
  const bright=pass(brightFragment,{tPaint,px,uNight:night}),blur=pass(blurFragment,{tFrom:{value:null},uStep:{value:new T.Vector2()}});
  const film=pass(filmFragment,{tPaint,tGlow:{value:null},tHalo:{value:null},px,uFrame:{value:0},uNight:night,uScale:scale});
+ const {tGlow,tHalo,uFrame}=film.uniforms;
+ const crisp=new T.ShaderMaterial({vertexShader:crispVertex,fragmentShader:crispFragment,depthTest:false,depthWrite:false,transparent:true,toneMapped:false,
+  uniforms:{map:{value:null},tScene:paint.uniforms.tScene,tDepth:paint.uniforms.tDepth,tGlow,tHalo,px,uReach:{value:new T.Vector2()},uFrame,uNight:sceneNight.uNight,uScale:scale,uAmount:{value:0}}});
+ const pane=new T.Mesh(quad.geometry,crisp),front=new T.Scene();pane.frustumCulled=false;pane.matrixAutoUpdate=front.matrixWorldAutoUpdate=false;front.add(pane);
+ // Drawn once with nothing to show, its shader is ready before it is needed.
+ let paneReady=false;
+ function printCrisp(camera,screen,amount){
+  if(!screen||amount<.004){if(paneReady)return;pane.geometry=quad.geometry;crisp.uniforms.uAmount.value=0;}
+  else{pane.geometry=screen.geometry;pane.matrixWorld.copy(screen.matrixWorld);crisp.uniforms.map.value=screen.material.map;crisp.uniforms.uAmount.value=amount;}
+  paneReady=true;crisp.uniforms.uReach.value.set(camera.near,camera.far);
+  renderer.autoClear=false;renderer.setRenderTarget(null);renderer.render(front,camera);
+ }
 
  // The textures follow the canvas; they exist only while the look is on.
  let targets=null,width=0,height=0;const canvas=new T.Vector2();
@@ -259,8 +310,9 @@ export function createAnimeLook(renderer,{world,rig,parts=[],light=false,samples
    spot.setFromMatrixPosition(rig.root.matrixWorld).project(camera);shared.uAnchor.value.set((spot.x*.5+.5)*width,(spot.y*.5+.5)*height).round();
    if(!still){hold(time);world.matrixWorldAutoUpdate=false;}else drawing=-1;
   },
-  // dark: 0 by day, 1 at night.
-  finish(camera,time,{dark=0}={}){
+  // dark: 0 by day, 1 at night. screen: the mesh to print after the film, and
+  // how much of it.
+  finish(camera,time,{dark=0,screen=null,amount=1}={}){
    world.matrixWorldAutoUpdate=true;letGo();
    const auto=renderer.autoClear;planes=renderer.clippingPlanes;renderer.clippingPlanes=[];renderer.autoClear=true;
    night.value=dark;film.uniforms.uFrame.value=reduced()?0:Math.floor(time*FILM)%97;
@@ -270,6 +322,7 @@ export function createAnimeLook(renderer,{world,rig,parts=[],light=false,samples
    const {glow,halo}=targets;run(bright,glow[0]);soften(glow[0],glow,1);if(!light)soften(glow[0],glow,2);
    soften(glow[0],halo,1);soften(halo[0],halo,2);
    film.uniforms.tGlow.value=glow[0].texture;film.uniforms.tHalo.value=halo[0].texture;run(film,null);
+   printCrisp(camera,screen,amount);
    renderer.clippingPlanes=planes;renderer.autoClear=auto;shared.uPlain.value=1;
    if(broken){set(false);onFail?.();}
   },
@@ -277,7 +330,7 @@ export function createAnimeLook(renderer,{world,rig,parts=[],light=false,samples
   tone(dark,lamp){for(const [uniform,part] of [[shared.uLit,'lit'],[shared.uShade,'shade']]){uniform.value.copy(TONES.moon[part]).lerp(TONES.lamp[part],lamp);uniform.value.lerp(TONES.day[part],1-dark);}},
   dispose(){
    set(false);release();for(const cel of cels.values())cel.dispose();for(const h of held)h.shown?.dispose();
-   for(const material of [paint,bright,blur,film])material.dispose();brush.dispose();hardMap?.dispose();quad.geometry.dispose();
+   for(const material of [paint,bright,blur,film,crisp])material.dispose();brush.dispose();hardMap?.dispose();quad.geometry.dispose();
   },
  };
 }

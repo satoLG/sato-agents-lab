@@ -1,4 +1,4 @@
-const {test,expect,frameLimitedSource}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
 test.describe('forest archery @scene',()=>{
 
 // The ranking API is mocked: these tests cover the game and its page; the
@@ -18,7 +18,7 @@ async function setup(page,{claim,range=true}={}){
   const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig.root.position.toArray();},place(x,z){rig.root.position.set(x*2,0,z*2);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},get bow(){return !!rig.root.getObjectByName('archery-bow');}};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
- await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="forest"]').check();
+ await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="forest"]').check();
  await expect(page.locator('#home')).toHaveAttribute('data-scenario','forest',{timeout:30000});
  return api;
 }

@@ -190,6 +190,8 @@ export function createHomeJuice(root,audio){
  }
 
  return {watch,pop,list,dialog,stagger,cascade,reveal,text,settled,
+  // The opening waits on the visitor: the fallback must not bring the page in.
+  hold(){clearTimeout(introFallback);},
   endIntro(){setTimeout(()=>{intro=false;},1500);},
   get intro(){return intro;},
   dispose(){disposed=true;clearTimeout(introFallback);removeEventListener('pointerup',pointerUp);removeEventListener('pointercancel',pointerUp);}};

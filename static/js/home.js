@@ -6,11 +6,11 @@ import {chatIcon,copyMessageButton,thinkingPhrase,updateThinkingIndicator,forget
 import {formatChatAnswer} from './chat-markdown.js';
 import {createChatTypewriter} from './chat-typewriter.js';
 import {fitChatPreview} from './chat-preview.js';
-import {plainText,dismissInline} from './chat-media.js';
+import {plainText} from './chat-media.js';
 import {createHomeWallpaper} from './home-wallpaper.js';
 import {createHomeJuice} from './home-juice.js';
 import {planMimic} from './robot-mimic.js';
-import {createOpening} from './home-opening.js';
+import {opening} from './home-opening.js';
 import {t,locale,getLang,setLang,applyI18n} from './i18n.js';
 import {createCommandMenu,createSuggestions,runnableCommand} from './home-composer.js';
 import {createHomeGames,GAMES} from './home-games.js';
@@ -25,24 +25,12 @@ let wallpaper,scene,pose,csrf=null,authenticated=false,available=false,jobs=[],p
 let currentQuestion='',speechPending=false;
 let conversations=[],conversationId=null,conversationTitle='',conversationRevision=0,historyView='sessions',hasEarlier=false,loadedEarlier=false,retryMessage=null;
 const awaitingAnswers=new Set(),animatedAnswers=new Set(),playedMimics=new Set(),mimicReports=new Map();
-const opening=createOpening($('home-loading').querySelector('.loading-core'));
 const PLACEHOLDER='Pergunte algo…';
-// The robot opens every visit by presenting Léo, whose head pops into the
-// balloon; the head shrinks away and the robot introduces itself. That greeting
-// stays over its head until the first question replaces it.
-const INTRO_OWNER='Oi! Esse site é desse cara aqui:\nLeonardo Sato[[img:sato-head big]]';
-const GREETING='Eu sou o Sato Agent, o robô assistente do Léo Sato. Ele é desenvolvedor de software e me montou aqui no lab dele pra te contar sobre o trabalho dele. Pode perguntar o que quiser, eu não mordo… só faço bip.';
+// A first visit shows nothing but an "oi" balloon once the robot lands. The
+// robot answers it with this line, and only then the rest of the page comes in.
+const HELLO='Oi, sou o agente representante do Leonardo Sato, pode perguntar o que quiser.';
 let greeting='';
 applyI18n();
-const suggestedAnswers=new Map([
- ['about',{question:'Quem é Sato?',answer:'Léo Sato é desenvolvedor de software. Conheça sua trajetória no portfólio: https://leosato.dev.br.'}],
- ['work',{question:'No que ele tem trabalhado?',answer:'Conheça os trabalhos do Léo no GitHub: https://github.com/satoLG.'}],
- ['rabbit',{question:'Imite um coelho',command:'/mimic coelho'}],
-]);
-// Warm these small, grounded answers while the companion is arriving.
-const fallbackAnswers=new Map(suggestedAnswers);
-function loadSuggestions(){const lang=getLang();for(const [id,item] of fallbackAnswers)suggestedAnswers.set(id,{...item,question:t(item.question),answer:item.answer&&t(item.answer)});fetch(`/api/sato-agent/suggestions?lang=${lang}`,{signal:AbortSignal.timeout(12000)}).then(response=>response.ok?response.json():null).then(data=>{if(lang!==getLang())return;for(const item of data?.suggestions||[])if(suggestedAnswers.has(item.id)&&typeof item.question==='string'&&(typeof item.answer==='string'||item.id==='rabbit'))suggestedAnswers.set(item.id,item);}).catch(()=>{});}
-loadSuggestions();
 const questionCopy=copyMessageButton(()=>currentQuestion,t('Copiar pergunta'));questionCopy.id='question-copy';$('question-copy').replaceWith(questionCopy);
 let soundRows;const audio=createCompanionAudio(()=>soundRows?.sync());
 // Every hidden toggle on the home page pops in with a bounce or shrinks out,
@@ -70,7 +58,7 @@ function setPreviewCollapsed(collapsed){
 // robot's head; a second one puts the icon away too. The icon brings them back.
 function dismissPeek(){$('home').dataset.previewDismissed='true';$('chat-peek').tabIndex=-1;if(document.activeElement===$('chat-peek'))document.activeElement.blur();}
 $('home').addEventListener('click',event=>{
- if(!jobs.length||scene?.exploring||!$('home-history').hidden||document.querySelector('dialog[open]'))return;
+ if(!jobs.length||$('home').dataset.greet||scene?.exploring||!$('home-history').hidden||document.querySelector('dialog[open]'))return;
  if(event.target.closest('button,a,input,textarea,label,dialog,#home-chat,#home-speech,#last-question,#home-history,#chat-peek,#game-layer,.home-header'))return;
  if($('home').dataset.previewCollapsed!=='true')setPreviewCollapsed(true);
  else if($('home').dataset.previewDismissed!=='true')dismissPeek();
@@ -238,15 +226,15 @@ function showLatest(){
  else{awaitingAnswers.add(latest.id);const phrase=pendingStatus(latest);status(phrase);if((lastSpoken!==phrase||!speechPending))say(phrase,{sound:false,pending:true});}
  renderHistory();animatedAnswers.clear();updateComposerHints();
 }
-// An empty conversation offers suggestion chips. Once it has messages, the
-// model's own hint for how to keep going becomes a single chip, shown only while
-// the bubbles are folded away and the robot is alone; the placeholder stays short.
+// Once a conversation has messages, the model's own hint for how to keep going
+// becomes a single chip, shown only while the bubbles are folded away and the
+// robot is alone; the placeholder stays short.
 let introDone=false,hintTimer=0;
 const hintChip=document.createElement('button');hintChip.type='button';hintChip.className='suggestion-chip glass';hintChip.dataset.suggestion='hint';$('home-suggestions').append(hintChip);
 function currentHint(){const latest=jobs.at(-1);return latest?.status==='done'&&typeof latest.hint==='string'?latest.hint.trim():'';}
 function updateSuggestions(){
  const open=introDone&&!requesting&&$('home-history').hidden,hint=currentHint();
- const mode=!jobs.length?'start':hint&&$('home').dataset.previewCollapsed==='true'?'hint':'';
+ const mode=hint&&$('home').dataset.previewCollapsed==='true'?'hint':'';
  if(hint&&hintChip.textContent!==hint)hintChip.textContent=hint;
  clearTimeout(hintTimer);
  if(!open||!mode){suggestions.set(false);layoutComposer();return;}
@@ -383,12 +371,7 @@ function reportMimic(id,state){
  mimicReports.set(id,pending);
 }
 const suggestions=createSuggestions($('home-suggestions'),{juice,onPick(id){
- if(id==='hint'){const hint=currentHint();if(!hint||requesting||!authenticated)return;$('home-input').value=hint;$('home-form').requestSubmit();return;}
- const item=suggestedAnswers.get(id);if(!item||requesting)return;
- if(item.command)performMimic(item.question);else instantReply(item.question,item.answer);
- // On touch screens focusing the field would pop the keyboard up over the
- // answer the visitor just asked for; there the field waits for a tap.
- if(!matchMedia('(pointer: coarse)').matches)$('home-input').focus({preventScroll:true});
+ const hint=currentHint();if(id!=='hint'||!hint||requesting||!authenticated)return;$('home-input').value=hint;$('home-form').requestSubmit();
 }});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')&&$('home-history').hidden)scene?.stopMimic();});
 $('robot-touch').addEventListener('click',()=>{if(scene?.exploring)return;const reaction=reactions[reactionIndex++%reactions.length];say(reaction.text,{reaction:reaction.kind});});
@@ -425,6 +408,18 @@ function explorationChanged(active){
  if(home.dataset.gameSession==='true'){home.toggleAttribute('data-exploring',true);return;}
  morphChat(active);
 }
+// Folded away (ADR 0051), only one small paper tab stays. On a touch screen the
+// whole screen then plays the robot: left half walks, right half looks, a tap
+// jumps (home-navigation.js reads data-collapsed).
+let playingFolded=false;
+function collapse(on){
+ const home=$('home');if((home.dataset.collapsed==='true')===on)return;
+ if(on){home.dataset.collapsed='true';document.activeElement?.blur();if(matchMedia('(pointer: coarse)').matches&&scene&&!scene.exploring)playingFolded=!!scene.setExploring(true);return;}
+ delete home.dataset.collapsed;if(playingFolded)scene?.setExploring(false);playingFolded=false;
+}
+$('home-collapse').addEventListener('click',()=>{collapse(true);$('home-expand').focus({preventScroll:true});});
+$('home-expand').addEventListener('click',()=>{collapse(false);$('home-collapse').focus({preventScroll:true});});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]'))collapse(false);});
 $('home-explore').addEventListener('click',()=>{if($('home').dataset.gameSession==='true'){leaveGame({playing:false});return;}scene?.setExploring(!scene.exploring);});
 // Reaching the room's computer while exploring offers it: E or a tap turns it on.
 let interactTimer=0;
@@ -462,10 +457,10 @@ document.querySelector(`[name="home-lang"][value="${getLang()}"]`).checked=true;
 document.querySelectorAll('[name="home-lang"]').forEach(input=>input.addEventListener('change',()=>setLang(input.value)));
 addEventListener('sato-langchange',()=>{
  document.querySelector(`[name="home-lang"][value="${getLang()}"]`).checked=true;
- loadSuggestions();updateComposerHints();setHistoryView(historyView);renderConversations();
+ updateComposerHints();setHistoryView(historyView);renderConversations();
  // History bubbles carry translated labels; rebuild them with the new ones.
  typing.finishAll();historyEntries.clear();historyDays.clear();renderHistory();
- if(greeting&&lastSpoken===greeting&&!jobs.length){greeting=t(GREETING);say(greeting,{sound:false});}
+ if(greeting&&lastSpoken===greeting&&!jobs.length){greeting=t(HELLO);say(greeting,{sound:false});}
  const open=!$('home-history').hidden;$('home-history-toggle').setAttribute('aria-label',open?t('Fechar histórico da conversa'):t('Abrir histórico da conversa'));
  soundRows.sync();
  explorationChanged($('home-explore').getAttribute('aria-pressed')==='true');
@@ -604,6 +599,7 @@ document.addEventListener('scroll',event=>{const el=event.target===document?docu
 new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()=>{measurePreviews();placeSpeech();}).observe($('home-speech'));window.visualViewport?.addEventListener('resize',layoutViewport);window.visualViewport?.addEventListener('scroll',layoutViewport);window.addEventListener('resize',()=>{layoutViewport();typing.finishAll();if(lastSpoken&&!speechPending)typing.set(bubble.body,fitChatPreview(bubble.body,answerPreview(lastSpoken)));renderHistory();measurePreviews();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&authenticated)refresh();});layoutViewport();
 function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);opening.set(value);}
 async function start(){
+ $('home').dataset.greet='pending';
  const chatReady=initializeChat();
  try{await document.fonts.load("400 17px 'Klee One'");progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);
   // The settings mark whatever is on screen, the opening one included.
@@ -617,26 +613,31 @@ async function start(){
  await opening.done();
  await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:220));
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(disposed)return;$('home-loading').hidden=true;$('home').dataset.sceneReady='true';
- // The interface waits for the robot to land, then everything pops in together.
- if(scene){await scene.arrive();if(disposed)return;$('robot-touch').hidden=false;}
+ // The interface waits for the robot to land. Someone with a conversation
+ // already gets all of it at once; a first visit starts with the "oi" balloon.
+ if(scene){await scene.arrive();if(disposed)return;}
+ await chatReady;if(disposed)return;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,returning=conversations.length>0;
+ audio.cue('hello');
+ if(!returning){await greet(reduced);if(disposed)return;}
+ delete $('home').dataset.greet;if(scene)$('robot-touch').hidden=false;
  updateComposerHints();$('home-chat').hidden=false;layoutComposer();const intro=juice.reveal($('home-chat'));
- await chatReady;if(disposed)return;document.body.dataset.ready='true';audio.cue('hello');juice.endIntro();
- // The chips arrive last, after the composer's own controls have popped in.
+ document.body.dataset.ready='true';juice.endIntro();
  await intro;
- const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
- if(!jobs.length&&!requesting&&!lastSpoken)introduce(reduced);
- await new Promise(resolve=>setTimeout(resolve,reduced?0:650));if(disposed)return;introDone=true;updateSuggestions();
+ if(returning&&!jobs.length&&!requesting&&!lastSpoken){greeting=t(HELLO);say(greeting,{sound:false,animate:!reduced});}
+ else if(!returning&&!matchMedia('(pointer: coarse)').matches)$('home-input').focus({preventScroll:true});
+ introDone=true;updateSuggestions();
 }
-// Two beats: Léo with his head popping in, then the robot itself. A question
-// asked meanwhile takes the balloon and ends the sequence.
-async function introduce(reduced){
- const owner=t(INTRO_OWNER);greeting=owner;
- await new Promise(resolve=>say(owner,{reaction:'hello',sound:false,animate:!reduced,onFinish:resolve}));
- await new Promise(resolve=>setTimeout(resolve,reduced?1200:3200));
- if(disposed||lastSpoken!==owner)return;
- await dismissInline(bubble.body);
- if(disposed||lastSpoken!==owner)return;
- greeting=t(GREETING);say(greeting,{sound:false,animate:!reduced});
+// Nothing but the balloon until it is pressed; resolves once the robot has
+// finished answering.
+function greet(reduced){
+ const box=$('home-hello'),button=$('home-hello-button');
+ juice.hold();box.hidden=false;juice.pop(button,{sound:'pop',strength:'intro',force:true});document.body.dataset.ready='true';
+ return new Promise(resolve=>button.addEventListener('click',async()=>{
+  box.hidden=true;audio.cue('hello');instantReply(t('oi'),t(HELLO));conversationTitle='';
+  await new Promise(done=>{const check=()=>bubble.body.dataset.typing?requestAnimationFrame(check):done();requestAnimationFrame(check);});
+  await new Promise(done=>setTimeout(done,reduced?0:700));resolve();
+ },{once:true}));
 }
 window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);typing.dispose();opening.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
 window.addEventListener('pageshow',event=>{if(event.persisted){inputState();layoutViewport();refresh();}});

@@ -2,6 +2,8 @@ import * as T from '../vendor/three.module.min.js';
 import {CRT as SCREEN_AT,PADS as BUTTONS_AT} from './seaside-layout.js';
 import {SCENE_SCALE as S,inWorld} from './scene-scale.js';
 import {getLang} from './i18n.js';
+import {FONT,MARKS,drawGlyph,drawText as letters} from './pixel-font.js';
+import {glassPicture} from './crt-glass.js';
 import {STORY,ENDINGS,START,wrap} from './story-script.js';
 import {applyTrack,beat,glide,smooth,snapshot,viewFrom} from './game-cutscene.js';
 
@@ -22,32 +24,6 @@ const W=SCREEN.width,H=SCREEN.height,SH=SCREEN.scene,CHOICE_SECONDS=10,TYPE_RATE
 const CRT=inWorld(SCREEN_AT),PADS=inWorld(BUTTONS_AT),LIFT=1.5;
 const STAND=new T.Vector3(4.7,0,-3.05),DESK_YAW=Math.atan2(CRT.x-STAND.x,CRT.z-STAND.z),FRAME={w:288,h:216,x:16,y:12};
 
-// 5x7 capitals; accents are drawn as separate marks above (or below) them.
-const GLYPHS={
- A:'01110 10001 10001 11111 10001 10001 10001',B:'11110 10001 10001 11110 10001 10001 11110',C:'01110 10001 10000 10000 10000 10001 01110',
- D:'11110 10001 10001 10001 10001 10001 11110',E:'11111 10000 10000 11110 10000 10000 11111',F:'11111 10000 10000 11110 10000 10000 10000',
- G:'01110 10001 10000 10111 10001 10001 01111',H:'10001 10001 10001 11111 10001 10001 10001',I:'01110 00100 00100 00100 00100 00100 01110',
- J:'00111 00010 00010 00010 00010 10010 01100',K:'10001 10010 10100 11000 10100 10010 10001',L:'10000 10000 10000 10000 10000 10000 11111',
- M:'10001 11011 10101 10101 10001 10001 10001',N:'10001 10001 11001 10101 10011 10001 10001',O:'01110 10001 10001 10001 10001 10001 01110',
- P:'11110 10001 10001 11110 10000 10000 10000',Q:'01110 10001 10001 10001 10101 10010 01101',R:'11110 10001 10001 11110 10100 10010 10001',
- S:'01111 10000 10000 01110 00001 00001 11110',T:'11111 00100 00100 00100 00100 00100 00100',U:'10001 10001 10001 10001 10001 10001 01110',
- V:'10001 10001 10001 10001 10001 01010 00100',W:'10001 10001 10001 10101 10101 10101 01010',X:'10001 10001 01010 00100 01010 10001 10001',
- Y:'10001 10001 01010 00100 00100 00100 00100',Z:'11111 00001 00010 00100 01000 10000 11111',
- 0:'01110 10001 10011 10101 11001 10001 01110',1:'00100 01100 00100 00100 00100 00100 01110',2:'01110 10001 00001 00010 00100 01000 11111',
- 3:'11111 00010 00100 00010 00001 10001 01110',4:'00010 00110 01010 10010 11111 00010 00010',5:'11111 10000 11110 00001 00001 10001 01110',
- 6:'00110 01000 10000 11110 10001 10001 01110',7:'11111 00001 00010 00100 01000 01000 01000',8:'01110 10001 10001 01110 10001 10001 01110',
- 9:'01110 10001 10001 01111 00001 00010 01100',
- '.':'00000 00000 00000 00000 00000 01100 01100',',':'00000 00000 00000 00000 01100 00100 01000','!':'00100 00100 00100 00100 00100 00000 00100',
- '?':'01110 10001 00001 00010 00100 00000 00100',':':'00000 01100 01100 00000 01100 01100 00000',';':'00000 01100 01100 00000 01100 00100 01000',
- '-':'00000 00000 00000 11111 00000 00000 00000','"':'01010 01010 00000 00000 00000 00000 00000',"'":'00100 00100 01000 00000 00000 00000 00000',
- '(':'00010 00100 01000 01000 01000 00100 00010',')':'01000 00100 00010 00010 00010 00100 01000','/':'00001 00010 00010 00100 01000 01000 10000',
- '>':'01000 00100 00010 00001 00010 00100 01000','<':'00010 00100 01000 10000 01000 00100 00010','=':'00000 00000 11111 00000 11111 00000 00000',
- '+':'00000 00100 00100 11111 00100 00100 00000','#':'01010 11111 01010 01010 11111 01010 00000','_':'00000 00000 00000 00000 00000 00000 11111',
- '*':'00100 00100 11111 01110 01010 10001 00000','{':'00110 00100 00100 01000 00100 00100 00110','}':'01100 00100 00100 00010 00100 00100 01100',
- 'ª':'01110 00001 01111 10001 01111 00000 11111','º':'01110 10001 10001 10001 01110 00000 11111',
-};
-const FONT=Object.fromEntries(Object.entries(GLYPHS).map(([ch,rows])=>[ch,rows.split(' ').map(row=>parseInt(row,2))]));
-const MARKS={'́':{dy:-2,rows:[2,4]},'̀':{dy:-2,rows:[8,4]},'̂':{dy:-2,rows:[4,10]},'̃':{dy:-2,rows:[13,22]},'̈':{dy:-2,rows:[10]},'̧':{dy:7,rows:[6]}};
 // Characters the screen cannot draw (they would show as '?').
 export function missingGlyphs(text){return [...new Set([...text.normalize('NFD')].filter(ch=>ch!==' '&&!FONT[ch]&&!MARKS[ch]))];}
 // The robot: w outline, W body, k visor. Eyes are drawn on top.
@@ -82,7 +58,7 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
  display.append(canvas,buttons);border.append(display);screen.append(border,choices,keys,live);layer.append(screen);
  // The picture reaches the CRT through a texture: the 256x192 canvas inside its border.
  const tv=document.createElement('canvas');tv.width=FRAME.w;tv.height=FRAME.h;const tvx=tv.getContext('2d');tvx.imageSmoothingEnabled=false;
- const texture=new T.CanvasTexture(tv);texture.colorSpace=T.SRGBColorSpace;texture.magFilter=T.NearestFilter;texture.minFilter=T.LinearFilter;
+ const texture=glassPicture(tv);
  const idle=crt?.material.map;if(crt)crt.material.map=texture;
  let borderFill=PALETTE[B],pressed=[0,0];
  const box=()=>menu?.kind==='choice'?choices:buttons,inMenu=el=>buttons.contains(el)||choices.contains(el);
@@ -92,8 +68,8 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
  function pattern(a,b){const key=`${a}-${b}`;if(!patterns.has(key)){const tile=document.createElement('canvas');tile.width=tile.height=2;const c=tile.getContext('2d');c.fillStyle=PALETTE[a];c.fillRect(0,0,2,2);c.fillStyle=PALETTE[b];c.fillRect(0,0,1,1);c.fillRect(1,1,1,1);patterns.set(key,ctx.createPattern(tile,'repeat'));}return patterns.get(key);}
  function rect(x,y,w,h,c){ctx.fillStyle=PALETTE[c];ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));}
  function dither(x,y,w,h,a,b){ctx.fillStyle=pattern(a,b);ctx.fillRect(x,y,w,h);}
- function glyph(rows,x,y,c,s=1){ctx.fillStyle=PALETTE[c];for(let r=0;r<rows.length;r++)for(let i=0;i<5;i++)if(rows[r]&(16>>i))ctx.fillRect(x+i*s,y+r*s,s,s);}
- function print(text,x,y,c,s=1){let cx=Math.round(x);for(const ch of text.normalize('NFD')){const mark=MARKS[ch];if(mark){glyph(mark.rows,cx-6*s,y+mark.dy*s,c,s);continue;}if(ch!==' ')glyph(FONT[ch]||FONT['?'],cx,y,c,s);cx+=6*s;}}
+ function glyph(rows,x,y,c,s=1){ctx.fillStyle=PALETTE[c];drawGlyph(ctx,rows,x,y,s);}
+ function print(text,x,y,c,s=1){ctx.fillStyle=PALETTE[c];letters(ctx,text,x,y,s);}
  const width=(text,s=1)=>Math.max(0,[...text.normalize('NFC')].length*6*s-s);
  const centre=(text,y,c,s=1)=>print(text,(W-width(text,s))/2,y,c,s);
  function robot(x,y,{skin='normal',eyes='open',dir=0,s=1,rows=16}={}){

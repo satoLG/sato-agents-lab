@@ -5,7 +5,8 @@ import app as app_module
 
 def test_home_versions_entrypoint_and_relative_dependencies(client):
     html = client.get('/').get_data(as_text=True)
-    entry = re.search(r'<script type="module" src="([^"]+)"', html).group(1)
+    # home-opening.js loads first so the drawing starts at once; home.js is the entrypoint.
+    entry = re.search(r'<script type="module" src="([^"]+/js/home\.js)"', html).group(1)
     prefix = f'/assets/{app_module.ASSET_VERSION}/'
     assert entry == prefix + 'js/home.js'
     for filename in ('js/home.js', 'js/home-scene.js', 'js/lab-batch.js',

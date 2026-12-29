@@ -1,30 +1,21 @@
 import * as T from '../vendor/three.module.min.js';
+import {glassPicture} from './crt-glass.js';
+import {drawText} from './pixel-font.js';
 
-// What moves on the desk of the old computer: the screen between games, the
-// halo it throws by night and the steam over the cafezinho.
-
-// A blurred patch of light, with a sharp hole in it where asked.
-export function softPatch({size=128,inset=.22,blur=10,hole=null}={}){
- const canvas=document.createElement('canvas');canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');
- const draw=document.createElement('canvas');draw.width=draw.height=size;const d=draw.getContext('2d');
- const edge=size*inset;d.fillStyle='#fff';d.fillRect(edge,edge,size-2*edge,size-2*edge);
- ctx.filter=`blur(${blur}px)`;ctx.drawImage(draw,0,0);
- // A sharp hole keeps whatever lies under the middle untouched (a screen).
- if(hole){ctx.filter='none';ctx.globalCompositeOperation='destination-out';ctx.fillRect(size*(1-hole[0])/2,size*(1-hole[1])/2,size*hole[0],size*hole[1]);}
- const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;return map;
-}
+// What moves on the desk of the old computer: the screen between games and
+// the steam over the cafezinho.
 
 // The old computer's screen between games: a blue BASIC prompt with a
 // blinking cursor. The story game swaps this texture for its own while it runs.
 export function idleScreen(){
  const canvas=document.createElement('canvas');canvas.width=288;canvas.height=216;const ctx=canvas.getContext('2d');
- const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.magFilter=T.NearestFilter;map.minFilter=T.LinearFilter;
+ const map=glassPicture(canvas);
  let shown=null;
  map.userData.paint=(cursor,bright)=>{const key=`${cursor}${bright}`;if(key===shown)return;shown=key;
   ctx.fillStyle=bright?'#3c3cff':'#2a2ad0';ctx.fillRect(0,0,288,216);ctx.fillStyle='#0d0d7a';ctx.fillRect(16,12,256,192);
-  ctx.fillStyle='#9a9aff';ctx.font='bold 13px monospace';ctx.textBaseline='top';
-  ctx.fillText('SATO-80 BASIC V2',26,22);ctx.fillText('64K RAM SYSTEM',26,40);ctx.fillText('READY.',26,70);
-  ctx.fillText('LOAD "CODIGO-FONTE"',26,88);if(cursor){ctx.fillRect(26,108,9,13);}
+  // Twice the size of the story's letters: it is read from across the room.
+  ctx.fillStyle='#b4b4ff';drawText(ctx,'SATO-80 BASIC V2',30,26,2);drawText(ctx,'64K RAM SYSTEM',30,46,2);
+  drawText(ctx,'READY.',30,80,2);drawText(ctx,'LOAD "CODIGO-FONTE"',30,100,2);if(cursor)ctx.fillRect(30,120,10,14);
   map.needsUpdate=true;};
  map.userData.paint(true,false);return map;
 }

@@ -26,6 +26,8 @@ As medidas são as do próprio cenário, antes de dobrar (`SCENE_SCALE`, ADR 003
 | `static/js/seaside-daisies.js` | As margaridas da campina |
 | `static/js/seaside-sound.js` | O que se ouve em cada lugar; o motor é `scenic-sound.js`, o mesmo da floresta |
 | `static/js/old-computer.js` | A tela do computador parado e o vapor do café |
+| `static/js/crt-glass.js` | O vidro dessa tela: curva, cantos, linhas e reflexo ([ADR 0050](adr/0050-tela-atras-do-vidro-e-manto-que-flutua.md)) |
+| `static/js/pixel-font.js` | As letras de pixel do computador, na espera e na história |
 | `tools/blender/build-seaside.mjs` | Gera modelos, pinturas e luz com o Blender (`build_seaside.py` e `seaside_*.py`) |
 | `tools/painting/cut-clouds.py` | Recorta as nuvens, o relevo delas e a pincelada do céu de `meadow.jpg` |
 | `tools/audio/build_seaside_sounds.py` | Gera os sons e o mapa deles (`seaside-sound-map.js`) |

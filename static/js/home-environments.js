@@ -74,6 +74,8 @@ export async function createMiniEnvironment(kind,art){
   // The colour of what a step kicks up there.
   dust:nature?.dust?(x,z)=>nature.dust(x/SCENE_SCALE,z/SCENE_SCALE):null,
   interactions:(nature?.interactions||[]).map(({position,radius,...item})=>({...item,position:position.clone().multiplyScalar(SCENE_SCALE),radius:inWorld(radius)})),game:nature?.game||null,
+  // A mesh to print sharp, over the film of the look (anime-look.js).
+  crisp:nature?.crisp||null,
   setPixelScale(scale,width,height){nature?.setPixelScale?.(scale,width,height);},
   highlight(id){nature?.highlight?.(id);},view(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},visit(position){nature?.visit?.(position);},hearing(camera){return nature?.hearing?.(camera)||null;},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
   night:nature?.night||null,
