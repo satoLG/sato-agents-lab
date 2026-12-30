@@ -98,6 +98,29 @@ def sitemap_xml():
     return _text(public_profile.sitemap(public_profile.profile().get("updated")), "application/xml")
 
 
+# --- ícones (ADR 0052) ---
+
+@app.route("/favicon.ico")
+@app.route("/apple-touch-icon.png")
+def root_icon():
+    """Navegadores e apps pedem estes na raiz, sem ler o HTML."""
+    return app.send_static_file("icons/site" + request.path)
+
+
+@app.route("/site.webmanifest")
+def web_manifest():
+    icons = [("icon-192.png", "192x192", "any"), ("icon-512.png", "512x512", "any"),
+             ("icon-maskable-512.png", "512x512", "maskable")]
+    response = jsonify({
+        "name": "Sato Agents", "short_name": "Sato Agents", "lang": "pt-BR",
+        "start_url": "/", "display": "browser",
+        "background_color": "#5b97ad", "theme_color": "#5b97ad",
+        "icons": [{"src": f"/static/icons/site/{name}", "sizes": sizes, "type": "image/png", "purpose": purpose}
+                  for name, sizes, purpose in icons]})
+    response.mimetype = "application/manifest+json"
+    return response
+
+
 # --- assets e chat ---
 
 @app.route("/assets/<version>/<path:filename>")

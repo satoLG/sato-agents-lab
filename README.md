@@ -1,4 +1,6 @@
-# Sato Agents Lab
+<img src="static/icons/site/icon-192.png" width="96" alt="O robô de capuz do Sato Agents desenhado a giz">
+
+# Sato Agents
 
 Interface web do **Sato Agent**, o nome do agente [Hermes](https://github.com/NousResearch/hermes-agent) do Sato neste projeto.
 

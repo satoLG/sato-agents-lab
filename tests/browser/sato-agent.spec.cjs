@@ -15,7 +15,7 @@ async function routes(page,{authenticated=false}={}){
 }
 
 const HELLO='Oi, sou o agente representante do Leonardo Sato, pode perguntar o que quiser.';
-// A first visit shows only the "oi" balloon; everything else follows its answer.
+// Every visit first shows only the "oi" balloon; everything else follows its answer.
 async function opened(page,timeout){await expect(page.locator('body')).toHaveAttribute('data-ready','true',timeout?{timeout}:undefined);const hello=page.locator('#home-hello-button');if(await hello.isVisible()){await hello.click();await expect(page.locator('#home')).not.toHaveAttribute('data-greet');}}
 
 test.describe('on a touch screen',()=>{

@@ -110,8 +110,17 @@
  .opening-art{width:min(210px,52vh);margin-bottom:12px}
 }
 
-/* First visit (ADR 0051): the robot and one "oi" balloon, nothing else. */
-#home[data-greet] .home-header,#home[data-greet] .bubble-actions,#home[data-greet] #chat-peek{visibility:hidden}
-#home-hello{position:absolute;z-index:6;left:50%;translate:-50% 0;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 12px)}
-#home #home-hello-button{display:block;min-width:104px;min-height:56px;padding:10px 34px;border:0;border-radius:30px;background:var(--cream);color:var(--cream-ink);color-scheme:light;font:400 22px/1.4 var(--hand);cursor:pointer;box-shadow:0 18px 36px -20px rgb(8 26 12/.8)}
-#home #home-hello-button:focus-visible{outline:2px solid var(--cream);outline-offset:4px}
+/* Every visit (ADR 0052): the robot and one "oi" balloon, nothing else. What is
+   allowed is listed, so a control added later stays out until the answer. */
+#home[data-greet]>:not(#home-scene,#home-art,#home-loading,#home-hello,#home-talk),#home[data-greet]>:not(#home-scene,#home-art,#home-loading,#home-hello,#home-talk) *,#home[data-greet] .bubble-actions,#home[data-greet] .bubble-actions *{visibility:hidden!important}
+/* The balloon (speech-balloon.js, ADR 0053): body and leg are one drawn outline.
+   The layer's padding is what the balloon must leave clear. */
+.balloon{position:absolute;inset:0;z-index:6;isolation:isolate;pointer-events:none;padding:max(18px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.balloon[hidden]{display:none}
+.balloon-shape{position:absolute;z-index:-1;overflow:visible;filter:drop-shadow(0 9px 8px rgb(8 26 30/.3))}
+.balloon-shape path{stroke:color-mix(in srgb,var(--cream-ink) 62%,var(--cream));stroke-width:1.5;stroke-linejoin:round}
+.balloon-cream{fill:var(--cream)}
+.balloon-content{position:absolute;left:0;top:0;width:max-content;max-width:min(320px,calc(100% - 28px));pointer-events:auto}
+.balloon-content:focus-visible{outline:none}
+.balloon-content:focus-visible~.balloon-shape path{stroke:var(--cream-ink);stroke-width:3.5}
+#home #home-hello-button{min-width:104px;min-height:56px;padding:10px 34px;border:0;background:none;color:var(--cream-ink);color-scheme:light;font:400 22px/1.4 var(--hand);cursor:pointer}
