@@ -43,12 +43,13 @@
 /* The conversation, written in the sky above the robot. */
 #home-talk{position:absolute;z-index:3;top:calc(max(20px,env(safe-area-inset-top)) + 64px);left:50%;translate:-50% 0;width:min(660px,calc(100% - 32px));display:flex;flex-direction:column;gap:14px;pointer-events:none}
 #home-talk>*{pointer-events:auto}
-#home #home-speech{position:relative;z-index:1;display:flex;justify-content:center;width:100%;transform:none}
+/* It stands on `top`, set by the robot's head, and grows upwards. */
+#home #home-speech{position:absolute;left:0;top:0;translate:0 -100%;z-index:1;display:flex;justify-content:center;width:100%;transform:none;pointer-events:none}
 #home #home-speech[hidden]{display:none}
-#home #home-speech .speech-anchor{width:fit-content;min-width:120px;max-width:100%}
+#home #home-speech .speech-anchor{position:relative;pointer-events:auto;width:fit-content;min-width:120px;max-width:100%}
 #home #home-speech .speech-card{padding:16px 24px 13px;border:0;border-radius:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible}
 #home #home-speech .speech-card>strong{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
-#home #home-speech .speech-text{max-width:100%;color:#fff;font-size:20px;line-height:1.75;-webkit-line-clamp:5;max-height:8.75em;text-shadow:0 1px 2px var(--sky-shade)}
+#home #home-speech .speech-text{max-width:100%;color:#fff;font-size:20px;line-height:1.75;-webkit-line-clamp:var(--speech-lines,5);max-height:8.75em;text-shadow:0 1px 2px var(--sky-shade)}
 #home #home-speech .speech-text:has(.inline-media.big),#home #home-speech .speech-text:has(.thinking-indicator){max-height:none}
 #home #home-speech .bubble-actions{color:#fff;text-shadow:0 1px 8px var(--sky-shade);justify-content:flex-start;gap:12px}
 #home #home-speech .bubble-actions .text-button{color:#fff;text-decoration:underline;text-underline-offset:4px}
@@ -106,18 +107,21 @@
  #home-talk:has(#last-question[hidden]) #home-speech .speech-text{font-size:20px}
  #home #last-question{font-size:15px}
 }
+/* A short screen: one row for the question, more room for the answer. */
+@media(max-height:680px){
+ #home #home-speech .speech-card{padding:10px 20px 9px}
+ #home #last-question:not([hidden]){display:flex;align-items:center;gap:14px;max-width:100%;padding:6px 16px}
+ #home #last-question .bubble-actions{margin:0}
+}
 @media(max-height:500px){
  #home-talk{top:56px;gap:6px}
- #home #home-speech .speech-text,#home-talk:has(#last-question[hidden]) #home-speech .speech-text{-webkit-line-clamp:2;line-height:1.6;max-height:3.2em;font-size:14px}
- #home #home-speech .speech-card{padding:10px 20px 9px}
- #home #last-question:not([hidden]){display:flex;align-items:center;gap:14px;padding:6px 16px}
- #home #last-question .bubble-actions{margin:0}
+ #home #home-speech .speech-text,#home-talk:has(#last-question[hidden]) #home-speech .speech-text{-webkit-line-clamp:var(--speech-lines,2);line-height:1.5;max-height:3em;font-size:14px}
  .opening-art{width:min(210px,52vh);margin-bottom:12px}
 }
 
 /* A phone on its side: the column goes up between the logo and the theme button,
    so the balloon and its leg fit over the robot. */
-@media(max-height:500px) and (min-width:700px){#home-talk{top:10px;width:min(520px,calc(100% - 330px))}}
+@media(max-height:500px) and (min-width:700px){#home #home-speech .speech-card{padding:7px 20px 6px}#home-talk{top:8px;width:min(520px,calc(100% - 330px))}}
 
 /* Every visit (ADR 0052): the robot and one "oi" balloon, nothing else. What is
    allowed is listed, so a control added later stays out until the answer. */

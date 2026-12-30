@@ -59,21 +59,16 @@ export function placeBalloon({w,h},speaker,area,current=''){
 }
 // The leg stops at the edge of the head, on the side the balloon is.
 export function legTip(body,speaker){const d=unit(body.x-speaker.x,body.y-speaker.y);return {x:speaker.x+d.x*(speaker.r+3),y:speaker.y+d.y*(speaker.r+3)};}
-// A leg that only reaches towards a speaker who is far: past `reach` pixels from
-// the body it stops, still pointing at them.
-export function shortTip(body,tip,reach){
- const x=clamp(tip.x,body.x-Math.max(0,body.w/2-44),body.x+Math.max(0,body.w/2-44)),y=clamp(tip.y,body.y-body.h/2,body.y+body.h/2),far=Math.hypot(tip.x-x,tip.y-y);
- return far<=reach?tip:{x:mix(x,tip.x,reach/far),y:mix(y,tip.y,reach/far)};
-}
 
 // box: a layer over the scene, its padding being what must stay clear.
 // content: what is written, any size; the paper follows it.
 // seated: the words stay where the page lays them out (ADR 0055) and only the
-// outline is drawn around them, instead of the balloon choosing its place.
+// outline is drawn around them, instead of the balloon choosing its place. The
+// box stands on its bottom edge: longer words push its top up.
 // from(w,h): the speaker, in the box's pixels, when it never leaves its spot.
-// reach: the longest leg. tone: a class for another paper.
+// tone: a class for another paper.
 let count=0;
-export function createSpeechBalloon(box,content,{seated=false,from:origin,reach=Infinity,tone=''}={}){
+export function createSpeechBalloon(box,content,{seated=false,from:origin,tone=''}={}){
  const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg'),id=`balloon-paper-${++count}`,reduced=matchMedia('(prefers-reduced-motion: reduce)');
  svg.setAttribute('aria-hidden','true');svg.setAttribute('class',`balloon-shape ${tone}`.trim());
  svg.innerHTML=`<defs><pattern id="${id}" patternUnits="userSpaceOnUse"><rect class="balloon-cream"/><image/></pattern></defs><path fill="url(#${id})"/>`;
@@ -87,14 +82,15 @@ export function createSpeechBalloon(box,content,{seated=false,from:origin,reach=
  }
  const path=svg.querySelector('path');box.classList.add(seated?'balloon-seat':'balloon');content.classList.add(seated?'balloon-words':'balloon-content');box.append(svg);
  // away: how far the body has come from the speaker; size: how full it is.
- let speaker=null,side='',shown=null,size=0,away=0,press=1,running=[],pressing=null,frame=0,last=0,area=null,open=false;
+ let speaker=null,side='',shown=null,size=0,away=0,press=1,running=[],pressing=null,frame=0,last=0,area=null,open=false,tall=0;
  function measure(){const s=getComputedStyle(box),w=box.clientWidth,h=box.clientHeight;area=w&&h?{left:parseFloat(s.paddingLeft),top:parseFloat(s.paddingTop),right:w-parseFloat(s.paddingRight),bottom:h-parseFloat(s.paddingBottom)}:null;}
  function draw(){
   if(!shown)return;
-  const mouth=speaker&&legTip(shown,speaker),from=mouth||{x:shown.x,y:shown.y+shown.h/2},full=Math.max(.02,size*press);
+  // The spring goes past its size, but a wide balloon never past the screen.
+  const mouth=speaker&&legTip(shown,speaker),from=mouth||{x:shown.x,y:shown.y+shown.h/2},full=Math.max(.02,Math.min(size,1+20/shown.w)*press);
   // Small, it is a round drop; it takes the shape of the words as it fills.
   const body={x:mix(from.x,shown.x,away),y:mix(from.y,shown.y,away),w:mix(Math.min(shown.w,shown.h),shown.w,clamp(size/.7,0,1))*full,h:shown.h*full};
-  const tip=mouth&&shortTip(body,mouth,reach);
+  const tip=mouth;
   const pad=40,left=Math.floor(Math.min(body.x-body.w/2,from.x)-pad),top=Math.floor(Math.min(body.y-body.h/2,from.y)-pad),w=Math.ceil(Math.max(body.x+body.w/2,from.x)+pad)-left,h=Math.ceil(Math.max(body.y+body.h/2,from.y)+pad)-top;
   if(!tone)cutPaper(Math.max(w,h));sheet.setAttribute('x',left);sheet.setAttribute('y',top);
   svg.setAttribute('viewBox',`${left} ${top} ${w} ${h}`);svg.style.cssText=`left:${left}px;top:${top}px;width:${w}px;height:${h}px`;
@@ -107,11 +103,15 @@ export function createSpeechBalloon(box,content,{seated=false,from:origin,reach=
   if(!area)measure();if(!area)return true;
   const w=content.offsetWidth,h=content.offsetHeight;let goal;if(!w||!h)return true;
   if(origin)speaker=origin(box.clientWidth,box.clientHeight);
-  if(seated)goal={x:content.offsetLeft+w/2,y:content.offsetTop+h/2,w,h};
+  if(seated){
+   goal={x:content.offsetLeft+w/2,y:content.offsetTop+h/2,w,h};
+   const now=box.clientHeight;if(shown&&!jump)shown.y+=now-tall;tall=now;
+  }
   else if(speaker){const spot=placeBalloon({w,h},speaker,area,side);side=spot.side;goal={x:spot.x,y:spot.y,w,h};}
   else{side='';goal={x:(area.left+area.right)/2,y:area.bottom-h/2,w,h};}
   // The leg is always on the speaker; the body catches up, softly.
-  const k=!shown||jump||reduced.matches?1:1-Math.exp(-Math.min(.05,(now-last)/1000)*(seated?30:16));last=now;shown||={...goal};let rest=true;
+  // A frame may carry a time from before it was asked for: never step back.
+  const k=!shown||jump||reduced.matches?1:1-Math.exp(-clamp((now-last)/1000,0,.05)*(seated?30:16));last=now;shown||={...goal};let rest=true;
   for(const key of ['x','y','w','h']){shown[key]=mix(shown[key],goal[key],k);if(Math.abs(goal[key]-shown[key])>.1)rest=false;else shown[key]=goal[key];}
   return rest;
  }

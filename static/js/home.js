@@ -40,9 +40,9 @@ let soundRows;const audio=createCompanionAudio(()=>soundRows?.sync());
 // wrapper never scales, or it would become the log's containing block mid-reveal.
 // "oi" is the visitor's: its leg comes in from below the screen,
 // beside the robot when there is no room under it. The robot's
-// speech keeps its place at the top and points at its head (ADR 0055).
+// speech stands over its head, wherever that is (ADR 0055).
 const hello=createSpeechBalloon($('home-hello'),$('home-hello-button'),{from:(w,h)=>({x:w*(h<500?.64:.5),y:h+16,r:0,gap:78})});
-const robotSpeech=createSpeechBalloon($('home-speech'),bubble.el,{seated:true,reach:58,tone:'balloon-dark'});
+const robotSpeech=createSpeechBalloon($('home-speech'),bubble.el,{seated:true,tone:'balloon-dark'});
 const juice=createHomeJuice($('home'),audio);
 const juiceOptions={'home-loading':{shrink:'.loading-core'},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card'},'home-sessions':{stagger:'.session-card'},'last-question':{sound:'message'},'chat-peek':{fade:false},'home-commands':{fade:false}};
 for(const el of document.querySelectorAll('#home [id]'))if(!['home-hello','home-hello-button','home-speech','robot-touch','home-suggestions','home-commands','history-thread','home-explore','home-interact'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
@@ -81,6 +81,29 @@ function layoutViewport(){
 function layoutComposer(){const chat=$('home-chat');if(chat.hidden)return;const height=`${document.querySelector('.home-composer').offsetHeight+parseFloat(getComputedStyle(chat).bottom)}px`;if(document.documentElement.style.getPropertyValue('--composer-height')!==height)document.documentElement.style.setProperty('--composer-height',height);placeSpeech();}
 // The robot's hood as a circle, which is what a balloon's leg points at.
 const speakerOf=({head,body})=>{const tall=body.bottom-body.top;return {x:head.x,y:head.y+tall*.21,r:tall*.31};};
+// The answer has as many lines as fit between the question and the hood; the
+// rest is one tap away, in the open conversation.
+const wholeLines=room=>Math.max(1,Math.min(5,Math.floor(room+.05)));
+const speechFloor=()=>{const question=$('last-question');return question.hidden?0:question.offsetTop+question.offsetHeight+6;};
+function speechLines(){const {body}=bubble,speech=$('home-speech'),line=parseFloat(getComputedStyle(body).lineHeight);return seat&&line?(seat.y-speechFloor()-speech.offsetHeight+body.offsetHeight)/line:5;}
+function refitSpeech(){
+ if(gliding||speechPending||!lastSpoken||!robotSpeech.opened||bubble.body.dataset.typing==='true')return;
+ // Read words change only for a real difference, not for a step of the robot.
+ const room=speechLines();if(wholeLines(room)===fittedLines||room>fittedLines-.4&&room<fittedLines+2)return;
+ typing.set(bubble.body,fitSpeech(answerPreview(lastSpoken)));measurePreviews();
+}
+// The answer stands right over the hood, its leg touching it. It ignores the
+// robot's breathing, so the words stay still, and glides after a real move.
+const calm=matchMedia('(prefers-reduced-motion: reduce)');let seat=null,gliding=false,fittedLines=5;
+function seatSpeech({x,y,r}){
+ const home=$('home'),talk=$('home-talk'),speech=$('home-speech'),card=bubble.el,leg=Math.max(18,Math.min(44,home.clientHeight*.05));
+ const floor=speechFloor(),lowest=floor+speech.offsetHeight,room=Math.max(0,home.clientWidth/2-card.offsetWidth/2-16);
+ const want={x:Math.max(-room,Math.min(room,x-home.clientWidth/2)),y:y-r-leg-talk.offsetTop},far=seat?Math.hypot(want.x-seat.x,want.y-seat.y):0;
+ if(!seat||calm.matches||!robotSpeech.opened)seat=want;
+ else{if(far>9)gliding=true;else if(far<.5)gliding=false;if(gliding)seat={x:seat.x+(want.x-seat.x)*.18,y:seat.y+(want.y-seat.y)*.18};}
+ // Never over the question, even when the robot is tall and the screen short.
+ speech.style.top=`${Math.round(Math.max(lowest,seat.y))}px`;card.style.left=`${Math.round(seat.x)}px`;
+}
 function placeSpeech(){
  if(!pose)return;
  const {head,body} = pose;
@@ -88,31 +111,30 @@ function placeSpeech(){
  touch.style.left=`${body.left}px`;touch.style.top=`${body.top}px`;touch.style.width=`${body.right-body.left}px`;touch.style.height=`${body.bottom-body.top}px`;
  const speech=$('home-speech'),talk=$('home-talk').getBoundingClientRect(),navBottom=document.querySelector('.home-header').getBoundingClientRect().bottom-root.top+16;
  const peek=$('chat-peek'),peekY=Math.max(navBottom+24,head.y-36);peek.style.left=`${head.x}px`;peek.style.top=`${peekY}px`;
- if(!speech.hidden){const at=speech.getBoundingClientRect(),{x,y,r}=speakerOf(pose);robotSpeech.point({x:x+root.left-at.left,y:y+root.top-at.top,r});}
+ if(!speech.hidden){const {x,y,r}=speakerOf(pose);seatSpeech({x,y,r});refitSpeech();const at=speech.getBoundingClientRect();robotSpeech.point({x:x+root.left-at.left,y:y+root.top-at.top,r});}
  // offsetTop ignores the folding transform itself, so the target stays put.
  const top=$('home-talk').offsetTop;
  const question=$('last-question');question.style.setProperty('--collapse-y',`${peekY-top-question.offsetTop-question.offsetHeight/2}px`);question.style.setProperty('--collapse-x',`${head.x-(talk.left-root.left)-question.offsetLeft-question.offsetWidth/2}px`);
 }
-// The words that fit, and the balloon already as wide as they will be: written
-// letter by letter, they never run ahead of its edge.
+// The words that fit, and the balloon already as big as they will be: written
+// letter by letter, they never run ahead of its edge nor push each other up.
 function fitSpeech(text,{animate=false}={}){
- const {body,el}=bubble;body.style.width='';el.style.width='100%';const summary=fitChatPreview(body,text);el.style.width='';
+ const {body,el}=bubble;body.style.width=body.style.minHeight='';el.style.width='100%';fittedLines=wholeLines(speechLines());$('home-speech').style.setProperty('--speech-lines',fittedLines);const summary=fitChatPreview(body,text);el.style.width='';
  if(hasInlineMedia(summary))return summary;
- body.textContent=summary;const width=body.offsetWidth;if(width)body.style.width=`${width+1}px`;if(animate)body.textContent='';
+ body.textContent=summary;const width=body.offsetWidth;if(width){body.style.width=`${width+1}px`;body.style.minHeight=`${body.offsetHeight}px`;}if(animate)body.textContent='';
  return summary;
 }
 function say(text,{reaction,sound=true,pending=false,animate=false,timestamp,formatted,onFinish}={}){
  if(disposed||!text)return;const answering=speechPending&&!pending&&robotSpeech.opened,indicator=pending&&speechPending?bubble.body.querySelector('.thinking-indicator'):null;lastSpoken=text;speechPending=pending;$('home-speech').hidden=false;if(!portalBusy())setPreviewCollapsed(false);
+ bubble.copy.hidden=pending;setClock(speechTime,timestamp);
  if(indicator)updateThinkingIndicator(bubble.body,text);
  else{
   const summary=answerPreview(formatted?.preview||text);
   typing.finish(bubble.body);
   bubble.setText(animate?'':summary,'SATO AGENT',plainText(text).trim(),{animate:false});
-  if(pending){bubble.body.style.width='';updateThinkingIndicator(bubble.body,text);}
-  else typing.set(bubble.body,fitSpeech(summary,{animate}),{animate,onFinish});
+  if(pending){bubble.body.style.width=bubble.body.style.minHeight='';updateThinkingIndicator(bubble.body,text);}
+  else{if(pose&&!robotSpeech.opened)seatSpeech(speakerOf(pose));typing.set(bubble.body,fitSpeech(summary,{animate}),{animate,onFinish});}
  }
- bubble.copy.hidden=pending;
- setClock(speechTime,timestamp);
  $('home-speech').hidden=false;measurePreviews();placeSpeech();if(!pending)scene?.speak(Math.min(6,Math.max(2,text.length/35)));if(reaction)scene?.react(reaction);if(sound)audio.cue(reaction||'hello');
  // The answer fills the balloon where it was thinking; anything else is said anew.
  if(!indicator){if(answering)robotSpeech.bump();else robotSpeech.open();audio.ui?.(pending?'pop':'message');}

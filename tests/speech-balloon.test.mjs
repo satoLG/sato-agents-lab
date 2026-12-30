@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {balloonPath,legTip,placeBalloon,shortTip} from '../static/js/speech-balloon.js';
+import {balloonPath,legTip,placeBalloon} from '../static/js/speech-balloon.js';
 
 const body={x:200,y:200,w:104,h:56};
 // The outline as a polygon, curves cut in short lines.
@@ -51,9 +51,4 @@ test('a speaker may ask for a longer leg, as the visitor below the screen does',
   const spot=placeBalloon({w:104,h:56},{x:width/2,y:height+16,r:0,gap:78},{left:14,top:18,right:width-14,bottom:height-28});
   assert.equal(spot.side,'up');assert.equal(spot.y+28,height+16-78);assert.ok(Math.abs(spot.x-width/2)<104);
  }
-});
-test('a leg stops on its way to somebody far, still pointing at them, and is whole when near',()=>{
- const wide={x:200,y:100,w:340,h:120};
- for(const x of [40,200,390]){const far={x,y:460},tip=shortTip(wide,far,58);assert.ok(tip.y>160&&tip.y<=218.01);assert.ok(Math.abs(tip.x-200)<=Math.abs(x-200)+.01);assert.ok(balloonPath(wide,tip).includes('C'));}
- assert.deepEqual(shortTip(wide,{x:200,y:190},58),{x:200,y:190});
 });

@@ -70,7 +70,7 @@ test('the "oi" balloon comes from below the screen as one shape, wherever the ph
 });
 
 test('the robot answers in a dark balloon from its head and the suggestion opens out of the field',async({browser})=>{
- for(const [width,height,scheme] of [[390,844,'light'],[844,390,'dark'],[1440,900,'light']]){
+ for(const [width,height,scheme] of [[390,844,'light'],[360,600,'dark'],[844,390,'dark'],[1440,900,'light']]){
   const context=await browser.newContext({locale:'pt-BR',reducedMotion:'no-preference',colorScheme:scheme,viewport:{width,height}}),page=await context.newPage(),label=`${width}x${height}`;
   try{
    const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);
@@ -79,7 +79,8 @@ test('the robot answers in a dark balloon from its head and the suggestion opens
    const words=()=>page.locator('#home-speech .speech-text').boundingBox();
    // The outline holds every word and its leg goes down, towards the robot.
    await expect.poll(async()=>{const s=await shape(page,'home-speech'),b=await words(),card=await page.locator('#home-speech .speech-card').boundingBox();return s.paths===1&&s.outlines===1&&s.leg&&s.x<b.x&&s.right>b.x+b.width&&s.y<b.y&&s.bottom>card.y+card.height+4;},{timeout:15000,message:label}).toBe(true);
-   const head=await page.locator('#robot-touch').boundingBox();expect((await shape(page,'home-speech')).bottom,label).toBeLessThan(head.y+head.height*.4);
+   // Right over the hood, which the leg touches, and clear of the question.
+   await expect.poll(async()=>{const head=await page.locator('#robot-touch').boundingBox(),s=await shape(page,'home-speech'),card=await page.locator('#home-speech .speech-card').boundingBox(),question=await page.locator('#last-question').boundingBox();return Math.abs(s.bottom-head.y)<head.height*.12&&head.y-(card.y+card.height)<60&&card.y+card.height<head.y+head.height*.12&&card.y>=question.y+question.height;},{timeout:15000,message:label}).toBe(true);
    // White on the shade is readable even over a white cloud.
    const ratio=await page.locator('#home-speech').evaluate(el=>{const rgb=v=>v.match(/[\d.]+/g).map(Number),lum=c=>c.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);const fill=rgb(getComputedStyle(el.querySelector('.balloon-shape>path')).fill),ink=lum(rgb(getComputedStyle(el.querySelector('.speech-text')).color)),back=lum(fill.map((v,i)=>i<3?v*(fill[3]??1)+255*(1-(fill[3]??1)):v));return {ratio:(ink+.05)/(back+.05),alpha:fill[3]??1};});expect(ratio.ratio,label).toBeGreaterThan(4.5);expect(ratio.alpha,label).toBeLessThan(1);
    await page.evaluate(()=>{window.sizes=[];new MutationObserver(()=>{const b=document.querySelector('#home-suggestions .balloon-shape>path').getBoundingClientRect();window.sizes.push([b.width,b.top,b.bottom]);}).observe(document.querySelector('#home-suggestions .balloon-shape>path'),{attributes:true,attributeFilter:['d']});});
