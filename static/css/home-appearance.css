@@ -114,9 +114,7 @@ html,body,#home{background:#111b21}
 #home-scene{z-index:1}
 .preview-black{background:#111b21}
 #chat-peek{position:absolute;z-index:3;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;color:var(--accent);opacity:0;pointer-events:none;transform:translate(-50%,-50%) scale(.65);transition:opacity .55s ease,transform .7s cubic-bezier(.22,.8,.25,1)}
-#home-speech{transform-origin:50% 50%;transition:opacity .55s ease,transform .7s cubic-bezier(.22,.8,.25,1)}
 #last-question{transform-origin:50% 50%;transition:opacity .55s ease,transform .7s cubic-bezier(.22,.8,.25,1)}
-#home[data-preview-collapsed=true] #home-speech{opacity:0;transform:translate(-50%,var(--collapse-y,0px)) scale(.08);pointer-events:none}
 #home[data-preview-collapsed=true] #last-question{opacity:0;transform:translate(var(--collapse-x,0px),var(--collapse-y,0px)) scale(.08);pointer-events:none}
 #home[data-preview-collapsed=true] #chat-peek{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
 #home[data-history=true] #chat-peek{visibility:hidden}

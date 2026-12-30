@@ -38,8 +38,8 @@ for(const saved of [false,true])for(const phone of [true,false])test(`every visi
    if(visit==='open')await ready(page,{hello:false});else{await page.reload();await expect(page.locator('#home-loading')).toBeHidden({timeout:45000});}
    const hello=page.locator('#home-hello-button');await expect(hello).toBeVisible();await expect(hello).toHaveText('oi');
    expect(await onScreen(page)).toEqual(['home-hello-button']);
-   // Over the robot: the balloon sits above its head, inside the screen.
-   await expect(page.locator('#home-hello')).toHaveAttribute('data-side',/./);const box=await hello.boundingBox();expect(box.y).toBeGreaterThan(40);expect(box.y+box.height).toBeLessThan((phone?852:900)*.7);
+   // The visitor's: it stands low on the screen, its leg coming from below it.
+   await expect(page.locator('#home-hello')).toHaveAttribute('data-side',/./);const box=await hello.boundingBox();expect(box.y).toBeGreaterThan((phone?852:900)*.75);expect(box.y+box.height).toBeLessThan((phone?852:900)-30);
    await hello.click();await expect(page.locator('#home-hello')).toBeHidden();
    await expect(page.locator('#last-question')).toContainText('oi');await expect(page.locator('#home-speech')).toContainText(HELLO);
    await expect(page.locator('.home-header')).toBeVisible();await expect(page.locator('#home-input')).toBeVisible();await expect(page.locator('#home-settings-toggle')).toBeVisible();
@@ -50,9 +50,9 @@ for(const saved of [false,true])for(const phone of [true,false])test(`every visi
  }finally{await context.close();}
 });
 
-// The balloon and its leg are one shape, still on the robot after the phone turns.
-const shape=page=>page.locator('#home-hello .balloon-shape').evaluate(svg=>{const paths=[...svg.querySelectorAll(':scope>path')],d=paths[0].getAttribute('d'),b=paths[0].getBoundingClientRect();return {paths:paths.length,outlines:d.match(/M/g).length,leg:d.includes('C'),x:b.x,y:b.y,right:b.right,bottom:b.bottom};});
-test('the "oi" balloon grows out of the robot as one shape, follows it and goes back',async({browser})=>{
+// A balloon and its leg are one shape, whoever is speaking.
+const shape=(page,id='home-hello')=>page.locator(`#${id} .balloon-shape`).evaluate(svg=>{const paths=[...svg.querySelectorAll(':scope>path')],d=paths[0].getAttribute('d'),b=paths[0].getBoundingClientRect();return {paths:paths.length,outlines:d.match(/M/g).length,leg:d.includes('C'),x:b.x,y:b.y,right:b.right,bottom:b.bottom};});
+test('the "oi" balloon comes from below the screen as one shape, wherever the phone turns, and goes back',async({browser})=>{
  const context=await browser.newContext({locale:'pt-BR',reducedMotion:'no-preference',viewport:{width:390,height:844},hasTouch:true,isMobile:true}),page=await context.newPage();
  try{
   await chatRoutes(page);
@@ -63,10 +63,34 @@ test('the "oi" balloon grows out of the robot as one shape, follows it and goes 
   const opening=await page.evaluate(()=>window.outlines);expect(opening[0][0]).toBeLessThan(60);expect(opening.every(([,count])=>count===1)).toBe(true);
   for(const [width,height] of [[390,844],[844,390],[320,568]]){
    await page.setViewportSize({width,height});
-   await expect.poll(async()=>{const s=await shape(page),b=await hello.boundingBox();return s.paths===1&&s.outlines===1&&s.leg&&s.x>=0&&s.y>=0&&s.right<=width&&s.bottom<=height&&s.bottom>b.y+b.height+6;},{timeout:15000,message:`${width}x${height}`}).toBe(true);
+   await expect.poll(async()=>{const s=await shape(page),b=await hello.boundingBox();return s.paths===1&&s.outlines===1&&s.leg&&s.x>=0&&s.y>=0&&s.right<=width&&b.y+b.height<height-30&&s.bottom>=height;},{timeout:15000,message:`${width}x${height}`}).toBe(true);
   }
   await hello.tap();await expect(page.locator('#home-hello')).toBeHidden();
  }finally{await context.close();}
+});
+
+test('the robot answers in a dark balloon from its head and the suggestion opens out of the field',async({browser})=>{
+ for(const [width,height,scheme] of [[390,844,'light'],[360,600,'dark'],[844,390,'dark'],[1440,900,'light']]){
+  const context=await browser.newContext({locale:'pt-BR',reducedMotion:'no-preference',colorScheme:scheme,viewport:{width,height}}),page=await context.newPage(),label=`${width}x${height}`;
+  try{
+   const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);
+   chat.jobs.push({id:'hint',question:'Quem é Sato?',answer:'Um desenvolvedor que mistura agentes de IA com 3D.',hint:'Quer ver os projetos atuais dele?',status:'done',created_at:Date.now()/1000});
+   await ready(page);await resumeSeeded(page);await expect(page.locator('#home-speech')).toContainText('3D.');
+   const words=()=>page.locator('#home-speech .speech-text').boundingBox();
+   // The outline holds every word and its leg goes down, towards the robot.
+   await expect.poll(async()=>{const s=await shape(page,'home-speech'),b=await words(),card=await page.locator('#home-speech .speech-card').boundingBox();return s.paths===1&&s.outlines===1&&s.leg&&s.x<b.x&&s.right>b.x+b.width&&s.y<b.y&&s.bottom>card.y+card.height+4;},{timeout:15000,message:label}).toBe(true);
+   // Right over the hood, which the leg touches, and clear of the question.
+   await expect.poll(async()=>{const head=await page.locator('#robot-touch').boundingBox(),s=await shape(page,'home-speech'),card=await page.locator('#home-speech .speech-card').boundingBox(),question=await page.locator('#last-question').boundingBox();return Math.abs(s.bottom-head.y)<head.height*.12&&head.y-(card.y+card.height)<60&&card.y+card.height<head.y+head.height*.12&&card.y>=question.y+question.height;},{timeout:15000,message:label}).toBe(true);
+   // White on the shade is readable even over a white cloud.
+   const ratio=await page.locator('#home-speech').evaluate(el=>{const rgb=v=>v.match(/[\d.]+/g).map(Number),lum=c=>c.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);const fill=rgb(getComputedStyle(el.querySelector('.balloon-shape>path')).fill),ink=lum(rgb(getComputedStyle(el.querySelector('.speech-text')).color)),back=lum(fill.map((v,i)=>i<3?v*(fill[3]??1)+255*(1-(fill[3]??1)):v));return {ratio:(ink+.05)/(back+.05),alpha:fill[3]??1};});expect(ratio.ratio,label).toBeGreaterThan(4.5);expect(ratio.alpha,label).toBeLessThan(1);
+   await page.evaluate(()=>{window.sizes=[];new MutationObserver(()=>{const b=document.querySelector('#home-suggestions .balloon-shape>path').getBoundingClientRect();window.sizes.push([b.width,b.top,b.bottom]);}).observe(document.querySelector('#home-suggestions .balloon-shape>path'),{attributes:true,attributeFilter:['d']});});
+   await page.mouse.click(20,height*.6);await expect(page.locator('#home-suggestions [data-suggestion=hint]')).toBeVisible();await expect(page.locator('#home-speech')).toHaveCSS('opacity','0');
+   await expect.poll(async()=>{const s=await shape(page,'home-suggestions'),b=await page.locator('#home-suggestions .suggestion-chip').boundingBox(),field=await page.locator('.home-composer').boundingBox();return s.outlines===1&&s.leg&&b.y+b.height<field.y-12&&Math.abs(s.bottom-field.y)<12;},{timeout:15000,message:label}).toBe(true);
+   const [first,last]=await page.evaluate(()=>[window.sizes[0],window.sizes.at(-1)]),field=await page.locator('.home-composer').boundingBox();expect(first[0],label).toBeLessThan(last[0]/2);expect(Math.abs(first[2]-field.y),label).toBeLessThan(14);
+   await page.locator('#home-suggestions [data-suggestion=hint]').click();await expect(page.locator('#home-suggestions')).toBeHidden();expect(chat.submitted.question).toBe('Quer ver os projetos atuais dele?');
+   expect(errors).toEqual([]);
+  }finally{await context.close();}
+ }
 });
 
 test('the buttons fold away into one and come back',async({page})=>{
@@ -616,14 +640,14 @@ test('leaving the history pops the latest bubbles and the logo in after the over
   try{
    const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);seedLongConversation(chat,1);await ready(page);
    await page.locator('#home-history-toggle').click();await chooseSession(page);await expect(page.locator('#home-messages')).not.toHaveAttribute('data-juice-hold',/.*/);
-   await page.evaluate(()=>{window.__leave=[];const ids=['home-speech','last-question','home-history'];const tick=()=>{const frame={};const brand=document.querySelector('.home-header .brand');frame.logo=brand.checkVisibility({checkVisibilityCSS:true,visibilityProperty:true})&&+getComputedStyle(document.querySelector('.home-header')).opacity>.05;for(const id of ids){const el=document.getElementById(id),seen=!!el&&el.checkVisibility({checkVisibilityCSS:true,visibilityProperty:true})&&+getComputedStyle(el).opacity>.05;frame[id]=seen;if(id==='home-speech'||id==='last-question')frame[id+'Animating']=!!el&&el.getAnimations().length>0;}__leave.push(frame);if(!window.__leaveDone)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
+   await page.evaluate(()=>{window.__leave=[];const ids=['home-speech','last-question','home-history'],seenWidth=()=>document.querySelector('#home-speech .balloon-shape>path').getBoundingClientRect().width;const tick=()=>{const frame={};const brand=document.querySelector('.home-header .brand');frame.logo=brand.checkVisibility({checkVisibilityCSS:true,visibilityProperty:true})&&+getComputedStyle(document.querySelector('.home-header')).opacity>.05;for(const id of ids){const el=document.getElementById(id),seen=!!el&&el.checkVisibility({checkVisibilityCSS:true,visibilityProperty:true})&&+getComputedStyle(el).opacity>.05;frame[id]=seen;if(id==='home-speech'||id==='last-question')frame[id+'Animating']=!!el&&el.getAnimations().length>0;}frame.balloon=seenWidth();__leave.push(frame);if(!window.__leaveDone)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
    await page.locator('#history-close').click();await expect(page.locator('#home-speech')).toBeVisible();await page.waitForTimeout(900);
    const frames=await page.evaluate(()=>{window.__leaveDone=true;return __leave;});
    // While the overlay is still on screen, none of the bubbles shows beneath it.
    for(const f of frames)if(f['home-history'])expect(f['home-speech']||f['last-question']||f.logo,`${width}`).toBe(false);
    expect(frames.at(-1).logo,`${width}`).toBe(true);
    // Once it is gone they animate in rather than appearing at once.
-   expect(frames.some(f=>f['home-speechAnimating']),`${width}`).toBe(true);
+   const seen=frames.filter(f=>f['home-speech']).map(f=>f.balloon);expect(seen[0],`${width}`).toBeLessThan(seen.at(-1)*.6);expect(frames.some(f=>f['last-questionAnimating'])||!frames.at(-1)['last-question'],`${width}`).toBe(true);
    const boxes=await page.evaluate(()=>Object.fromEntries(['home-speech','last-question'].map(id=>{const el=document.getElementById(id);const shown=el.checkVisibility({checkVisibilityCSS:true,visibilityProperty:true})&&+getComputedStyle(el).opacity>.05;const r=el.getBoundingClientRect();return [id,shown?{left:r.left,top:r.top,right:r.right,bottom:r.bottom}:null];})));
    const header=await page.locator('.home-header').boundingBox(),speech=boxes['home-speech'];expect(speech.top,`${width}`).toBeGreaterThanOrEqual(header.y+header.height);
    expect(errors).toEqual([]);

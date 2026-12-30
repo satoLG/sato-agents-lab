@@ -19,10 +19,9 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 #home[data-history=true] #last-question{display:none}
 /* Suggestions sit above the composer in one row; it scrolls sideways without a visible bar. */
-#home-suggestions{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:10px 6px 10px;margin:-10px -6px 0;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;mask-image:linear-gradient(90deg,transparent 0,#000 10px,#000 calc(100% - 18px),transparent)}
-#home-suggestions::-webkit-scrollbar{display:none}
-.suggestion-chip{display:flex;align-items:center;gap:7px;flex:none;min-height:38px;padding:8px 15px;border-radius:999px;font:700 13px/1.2 Nunito,sans-serif;white-space:nowrap;color:var(--ink);border:1px solid color-mix(in srgb,var(--accent) 18%,transparent)!important;transition:background .2s,border-color .2s}
-.suggestion-chip:hover{background:var(--answer)!important;border-color:color-mix(in srgb,var(--accent) 45%,transparent)!important}
+/* The room under the words is the leg's, down to the field (ADR 0055). */
+#home-suggestions{display:flex;padding:0 4px 26px}
+.suggestion-chip{display:flex;align-items:center;gap:7px;max-width:100%;min-height:44px;padding:10px 22px;font:700 13px/1.2 Nunito,sans-serif;text-align:center;color:var(--ink)}
 .suggestion-chip .mime-icon{width:19px;height:19px;color:var(--accent)}
 .mime-icon{width:23px;height:23px;flex:none}
 /* Command list, Telegram style, above the composer. */

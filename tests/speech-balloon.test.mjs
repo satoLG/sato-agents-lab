@@ -46,3 +46,9 @@ test('the balloon stays on screen and off the head wherever the speaker goes',()
   assert.ok(sides.size>=4,`${[...sides]}`);
  }
 });
+test('a speaker may ask for a longer leg, as the visitor below the screen does',()=>{
+ for(const [width,height] of [[390,844],[844,390],[1440,900]]){
+  const spot=placeBalloon({w:104,h:56},{x:width/2,y:height+16,r:0,gap:78},{left:14,top:18,right:width-14,bottom:height-28});
+  assert.equal(spot.side,'up');assert.equal(spot.y+28,height+16-78);assert.ok(Math.abs(spot.x-width/2)<104);
+ }
+});
