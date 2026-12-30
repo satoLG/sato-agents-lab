@@ -26,18 +26,28 @@ async function selectScene(page,kind){await openSettings(page);const input=page.
 async function chooseSession(page){await expect(page.locator('#home-history')).toBeVisible();if(await page.locator('#home-sessions').isVisible()){await expect(page.locator('.session-card').first()).toBeVisible();await page.locator('.session-card').first().click();}await expect(page.locator('.history-turn').first()).toBeVisible();}
 async function resumeSeeded(page){await page.locator('#home-history-toggle').click();await chooseSession(page);await page.keyboard.press('Escape');}
 
-test('a first visit shows only "oi"; the answer brings the rest of the interface',async({page})=>{
- const errors=[];page.on('pageerror',e=>errors.push(e.message));await chatRoutes(page);await ready(page,{hello:false});
- const hello=page.locator('#home-hello-button');await expect(hello).toHaveText('oi');
- for(const hidden of ['.home-header','#home-chat','#home-speech','#last-question','#home-suggestions','#home-expand'])await expect(page.locator(hidden)).toBeHidden();
- await hello.click();await expect(page.locator('#home-hello')).toBeHidden();
- await expect(page.locator('#last-question')).toContainText('oi');await expect(page.locator('#home-speech')).toContainText(HELLO);
- await expect(page.locator('.home-header')).toBeVisible();await expect(page.locator('#home-input')).toBeVisible();expect(errors).toEqual([]);
-});
-
-test('a returning visitor is greeted without having to say "oi" again',async({page})=>{
- const chat=await chatRoutes(page);chat.jobs.push({id:'before',question:'Quem é Sato?',answer:'Um desenvolvedor.',status:'done',created_at:Date.now()/1000});
- await ready(page,{hello:false});await expect(page.locator('#home-hello')).toBeHidden();await expect(page.locator('#home-input')).toBeVisible();await expect(page.locator('#home-speech')).toContainText(HELLO);
+// What a visitor can see or touch, whatever it is called: a control added later
+// must stay out of the start too.
+const onScreen=page=>page.locator('#home').evaluate(home=>[...home.querySelectorAll('button,a,input,textarea,progress,[role=status],#home-joystick,#home-moves,#home-speech,#last-question')].filter(el=>el.checkVisibility({visibilityProperty:true})&&el.getClientRects().length).map(el=>el.id||el.className));
+for(const saved of [false,true])for(const phone of [true,false])test(`every visit starts with only "oi" and the answer brings the rest: ${saved?'saved conversation':'first visit'}, ${phone?'phone':'desktop'}`,async({browser})=>{
+ const context=await browser.newContext({locale:'pt-BR',reducedMotion:'reduce',...(phone?{viewport:{width:393,height:852},hasTouch:true,isMobile:true}:{viewport:{width:1440,height:900}})}),page=await context.newPage();
+ try{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));const chat=await chatRoutes(page);
+  if(saved)chat.jobs.push({id:'before',question:'Quem é Sato?',answer:'Um desenvolvedor.',status:'done',created_at:Date.now()/1000-60});
+  for(const visit of ['open','reload']){
+   if(visit==='open')await ready(page,{hello:false});else{await page.reload();await expect(page.locator('#home-loading')).toBeHidden({timeout:45000});}
+   const hello=page.locator('#home-hello-button');await expect(hello).toBeVisible();await expect(hello).toHaveText('oi');
+   expect(await onScreen(page)).toEqual(['home-hello-button']);
+   // Over the robot: the balloon sits above its head, inside the screen.
+   await expect(page.locator('#home-hello')).toHaveAttribute('data-placed','true');const box=await hello.boundingBox();expect(box.y).toBeGreaterThan(40);expect(box.y+box.height).toBeLessThan((phone?852:900)*.7);
+   await hello.click();await expect(page.locator('#home-hello')).toBeHidden();
+   await expect(page.locator('#last-question')).toContainText('oi');await expect(page.locator('#home-speech')).toContainText(HELLO);
+   await expect(page.locator('.home-header')).toBeVisible();await expect(page.locator('#home-input')).toBeVisible();await expect(page.locator('#home-settings-toggle')).toBeVisible();
+  }
+  // What was saved is still one tap away.
+  if(saved){await page.locator('#home-history-toggle').click();await expect(page.locator('.session-card')).toHaveCount(1);await page.locator('.session-card').click();await expect(page.locator('#home-messages')).toContainText('Um desenvolvedor.');}
+  expect(errors).toEqual([]);
+ }finally{await context.close();}
 });
 
 test('the buttons fold away into one and come back',async({page})=>{
@@ -511,7 +521,7 @@ test('sessions start empty, resume independently and keep their title after a re
  await page.locator('#home-history-toggle').click();await expect(page.locator('#history-thread')).toHaveJSProperty('hidden',false);await expect(page.locator('#home-messages')).toBeVisible();await expect(page.locator('#home-sessions')).toBeHidden();await expect(page.locator('#history-new')).toBeHidden();await expect(page.locator('#history-sessions')).toHaveText('Lista de sessões');await page.locator('#history-close').click();await expect(page.locator('#home-history')).toBeHidden();await page.locator('#home-history-toggle').click();await expect(page.locator('#history-title')).toHaveText('Planejamento da floresta');await page.locator('#history-sessions').click();await expect(page.locator('#home-sessions')).toBeVisible();await expect(page.locator('#history-sessions')).toBeHidden();await page.locator('#history-new').click();await expect(page.locator('#home-speech')).toBeHidden();await expect(page.locator('#last-question')).toBeHidden();
  await page.locator('#home-input').fill('Equipamentos do laboratório');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();const second=chat.jobs[1].conversation_id;expect(first).not.toBe(second);
  chat.jobs[0].status='done';chat.jobs[0].answer='Resposta sobre a floresta.';await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await expect(page.locator('#last-question')).toContainText('Equipamentos');await expect(page.locator('#home-speech')).not.toContainText('Resposta sobre a floresta');
- await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await sayHello(page);await expect(page.locator('#home-speech')).toContainText(HELLO);await expect(page.locator('#last-question')).toBeHidden();await page.locator('#home-history-toggle').click();await expect(page.locator('.session-card')).toHaveCount(2);
+ await page.reload();await expect(page.locator('body')).toHaveAttribute('data-ready','true');await sayHello(page);await expect(page.locator('#home-speech')).toContainText(HELLO);await expect(page.locator('#last-question')).not.toContainText('Equipamentos');await page.locator('#home-history-toggle').click();await expect(page.locator('.session-card')).toHaveCount(2);
  await page.locator(`[data-conversation="${first}"]`).click();await expect(page.locator('#history-title')).toHaveText('Planejamento da floresta');await expect(page.locator('#home-messages')).toContainText('Resposta sobre a floresta');await expect(page.locator('#home-messages')).not.toContainText('Equipamentos');
  await page.locator('#home-input').fill('Continue o plano');await page.locator('#home-send').click();await expect(page.locator('#home-input')).toBeEnabled();expect(chat.jobs[2].conversation_id).toBe(first);await expect(page.locator('#history-title')).toHaveText('Planejamento da floresta');
  await page.setViewportSize({width:393,height:852});
