@@ -37,6 +37,12 @@ function createSkybox(kind){
 function lightOnly(root){
  root.traverse(o=>{for(const m of [o.material||[]].flat())if(m.blending===T.AdditiveBlending&&!m.premultipliedAlpha)Object.assign(m,{blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor});});
 }
+// Trunks, posts and boulders, found by the square they stand in.
+function roundThings(obstacles,margin=.3,size=4){
+ const cells=new Map(),key=(i,j)=>i*4099+j,{floor}=Math;
+ for(const o of obstacles){if(!o.radius)continue;const r=o.radius+margin;for(let i=floor((o.x-r)/size);i<=floor((o.x+r)/size);i++)for(let j=floor((o.z-r)/size);j<=floor((o.z+r)/size);j++){const k=key(i,j);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(o);}}
+ return (x,y,z)=>!!cells.get(key(floor(x/size),floor(z/size)))?.some(o=>Math.hypot(x-o.x,z-o.z)<o.radius+margin&&(o.top===undefined||y<o.top+margin));
+}
 // Each scenario's own module loads only when it is first chosen. Reuse the lab's finishes, garden assets and existing forest-floor photograph.
 export async function createMiniEnvironment(kind,art){
  const root=new T.Group();root.name=`companion-${kind}`;
@@ -61,6 +67,7 @@ export async function createMiniEnvironment(kind,art){
  root.scale.setScalar(SCENE_SCALE);skybox.scale.setScalar(SCENE_SCALE);
  // What a scenario says of a spot, in its own metres, asked and answered in the world's.
  const spot=fn=>fn&&((x,z)=>fn(x/SCENE_SCALE,z/SCENE_SCALE)*SCENE_SCALE);
+ const groundAt=spot(nature?.groundHeight)||(()=>0);
  // The sky darkens toward its night tint as the theme turns dark; the
  // crossing's own level multiplies it.
  const skyNight=new T.Color(nature?.night?.sky||'#ffffff'),skyTint=new T.Color(1,1,1);let level=0;
@@ -68,7 +75,17 @@ export async function createMiniEnvironment(kind,art){
  // Where the robot stands on arriving there, which way the view looks and how it
  // is framed; without one, the middle of the scenario and the usual framing.
  const front=nature?.front?{...nature.front,x:inWorld(nature.front.x),z:inWorld(nature.front.z)}:null;
- return {root,skybox,front,navigation:navigationInWorld(nature?.navigation),groundHeight:spot(nature?.groundHeight),waterDepth:spot(nature?.waterDepth),headroom:spot(nature?.headroom),
+ const navigation=navigationInWorld(nature?.navigation),solid=nature?.solid,trunks=roundThings(navigation?.obstacles||[]),depth=spot(nature?.waterDepth);
+ return {root,skybox,front,navigation,groundHeight:spot(nature?.groundHeight),
+  // For the camera (camera-guard.js): what it may not go under or into.
+  view:nature&&{ground:(x,z)=>groundAt(x,z)+(depth?.(x,z)||0),solid:(x,y,z)=>!!solid?.solid(x/SCENE_SCALE,y/SCENE_SCALE,z/SCENE_SCALE)||trunks(x,y,z)},
+  // How high what is under a foot really is, near the height `y` it is walked at; null where the ground is bare.
+  // On top of a boulder, which is a dome, it is looked for farther up and down.
+  surface(x,z,y,reach=.3){
+   const near=(ask,r)=>ask?.(x/SCENE_SCALE,z/SCENE_SCALE,(y-r)/SCENE_SCALE,(y+r)/SCENE_SCALE)??null,made=near(solid?.surface,reach),stone=near(nature?.stones,y>groundAt(x,z)+.05?.9:reach);
+   return made===null&&stone===null?null:Math.max(made??-Infinity,stone??-Infinity)*SCENE_SCALE;
+  },
+  waterDepth:depth,headroom:spot(nature?.headroom),
   // How much of a spot is under a roof, 0 to 1.
   shelter:(x,z)=>nature?.shelter?.(x/SCENE_SCALE,z/SCENE_SCALE)||0,
   // The colour of what a step kicks up there.
@@ -77,7 +94,9 @@ export async function createMiniEnvironment(kind,art){
   // A mesh to print sharp, over the film of the look (anime-look.js).
   crisp:nature?.crisp||null,
   setPixelScale(scale,width,height){nature?.setPixelScale?.(scale,width,height);},
-  highlight(id){nature?.highlight?.(id);},view(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},visit(position){nature?.visit?.(position);},hearing(camera){return nature?.hearing?.(camera)||null;},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
+  // Something that can be touched (`touch` in its interaction): opens it, shuts it.
+  interact:id=>!!nature?.interact?.(id),isOpen:id=>!!nature?.isOpen?.(id),
+  highlight(id){nature?.highlight?.(id);},draw(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},visit(position){nature?.visit?.(position);},hearing(camera){return nature?.hearing?.(camera)||null;},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
   night:nature?.night||null,
   setNight(amount,t){skyTint.setRGB(1,1,1).lerp(skyNight,amount);paintSky();nature?.setNight?.(amount,t);},
   // Hands the scenario's large textures to the GPU a piece a frame.

@@ -40,7 +40,7 @@ export function createCompanionAudio(onState){
   forest:async()=>{const {createForestSound}=await import('./forest-sound.js');return {create:createForestSound,file:name=>`forest/${name}`};},
   room:async()=>{const {createSeasideSound,seasideFile}=await import('./seaside-sound.js');return {create:createSeasideSound,file:seasideFile};},
  };
- let place=null,placeKind=null,placeTurn=0,heardFor=0;
+ let place=null,placeKind=null,placeTurn=0,heardFor=0;const cues=[];
  function stopPlace(){placeTurn++;place?.stop();place=placeKind=null;}
  async function startPlace(kind){
   if(placeKind===kind)return;stopPlace();placeKind=kind;const turn=placeTurn;
@@ -50,7 +50,10 @@ export function createCompanionAudio(onState){
    place=create(context,mix(),name=>sound(`scenic-${file(name)}`,`../audio/${file(name)}.mp3`));
   }catch(error){if(turn===placeTurn)placeKind=null;throw error;}
  }
- function hear(pose,dt){heardFor+=dt;if(!place||heardFor<.05)return;place.hear({...pose,quiet:quiet()},heardFor);heardFor=0;}
+ function hear(pose,dt){
+  heardFor+=dt;if(!place){cues.length=0;return;}if(pose.cues?.length)cues.push(...pose.cues);
+  if(heardFor<.05)return;place.hear({...pose,cues:cues.splice(0),quiet:quiet()},heardFor);heardFor=0;
+ }
  async function ambient(){
   const current=++revision,kind=scenario==='lab'&&!quiet()?'hum':null;
   for(const [key,voice]of loops)if(key!==kind){voice.gain.gain.setTargetAtTime(0,context.currentTime,.18);voice.source.stop(context.currentTime+.8);loops.delete(key);}

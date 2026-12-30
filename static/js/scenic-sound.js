@@ -102,7 +102,9 @@ export function createScenicSound(score,context,buses,load,random=Math.random){
   loops,
   // The robot's place, where the camera looks, the hour, and how much foliage
   // the robot is brushing. `close`: exploring; else the place stays behind the talk.
-  hear(now,dt){if(stopped)return;pose=now;const beds=place(now);glideTo(wood.out.gain,WOOD*(now.close?1:FAR),.5);if(!now.quiet){for(const key in next)next[key]-=dt;score.chance(next,now,beds,voice,chances);}if(now.close)touch(dt,now);else last=null;},
+  hear(now,dt){if(stopped)return;pose=now;const beds=place(now);glideTo(wood.out.gain,WOOD*(now.close?1:FAR),.5);if(!now.quiet){for(const key in next)next[key]-=dt;score.chance(next,now,beds,voice,chances);}if(now.close)touch(dt,now);else last=null;
+   // What was touched since: a door, a curtain. It sounds from where it stands.
+   for(const {name,x,z,loud=1,pitch=1} of now.cues||[])if(score.bits[name]){const far=near(hypot(x-now.x,z-now.z),4.5);play(name,{loud:loud*far*(now.close?1:FAR),pan:panTo(now.x,now.z,{x,z},now.yaw),pitch:vary(pitch,.05),dull:2500+13500*far});}},
   play,
   stop(){if(stopped)return;stopped=true;glideTo(wood.out.gain,0,.15);glideTo(touched.out.gain,0,.15);const end=context.currentTime+.8;for(const voice of loops.values())voice.source.stop(end);for(const source of live)try{source.stop(end);}catch{}loops.clear();setTimeout(()=>{wood.end();touched.end();},1200);},
  };

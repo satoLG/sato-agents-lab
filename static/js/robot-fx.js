@@ -4,7 +4,7 @@ import * as T from '../vendor/three.module.min.js';
 // feet, rings as it leaps, lands and hits, a streak behind a dash, the blur of
 // its feet when they spin and a soft shadow under it, which tells how high it
 // is. Everything is made once and reused; nothing here costs a frame at rest.
-const PUFFS=72,RINGS=6,TRAIL=16,DARK='#0b1a22';
+const FOLDS=8,PUFFS=72,RINGS=6,TRAIL=16,DARK='#0b1a22';
 const {random,sin,cos,min,max,PI}=Math;
 const ringVertex=`varying vec2 vAt;void main(){vAt=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 // One drawn stroke that opens and thins out; `uGap` breaks it into lines.
@@ -39,7 +39,11 @@ void main(){float d=length(vAt),a=atan(vAt.y,vAt.x)-uTurn;float arcs=pow(abs(cos
 }`}));mesh.name='robot-propeller';mesh.visible=false;mesh.renderOrder=4;group.add(mesh);return mesh;})();
  const soft=new Uint8Array(64*64*4);for(let y=0;y<64;y++)for(let x=0;x<64;x++){const d=Math.hypot(x-31.5,y-31.5)/31.5,a=max(0,1-d),i=(y*64+x)*4;soft[i]=soft[i+1]=soft[i+2]=255;soft[i+3]=255*a*a*(3-2*a);}
  const round=new T.DataTexture(soft,64,64);round.needsUpdate=true;round.magFilter=T.LinearFilter;
- const shadow=new T.Mesh(new T.PlaneGeometry(2,2),basic(DARK,{map:round,opacity:0,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6}));shadow.name='robot-shadow';shadow.visible=false;shadow.renderOrder=2;group.add(shadow);
+ // The shadow is a small cloth laid over whatever is there, right under the
+ // soles: on a cushion, over a step, down a slope. It thins out where the ground
+ // drops away, as over the edge of a bed.
+ const lattice=new T.PlaneGeometry(2,2,FOLDS,FOLDS).rotateX(-PI/2),lie=lattice.attributes.position,flat=lie.array.slice(),tones=new Float32Array(lie.count*4).fill(1);lattice.setAttribute('color',new T.BufferAttribute(tones,4));
+ const shadow=new T.Mesh(lattice,basic(DARK,{map:round,vertexColors:true,opacity:0,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4}));shadow.frustumCulled=false;const laid={x:NaN,z:NaN,floor:0,wide:0};shadow.name='robot-shadow';shadow.visible=false;shadow.renderOrder=2;group.add(shadow);
 
  function puff(x,y,z,{size=.12,life=.5,vx=0,vy=.5,vz=0,color:tint='#ffffff',fall=0,floor=-1e9}={}){
   const i=next;next=(next+1)%PUFFS;Object.assign(bits[i],{age:0,life,x,y,z,vx,vy,vz,size,fall,floor});puffs.setColorAt(i,color.set(tint));puffs.instanceColor.needsUpdate=true;
@@ -54,9 +58,9 @@ void main(){float d=length(vAt),a=atan(vAt.y,vAt.x)-uTurn;float arcs=pow(abs(cos
   const u=one.mesh.material.uniforms;u.uColor.value.set(color);u.uGap.value=gap;one.mesh.visible=true;
  }
  return {group,puff,burst,ring,
-  // Each frame: the robot's rig, the floor under it, how strongly its shadow
+  // Each frame: the robot's rig, the floor under it and around it, how strongly its shadow
   // shows and whether a dash leaves its streak.
-  step(dt,{rig,floor=0,slope=null,shade=0,dash=false}){
+  step(dt,{rig,floor=0,footing=null,shade=0,dash=false}){
    alive=0;
    for(let i=0;i<PUFFS;i++){
     const b=bits[i];if(b.age>=b.life){if(b.size){b.size=0;m.makeScale(0,0,0);puffs.setMatrixAt(i,m);alive++;}continue;}
@@ -78,7 +82,14 @@ void main(){float d=length(vAt),a=atan(vAt.y,vAt.x)-uTurn;float arcs=pow(abs(cos
    // angles run from the robot's right toward what is behind it.
    if(blur.visible){v.addVectors(rig.feet[0].mesh.position,rig.feet[1].mesh.position).multiplyScalar(.5);v.y+=.06;blur.position.copy(rig.root.localToWorld(v));blur.rotation.x=-PI/2;blur.scale.setScalar(.6);blur.material.uniforms.uAmount.value=on;blur.material.uniforms.uTurn.value=gait.spin+rig.root.rotation.y-.42;}
    const high=max(0,p.y-floor);shadow.visible=shade>.01&&rig.root.visible;
-   if(shadow.visible){shadow.position.set(p.x,floor+.035,p.z);shadow.scale.setScalar(.82+.12*min(4,high));shadow.material.opacity=shade*(.42/(1+high*.28));shadow.quaternion.setFromUnitVectors(up,slope||v.set(0,1,0));}
+   if(shadow.visible){
+    const wide=.82+.12*min(4,high);shadow.position.set(p.x,floor,p.z);shadow.material.opacity=shade*(.42/(1+high*.28));
+    if(Math.abs(p.x-laid.x)+Math.abs(p.z-laid.z)+Math.abs(floor-laid.floor)+Math.abs(wide-laid.wide)>.01||laid.x!==laid.x){
+     Object.assign(laid,{x:p.x,z:p.z,floor,wide});
+     for(let i=0;i<lie.count;i++){const x=flat[i*3]*wide,z=flat[i*3+2]*wide,inside=flat[i*3]**2+flat[i*3+2]**2<1.2,y=inside&&footing?footing(p.x+x,p.z+z)-floor:0;lie.setXYZ(i,x,max(-.5,min(.5,y))+.012,z);tones[i*4+3]=1-min(1,max(0,Math.abs(y)-.22)/.18);}
+     lie.needsUpdate=lattice.attributes.color.needsUpdate=true;
+    }
+   }
   },
   clear(){for(const b of bits)b.age=b.life;for(const one of rings)one.mesh.visible=false;trail.length=0;}};
 }

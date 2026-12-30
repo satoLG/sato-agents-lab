@@ -9,7 +9,7 @@
 // 0. The sea is towards -z, behind the big window; the road comes from +z;
 // the veranda and the way down to the beach are on the left (-x).
 import {coastDistance,coastHeight} from './coast-map.js';
-import {afloat,clamp,lerp,randomFrom,rockTop,smoothstep} from './forest-layout.js';
+import {afloat,boulder,clamp,lerp,randomFrom,smoothstep} from './forest-layout.js';
 const {sin,cos,max,min,abs,hypot,PI}=Math;
 
 export const SEA=-6.6;
@@ -48,6 +48,14 @@ export const FURNITURE={
  chest:{minX:2.95,maxX:4.3,minZ:5.12,maxZ:5.6},
 };
 export const CHAIR={x:4.12,z:-1.62,turn:-.5};
+// The chairs at the round table, each drawn up to it and facing it, and the two
+// on the deck, which look out to sea with room to walk around them.
+export const TABLE_CHAIRS=[[.83,.56],[-.5,.87]].map(([a,b])=>({x:FURNITURE.table.x+a*.96,z:FURNITURE.table.z+b*.96,turn:Math.atan2(a,b)}));
+export const DECK_CHAIRS=[{x:-6.92,z:.02,turn:.16},{x:-6.32,z:-.02,turn:-.12}];
+// Where the curtains of the big window hang: the rod runs over its arch, and
+// each half gathers beside the glass (home-props.js moves them). Drawn, one
+// laps over the other a little in the middle.
+export const CURTAIN={y:3.2,z:HOUSE.z0+.135,hem:.7,half:1.78,stack:.3,meet:-.07};
 
 // Towards the sun: high on the left, a little behind whoever looks at the sea.
 export const SUN=[-3.1,4.8,1.9];
@@ -83,6 +91,9 @@ function line(points,step=.7){
 const FAR={d:99,y:0,s:0,side:1};
 const LAWN=-.16;
 export const ROAD=line([[7.9,1.7,LAWN],[7.9,5.4,LAWN],[7.7,9,LAWN],[5.6,12.7,-.28],[1,15.6,-.65],[-3.9,19,-1.1],[-5.6,24,-1.6],[-3,29.4,-2.1],[3,34.6,-2.5],[6.4,41,-2.8],[4.4,47.6,-3],[.4,53.4,-3.1],[-2.1,59,-3.1],[-2.9,64,-3.1],[-3.4,70,-3.1]],1);
+// A way from the front steps to the road, and around the house to the deck.
+export const WALK=line([[1.5,6.7,LAWN],[1.7,8.6,LAWN],[3.2,10.6,LAWN],[5.2,11.6,-.22]],.6);
+export const GARDEN=line([[.7,7.55,LAWN],[-2.4,7.5,LAWN],[-5.6,6.6,LAWN],[-7.9,4.6,LAWN],[-8.3,2,LAWN]],.6);
 // Where the road goes into the mountain: the middle of the tunnel's mouth, half
 // its width, and how far in one can go before the boards that close it.
 export const TUNNEL=(()=>{const i=ROAD.points.findIndex(p=>p[1]>=60.4),p=ROAD.points[i],q=ROAD.points[i-1],yaw=Math.atan2(p[0]-q[0],p[1]-q[1]);return {x:p[0],y:p[2],z:p[1],yaw,half:2.5,height:4.1,deep:9,shut:1.5};})();
@@ -90,7 +101,7 @@ export const TUNNEL=(()=>{const i=ROAD.points.findIndex(p=>p[1]>=60.4),p=ROAD.po
 const intoTunnel=(x,z)=>{const dx=x-TUNNEL.x,dz=z-TUNNEL.z,c=cos(TUNNEL.yaw),s=sin(TUNNEL.yaw);return [dx*c-dz*s,dx*s+dz*c];};
 export const inTunnel=(x,z,by=.3)=>{const [across,into]=intoTunnel(x,z);return abs(across)<TUNNEL.half+by&&into>.05&&into<1.6;};
 // The low rail on the road's seaward bends: where its line runs.
-export const RAIL=ROAD.points.map((p,i,all)=>{const a=all[max(0,i-1)],b=all[min(all.length-1,i+1)],l=hypot(b[0]-a[0],b[1]-a[1]);return {x:p[0]-(b[1]-a[1])/l*2.25,z:p[1]+(b[0]-a[0])/l*2.25,y:p[2],along:p.along};}).filter(p=>p.along>11&&p.along<40);
+export const RAIL=ROAD.points.map((p,i,all)=>{const a=all[max(0,i-1)],b=all[min(all.length-1,i+1)],l=hypot(b[0]-a[0],b[1]-a[1]);return {x:p[0]-(b[1]-a[1])/l*2.25,z:p[1]+(b[0]-a[0])/l*2.25,y:p[2],along:p.along};}).filter(p=>p.along>11&&p.along<40&&WALK.near(p.x,p.z).d>1.15);
 export const PATH=line([[-7.3,1.5,LAWN+.02],[-9.4,.5,-.4],[-11.1,-2.4,-1.2],[-11.5,-6,-2.2],[-10.4,-9.4,-3.2],[-11.2,-12.6,-4.2],[-13,-14.9,-5.1],[-13.8,-16.8,-5.55]],.6);
 // The rope beside the stairs, on the side of the sea all the way: were it to
 // change sides, it would cross the steps. A post to every third plank.
@@ -102,9 +113,31 @@ export const ROPE=(()=>{
  });
  return list;
 })();
-// A way from the front steps to the road, and around the house to the deck.
-export const WALK=line([[1.5,6.7,LAWN],[1.7,8.6,LAWN],[3.2,10.6,LAWN],[5.2,11.6,-.22]],.6);
-export const GARDEN=line([[1.2,7.4,LAWN],[-2.4,7.5,LAWN],[-5.6,6.6,LAWN],[-7.9,4.6,LAWN],[-8.3,2,LAWN]],.6);
+// The flat stones they are laid with: one to a step, each lying across the way
+// and clear of the next, of the doorstep and of the road. An outline is points
+// [x,z] around the stone; Blender makes them from this and nothing grows there.
+export const DOORSTEP={x0:FRONT_DOOR.x-1.15,x1:FRONT_DOOR.x+1.15,z:HOUSE.z1+HOUSE.wall+.95};
+export const STONES=(()=>{
+ const random=randomFrom(907),list=[];
+ for(const [way,wide,long,gap,from] of [[WALK,.4,.27,.13,.62],[GARDEN,.33,.23,.14,0]]){
+  for(let s=from;s<way.length;){
+   const i=max(1,way.points.findIndex(p=>p.along>=s)),a=way.points[i-1],b=way.points[i],t=(s-a.along)/(b.along-a.along),x=lerp(a[0],b[0],t),z=lerp(a[1],b[1],t),l=hypot(b[0]-a[0],b[1]-a[1]),dx=(b[0]-a[0])/l,dz=(b[1]-a[1])/l;
+   const across=wide*(.9+random()*.2),along=long*(.9+random()*.2),tilt=(random()-.5)*.3,c=cos(tilt),n=sin(tilt),ring=[];
+   for(let k=0;k<9;k++){const q=k/9*PI*2,r=.93+random()*.09,u=Math.sign(cos(q))*abs(cos(q))**.8*across*r,v=Math.sign(sin(q))*abs(sin(q))**.8*along*r,m=u*c-v*n,o=u*n+v*c;ring.push([x-dz*m+dx*o,z+dx*m+dz*o]);}
+   s+=along*2+gap;
+   if(z-along<DOORSTEP.z+.06&&x+across>DOORSTEP.x0-.06||ROAD.near(x,z).d<2.35||onDeck(x,z,.5)||abs(z-DECK.steps)<.8+along&&x+across>DECK.x0-.8||list.some(o=>hypot(o.x-x,o.z-z)<o.r+across+.04&&o.way!==way))continue;
+   list.push({x,z,r:max(across,along),ring,way});
+  }
+ }
+ return list.map(({x,z,r,ring})=>({x,z,r,ring}));
+})();
+// How far a spot is from the nearest stone's edge (0 on it), up to a metre.
+export function stoneDistance(x,z){
+ let best=1;for(const o of STONES){if(hypot(o.x-x,o.z-z)>best+o.r)continue;let d=1e9,left=0;
+  for(let k=0;k<o.ring.length;k++){const a=o.ring[k],b=o.ring[(k+1)%o.ring.length],ex=b[0]-a[0],ez=b[1]-a[1],t=clamp(((x-a[0])*ex+(z-a[1])*ez)/(ex*ex+ez*ez),0,1);d=min(d,hypot(x-a[0]-ex*t,z-a[1]-ez*t));if((x-a[0])*ez-(z-a[1])*ex>0)left++;}
+  best=min(best,left===0||left===o.ring.length?0:d);}
+ return best;
+}
 export const COVE={x:-13.5,z:-16.8,rx:8.7,rz:7.6};
 export const SWIM={x:-14,z:-24.6,rx:9.2,rz:8.2};
 const covering=(x,z)=>COVE.rz-hypot((x-COVE.x)/(COVE.rx/COVE.rz),z-COVE.z);
@@ -199,24 +232,29 @@ export function seasideObstacles(items=[]){
   rail(DECK.x0,DECK.z0,DECK.x1,DECK.z0,.92),rail(DECK.x0,DECK.z1,DECK.x1,DECK.z1,.92),
   // The car, the pantry of tools and what stands in the garden.
   wall(CARPORT.x-.78,CARPORT.x+.78,CARPORT.z-1.75,CARPORT.z+1.65),
-  ...Object.values(FURNITURE),{x:CHAIR.x,z:CHAIR.z,radius:.33,top:.5},
+  ...Object.values(FURNITURE),{x:CHAIR.x,z:CHAIR.z,radius:.33,top:.59},
+  ...TABLE_CHAIRS.map(c=>({x:c.x,z:c.z,radius:.24,top:.52})),...DECK_CHAIRS.map(c=>({x:c.x,z:c.z+.04,radius:.3,top:.36})),
  ].map(o=>({...o,low:true}));
  // What can be jumped onto: how high it is.
- for(const [thing,top] of [[FURNITURE.bed,.6],[FURNITURE.sofa,.46],[FURNITURE.seat,.48],[FURNITURE.low,.38],[FURNITURE.nightstand,.5],[FURNITURE.chest,.5],[FURNITURE.counter,.93],[FURNITURE.stove,.93],[FURNITURE.desk,.96]])list.find(o=>o.minX===thing.minX&&o.minZ===thing.minZ).top=top;
+ for(const [thing,top] of [[FURNITURE.bed,.64],[FURNITURE.sofa,.51],[FURNITURE.seat,.57],[FURNITURE.low,.41],[FURNITURE.nightstand,.52],[FURNITURE.chest,.82],[FURNITURE.counter,.92],[FURNITURE.stove,.92],[FURNITURE.desk,.955]])list.find(o=>o.minX===thing.minX&&o.minZ===thing.minZ).top=top;
  list.find(o=>o.maxZ===CARPORT.z+1.65).top=LAWN+1.58;
- list.find(o=>o.x===FURNITURE.table.x&&o.z===FURNITURE.table.z).top=.78;
+ list.find(o=>o.x===FURNITURE.table.x&&o.z===FURNITURE.table.z).top=.74;
  for(let i=0;i<6;i++)list[i].low=false;
  const trunk={fig:.62,jequitiba:.45,jucara:.17,cecropia:.2,treefern:.24};
  for(const p of items){
   if(trunk[p.kind])list.push({x:p.x,z:p.z,radius:trunk[p.kind]*p.size});
-  else if(/^rock/.test(p.kind)&&p.size>.45)list.push({x:p.x,z:p.z,radius:p.size*.82,low:true,top:rockTop(p)});
+  else if(/^rock/.test(p.kind)&&p.size>.45)list.push(...boulder(p,.82));
  }
+ // The corners of both doorways are round, so that whoever comes in a little
+ // to one side slides on through instead of hanging on the frame.
+ for(const side of [-1,1]){for(const z of [z1+.02,z1+w-.02])list.push({x:f.x+side*(f.width/2+.02),z,radius:.04});for(const x of [x0-.02,x0-w+.02])list.push({x,z:d.z+side*(d.width/2+.02),radius:.04});}
  // Fences and rails: too high to step over, low enough to leap.
  for(const run of FENCE)for(let i=1;i<run.length;i++){const [a,b]=[run[i-1],run[i]];list.push(rail(...a,...b,max(groundHeight(...a),groundHeight(...b))+.74));}
  for(let i=1;i<RAIL.length;i++){const a=RAIL[i-1],b=RAIL[i];list.push(rail(a.x,a.z,b.x,b.z,max(a.y,b.y)+.62,.06));}
  for(let i=1;i<ROPE.length;i++){const [a,b]=[ROPE[i-1],ROPE[i]];list.push(rail(...a,...b,max(groundHeight(...a),groundHeight(...b))+.7));}
  for(const [x,z] of GATE)list.push({x,z,radius:.16,low:true,top:groundHeight(x,z)+.96});
  for(const [x,z] of LINE)list.push({x,z,radius:.08,low:true});
+ list.push({x:MAILBOX.x,z:MAILBOX.z,radius:.2,low:true});
  for(const [x,z,r] of BLOOMS)if(r>.3)list.push({x,z,radius:r*.7,low:true,top:groundHeight(x,z)+r*1.25});
  for(const side of [-1,1]){const c=cos(TUNNEL.yaw),n=sin(TUNNEL.yaw),w=side*(TUNNEL.half+.45);list.push(rail(TUNNEL.x+w*c-.6*n,TUNNEL.z-w*n-.6*c,TUNNEL.x+w*c+3*n,TUNNEL.z-w*n+3*c,undefined,.45));}
  {const c=cos(TUNNEL.yaw),n=sin(TUNNEL.yaw),w=TUNNEL.half,k=TUNNEL.shut;list.push(rail(TUNNEL.x-w*c+k*n,TUNNEL.z+w*n+k*c,TUNNEL.x+w*c+k*n,TUNNEL.z-w*n+k*c,undefined,.1));}
@@ -228,10 +266,12 @@ export function seasideObstacles(items=[]){
 // bushes in bloom: [x, z, radius, colours].
 export const GATE=[[1.72,9.9],[3.7,9.9]];
 export const FENCE=[[[-6.3,9.1],[-4.2,9.75],[-1.4,9.95],[1.6,9.9]],[[3.82,9.9],[5.3,9.75]]];
-export const LINE=[[-6.9,7.5],[-3.4,8.7]];
+export const LINE=[[-6.9,7.9],[-3.4,9]];
+// The mailbox by the gate, on its own post; it opens towards the way.
+export const MAILBOX={x:4.25,z:10.5,turn:-.55,height:.92};
 const PINK=['#e98fa6','#f6cfd6'],BLUE=['#8fa8dc','#c3cdf0'],GOLD=['#f4c94f','#fbf0c8'],LILAC=['#b79ad6','#e4d6f0'];
-export const BLOOMS=[[-5.35,5.2,.5,BLUE],[-3.9,6.35,.42,PINK],[-2.7,6.3,.36,BLUE],[-1.75,6.3,.4,GOLD],[3.4,6.5,.42,BLUE],[4.3,6.45,.5,PINK],[5.75,4.7,.4,LILAC],[5.65,3.1,.36,GOLD],[5.7,-1.4,.45,PINK],
- [-5.7,9,.42,PINK],[-3.1,9.35,.36,GOLD],[-.4,9.4,.42,BLUE],[4.6,9.2,.4,LILAC],[-2.6,-4.45,.34,GOLD],[2.7,-4.5,.38,BLUE],[-.6,-4.35,.26,PINK],[.9,-4.4,.24,GOLD],[-7.9,-1.9,.42,BLUE],[-8.1,4.9,.42,LILAC],[9.95,6.9,.45,PINK]];
+export const BLOOMS=[[-5.35,5.2,.5,BLUE],[-3.9,6.25,.42,PINK],[-2.7,6.25,.36,BLUE],[-1.75,6.25,.4,GOLD],[3.4,6.5,.42,BLUE],[4.3,6.45,.5,PINK],[5.75,4.7,.4,LILAC],[5.65,3.1,.36,GOLD],[5.7,-1.4,.45,PINK],
+ [-5.7,9,.42,PINK],[-3.1,9.35,.36,GOLD],[-.4,9.4,.42,BLUE],[4.6,9.2,.4,LILAC],[-2.6,-4.45,.34,GOLD],[2.7,-4.5,.38,BLUE],[-.6,-4.35,.26,PINK],[.9,-4.4,.24,GOLD],[-7.9,-1.9,.42,BLUE],[-8.75,5.1,.42,LILAC],[9.95,6.9,.45,PINK]];
 // A little rowing boat pulled up on the sand, and the ship far out at sea.
 export const BOAT={x:-17.6,z:-18.1,turn:.55};
 export const CARPORT_POSTS=[-1,1].flatMap(a=>[-1,1].map(b=>[CARPORT.x+a*CARPORT.width/2,CARPORT.z+b*CARPORT.depth/2]));
@@ -281,7 +321,7 @@ export function soilAt(x,z,up=1){
  const sand=smoothstep(y+.5*(n-.5),1.55,.95)*smoothstep(up,.62,.84),pebbles=.55*smoothstep(abs(y-.12-.1*n),.16,.03)*smoothstep(n,.3,.8)*(shore>-2?1:0);
  const rock=smoothstep(up,.72,.56)*(1-sand)+.8*smoothstep(up,.86,.7)*smoothstep(y,1.6,.2)*(1-sand)*(covering(x,z)>-1.5?0:1);
  const stony=clamp(rock,0,1)*(1-pebbles);
- const worn=max(smoothstep(path.d+.25*n,1.15,.5),smoothstep(WALK.near(x,z).d+.2*n,.95,.45)*.75,smoothstep(GARDEN.near(x,z).d+.35*n,.8,.25)*.65,z<TUNNEL.z+1.4?smoothstep(road.d+.35*n,2.7,1.7):0,onDeck(x,z,.35)||inHouse(x,z,.35)?.9:0);
+ const worn=max(smoothstep(path.d+.15*n,1.15,.9),abs(z-DECK.steps)<.95&&x>DECK.x0-.9&&x<DECK.x0+.1?.95:0,smoothstep(WALK.near(x,z).d+.2*n,.95,.45)*.75,smoothstep(GARDEN.near(x,z).d+.35*n,.8,.25)*.65,WALK.near(x,z).d<.8||GARDEN.near(x,z).d<.8?smoothstep(stoneDistance(x,z)+.08*n,.24,.12):0,x>DOORSTEP.x0-.16&&x<DOORSTEP.x1+.16&&z>HOUSE.z1&&z<DOORSTEP.z+.16?.95:0,z<TUNNEL.z+1.4?smoothstep(road.d+.35*n,2.7,1.7):0,onDeck(x,z,.35)||inHouse(x,z,.35)?.9:0);
  const bare=1-pebbles-stony,earth=clamp(worn*(1-sand),0,1)*bare;
  return [earth,pebbles,(1-sand)*(bare-earth),stony];
 }
@@ -301,7 +341,10 @@ export function rooted(kind,x,z,size=1){
 export const plantSeaside=()=>{const steps=plantSteps();for(;;){const step=steps.next();if(step.done)return step.value;}};
 export function* plantSteps(){
  const random=randomFrom(41233),items=[];
+ const paved=(kind,x,z,size)=>!kind.startsWith('rock')&&(min(WALK.near(x,z).d,GARDEN.near(x,z).d)<(WOODY[kind]||.72*size)+.42||x>DOORSTEP.x0-.7*size&&x<DOORSTEP.x1+.7*size&&z>HOUSE.z1&&z<DOORSTEP.z+.7*size);
  const put=(kind,x,z,{size=1,turn=random()*PI*2,sink=.04,lean=0,shade=.88+random()*.26}={})=>{
+  // Nothing hides the stones of the ways, nor the doorstep.
+  if(paved(kind,x,z,size))return;
   // No pebble comes up through the bottom of the boat.
   if(kind.startsWith('rock')){if(hypot(x-BOAT.x,z-BOAT.z)>1.9)items.push({kind,x,z,y:groundHeight(x,z)-sink,size,turn,lean,shade});return;}
   // Nothing takes root on rock, on a face too steep to hold it or, but for the
@@ -319,8 +362,8 @@ export function* plantSteps(){
  ])put(kind,x,z,{size,turn,sink:.08});
  for(const [kind,x,z,size,turn] of [
   ['shrub',-4.1,-5.3,.62,1],['shrub',-5.6,-4.6,.8,2],['philodendron',4.4,-4.8,.7,1],['shrub',5.8,-5.2,.85,3],['shrub',6.2,-2.2,.75,4],['heliconia',5.7,.2,.7,1],
-  ['shrub',-3.6,6.9,.55,2],['shrub',-1.6,6.5,.5,3],['shrub',3.6,6.6,.52,1],['shrub',5.6,7.4,.6,5],['shrub',-5.9,5.5,.7,4],['fern',-.4,6.3,.55,1],['fern',2.75,6.3,.5,3],
-  ['shrub',-8.4,-2.4,.7,1],['heliconia',-8.7,-3.6,.75,2],['shrub',-9.4,5.4,.8,0],['shrub-tall',-9.6,7.6,.8,3],['shrub-tall',10.4,-.4,.8,2],
+  ['shrub',-3.3,6.2,.5,2],['shrub',-1.05,6.3,.46,3],['shrub',3.95,6.7,.52,1],['shrub',5.6,7.4,.6,5],['shrub',-5.75,5.1,.6,4],['fern',-.35,6.25,.45,1],['fern',3.1,6.35,.45,3],
+  ['shrub',-8.4,-2.4,.7,1],['heliconia',-8.7,-3.6,.75,2],['shrub',-9.7,5.6,.8,0],['shrub-tall',-9.6,7.6,.8,3],['shrub-tall',10.4,-.4,.8,2],
  ])put(kind,x,z,{size,turn});
  // Bushes behind the crest of the painted meadow: only their tops are seen from its foot.
  for(const [x,z,size,turn] of [[31.6,36.4,1.5,1],[32.6,37.6,1.25,3],[33.1,39.2,1.4,2],[33.4,41.2,1.1,5],[31.4,34.6,1.1,4],[30.6,32.2,.9,0]])put('shrub-tall',x,z,{size,turn,shade:.55});

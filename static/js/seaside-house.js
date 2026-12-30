@@ -26,9 +26,11 @@ export async function loadHouse({small=false,software=false}={}){
  pictures.anisotropy=software?1:4;sky.brush.wrapS=sky.brush.wrapT=T.RepeatWrapping;sky.brush.colorSpace=sky.relief.colorSpace=T.NoColorSpace;
  const uniforms={uPainted:{value:surfaces},uArt:{value:pictures},uPixel:{value:new T.Vector2(1/960,1/540)},uNight:sceneNight.uNight};
 
- // `where` is the pair of light maps, or null for what is far out at sea.
- const finish=(where,art)=>{
-  const material=new T.MeshBasicMaterial({color:'#ffffff',toneMapped:false}),own=where?{uLightDay:{value:maps[`light-${where}-day`]},uLightNight:{value:maps[`light-${where}-night`]}}:{};
+ // `where` is the pair of light maps, or null for what has none: the ship far
+ // out at sea, and the cloth and the letter, which never hold still. Those are
+ // lit by which way they face; `lamp` is what lights them by night.
+ const finish=(where,art,{lamp='vec3(.05,.07,.13)',side=T.FrontSide}={})=>{
+  const material=new T.MeshBasicMaterial({color:'#ffffff',toneMapped:false,side}),own=where?{uLightDay:{value:maps[`light-${where}-day`]},uLightNight:{value:maps[`light-${where}-night`]}}:{};
   // It carries its own night.
   material.userData.keepsLight=true;
   material.onBeforeCompile=shader=>{
@@ -39,12 +41,12 @@ export async function loadHouse({small=false,software=false}={}){
     .replace('#include <color_fragment>',`
     vec3 paint=${art?'texture2D(uArt,vTile).rgb':'texture(uPainted,vec3(vTile,floor(vSurface+.5))).rgb'}*vPaint.rgb;
     vec3 day=${where?`texture2D(uLightDay,vLit).rgb*${(LIGHT_SCALE.day*(where==='in'?1.65:1.08)).toFixed(2)}`:'mix(vec3(.62,.7,.8),vec3(1.5,1.4,1.2),clamp(vLit.y*.5+.5-vLit.x*.4,0.,1.))'};
-    vec3 dark=${where?`texture2D(uLightNight,vLit).rgb*${(LIGHT_SCALE.night*(where==='in'?1.7:1.4)).toFixed(2)}${where==='in'?'+vec3(.012,.012,.022)':'+vec3(.004,.008,.02)'}`:'vec3(.05,.07,.13)'};
+    vec3 dark=${where?`texture2D(uLightNight,vLit).rgb*${(LIGHT_SCALE.night*(where==='in'?1.7:1.4)).toFixed(2)}${where==='in'?'+vec3(.012,.012,.022)':'+vec3(.004,.008,.02)'}`:lamp};
     diffuseColor.rgb=paint*mix(day,dark,uNight)+vPaint.rgb*vPaint.a*mix(.22,1.5,uNight);
     // The brightest tones bend instead of burning out.
     diffuseColor.rgb=mix(diffuseColor.rgb,1.-.42*exp(-(diffuseColor.rgb-.58)/.42),step(.58,diffuseColor.rgb));`);
   };
-  material.customProgramCacheKey=()=>`seaside-${where?'lit':'far'}-${art?'art':'painted'}-v2`;return material;
+  material.customProgramCacheKey=()=>`seaside-${where||`far${lamp}`}-${art?'art':'painted'}-v3`;return material;
  };
  // The line: every shape once more, inside out and a hair larger.
  const ink=new T.MeshBasicMaterial({color:'#2c1a12',side:T.BackSide,toneMapped:false});ink.userData.keepsLight=true;
@@ -62,15 +64,21 @@ export async function loadHouse({small=false,software=false}={}){
  };
  ink.customProgramCacheKey=()=>'seaside-ink-v1';
 
- scene.updateMatrixWorld(true);const meshes=[];
+ // What moves (home-props.js): `name` of each, as in tools/blender.
+ scene.updateMatrixWorld(true);const meshes=[],parts={},LOOSE=['ship','loose'];
  scene.traverse(source=>{
-  if(!source.isMesh)return;const [where,kind]=(source.name.includes('|')?source.name:source.parent?.name||'').split('|');if(!kind)return;
+  if(!source.isMesh)return;const [place,kind]=(source.name.includes('|')?source.name:source.parent?.name||'').split('|');if(!kind)return;
+  const [where,part]=place.split('~');
   source.material.dispose?.();
-  const mesh=new T.Mesh(source.geometry,finish(where==='ship'?null:where,kind==='art'));mesh.name=`seaside-${where}-${kind}`;mesh.userData.dynamic=true;
-  source.matrixWorld.decompose(mesh.position,mesh.quaternion,mesh.scale);meshes.push(mesh);
+  const mesh=new T.Mesh(source.geometry,finish(LOOSE.includes(where)?null:where,kind==='art'));mesh.name=`seaside-${part||`${where}-${kind}`}`;mesh.userData.dynamic=true;
+  source.matrixWorld.decompose(mesh.position,mesh.quaternion,mesh.scale);if(part)parts[part]=mesh;else meshes.push(mesh);
   if(kind==='painted'&&!software&&where!=='ship'){const line=new T.Mesh(source.geometry,ink);line.name=`seaside-${where}-ink`;line.userData.dynamic=true;mesh.add(line);}
  });
- return {meshes,sky,
+ // A sheet of cloth in the house's own paint and line. Its geometry brings the
+ // same attributes as the models: `color` (alpha: how much it glows) and
+ // `uv2`, whose first number is the surface.
+ const cloth=(geometry,name,lamp)=>{const mesh=new T.Mesh(geometry,finish(null,false,{lamp}));mesh.name=name;mesh.userData.dynamic=true;if(!software){const line=new T.Mesh(geometry,ink);line.name=`${name}-ink`;line.userData.dynamic=true;mesh.add(line);}return mesh;};
+ return {meshes,parts,cloth,sky,
   // The width of a pixel, for the line.
   setPixel(width,height){uniforms.uPixel.value.set(1/Math.max(1,width),1/Math.max(1,height));},
   async upload(renderer){for(const map of [surfaces,pictures,...Object.values(sky),...Object.values(maps)]){renderer.initTexture(map);await new Promise(done=>requestAnimationFrame(done));}},
