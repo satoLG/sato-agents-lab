@@ -12,7 +12,7 @@
  --page:#4793c4;--page-ink:#fff;--page-muted:#eef5f6;--doodle-line:#e9f4fa;
  --ink:#fff;--muted:#eef5f6;
  --cream:#fbf8ee;--cream-ink:#2f302c;--cream-muted:#66655c;
- --line:#fbf7e8;--sky-shade:rgb(12 52 82/.55);
+ --line:#fbf7e8;--sky-shade:rgb(12 52 82/.55);--speech-shade:rgb(12 52 82/.68);
  --hand:'Klee One',Nunito,sans-serif;--title:'Shippori Mincho','Klee One',serif;
  font-family:var(--hand);
 }
@@ -20,10 +20,10 @@
 :root{--opening:#5b97ad}
 @media (prefers-color-scheme:dark){
  :root:has(> head > meta[name="color-scheme"][content="light dark"]){--opening:#1b2749}
- :root:has(> head > meta[name="color-scheme"][content="light dark"]) #home[data-theme]{--page:#152042;--cream:#e9e6dc;--sky-shade:rgb(3 8 24/.8)}
+ :root:has(> head > meta[name="color-scheme"][content="light dark"]) #home[data-theme]{--page:#152042;--cream:#e9e6dc;--sky-shade:rgb(3 8 24/.8);--speech-shade:rgb(3 8 24/.8)}
 }
 :root:has(> head > meta[name="color-scheme"][content="dark"]){--opening:#1b2749}
-:root:has(> head > meta[name="color-scheme"][content="dark"]) #home[data-theme]{--page:#152042;--cream:#e9e6dc;--sky-shade:rgb(3 8 24/.8)}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) #home[data-theme]{--page:#152042;--cream:#e9e6dc;--sky-shade:rgb(3 8 24/.8);--speech-shade:rgb(3 8 24/.8)}
 /* The chat colour of the settings tints what is pressed on the cream paper. */
 #home[data-theme=cyan]{--press:#2f302c}
 #home[data-theme=mint]{--press:#2d5a43}
@@ -43,10 +43,12 @@
 /* The conversation, written in the sky above the robot. */
 #home-talk{position:absolute;z-index:3;top:calc(max(20px,env(safe-area-inset-top)) + 64px);left:50%;translate:-50% 0;width:min(660px,calc(100% - 32px));display:flex;flex-direction:column;gap:14px;pointer-events:none}
 #home-talk>*{pointer-events:auto}
-#home #home-speech{position:static;width:100%;transform:none;transform-origin:50% 50%}
-#home #home-speech .speech-card{padding:0;border:0;border-radius:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible}
+#home #home-speech{position:relative;z-index:1;display:flex;justify-content:center;width:100%;transform:none}
+#home #home-speech[hidden]{display:none}
+#home #home-speech .speech-anchor{width:fit-content;min-width:120px;max-width:100%}
+#home #home-speech .speech-card{padding:16px 24px 13px;border:0;border-radius:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible}
 #home #home-speech .speech-card>strong{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
-#home #home-speech .speech-text{color:#fff;font-size:20px;line-height:1.75;-webkit-line-clamp:5;max-height:8.75em;text-shadow:0 1px 2px var(--sky-shade),0 0 18px var(--sky-shade),0 0 34px var(--sky-shade)}
+#home #home-speech .speech-text{max-width:100%;color:#fff;font-size:20px;line-height:1.75;-webkit-line-clamp:5;max-height:8.75em;text-shadow:0 1px 2px var(--sky-shade)}
 #home #home-speech .speech-text:has(.inline-media.big),#home #home-speech .speech-text:has(.thinking-indicator){max-height:none}
 #home #home-speech .bubble-actions{color:#fff;text-shadow:0 1px 8px var(--sky-shade);justify-content:flex-start;gap:12px}
 #home #home-speech .bubble-actions .text-button{color:#fff;text-decoration:underline;text-underline-offset:4px}
@@ -62,7 +64,8 @@
 #home #last-question>span:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #home #last-question-text{color:var(--cream-ink)}
 #home #last-question :is(.bubble-actions,.text-button,.copy-button,time){color:var(--cream-muted)}
-#home[data-preview-collapsed=true] #home-speech{opacity:0;transform:translateY(var(--collapse-y,0px)) scale(.08);pointer-events:none}
+/* The balloon goes back into the robot first; its place in the column stays. */
+#home[data-preview-collapsed=true] #home-speech{opacity:0;transition:opacity 0s .3s;pointer-events:none}
 
 /* Composer and chips on cream paper. */
 #home .home-composer.glass{background:var(--cream);color:var(--cream-ink);color-scheme:light;box-shadow:0 18px 36px -20px rgb(8 26 12/.8);backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -72,10 +75,9 @@
 #home .home-composer .icon-button:hover{background:rgb(47 48 44/.08);color:var(--cream-ink)}
 #home .home-composer #home-send{border-radius:50%;background:var(--press);color:#fbf8ee}
 #home .home-composer :is(button,textarea,input):focus-visible{outline-color:var(--press)}
-#home .suggestion-chip.glass{background:rgb(251 248 238/.88);color:var(--cream-ink);color-scheme:light;font:400 14px/1.2 var(--hand);box-shadow:none}
-#home .suggestion-chip.glass:hover{background:var(--cream)!important}
+#home .suggestion-chip.glass{border:0;background:none;color:var(--cream-ink);color-scheme:light;font:400 15px/1.35 var(--hand);text-wrap:balance;box-shadow:none}
 #home .suggestion-chip .mime-icon{color:var(--press)}
-#home #home-suggestions{justify-content:safe center}
+#home #home-suggestions{justify-content:center}
 
 /* The history is the same conversation, unrolled over the scene. */
 #home #home-history{background:linear-gradient(var(--sky-shade),rgb(12 40 66/.28))}
@@ -106,9 +108,16 @@
 }
 @media(max-height:500px){
  #home-talk{top:56px;gap:6px}
- #home #home-speech .speech-text,#home-talk:has(#last-question[hidden]) #home-speech .speech-text{-webkit-line-clamp:2;max-height:3.3em;font-size:14px}
+ #home #home-speech .speech-text,#home-talk:has(#last-question[hidden]) #home-speech .speech-text{-webkit-line-clamp:2;line-height:1.6;max-height:3.2em;font-size:14px}
+ #home #home-speech .speech-card{padding:10px 20px 9px}
+ #home #last-question:not([hidden]){display:flex;align-items:center;gap:14px;padding:6px 16px}
+ #home #last-question .bubble-actions{margin:0}
  .opening-art{width:min(210px,52vh);margin-bottom:12px}
 }
+
+/* A phone on its side: the column goes up between the logo and the theme button,
+   so the balloon and its leg fit over the robot. */
+@media(max-height:500px) and (min-width:700px){#home-talk{top:10px;width:min(520px,calc(100% - 330px))}}
 
 /* Every visit (ADR 0052): the robot and one "oi" balloon, nothing else. What is
    allowed is listed, so a control added later stays out until the answer. */
@@ -123,4 +132,12 @@
 .balloon-content{position:absolute;left:0;top:0;width:max-content;max-width:min(320px,calc(100% - 28px));pointer-events:auto}
 .balloon-content:focus-visible{outline:none}
 .balloon-content:focus-visible~.balloon-shape path{stroke:var(--cream-ink);stroke-width:3.5}
+/* Seated: the words are in the page's own column and the outline goes behind. */
+.balloon-seat{position:relative;isolation:isolate}
+.balloon-shape{pointer-events:none}
+.balloon-words:focus-visible~.balloon-shape path{stroke:var(--cream-ink);stroke-width:3}
+/* The robot's: the shade of the open conversation, a little denser, so white is
+   readable over any scene. A shadow would show through it. */
+.balloon-shape.balloon-dark{filter:none}
+.balloon-dark path{fill:var(--speech-shade);stroke:rgb(255 255 255/.5)}
 #home #home-hello-button{min-width:104px;min-height:56px;padding:10px 34px;border:0;background:none;color:var(--cream-ink);color-scheme:light;font:400 22px/1.4 var(--hand);cursor:pointer}

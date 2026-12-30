@@ -41,12 +41,13 @@ export function balloonPath(body,tip){
 }
 
 // Where the body goes: over the speaker when it fits, else beside, else below.
-// speaker: {x,y,r}, a circle around its head. area: {left,top,right,bottom}.
+// speaker: {x,y,r}, a circle around its head, and `gap` for a leg longer than
+// usual. area: {left,top,right,bottom}.
 const SIDES={up:[.42,-1],upLeft:[-.42,-1],right:[1,-.35],left:[-1,-.35],down:[.42,1]};
 export function placeBalloon({w,h},speaker,area,current=''){
  let chosen=null;
  Object.entries(SIDES).forEach(([side,[dx,dy]],order)=>{
-  const beside=Math.abs(dx)===1,far=speaker.r+GAP;
+  const beside=Math.abs(dx)===1,far=speaker.r+(speaker.gap??GAP);
   const want={x:speaker.x+(beside?dx*(far+w/2):dx*w*.8),y:speaker.y+(beside?dy*h:dy*(far+h/2))};
   const x=w>area.right-area.left?(area.left+area.right)/2:clamp(want.x,area.left+w/2,area.right-w/2),y=h>area.bottom-area.top?(area.top+area.bottom)/2:clamp(want.y,area.top+h/2,area.bottom-h/2);
   // How much of the head the body would cover, plus how far it was pushed.
@@ -58,13 +59,23 @@ export function placeBalloon({w,h},speaker,area,current=''){
 }
 // The leg stops at the edge of the head, on the side the balloon is.
 export function legTip(body,speaker){const d=unit(body.x-speaker.x,body.y-speaker.y);return {x:speaker.x+d.x*(speaker.r+3),y:speaker.y+d.y*(speaker.r+3)};}
+// A leg that only reaches towards a speaker who is far: past `reach` pixels from
+// the body it stops, still pointing at them.
+export function shortTip(body,tip,reach){
+ const x=clamp(tip.x,body.x-Math.max(0,body.w/2-44),body.x+Math.max(0,body.w/2-44)),y=clamp(tip.y,body.y-body.h/2,body.y+body.h/2),far=Math.hypot(tip.x-x,tip.y-y);
+ return far<=reach?tip:{x:mix(x,tip.x,reach/far),y:mix(y,tip.y,reach/far)};
+}
 
 // box: a layer over the scene, its padding being what must stay clear.
 // content: what is written, any size; the paper follows it.
+// seated: the words stay where the page lays them out (ADR 0055) and only the
+// outline is drawn around them, instead of the balloon choosing its place.
+// from(w,h): the speaker, in the box's pixels, when it never leaves its spot.
+// reach: the longest leg. tone: a class for another paper.
 let count=0;
-export function createSpeechBalloon(box,content){
+export function createSpeechBalloon(box,content,{seated=false,from:origin,reach=Infinity,tone=''}={}){
  const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg'),id=`balloon-paper-${++count}`,reduced=matchMedia('(prefers-reduced-motion: reduce)');
- svg.setAttribute('aria-hidden','true');svg.setAttribute('class','balloon-shape');
+ svg.setAttribute('aria-hidden','true');svg.setAttribute('class',`balloon-shape ${tone}`.trim());
  svg.innerHTML=`<defs><pattern id="${id}" patternUnits="userSpaceOnUse"><rect class="balloon-cream"/><image/></pattern></defs><path fill="url(#${id})"/>`;
  // The same grain as every other sheet, taken from the stylesheet, in a piece
  // big enough for the whole balloon: repeated tiles would show their joints.
@@ -74,28 +85,33 @@ export function createSpeechBalloon(box,content){
   for(const part of [sheet,...sheet.children]){part.setAttribute('width',cut);part.setAttribute('height',cut);}
   if(grain)sheet.lastChild.setAttribute('href',grain.replaceAll("'160'",`'${cut}'`));
  }
- const path=svg.querySelector('path');box.classList.add('balloon');content.classList.add('balloon-content');box.append(svg);
+ const path=svg.querySelector('path');box.classList.add(seated?'balloon-seat':'balloon');content.classList.add(seated?'balloon-words':'balloon-content');box.append(svg);
  // away: how far the body has come from the speaker; size: how full it is.
  let speaker=null,side='',shown=null,size=0,away=0,press=1,running=[],pressing=null,frame=0,last=0,area=null,open=false;
  function measure(){const s=getComputedStyle(box),w=box.clientWidth,h=box.clientHeight;area=w&&h?{left:parseFloat(s.paddingLeft),top:parseFloat(s.paddingTop),right:w-parseFloat(s.paddingRight),bottom:h-parseFloat(s.paddingBottom)}:null;}
  function draw(){
   if(!shown)return;
-  const tip=speaker&&legTip(shown,speaker),from=tip||{x:shown.x,y:shown.y+shown.h/2},full=Math.max(.02,size*press);
+  const mouth=speaker&&legTip(shown,speaker),from=mouth||{x:shown.x,y:shown.y+shown.h/2},full=Math.max(.02,size*press);
   // Small, it is a round drop; it takes the shape of the words as it fills.
   const body={x:mix(from.x,shown.x,away),y:mix(from.y,shown.y,away),w:mix(Math.min(shown.w,shown.h),shown.w,clamp(size/.7,0,1))*full,h:shown.h*full};
+  const tip=mouth&&shortTip(body,mouth,reach);
   const pad=40,left=Math.floor(Math.min(body.x-body.w/2,from.x)-pad),top=Math.floor(Math.min(body.y-body.h/2,from.y)-pad),w=Math.ceil(Math.max(body.x+body.w/2,from.x)+pad)-left,h=Math.ceil(Math.max(body.y+body.h/2,from.y)+pad)-top;
-  cutPaper(Math.max(w,h));sheet.setAttribute('x',left);sheet.setAttribute('y',top);
+  if(!tone)cutPaper(Math.max(w,h));sheet.setAttribute('x',left);sheet.setAttribute('y',top);
   svg.setAttribute('viewBox',`${left} ${top} ${w} ${h}`);svg.style.cssText=`left:${left}px;top:${top}px;width:${w}px;height:${h}px`;
   path.setAttribute('d',balloonPath(body,tip));box.dataset.side=side;
-  content.style.transform=`translate(${f(body.x)}px,${f(body.y)}px) translate(-50%,-50%) scale(${f(full)})`;content.style.opacity=String(clamp((size-.5)/.35,0,1));
+  // Seated words never wait for the outline: only the way out moves them.
+  if(seated)content.style.transform=size===1&&away===1&&press===1?'':`translate(${f((from.x-shown.x)*(1-away))}px,${f((from.y-shown.y)*(1-away))}px) scale(${f(full)})`;
+  else content.style.transform=`translate(${f(body.x)}px,${f(body.y)}px) translate(-50%,-50%) scale(${f(full)})`;content.style.opacity=String(clamp(seated?(size-.7)/.22:(size-.5)/.35,0,1));
  }
  function follow(now,jump=false){
   if(!area)measure();if(!area)return true;
-  const w=content.offsetWidth,h=content.offsetHeight;let goal;
-  if(speaker){const spot=placeBalloon({w,h},speaker,area,side);side=spot.side;goal={x:spot.x,y:spot.y,w,h};}
+  const w=content.offsetWidth,h=content.offsetHeight;let goal;if(!w||!h)return true;
+  if(origin)speaker=origin(box.clientWidth,box.clientHeight);
+  if(seated)goal={x:content.offsetLeft+w/2,y:content.offsetTop+h/2,w,h};
+  else if(speaker){const spot=placeBalloon({w,h},speaker,area,side);side=spot.side;goal={x:spot.x,y:spot.y,w,h};}
   else{side='';goal={x:(area.left+area.right)/2,y:area.bottom-h/2,w,h};}
   // The leg is always on the speaker; the body catches up, softly.
-  const k=!shown||jump||reduced.matches?1:1-Math.exp(-Math.min(.05,(now-last)/1000)*16);last=now;shown||={...goal};let rest=true;
+  const k=!shown||jump||reduced.matches?1:1-Math.exp(-Math.min(.05,(now-last)/1000)*(seated?30:16));last=now;shown||={...goal};let rest=true;
   for(const key of ['x','y','w','h']){shown[key]=mix(shown[key],goal[key],k);if(Math.abs(goal[key]-shown[key])>.1)rest=false;else shown[key]=goal[key];}
   return rest;
  }
@@ -112,17 +128,24 @@ export function createSpeechBalloon(box,content){
  content.addEventListener('pointerdown',down);addEventListener('pointerup',up);addEventListener('pointercancel',up);
  return {
   // speaker: {x,y,r} in the box's pixels, or null when there is nobody to point at.
-  point(next){speaker=next;if(!box.hidden)wake();},
+  point(next){
+   const still=seated&&speaker&&next&&Math.hypot(next.x-speaker.x,next.y-speaker.y)<.4;if(still)return;
+   speaker=next;if(!box.hidden)wake();
+  },
+  get opened(){return open;},
   // A drop leaves the speaker, drawing the leg behind it, then fills with words.
   async open(){
    box.hidden=false;open=true;area=null;shown=null;side='';size=away=reduced.matches?1:0;press=1;follow(performance.now(),true);draw();
    if(!reduced.matches)await run([{set:setAway,keyframes:[0,1],type:'spring',stiffness:210,damping:17},{set:setSize,keyframes:[0,1],type:'spring',stiffness:170,damping:13,delay:90}]);
   },
-  // And goes back into them the same way.
-  async close(){
+  // Something new is said without leaving the speaker again.
+  bump(){if(!open||reduced.matches)return;press=.95;squeeze(1,14);},
+  // And goes back into them the same way. `keep` leaves its place in the page.
+  async close({keep=false}={}){
    if(!open)return;open=false;
    if(!reduced.matches)await run([{set:setSize,keyframes:[size,0],duration:240,ease:'easeIn'},{set:setAway,keyframes:[away,0],duration:240,delay:50,ease:'easeIn'}]);
-   box.hidden=true;
+   // Opened again meanwhile: it stays.
+   if(!open&&!keep)box.hidden=true;
   },
   dispose(){open=false;pressing?.stop();running.forEach(animation=>animation.stop());cancelAnimationFrame(frame);resized.disconnect();removeEventListener('pointerup',up);removeEventListener('pointercancel',up);},
  };

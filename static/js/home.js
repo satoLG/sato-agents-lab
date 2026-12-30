@@ -6,7 +6,7 @@ import {chatIcon,copyMessageButton,thinkingPhrase,updateThinkingIndicator,forget
 import {formatChatAnswer} from './chat-markdown.js';
 import {createChatTypewriter} from './chat-typewriter.js';
 import {fitChatPreview} from './chat-preview.js';
-import {plainText} from './chat-media.js';
+import {hasInlineMedia,plainText} from './chat-media.js';
 import {createHomeWallpaper} from './home-wallpaper.js';
 import {createSpeechBalloon} from './speech-balloon.js';
 import {createHomeJuice} from './home-juice.js';
@@ -38,10 +38,14 @@ let soundRows;const audio=createCompanionAudio(()=>soundRows?.sync());
 // with no particles. A thread's own messages are
 // revealed by revealThread, one by one, never by the containers' stagger; their
 // wrapper never scales, or it would become the log's containing block mid-reveal.
-const hello=createSpeechBalloon($('home-hello'),$('home-hello-button'));
+// "oi" is the visitor's: its leg comes in from below the screen,
+// beside the robot when there is no room under it. The robot's
+// speech keeps its place at the top and points at its head (ADR 0055).
+const hello=createSpeechBalloon($('home-hello'),$('home-hello-button'),{from:(w,h)=>({x:w*(h<500?.64:.5),y:h+16,r:0,gap:78})});
+const robotSpeech=createSpeechBalloon($('home-speech'),bubble.el,{seated:true,reach:58,tone:'balloon-dark'});
 const juice=createHomeJuice($('home'),audio);
-const juiceOptions={'home-loading':{shrink:'.loading-core'},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card'},'home-sessions':{stagger:'.session-card'},'home-speech':{sound:'message'},'last-question':{sound:'message'},'chat-peek':{fade:false},'home-suggestions':{fade:false},'home-commands':{fade:false}};
-for(const el of document.querySelectorAll('#home [id]'))if(!['home-hello','home-hello-button','robot-touch','home-suggestions','home-commands','history-thread','home-explore','home-interact'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
+const juiceOptions={'home-loading':{shrink:'.loading-core'},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card'},'home-sessions':{stagger:'.session-card'},'last-question':{sound:'message'},'chat-peek':{fade:false},'home-commands':{fade:false}};
+for(const el of document.querySelectorAll('#home [id]'))if(!['home-hello','home-hello-button','home-speech','robot-touch','home-suggestions','home-commands','history-thread','home-explore','home-interact'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
 juice.watch(bubble.copy);
 createHomeWallpaper($('home'),$('home-art')).then(value=>{if(disposed)value.dispose();else{wallpaper=value;prepareBackgrounds();}}).catch(error=>console.warn('Wallpaper animation unavailable',error));
 const typing=createChatTypewriter(audio,()=>{measurePreviews();placeSpeech();historyScroll();});
@@ -52,7 +56,8 @@ function setPreviewCollapsed(collapsed){
  for(const id of ['home-speech','last-question']){$(id).inert=collapsed;$(id).setAttribute('aria-hidden',String(collapsed));}
  $('chat-peek').hidden=!jobs.length;$('chat-peek').setAttribute('aria-expanded',String(!collapsed));$('chat-peek').tabIndex=collapsed?0:-1;
  if(rects.length)juice.pop($('chat-peek'),{fade:false,delay:200});
- if(!collapsed&&wasCollapsed)bubbles.forEach(el=>juice.pop(el,{fade:false}));
+ if(collapsed&&!wasCollapsed)robotSpeech.close({keep:true});
+ if(!collapsed&&wasCollapsed)for(const el of bubbles){if(el.id==='home-speech')robotSpeech.open();else juice.pop(el,{fade:false});}
  if(collapsed){typing.finishAll();if($('last-question').contains(document.activeElement)||$('home-speech').contains(document.activeElement))$('chat-peek').focus({preventScroll:true});}
  updateSuggestions();
 }
@@ -79,30 +84,38 @@ const speakerOf=({head,body})=>{const tall=body.bottom-body.top;return {x:head.x
 function placeSpeech(){
  if(!pose)return;
  const {head,body} = pose;
- if(!$('home-hello').hidden)hello.point(speakerOf(pose));
  const root=$('home').getBoundingClientRect(),touch=$('robot-touch');
  touch.style.left=`${body.left}px`;touch.style.top=`${body.top}px`;touch.style.width=`${body.right-body.left}px`;touch.style.height=`${body.bottom-body.top}px`;
  const speech=$('home-speech'),talk=$('home-talk').getBoundingClientRect(),navBottom=document.querySelector('.home-header').getBoundingClientRect().bottom-root.top+16;
  const peek=$('chat-peek'),peekY=Math.max(navBottom+24,head.y-36);peek.style.left=`${head.x}px`;peek.style.top=`${peekY}px`;
+ if(!speech.hidden){const at=speech.getBoundingClientRect(),{x,y,r}=speakerOf(pose);robotSpeech.point({x:x+root.left-at.left,y:y+root.top-at.top,r});}
  // offsetTop ignores the folding transform itself, so the target stays put.
  const top=$('home-talk').offsetTop;
- speech.style.setProperty('--collapse-y',`${peekY-top-speech.offsetTop-speech.offsetHeight/2}px`);
  const question=$('last-question');question.style.setProperty('--collapse-y',`${peekY-top-question.offsetTop-question.offsetHeight/2}px`);question.style.setProperty('--collapse-x',`${head.x-(talk.left-root.left)-question.offsetLeft-question.offsetWidth/2}px`);
 }
+// The words that fit, and the balloon already as wide as they will be: written
+// letter by letter, they never run ahead of its edge.
+function fitSpeech(text,{animate=false}={}){
+ const {body,el}=bubble;body.style.width='';el.style.width='100%';const summary=fitChatPreview(body,text);el.style.width='';
+ if(hasInlineMedia(summary))return summary;
+ body.textContent=summary;const width=body.offsetWidth;if(width)body.style.width=`${width+1}px`;if(animate)body.textContent='';
+ return summary;
+}
 function say(text,{reaction,sound=true,pending=false,animate=false,timestamp,formatted,onFinish}={}){
- if(disposed||!text)return;const wasHidden=$('home-speech').hidden,indicator=pending&&speechPending?bubble.body.querySelector('.thinking-indicator'):null;lastSpoken=text;speechPending=pending;$('home-speech').hidden=false;if(!portalBusy())setPreviewCollapsed(false);
+ if(disposed||!text)return;const answering=speechPending&&!pending&&robotSpeech.opened,indicator=pending&&speechPending?bubble.body.querySelector('.thinking-indicator'):null;lastSpoken=text;speechPending=pending;$('home-speech').hidden=false;if(!portalBusy())setPreviewCollapsed(false);
  if(indicator)updateThinkingIndicator(bubble.body,text);
  else{
   const summary=answerPreview(formatted?.preview||text);
   typing.finish(bubble.body);
   bubble.setText(animate?'':summary,'SATO AGENT',plainText(text).trim(),{animate:false});
-  if(pending)updateThinkingIndicator(bubble.body,text);
-  else typing.set(bubble.body,fitChatPreview(bubble.body,summary),{animate,onFinish});
+  if(pending){bubble.body.style.width='';updateThinkingIndicator(bubble.body,text);}
+  else typing.set(bubble.body,fitSpeech(summary,{animate}),{animate,onFinish});
  }
  bubble.copy.hidden=pending;
  setClock(speechTime,timestamp);
  $('home-speech').hidden=false;measurePreviews();placeSpeech();if(!pending)scene?.speak(Math.min(6,Math.max(2,text.length/35)));if(reaction)scene?.react(reaction);if(sound)audio.cue(reaction||'hello');
- if(!indicator)juice.pop($('home-speech'),{sound:pending?'pop':'message',fade:wasHidden});
+ // The answer fills the balloon where it was thinking; anything else is said anew.
+ if(!indicator){if(answering)robotSpeech.bump();else robotSpeech.open();audio.ui?.(pending?'pop':'message');}
 }
 function measurePreviews(){speechMore.hidden=speechPending||!(plainText(lastSpoken)!==bubble.body.textContent);const q=$('last-question-text');$('question-more').hidden=!(currentQuestion!==q.textContent);}
 async function api(path,options={}){
@@ -313,7 +326,7 @@ function revealAfterHistory(){
  juice.settled().then(()=>new Promise(requestAnimationFrame)).then(()=>{
   if(disposed||revealAfterHistory.revision!==revision||home.dataset.historyLeaving!=='true')return;delete home.dataset.historyLeaving;placeSpeech();
   juice.pop(document.querySelector('.home-header .brand'),{fade:true});
-  ['home-speech','last-question'].map($).filter(el=>!el.hidden&&home.dataset.previewCollapsed!=='true').forEach((el,index)=>juice.pop(el,{fade:true,delay:90+index*70}));
+  ['home-speech','last-question'].map($).filter(el=>!el.hidden&&home.dataset.previewCollapsed!=='true').forEach(el=>{if(el.id==='home-speech')robotSpeech.open();else juice.pop(el,{fade:true,delay:160});});
  });
 }
 speechMore.addEventListener('click',()=>historyOpen(true,'answer'));$('question-more').addEventListener('click',()=>historyOpen(true,'question'));
@@ -379,7 +392,7 @@ function reportMimic(id,state){
  const pending=previous.catch(()=>{}).then(()=>api(`jobs/${id}/mimic-result`,{method:'POST',keepalive:true,headers:{'X-Chat-CSRF':csrf},body:JSON.stringify({status:state})})).then(data=>{if(disposed)return;const existing=jobs.find(job=>job.id===id);if(existing){mergeJobs([data.job]);showLatest();}}).catch(()=>{});
  mimicReports.set(id,pending);
 }
-const suggestions=createSuggestions($('home-suggestions'),{juice,onPick(id){
+const suggestions=createSuggestions($('home-suggestions'),{balloon:createSpeechBalloon($('home-suggestions'),hintChip,{seated:true,from:(w,h)=>({x:w/2,y:h+10,r:0})}),onOpen:()=>audio.ui?.('pop',{pitch:1}),onPick(id){
  const hint=currentHint();if(id!=='hint'||!hint||requesting||!authenticated)return;$('home-input').value=hint;$('home-form').requestSubmit();
 }});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]')&&$('home-history').hidden)scene?.stopMimic();});
@@ -604,7 +617,7 @@ darkQuery.addEventListener('change',showScheme);showScheme();
 // Scrollbars stay invisible until the element they belong to is actually scrolling.
 const scrolling=new Map();
 document.addEventListener('scroll',event=>{const el=event.target===document?document.documentElement:event.target;if(!(el instanceof Element))return;el.dataset.scrolling='true';clearTimeout(scrolling.get(el));scrolling.set(el,setTimeout(()=>{delete el.dataset.scrolling;scrolling.delete(el);},900));},{capture:true,passive:true});
-new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()=>{measurePreviews();placeSpeech();}).observe($('home-speech'));window.visualViewport?.addEventListener('resize',layoutViewport);window.visualViewport?.addEventListener('scroll',layoutViewport);window.addEventListener('resize',()=>{layoutViewport();typing.finishAll();if(lastSpoken&&!speechPending)typing.set(bubble.body,fitChatPreview(bubble.body,answerPreview(lastSpoken)));renderHistory();measurePreviews();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&authenticated)refresh();});layoutViewport();
+new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()=>{measurePreviews();placeSpeech();}).observe($('home-speech'));window.visualViewport?.addEventListener('resize',layoutViewport);window.visualViewport?.addEventListener('scroll',layoutViewport);window.addEventListener('resize',()=>{layoutViewport();typing.finishAll();if(lastSpoken&&!speechPending)typing.set(bubble.body,fitSpeech(answerPreview(lastSpoken)));renderHistory();measurePreviews();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&authenticated)refresh();});layoutViewport();
 function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);opening.set(value);}
 async function start(){
  $('home').dataset.greet='pending';juice.hold();
@@ -637,13 +650,13 @@ async function start(){
 // finished answering.
 function greet(reduced){
  const button=$('home-hello-button');
- if(pose)hello.point(speakerOf(pose));hello.open();audio.ui?.('pop',{pitch:1});document.body.dataset.ready='true';
+ hello.open();audio.ui?.('pop',{pitch:1});document.body.dataset.ready='true';
  return new Promise(resolve=>button.addEventListener('click',async()=>{
   hello.close();audio.cue('hello');greetingJob=instantReply(t('oi'),t(HELLO));conversationTitle='';
   await new Promise(done=>{const check=()=>bubble.body.dataset.typing?requestAnimationFrame(check):done();requestAnimationFrame(check);});
   await new Promise(done=>setTimeout(done,reduced?0:700));resolve();
  },{once:true}));
 }
-window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);typing.dispose();opening.dispose();hello.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
+window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);typing.dispose();opening.dispose();hello.dispose();robotSpeech.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
 window.addEventListener('pageshow',event=>{if(event.persisted){inputState();layoutViewport();refresh();}});
 start();

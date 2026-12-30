@@ -26,7 +26,6 @@
 #home :is(#last-question,.history-question){background:var(--grain) var(--cream)!important;border:1.5px solid var(--pencil)!important;border-radius:var(--torn)}
 /* home-sky.css paints the history question with two ids; match it to keep the grain. */
 #home #home-history .history-question{background:var(--grain) var(--cream)!important;border:1.5px solid var(--pencil);border-radius:var(--torn)}
-#home .suggestion-chip.glass{border:1.5px solid var(--pencil)!important;background:var(--grain) var(--sheet)}
 
 /* Icons are drawn by hand (icons/sketch.svg). */
 #home :is(.icon-button,.copy-button,#home-interact,#combat-attack) svg{stroke-width:1.7}

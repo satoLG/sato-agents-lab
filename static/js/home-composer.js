@@ -72,24 +72,14 @@ export function createCommandMenu({input,menu,composer,onRun,onPick}){
  return {update,close,get open(){return !menu.hidden;}};
 }
 
-// Chips above the composer. `show` pops them in one by one; scrolling sideways
-// stays possible on narrow screens without a visible scrollbar.
-export function createSuggestions(root,{juice,onPick}){
- let shown=false,revision=0;
+// The suggestion over the composer: a balloon that comes up out of the field, as
+// something the visitor may say (ADR 0055).
+export function createSuggestions(root,{balloon,onOpen,onPick}){
+ let shown=false;
  root.addEventListener('click',event=>{const chip=event.target.closest('[data-suggestion]');if(chip)onPick(chip.dataset.suggestion);});
  function set(value){
-  value=!!value;if(value===shown)return;shown=value;const current=++revision;
-  const chips=[...root.querySelectorAll('.suggestion-chip')].filter(chip=>getComputedStyle(chip).display!=='none');
-  if(!value){
-   // A quick shrink, no particles; a newer show() cancels it.
-   if(root.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches){root.hidden=true;return;}
-   const exits=chips.map(chip=>chip.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(.8)'}],{duration:160,easing:'ease-in',fill:'forwards'}));
-   Promise.all(exits.map(exit=>exit.finished)).then(()=>{if(current===revision)root.hidden=true;exits.forEach(exit=>exit.cancel());},()=>{});
-   return;
-  }
-  chips.forEach(chip=>chip.getAnimations().forEach(animation=>animation.cancel()));
-  root.scrollLeft=0;chips.forEach(chip=>chip.classList.add('juice-waiting'));root.hidden=false;
-  juice.cascade(chips,{gap:120,sound:'pop',isCurrent:()=>current===revision&&shown});
+  value=!!value;if(value===shown)return;shown=value;
+  if(value){balloon.open();onOpen?.();}else balloon.close();
  }
  return {set,get shown(){return shown;}};
 }

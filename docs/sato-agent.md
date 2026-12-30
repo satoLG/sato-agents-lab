@@ -80,8 +80,9 @@ O layout acompanha o viewport disponível quando o teclado móvel abre e respeit
 a preferência por movimento reduzido. Sem WebGL, chat e navegação continuam.
 
 A conversa fica numa coluna no alto da tela ([ADR 0049](adr/0049-home-escrita-no-ceu.md)):
-a resposta é escrita direto sobre a cena e só a pergunta fica num balão. Nada se
-recolhe por tempo. Tocar no fundo dobra a conversa num ícone de chat acima do
+a resposta sai da cabeça do robô num balão escuro e translúcido, a pergunta fica
+num papel e a sugestão sai do campo de texto
+([ADR 0055](adr/0055-cada-fala-sai-de-quem-fala.md)). Nada se recolhe por tempo. Tocar no fundo dobra a conversa num ícone de chat acima do
 robô; tocar nele revela tudo de novo. As transições respeitam movimento reduzido.
 O título fica no histórico, sem uma segunda cópia solta acima da pergunta.
 
