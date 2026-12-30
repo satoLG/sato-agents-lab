@@ -17,7 +17,8 @@ from seaside_textures import ART, FRAMES, LAYERS
 TILE = {"paint": 2.4, "planks": 1.6, "wood": 0.9, "tiles": 0.62, "roof": 1.35, "cloth": 0.8, "plaid": 0.8, "quilt": 1.3, "rug": 1.0, "stone": 1.5,
         "paper": 1.2, "wicker": 0.42, "leafy": 0.8, "smooth": 1.0, "slab": 2.2, "art": 1.0}
 PIECES = []
-STATE = {"map": "in", "density": 1.0}
+PARTS = [""]
+STATE = {"map": "in", "density": 1.0, "part": 0}
 rng = random.Random(11)
 
 
@@ -39,6 +40,15 @@ def into(light_map, density=1.0):
     """The pieces that follow go to this light map (`in` the house, `out` of
     it), with this many texels a metre next to the others."""
     STATE["map"], STATE["density"] = light_map, density
+
+
+def part(name=""):
+    """The pieces that follow belong to something that moves in the page
+    (home-props.js): they are lit where they stand here, at rest, and get a mesh
+    of their own. No name: what stands still."""
+    if name not in PARTS:
+        PARTS.append(name)
+    STATE["part"] = PARTS.index(name)
 
 
 def matrix(x, y, z, rot=(0, 0, 0)):
@@ -78,6 +88,7 @@ def add(bm, layer, tint, at=None, uv="box", turn=False, tile=None, density=1.0, 
     o = bpy.data.objects.new(layer, me)
     bpy.context.scene.collection.objects.link(o)
     o["layer"], o["tint"], o["map"], o["density"], o["glow"] = layer, tint, STATE["map"], STATE["density"] * density, glow
+    o["part"] = STATE["part"]
     for p in me.polygons:
         p.use_smooth = True
     PIECES.append(o)

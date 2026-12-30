@@ -6,7 +6,8 @@ import * as L from '../../static/js/seaside-layout.js';
 // map for Blender, runs it headless and compresses the GLB (meshopt).
 // BLENDER overrides the executable; BLENDER_PYTHON runs it with a Python that
 // has the `bpy` module instead; GLTF_TRANSFORM is gltf-transform's own
-// executable. Extra options are passed on: `npm run build:seaside -- --only=models`.
+// executable. Blender's own Python needs Pillow: PYTHONPATH may point to it.
+// Extra options are passed on: `npm run build:seaside -- --only=models`.
 const out='tools/blender/out';mkdirSync(out,{recursive:true});mkdirSync('static/models/seaside',{recursive:true});mkdirSync('static/textures/seaside',{recursive:true});
 const step=.2,{minX,minZ,width,depth}=L.LIGHT_MAP,columns=Math.round(width/step)+1,rows=Math.round(depth/step)+1,heights=[];
 for(let j=0;j<rows;j++)for(let i=0;i<columns;i++)heights.push(+L.groundHeight(minX+i*step,minZ+j*step).toFixed(3));
@@ -14,7 +15,7 @@ for(let j=0;j<rows;j++)for(let i=0;i<columns;i++)heights.push(+L.groundHeight(mi
 const t=L.TUNNEL,tunnelLamp=[t.x-.75*Math.sin(t.yaw),t.y+t.height+.8,t.z-.75*Math.cos(t.yaw),L.LAMPS[0][3],2.2];
 const line=road=>road.points.map(p=>[p[0],p[2],p[1],p.along].map(v=>+v.toFixed(4)));
 writeFileSync(`${out}/seaside-layout.json`,JSON.stringify({
- sea:L.SEA,house:L.HOUSE,frontDoor:L.FRONT_DOOR,deckDoor:L.DECK_DOOR,window:L.WINDOW,deck:L.DECK,carport:L.CARPORT,furniture:L.FURNITURE,chair:L.CHAIR,crt:L.CRT,pads:L.PADS,coffee:L.COFFEE,
+ sea:L.SEA,house:L.HOUSE,frontDoor:L.FRONT_DOOR,deckDoor:L.DECK_DOOR,window:L.WINDOW,deck:L.DECK,carport:L.CARPORT,furniture:L.FURNITURE,chair:L.CHAIR,tableChairs:L.TABLE_CHAIRS,deckChairs:L.DECK_CHAIRS,curtain:L.CURTAIN,mailbox:L.MAILBOX,stones:L.STONES,crt:L.CRT,pads:L.PADS,coffee:L.COFFEE,
  road:line(L.ROAD),path:line(L.PATH),walk:line(L.WALK),garden:line(L.GARDEN),fence:L.FENCE,gate:L.GATE,line:L.LINE,rail:L.RAIL,rope:L.ROPE,tunnel:L.TUNNEL,blooms:L.BLOOMS,boat:L.BOAT,
  items:L.plantSeaside(),lightMap:L.LIGHT_MAP,sun:L.SUN,lamps:[...L.LAMPS,tunnelLamp],ground:{minX,minZ,step,columns,rows,heights},
 }));
@@ -24,7 +25,7 @@ const only=process.argv.find(a=>a.startsWith('--only=')),does=job=>!only||only.s
 if(does('ground'))run(['dequantize','static/models/forest/forest.glb',`${out}/forest-shade.glb`]);
 const args=['--',...process.argv.slice(2)],python=process.env.BLENDER_PYTHON,script='tools/blender/build_seaside.py';
 if(python)execFileSync(python,[script,...args],{stdio:'inherit'});
-else execFileSync(process.env.BLENDER||(process.platform==='win32'?'C:/Program Files/Blender Foundation/Blender 5.0/blender.exe':'blender'),['-b','--factory-startup','--python',script,...args],{stdio:'inherit'});
+else execFileSync(process.env.BLENDER||(process.platform==='win32'?'C:/Program Files/Blender Foundation/Blender 5.0/blender.exe':'blender'),['-b','--factory-startup','--python-use-system-env','--python',script,...args],{stdio:'inherit'});
 if(does('models')){
  // The light map's coordinates keep 14 bits: 12 would shift them half a texel.
  run(['quantize',`${out}/seaside.raw.glb`,`${out}/seaside.quantized.glb`,'--quantize-position','14','--quantize-normal','8','--quantize-texcoord','14','--quantize-color','8']);

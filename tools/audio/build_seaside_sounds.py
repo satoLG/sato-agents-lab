@@ -108,10 +108,156 @@ def sill():
     return forest.creak() * 0.8
 
 
+# ---- what one can touch ----------------------------------------------------------
+def ring(seconds, partials, attack=0.0015):
+    """Something struck: (pitch, loudness, seconds to die) of each of its notes."""
+    n = round(seconds * SR)
+    t = np.arange(n) / SR
+    out = sum(g * np.sin(2 * math.pi * f * rng.uniform(0.98, 1.02) * t + rng.uniform(0, 1)) * np.exp(-t / d) for f, g, d in partials)
+    return out * np.minimum(1, t / attack)
+
+
+def onto(track, at, x, gain=1.0):
+    i = round(at * SR)
+    x = x[: len(track) - i]
+    track[i:i + len(x)] += x * gain
+    return track
+
+
+def latch():
+    """The tongue of a lock: two small clicks of brass."""
+    out = np.zeros(round(0.12 * SR))
+    for at, gain in ((0, 0.7), (rng.uniform(0.035, 0.05), 1)):
+        onto(out, at, ring(0.06, ((2300, 1, 0.006), (3650, 0.6, 0.004), (900, 0.6, 0.008))) + 0.5 * band(noise(0.06), 1500, 7000)[: round(0.06 * SR)] * np.exp(-np.arange(round(0.06 * SR)) / SR / 0.004), gain)
+    return unit(out)
+
+
+def door_creak():
+    """A dry hinge: a stick and slip that climbs and falls."""
+    n = round(rng.uniform(0.5, 0.75) * SR)
+    t = np.linspace(0, 1, n)
+    base = rng.uniform(210, 290)
+    line = base * np.interp(t, [0, 0.3, 0.7, 1], [0.8, 1.25, 1.1, 0.7]) * (1 + 0.05 * slow(n, 9, -1, 1))
+    x = tone(line, (0.5, 1, 0.7, 0.5, 0.35, 0.3, 0.2), 0.35)
+    return band(x, 380, 4200) * swell(n, 0.08, 0.25) * (0.35 + 0.65 * slow(n, 26))
+
+
+def door_open():
+    """The latch lets go, the hinge complains a little, the air moves."""
+    out = np.zeros(round(0.95 * SR))
+    onto(out, 0, latch(), 0.8)
+    onto(out, 0.02, ring(0.2, ((150, 1, 0.03), (340, 0.4, 0.02))), 0.45)
+    onto(out, 0.12, unit(door_creak()), 0.3)
+    n = round(0.7 * SR)
+    onto(out, 0.08, unit(band(noise(0.7)[:n], 150, 900) * swell(n, 0.2, 0.4)), 0.16)
+    return out
+
+
+def door_shut():
+    """A heavy leaf falls into its frame: the thump, the boards, the latch."""
+    out = np.zeros(round(0.6 * SR))
+    onto(out, 0, ring(0.5, ((78, 1, 0.07), (122, 0.8, 0.06), (245, 0.5, 0.035), (410, 0.3, 0.022))), 1)
+    onto(out, 0, unit(band(noise(0.1), 300, 2600)[: round(0.08 * SR)] * np.exp(-np.arange(round(0.08 * SR)) / SR / 0.014)), 0.45)
+    onto(out, rng.uniform(0.03, 0.045), latch(), 0.5)
+    onto(out, 0.13, ring(0.2, ((165, 1, 0.03), (390, 0.4, 0.02))), 0.14)
+    return out
+
+
+def glass(seconds, size):
+    """Panes trembling in their putty."""
+    out = np.zeros(round(seconds * SR))
+    for _ in range(size):
+        onto(out, rng.uniform(0, seconds * 0.7), ring(0.09, ((rng.uniform(1900, 2500), 1, 0.012), (rng.uniform(3300, 4300), 0.6, 0.009), (rng.uniform(5200, 6400), 0.3, 0.006))), rng.uniform(0.3, 1))
+    return unit(out)
+
+
+def slide():
+    """A glass door on its rail: small wheels that roll over the joints."""
+    n = round(0.95 * SR)
+    t = np.linspace(0, 1, n)
+    pace = np.interp(t, [0, 0.16, 0.55, 1], [0, 1, 0.8, 0.12])
+    roll = shaped(noise(1)[:n], [(50, -20), (130, 0), (420, -4), (1300, -13), (5000, -30)]) * pace * (0.7 + 0.3 * np.sin(2 * math.pi * np.cumsum(5 + 17 * pace) / SR))
+    hiss = band(noise(1)[:n], 1800, 6500) * pace ** 2
+    out = unit(roll) + 0.13 * unit(hiss)
+    onto(out, 0.02, glass(0.8, 9), 0.11)
+    for at in (0.2, 0.38, 0.6):
+        onto(out, at + rng.uniform(-0.02, 0.02), ring(0.1, ((180, 1, 0.018), (520, 0.4, 0.01))), 0.3)
+    return out
+
+
+def slide_stop():
+    """It comes up against the stop, and the panes answer."""
+    out = np.zeros(round(0.4 * SR))
+    onto(out, 0, ring(0.3, ((112, 1, 0.045), (230, 0.6, 0.03), (560, 0.3, 0.014))))
+    onto(out, 0.005, glass(0.3, 7), 0.2)
+    return out
+
+
+def curtain():
+    """Rings that run along a wooden rod, and the cloth after them."""
+    n = round(1.05 * SR)
+    t = np.linspace(0, 1, n)
+    pace = np.interp(t, [0, 0.12, 0.5, 1], [0, 1, 0.7, 0])
+    out = unit(shaped(noise(1.1)[:n], [(200, -24), (700, -4), (2200, 0), (6000, -8), (12000, -24)]) * pace * (0.75 + 0.25 * slow(n, 12))) * 0.6
+    for k in range(16):
+        at = 0.03 + 0.82 * (k / 16) ** 1.15 + rng.uniform(-0.012, 0.012)
+        onto(out, at, ring(0.07, ((rng.uniform(1500, 2100), 1, 0.009), (rng.uniform(3000, 3900), 0.5, 0.012), (rng.uniform(420, 560), 0.6, 0.012))), rng.uniform(0.14, 0.4))
+    return out
+
+
+def rustle():
+    """Someone goes through the washing: a long brush of dry cotton."""
+    n = round(rng.uniform(0.5, 0.7) * SR)
+    x = shaped(noise(0.8)[:n], [(200, -20), (600, -3), (1700, 0), (5000, -7), (11000, -22)]) * swell(n, 0.14, 0.3) * (0.45 + 0.55 * slow(n, 17))
+    return unit(x) + 0.35 * unit(shaped(noise(0.8)[:n], [(60, -8), (140, 0), (420, -14), (2000, -40)]) * swell(n, 0.1, 0.35))
+
+
+def flap():
+    """The wind takes a sheet: it fills, then gives a soft slap."""
+    n = round(0.6 * SR)
+    out = unit(shaped(noise(0.7)[:n], [(80, -10), (260, 0), (900, -6), (3500, -18)]) * swell(n, 0.22, 0.3)) * 0.5
+    for at, gain in ((0.2, 1), (0.31, 0.5)):
+        m = round(0.12 * SR)
+        onto(out, at + rng.uniform(-0.02, 0.02), unit(band(noise(0.2)[:m], 180, 2600) * swell(m, 0.008, 0.1)), gain * 0.6)
+    return out
+
+
+def mail_creak():
+    """A tin door on a pin."""
+    n = round(0.34 * SR)
+    t = np.linspace(0, 1, n)
+    line = np.interp(t, [0, 0.4, 1], [780, 1240, 1010]) * (1 + 0.03 * slow(n, 22, -1, 1))
+    return tone(line, (1, 0.5, 0.45, 0.2), 0.3) * swell(n, 0.05, 0.14) * (0.4 + 0.6 * slow(n, 34))
+
+
+TIN = ((310, 0.8, 0.05), (690, 1, 0.07), (1130, 0.8, 0.05), (1790, 0.6, 0.04), (2680, 0.4, 0.025), (4150, 0.2, 0.014))
+
+
+def mail_clank():
+    """The tin door drops on its hinge, and bounces."""
+    out = np.zeros(round(0.5 * SR))
+    for at, gain in ((0, 1), (0.15, 0.42), (0.235, 0.18)):
+        onto(out, at, ring(0.25, TIN), gain)
+    return out
+
+
+def mail_shut():
+    """It snaps to: the tin box, hollow, and the catch."""
+    out = np.zeros(round(0.4 * SR))
+    onto(out, 0, ring(0.35, ((185, 1, 0.06), *TIN)))
+    onto(out, 0.02, latch(), 0.35)
+    return out
+
+
 forest.BITS = {
     "plank": (plank, 6, -22), "sand": (sand, 6, -22), "grass": (forest.grass, 5, -20), "litter": (forest.litter, 4, -20), "foliage": (forest.foliage, 4, -18), "gravel": (forest.gravel, 4, -22),
     "glide": (forest.glide, 5, -20), "plip": (forest.plip, 4, -20), "splash": (lambda: forest.splash(False), 3, -16), "cloth": (forest.cloth, 3, -22),
     "gull": (gull, 5, -18), "sill": (sill, 2, -22),
+    # What is touched. New ones go last, so that the seed leaves the others be.
+    "doorOpen": (door_open, 3, -20), "doorShut": (door_shut, 3, -17), "creak": (door_creak, 3, -24),
+    "slideOpen": (slide, 2, -21), "slideShut": (slide, 2, -21), "slideStop": (slide_stop, 2, -19),
+    "curtain": (curtain, 3, -21), "rustle": (rustle, 4, -22), "flap": (flap, 3, -23),
+    "mailCreak": (mail_creak, 2, -25), "mailClank": (mail_clank, 2, -20), "mailShut": (mail_shut, 2, -19),
 }
 
 
