@@ -249,7 +249,7 @@ function showLatest(){
 // becomes a single chip, shown only while the bubbles are folded away and the
 // robot is alone; the placeholder stays short.
 let introDone=false,hintTimer=0;
-const hintChip=document.createElement('button');hintChip.type='button';hintChip.className='suggestion-chip glass';hintChip.dataset.suggestion='hint';$('home-suggestions').append(hintChip);
+const hintChip=document.createElement('button');hintChip.type='button';hintChip.className='suggestion-chip';hintChip.dataset.suggestion='hint';$('home-suggestions').append(hintChip);
 function currentHint(){const latest=jobs.at(-1);return latest?.status==='done'&&typeof latest.hint==='string'?latest.hint.trim():'';}
 function updateSuggestions(){
  const open=introDone&&!requesting&&$('home-history').hidden,hint=currentHint();

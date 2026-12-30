@@ -75,7 +75,7 @@
 #home .home-composer .icon-button:hover{background:rgb(47 48 44/.08);color:var(--cream-ink)}
 #home .home-composer #home-send{border-radius:50%;background:var(--press);color:#fbf8ee}
 #home .home-composer :is(button,textarea,input):focus-visible{outline-color:var(--press)}
-#home .suggestion-chip.glass{border:0;background:none;color:var(--cream-ink);color-scheme:light;font:400 15px/1.35 var(--hand);text-wrap:balance;box-shadow:none}
+#home .suggestion-chip{border:0;background:none;color:var(--cream-ink);color-scheme:light;font:400 15px/1.35 var(--hand);text-wrap:balance;box-shadow:none}
 #home .suggestion-chip .mime-icon{color:var(--press)}
 #home #home-suggestions{justify-content:center}
 
