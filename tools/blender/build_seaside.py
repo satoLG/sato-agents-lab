@@ -74,7 +74,7 @@ def model(layout):
         n = len(me.loops)
         col = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
         col.data.foreach_set("color", np.tile(np.array([*lin(o["tint"]), o["glow"]], "f"), n))
-        for name, kind, value in (("layer", "INT", kit.LAYERS.index(o["layer"]) if o["layer"] != "art" else 99), ("density", "FLOAT", o["density"])):
+        for name, kind, value in (("layer", "INT", kit.LAYERS.index(o["layer"]) if o["layer"] != "art" else 99), ("density", "FLOAT", o["density"]), ("part", "INT", o["part"])):
             me.attributes.new(name, kind, "FACE").data.foreach_set("value", [value] * len(me.polygons))
         groups.setdefault(o["map"], []).append(o)
     made = {}
@@ -263,7 +263,9 @@ def arrays(o):
     no = np.nan_to_num(no)
     swap = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1)
     data = {"v": swap(co.reshape(-1, 3))[vert], "n": swap(no.reshape(-1, 3)), "uv": uvs[0] * [1, -1] + [0, 1], "light": uvs[1] * [1, -1] + [0, 1], "c": col.reshape(-1, 4), "layer": layer[face]}
-    return data, tri.reshape(-1, 3), layer[poly]
+    part = np.empty(len(me.polygons), "i")
+    me.attributes["part"].data.foreach_get("value", part)
+    return data, tri.reshape(-1, 3), layer[poly], part[poly]
 
 
 def linear_to_srgb(c):
@@ -271,7 +273,8 @@ def linear_to_srgb(c):
 
 
 def write_glb(objects, path):
-    """One mesh per light map and kind (`in|painted`, `in|art`...). COLOR_0 is
+    """One mesh per light map and kind (`in|painted`, `in|art`...), and one for
+    each thing that moves (`out:front-door|painted`). COLOR_0 is
     the tint (sRGB, as painted) with its glow in alpha; the number of the
     surface travels in TEXCOORD_2, for glTF has no other place for it."""
     views, accessors, meshes, nodes, blob = [], [], [], [], bytearray()
@@ -291,8 +294,9 @@ def write_glb(objects, path):
         return len(accessors) - 1
 
     for name, o in objects.items():
-        d, tris, layer = arrays(o)
-        for kind, keep in (("painted", layer != 99), ("art", layer == 99)):
+        d, tris, layer, part = arrays(o)
+        moving = [(f"{name}~{kit.PARTS[k]}" if k else name, part == k) for k in np.unique(part)]
+        for name, kind, keep in [(n, kind, of & only) for n, of in moving for kind, only in (("painted", layer != 99), ("art", layer == 99))]:
             if not keep.any():
                 continue
             used = tris[keep]
@@ -365,9 +369,10 @@ def rig(layout, when):
         return o
 
     light("SUN", 5.0 if day else 0.55, "#ffe6bd" if day else "#a9c0ff", aim=layout["sun"], size=math.radians(2.2 if day else 4))
-    # The windows let in more sky than so few rays would find.
+    # The windows let in more sky than so few rays would find. The front door is
+    # shut here, and as bright inside as if it were not: it opens in the page.
     w, h = layout["window"], layout["house"]
-    for x, y, z, sx, sy, aim in ((0, 1.9, h["z0"] - 0.3, 2.9, 2.2, (0, 0, -1)), (h["x0"] - 0.35, 1.15, layout["deckDoor"]["z"], 1.8, 2.1, (-1, 0, 0)), (layout["frontDoor"]["x"], 1.1, h["z1"] + 0.35, 1.3, 2.0, (0, 0, 1))):
+    for x, y, z, sx, sy, aim in ((0, 1.9, h["z0"] - 0.3, 2.9, 2.2, (0, 0, -1)), (h["x0"] - 0.35, 1.15, layout["deckDoor"]["z"], 1.8, 2.1, (-1, 0, 0)), (layout["frontDoor"]["x"], 1.1, h["z1"] - 0.05, 1.3, 2.0, (0, 0, 1))):
         d = bpy.data.lights.new("rig", "AREA")
         d.shape, d.size, d.size_y = "RECTANGLE", sx, sy
         d.energy, d.color = (95 if day else 3.4) * sx * sy / 6, lin("#dcecf2" if day else "#8ea6e0")
@@ -398,9 +403,22 @@ def rig(layout, when):
             m.node_tree.nodes["glow"].inputs[1].default_value = 0.0
 
 
+def graphics_card():
+    """Turns on a card that traces rays, when there is one: the same picture, in a fraction of the time."""
+    try:
+        settings = bpy.context.preferences.addons["cycles"].preferences
+        settings.compute_device_type = "OPTIX"
+        settings.get_devices()
+    except (KeyError, TypeError):
+        return False
+    for device in settings.devices:
+        device.use = device.type == "OPTIX"
+    return any(device.use for device in settings.devices)
+
+
 def cycles(samples):
     scene = bpy.context.scene
-    scene.render.engine, scene.cycles.device = "CYCLES", "CPU"
+    scene.render.engine, scene.cycles.device = "CYCLES", "GPU" if graphics_card() else "CPU"
     scene.cycles.samples, scene.cycles.use_denoising = samples, False
     scene.cycles.max_bounces, scene.cycles.diffuse_bounces, scene.cycles.glossy_bounces = 6, 5, 0
     scene.cycles.sample_clamp_indirect = 4.0
@@ -504,6 +522,15 @@ def bake_house(layout, objects):
     scene = cycles(SAMPLES)
     ground_mesh(layout)
     objects["ship"].hide_render = True
+    # The mailbox is lit with its door held off in front of it, or it would be
+    # pitch dark inside when it opens in the page.
+    me, m = objects["out"].data, layout["mailbox"]
+    owner = np.empty(len(me.polygons), "i")
+    me.attributes["part"].data.foreach_get("value", owner)
+    held = {v for k in np.flatnonzero(owner == list(objects["out"]["parts"]).index("mail-flap")) for v in me.polygons[k].vertices}
+    away = Vector(P(1.2 * math.sin(m["turn"]), 0, 1.2 * math.cos(m["turn"])))
+    for v in held:
+        me.vertices[v].co += away
     for when in option("when", "day,night").split(","):
         rig(layout, when)
         for name in option("maps", "in,out").split(","):
@@ -664,6 +691,7 @@ def main():
         for name in ("in", "out"):
             unwrap(objects[name])
         write_glb(objects, os.path.join(OUT, "seaside.raw.glb"))
+        objects["out"]["parts"] = kit.PARTS
         bpy.ops.wm.save_as_mainfile(filepath=BLEND)
     for job, run in (("light", bake_house), ("ground", bake_ground), ("preview", preview)):
         if job in ONLY:

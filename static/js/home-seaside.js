@@ -19,6 +19,9 @@ import {createDaisies} from './seaside-daisies.js';
 import {coffeeSteam,idleScreen} from './old-computer.js';
 import {glassGeometry,glassMaterial} from './crt-glass.js';
 import {inSlices,pause} from './in-slices.js';
+import {createStones,solidSteps} from './scene-solid.js';
+import {createProps} from './home-props.js';
+import {sceneNight} from './scene-night.js';
 
 // The house by the sea: a small cottage on a green hill, with a bed, a living
 // room, a kitchen and the corner of the old computer; a veranda, a road that
@@ -99,6 +102,8 @@ function without(geometry,layer){
 
 const canvasMaterial=options=>{const material=new T.MeshBasicMaterial({fog:false,toneMapped:false,...options});material.userData.keepsLight=true;return material;};
 
+// The house and its garden, where the camera must mind what stands about.
+const SOLID={minX:-11.5,maxX:11.5,minZ:-7,maxZ:13,minY:-1.6,maxY:3.6};
 const DUST={plank:'#ecdcc0',sand:'#eeddb4',grass:'#b9cc86',gravel:'#d3c2a2',glide:'#f2fbff'};
 export async function createHomeSeaside(root,art){
  // Phones get smaller tiles and a shorter view; a browser that draws in
@@ -109,12 +114,15 @@ export async function createHomeSeaside(root,art){
  put('seaside-terrain',await inSlices(terrainSteps(TERRAIN)),materials.ground);await pause();
  const items=await inSlices(plantSteps());await pause();
  const palm=models.get('jucara');if(palm)palm.solid=without(palm.solid,'stick');
- const planting=createPlanting(root,items,models,materials,{near:software?0:small?14:21,reach:software?.32:small?.8:1,
+ const planting=createPlanting(root,items,models,materials,{light:software,reach:software?.32:3,
   // Trees and boulders draw the outline of the land from far away.
   beyond:item=>/^(rock|fig|jequitiba|jucara|cecropia)/.test(item.kind)&&item.size>.6?26:0,cover:()=>-1e9});
  const lawn=createGrass(materials,software?'software':small?'small':'full');root.add(...lawn.meshes);await pause();
  const ship=new T.Group();ship.name='seaside-ship';root.add(ship);
  for(const mesh of house.meshes)(mesh.name.startsWith('seaside-ship')?ship:root).add(mesh);
+ // What can be touched: doors, curtains, the mailbox, the washing.
+ const props=createProps(root,house,{night:sceneNight.uNight,small,software});await pause();
+ const solid=await inSlices(solidSteps(house.meshes.filter(mesh=>!mesh.name.startsWith('seaside-ship')).map(mesh=>{mesh.updateMatrix();return mesh;}),{box:SOLID}));await pause();
  const line=await createWaterline(items.filter(p=>p.kind.startsWith('rock')&&shoreDistance(p.x,p.z)<1.2),models,{minX:-28,minZ:-31,width:70,depth:86,cell:software?.2:.08,levels:()=>[SEA-SWELL,SEA+SWELL]});await pause();
  put('seaside-sea',seaGeometry(software?{around:72,fine:22}:{}),createSeaMaterial(materials,line),1);await pause();
  const range=createRange(materials,software?'software':small?'small':'full');root.add(...range.meshes);await pause();
@@ -136,9 +144,9 @@ export async function createHomeSeaside(root,art){
  sail(0);
 
  const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);let close=false;
- const indoors=new T.Vector3(.2,2.3,.8);
- return {front:FRONT,navigation:{...BOUNDS,obstacles:seasideObstacles(items),inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,headroom,shelter,dust:(x,z)=>DUST[underfoot(x,z)],
-  interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05}],game:'story',crisp:crt,sky,
+ const indoors=new T.Vector3(.2,2.3,.8);let stepped=null;
+ return {front:FRONT,stones:createStones(items,models),navigation:{...BOUNDS,obstacles:[...seasideObstacles(items),...props.obstacles],inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,headroom,solid,shelter,dust:(x,z)=>DUST[underfoot(x,z)],
+  interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05},...props.interactions],interact:props.interact,isOpen:props.isOpen,game:'story',crisp:crt,sky,
   // Night: a clear one, with the moon over the sea and the lamps lit. The two
   // lights are for the robot; the house has its own in the light maps.
   night:{
@@ -153,16 +161,18 @@ export async function createHomeSeaside(root,art){
   setPixelScale(_,width,height){house.setPixel(width,height);},
   // While the robot is close the buttons breathe and the cursor blinks faster.
   highlight(id){close=id==='story';},
-  view(camera){planting.update(camera);lawn.update(camera,root);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);sky.follow(camera);},
+  view(camera){planting.update(camera);lawn.update(camera,root);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);props.camera.copy(uniforms.cameraLocal.value);sky.follow(camera);},
   tick(t){
    uniforms.uForestTime.value=t;sky.tick(t);steam.tick(t);
    if(crt.material.map===idle)idle.userData.paint(Math.floor(t*(close?4:2))%2===0,close);for(const pad of pads)pad.material.emissiveIntensity=close?1.6+Math.sin(t*3)*.6:1;
    sail(t);
   },
   // Where the robot is: it stirs the water it floats over.
-  visit(position){here.copy(position);root.worldToLocal(here);ripples.visit(here,uniforms.uForestTime.value);},
+  visit(position){here.copy(position);root.worldToLocal(here);const now=uniforms.uForestTime.value;ripples.visit(here,now);
+   // Without motion the clock stands still, but a door still opens.
+   props.step(stepped===null||now===0?1/30:Math.min(.06,Math.max(0,now-stepped)),here);stepped=now;},
   // What there is to hear (seaside-sound.js): the robot's place, which way the
   // camera looks and how much foliage is against the robot.
-  hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z)};},
-  async prepare(renderer){await materials.upload(renderer);await house.upload(renderer);},dispose(){line.map.dispose();range.dispose();clouds.dispose();daisies.dispose();materials.dispose();house.dispose();}};
+  hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z),cues:props.cues.splice(0)};},
+  async prepare(renderer){await materials.upload(renderer);await house.upload(renderer);},dispose(){line.map.dispose();range.dispose();clouds.dispose();daisies.dispose();props.dispose();materials.dispose();house.dispose();}};
 }

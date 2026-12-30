@@ -4,6 +4,7 @@ import {SHAFT,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {terrainSteps} from './scenic-terrain.js';
 import {createWaterline} from './waterline.js';
+import {createStones} from './scene-solid.js';
 import {POOL_LEVEL,createCreekMaterial,createFallsMaterial,createRipples,createSpray,creekGeometry,fallsGeometry} from './forest-water.js';
 import {createFire} from './forest-fire.js';
 import {underfoot} from './forest-sound.js';
@@ -71,7 +72,7 @@ export async function createHomeForest(root,art){
  const put=(name,geometry,material,order=0)=>{const mesh=new T.Mesh(geometry,material);mesh.name=name;mesh.userData.dynamic=true;mesh.renderOrder=order;root.add(mesh);return mesh;};
  put('forest-terrain',await inSlices(terrainSteps(TERRAIN)),materials.ground);await pause();
  const items=await inSlices(plantSteps());await pause();
- const planting=createPlanting(root,items,models,materials,{near:software?0:small?14:21,reach:software?.32:small?.8:1});
+ const planting=createPlanting(root,items,models,materials,{light:software,reach:software?.32:1.3});
  const lawn=createGrass(materials,software?'software':small?'small':'full');root.add(...lawn.meshes);
  await pause();
  // The camp and the wall of the falls stand once each. The shaders work in
@@ -103,7 +104,7 @@ export async function createHomeForest(root,art){
  const fire=createFire(),fireY=groundHeight(CAMPFIRE.x,CAMPFIRE.z);fire.group.position.set(CAMPFIRE.x,fireY,CAMPFIRE.z);root.add(fire.group);
  const FIRE=new T.Vector3(CAMPFIRE.x,fireY+.75,CAMPFIRE.z);
  const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);
- return {navigation:{...BOUNDS,obstacles:forestObstacles(items,{range:RANGE_OPEN}),inside:walkable,room:cameraRoom},groundHeight:walkHeight,waterDepth,headroom,dust:(x,z)=>DUST[underfoot(x,z)],
+ return {stones:createStones(items,models),navigation:{...BOUNDS,obstacles:forestObstacles(items,{range:RANGE_OPEN}),inside:walkable,room:cameraRoom},groundHeight:walkHeight,waterDepth,headroom,dust:(x,z)=>DUST[underfoot(x,z)],
   interactions:RANGE_OPEN?[{id:'archery',position:new T.Vector3(STUMP_AT.x,stumpY+.5,STUMP_AT.z),radius:1.9}]:[],game:RANGE_OPEN?'archery':null,
   // Night: moonlit blue, the sky deepens and the campfire lights the clearing.
   night:{

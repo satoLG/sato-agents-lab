@@ -10,7 +10,7 @@ import bmesh
 from mathutils import Matrix, Vector
 
 from seaside_house import BEIGE, BRASS, CLAY, CORAL, CREAM, GREENS, HONEY, IRON, MUSTARD, OAK, SEA, TEAL, WHITE
-from seaside_kit import PIECES, P, _cube, add, ball, box, cloth_fall, faces, into, leaf, matrix, picture, plant, pot, rng, rod, sheet, soft, subdivided, tube, tuft, turned, vary
+from seaside_kit import PIECES, P, _cube, add, ball, box, faces, into, leaf, matrix, part, picture, plant, pot, rng, rod, sheet, soft, subdivided, tube, tuft, turned, vary
 
 
 def computer(crt, pads_z, t):
@@ -52,9 +52,9 @@ def computer(crt, pads_z, t):
 
 
 def coffee(at, t):
-    """The cafezinho: a small cup on its teal saucer, a spoon, a sugar cube."""
+    """The cafezinho: a small cup on its teal saucer, a sugar cube."""
     into("in", 2.4)
-    x, z, teal, cream, tin = at["x"], at["z"], "#4fa3a5", "#f3e9d6", "#c9c3b6"
+    x, z, teal, cream = at["x"], at["z"], "#4fa3a5", "#f3e9d6"
     turned([(0.0, 0.004), (0.045, 0.004), (0.05, 0.0), (0.056, 0.0), (0.06, 0.004), (0.098, 0.012), (0.112, 0.0175), (0.11, 0.02), (0.098, 0.016), (0.06, 0.0095), (0.048, 0.009), (0.0, 0.009)], x, t, z, "smooth", teal, 24)
     y = t + 0.009
     turned([(0.0, 0.0), (0.024, 0.0), (0.028, 0.004), (0.03, 0.008), (0.039, 0.022), (0.046, 0.045), (0.05, 0.066), (0.052, 0.074), (0.0505, 0.0765), (0.048, 0.0745), (0.044, 0.05), (0.036, 0.024), (0.028, 0.013), (0.0, 0.013)], x, y, z, "smooth", cream, 24)
@@ -63,8 +63,6 @@ def coffee(at, t):
     a = math.radians(-35)
     c = (x + math.cos(a) * 0.052, y + 0.042, z - math.sin(a) * 0.052)
     tube([(c[0] + math.cos(a) * 0.02 * math.cos(b), c[1] + 0.02 * math.sin(b), c[2] - math.sin(a) * 0.02 * math.cos(b)) for b in (-2.3 + 4.6 * k / 9 for k in range(10))], 0.0055, cream)
-    rod((x - 0.065, y + 0.006, z + 0.065), (x + 0.015, y + 0.012, z + 0.087), 0.0035, tin, "smooth", 6)
-    ball(0.013, x - 0.078, y + 0.004, z + 0.061, "smooth", tin, (1.0, 0.35, 0.7))
     box(0.018, 0.016, 0.018, x + 0.07, y + 0.008, z + 0.035, "smooth", "#fbf7ee", 0.003, rot=(0, 0.4, 0))
 
 
@@ -138,31 +136,33 @@ class Garden:
             for x, z in {(ax, az), (bx, bz)} - corners:
                 corners.add((x, z))
                 box(0.11, 1.0, 0.11, x, 0.48, z, "wood", WHITE, 0.025)
-                ball(0.06, x, 1.02, z, "wood", WHITE)
+                if x > x0 or z not in (z0, z1):
+                    ball(0.06, x, 1.02, z, "wood", WHITE)
         for z in (gate - 0.75, gate + 0.75):
             turned([(0, 0), (0.05, 0), (0.062, 0.03), (0.07, 0.13), (0.03, 0.17), (0, 0.17)], x0, 1.06, z, "smooth", "#ffe3a0", 10, glow=0.9)
         for k in range(2):
             box(0.42, 0.07, 1.5, x0 - 0.2 - k * 0.34, -0.09 - k * 0.09, gate, "wood", "#b98d5f", 0.02)
         # Posts that hold a string of lights from the wall.
-        for z in (z0 + 0.05, z1 - 0.05):
-            rod((x0 + 0.05, 0.8, z), (x0 + 0.05, 2.3, z), 0.045, WHITE)
-        for z in (z0 + 0.05, z1 - 0.05):
-            pts = [(x0 + 0.05 + (x1 - 0.25 - x0) * t, 2.28 + 0.16 * t - 0.34 * math.sin(math.pi * t), z) for t in (k / 10 for k in range(11))]
+        for z in (z0, z1):
+            rod((x0, 0.97, z), (x0, 2.3, z), 0.045, WHITE)
+        for z in (z0, z1):
+            pts = [(x0 + (x1 - 0.2 - x0) * t, 2.28 + 0.16 * t - 0.34 * math.sin(math.pi * t), z) for t in (k / 10 for k in range(11))]
             tube(pts, 0.006, IRON, sides=5, density=0.5)
             for p in pts[1:-1]:
                 ball(0.036, p[0], p[1] - 0.045, p[2], "smooth", "#ffe0a0", detail=1, glow=1.0)
-        # Two low chairs that look at the sea, a crate between them, pots.
-        for x, turn in ((-6.35, 0.35), (-5.55, -0.1)):
+        # Two low chairs side by side that look at the sea, and in the corner
+        # ahead of them a crate to put a glass down on.
+        for k, c in enumerate(self.m["deckChairs"]):
             start = len(PIECES)
             for a in (-0.24, 0.24):
                 rod((a, 0, 0.26), (a, 0.42, -0.24), 0.02, HONEY)
                 rod((a, 0, -0.2), (a, 0.78, 0.36), 0.02, HONEY)
             seat = [[(a, y, z) for a in (-0.22, 0, 0.22)] for y, z in ((0.42, -0.24), (0.31, -0.1), (0.27, 0.05), (0.36, 0.17), (0.56, 0.27), (0.78, 0.37))]
-            sheet(seat, "cloth", [CORAL, "#f0dcae"][turn < 0], 0.014)
-            self.house.stand(start, x, 0, -0.45, turn)
-        soft(0.36, 0.3, 0.36, -5.95, 0.15, -0.75, "planks", HONEY, 0.02, 0, 0)
-        turned([(0, 0), (0.03, 0), (0.036, 0.09), (0.032, 0.09), (0.028, 0.01), (0, 0.06)], -5.9, 0.3, -0.72, "smooth", "#f2c45f", 12)
-        for x, z, r, bloom in ((-5.2, 3.86, 0.17, CORAL), (-6.9, 3.8, 0.2, "#f3c0c8"), (-6.95, -0.8, 0.18, "#f7d36b"), (-5.3, -0.85, 0.14, WHITE)):
+            sheet(seat, "cloth", [CORAL, "#f0dcae"][k], 0.014)
+            self.house.stand(start, c["x"], 0, c["z"], c["turn"])
+        soft(0.32, 0.3, 0.32, -6.99, 0.15, -0.92, "planks", HONEY, 0.02, 0, 0)
+        turned([(0, 0), (0.03, 0), (0.036, 0.09), (0.032, 0.09), (0.028, 0.01), (0, 0.06)], -6.95, 0.3, -0.88, "smooth", "#f2c45f", 12)
+        for x, z, r, bloom in ((-5.36, 3.92, 0.15, CORAL), (-6.95, 3.84, 0.2, "#f3c0c8"), (-6.99, 3.3, 0.14, "#f7d36b"), (-5.32, -0.92, 0.14, WHITE)):
             pot(x, 0, z, r, r * 1.6, rng.choice(["#c9683f", SEA, "#d9b27a"]))
             tuft(x, r * 1.6 + r * 0.7, z, r * 1.35, rng.choice(GREENS), int(x * 9), [bloom], 11)
 
@@ -289,24 +289,28 @@ class Garden:
     def front_garden(self):
         ground = self.m["ground_at"]
         into("out", 0.8)
-        # Flat stones from the door to the road and round to the deck.
-        for name, size, gap in (("walk", 0.62, 0.66), ("garden", 0.42, 0.6)):
-            last = -1
-            for x, y, z, s in self.m[name]:
-                if s - last < gap:
-                    continue
-                last = s
-                r = size * rng.uniform(0.86, 1.06)
-                bm = bmesh.new()
-                bmesh.ops.create_circle(bm, cap_ends=True, segments=9, radius=r / 2)
-                for v in bm.verts:
-                    v.co *= rng.uniform(0.88, 1.08)
-                    v.co.x *= 1.25
-                made = bmesh.ops.extrude_face_region(bm, geom=list(bm.faces))
-                bmesh.ops.translate(bm, verts=[g for g in made["geom"] if isinstance(g, bmesh.types.BMVert)], vec=(0, 0, 0.09))
-                bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-                bmesh.ops.bevel(bm, geom=[e for e in bm.edges], offset=0.025, segments=2, affect="EDGES", clamp_overlap=True)
-                add(bm, "slab", vary("#ddd2bd", 0.08), matrix(x, ground(x, z) - 0.05, z, (0, rng.uniform(0, 6), 0)))
+        # Flat stones from the door to the road and round to the deck: their
+        # outlines come from the map, so that nothing else stands on them.
+        for stone in self.m["stones"]:
+            x, z = stone["x"], stone["z"]
+            level = max(ground(*p) for p in stone["ring"])
+            # The outline with its corners cut, drawn in towards the top so that
+            # the edge is worn round.
+            ring = stone["ring"]
+            ring = [(p[0] * (1 - t) + q[0] * t - x, p[1] * (1 - t) + q[1] * t - z) for p, q in zip(ring, ring[1:] + ring[:1]) for t in (0.25, 0.75)]
+            bm = bmesh.new()
+            loops = []
+            for inward, up in ((0, 0), (0, 0.128), (0.014, 0.149), (0.042, 0.16)):
+                loops.append([bm.verts.new((px * (1 - inward / math.hypot(px, pz)), -pz * (1 - inward / math.hypot(px, pz)), up)) for px, pz in ring])
+            for low, high in zip(loops, loops[1:]):
+                for k in range(len(ring)):
+                    n = (k + 1) % len(ring)
+                    bm.faces.new((low[k], low[n], high[n], high[k]))
+            top = bm.faces.new(loops[-1])
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            if top.normal.z < 0:
+                bmesh.ops.reverse_faces(bm, faces=bm.faces)
+            add(bm, "slab", vary("#ddd2bd", 0.08), matrix(x, level - 0.125, z))
         # The fence along the front of the garden, white and a little crooked.
         fence = self.m["fence"]
         for run in fence:
@@ -324,13 +328,12 @@ class Garden:
             y = ground(x, z)
             box(0.26, 0.95, 0.26, x, y + 0.42, z, "stone", "#dccfb4", 0.04, tile=0.9)
             box(0.34, 0.08, 0.34, x, y + 0.92, z, "slab", "#d8cdb6", 0.03)
-        gx, gz = self.m["gate"][0]
-        y = ground(gx, gz) + 0.96
-        turned([(0, 0), (0.06, 0), (0.07, 0.03), (0.13, 0.1), (0.14, 0.17), (0.09, 0.26), (0, 0.29)], gx, y, gz, "smooth", "#fff0c4", 16, glow=0.9)
-        gx, gz = self.m["gate"][1]
-        soft(0.24, 0.2, 0.34, gx, y + 0.12, gz, "smooth", TEAL, 0.05, 0, 2)
-        box(0.012, 0.02, 0.2, gx + 0.12, y + 0.15, gz, "smooth", IRON, 0.004, 1)
-        # Washing on a line, moving in no wind.
+        for gx, gz in self.m["gate"]:
+            y = ground(gx, gz) + 0.96
+            turned([(0, 0), (0.06, 0), (0.07, 0.03), (0.13, 0.1), (0.14, 0.17), (0.09, 0.26), (0, 0.29)], gx, y, gz, "smooth", "#fff0c4", 16, glow=0.9)
+        self.mailbox()
+        # A line to dry the washing on; the washing itself is cloth that moves
+        # (static/js/home-cloth.js).
         a, b = self.m["line"]
         ya, yb = ground(*a), ground(*b)
         for (x, z), y in ((a, ya), (b, yb)):
@@ -338,16 +341,67 @@ class Garden:
             rod((x, y + 1.66, z - 0.3), (x, y + 1.66, z + 0.3), 0.025, OAK)
         pt = lambda t: (a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t + 1.68 - 0.16 * math.sin(math.pi * t), a[1] + (b[1] - a[1]) * t)
         tube([pt(k / 8) for k in range(9)], 0.007, "#d8cdb6", sides=5)
-        for t0, t1, drop, layer, tint in ((0.08, 0.42, 0.95, "cloth", WHITE), (0.46, 0.6, 0.6, "plaid", "#ffffff"), (0.65, 0.92, 0.8, "cloth", "#f3b9a2")):
-            cloth_fall([pt(t0), pt((t0 + t1) / 2), pt(t1)], drop, 3, 0.05, layer, tint, t0 * 9, thick=0.01)
         # Pots by the door.
         z = self.house.z1 + self.house.w
-        for x, dz, r, bloom in ((0.42, 0.5, 0.2, [CORAL, "#f7d36b"]), (0.1, 0.32, 0.13, ["#f3b3b0"]), (3.75, 0.4, 0.19, [WHITE, "#b79ad6"])):
+        for x, dz, r, bloom in ((0.02, 0.42, 0.2, [CORAL, "#f7d36b"]), (-0.36, 0.34, 0.13, ["#f3b3b0"]), (3.75, 0.4, 0.19, [WHITE, "#b79ad6"])):
             pot(x, ground(x, z + dz) + 0.02, z + dz, r, r * 1.7, "#c9683f")
             tuft(x, ground(x, z + dz) + r * 2.5, z + dz, r * 1.4, rng.choice(GREENS), int(x * 7), bloom, 12)
         # Blooming bushes along the walls and the fence.
         for k, (x, z, r, tones) in enumerate(self.m["blooms"]):
             tuft(x, ground(x, z) + r * 0.55, z, r, GREENS[k % 4], k + 3, tones, 20)
+
+    def mailbox(self):
+        """A round-topped box on its own post: a door that falls open, a red flag
+        and a letter inside, each a part of its own that the page moves."""
+        m = self.m["mailbox"]
+        x, z = m["x"], m["z"]
+        y = self.m["ground_at"](x, z)
+        start, w, wall, deep, n = len(PIECES), 0.17, 0.17, 0.27, 10
+        into("out", 1.6)
+        box(0.1, m["height"] + 0.3, 0.1, 0, m["height"] / 2 - 0.15, 0, "wood", WHITE, 0.02)
+        box(0.07, 0.07, 0.4, 0, m["height"] - 0.06, 0.02, "wood", WHITE, 0.015)
+        rod((0, m["height"] - 0.36, 0.05), (0, m["height"] - 0.08, 0.2), 0.024, WHITE)
+        box(0.37, 0.04, 0.58, 0, m["height"], 0, "wood", OAK, 0.012)
+        base = m["height"] + 0.02
+        arch = lambda r: [(r, base), *[(r * math.cos(a), base + wall + r * math.sin(a)) for a in (math.pi * k / n for k in range(n + 1))], (-r, base)]
+        sheet([[(px, py, zz) for zz in (-deep, 0, deep)] for px, py in arch(w)], "smooth", TEAL, 0.012)
+        edge = [(px, py, deep) for px, py in arch(w - 0.006)]
+        tube(edge, 0.011, "#f3e9d6", "smooth", 6)
+        tube([(px, py, -deep) for px, py in arch(w - 0.006)], 0.011, "#f3e9d6", "smooth", 6)
+        shape = arch(w - 0.008)
+        faces([[(px, py, -deep) for px, py in shape[::-1]]], "smooth", TEAL, lambda a, b, c: (a, b))
+        faces([[(px, py, -deep + 0.006) for px, py in shape]], "smooth", "#3f7f80", lambda a, b, c: (a, b))
+        # An envelope painted on both sides.
+        for s in (-1, 1):
+            box(0.006, 0.13, 0.2, s * (w + 0.002), base + 0.1, -0.03, "smooth", WHITE, 0.002, 1)
+            tube([(s * (w + 0.007), base + 0.16, -0.125), (s * (w + 0.007), base + 0.1, -0.03), (s * (w + 0.007), base + 0.16, 0.065)], 0.005, CORAL, "smooth", 5)
+        # The door, hinged along its foot, with a knob.
+        part("mail-flap")
+        lid = arch(w - 0.002)
+        for at, order in ((deep + 0.03, 1), (deep + 0.012, -1)):
+            faces([[(px, py, at) for px, py in (lid[::-1] if order < 0 else lid)]], "smooth", "#4fa3a5" if order > 0 else "#3f7f80", lambda a, b, c: (a, b))
+        rim = [[(px, py, at) for at in (deep + 0.012, deep + 0.03)] for px, py in [*lid, lid[0]]]
+        sheet(rim, "smooth", TEAL, 0.004)
+        box(0.17, 0.1, 0.006, 0, base + 0.15, deep + 0.032, "smooth", WHITE, 0.002, 1)
+        tube([(-0.078, base + 0.193, deep + 0.037), (0, base + 0.145, deep + 0.037), (0.078, base + 0.193, deep + 0.037)], 0.005, CORAL, "smooth", 5)
+        ball(0.02, 0, base + 0.29, deep + 0.045, "smooth", BRASS)
+        # The flag, lying along the side until there is something to fetch.
+        part("mail-flag")
+        fx, fy, fz = w + 0.022, base + 0.17, 0.1
+        turned([(0, -0.012), (0.02, -0.012), (0.02, 0.012), (0, 0.014)], fx, fy, fz, "smooth", BRASS, 10, rot=(0, 0, math.pi / 2))
+        box(0.01, 0.024, 0.24, fx, fy, fz - 0.12, "smooth", CORAL, 0.003, 1)
+        box(0.012, 0.09, 0.1, fx, fy + 0.03, fz - 0.21, "smooth", CORAL, 0.003, 1)
+        part()
+        self.house.stand(start, x, y, z, m["turn"])
+        start = len(PIECES)
+        into("loose", 1.0)
+        part("mail-letter")
+        box(0.2, 0.012, 0.28, 0, base + 0.05, 0.04, "smooth", "#fffaf0", 0.003, 1)
+        tube([(-0.09, base + 0.058, 0.17), (0, base + 0.058, 0.08), (0.09, base + 0.058, 0.17)], 0.004, "#d9b98f", "smooth", 4)
+        turned([(0, 0), (0.022, 0), (0.02, 0.006), (0, 0.007)], 0, base + 0.057, 0.085, "smooth", CORAL, 10)
+        part()
+        into("out", 0.8)
+        self.house.stand(start, x, y, z, m["turn"])
 
     def road(self):
         ground = self.m["ground_at"]
@@ -367,7 +421,8 @@ class Garden:
             if s < 9 or z > mouth["z"] - 0.4:
                 continue
             for a in (-1, 1):
-                if i % 2 == 0:
+                kx, kz = x + nx * a * 1.86, z + nz * a * 1.86
+                if i % 2 == 0 and min(math.dist((kx, kz), (p[0], p[2])) for p in self.m["walk"]) > 1.05:
                     box(0.2, 0.2, 0.92, x + nx * a * 1.86, y + 0.02, z + nz * a * 1.86, "slab", vary("#cfc6b3", 0.07), 0.04, rot=(0, math.atan2(-nz, nx), 0), density=0.8)
         rail = self.m["rail"]
         for i, p in enumerate(rail):
@@ -375,6 +430,7 @@ class Garden:
                 y = min(p["y"], ground(p["x"], p["z"]))
                 rod((p["x"], y - 0.3, p["z"]), (p["x"], p["y"] + 0.62, p["z"]), 0.07, WHITE, "paint")
         tube([(p["x"], p["y"] + 0.5, p["z"]) for p in rail], 0.045, WHITE, "wood", 7)
+        ball(0.075, rail[0]["x"], rail[0]["y"] + 0.62, rail[0]["z"], "paint", WHITE)
         # Poles that carry a wire up to the house.
         poles = [(x + nx * 2.7, y, z + nz * 2.7) for x, y, z, nx, nz, s in frames if min(abs(s - k) for k in (12, 24, 36)) < 0.55][::1]
         kept = []

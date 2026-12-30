@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../static/vendor/three.module.min.js';
 import {createForestTerrain,overCave} from '../static/js/home-forest.js';
-import {leavesOn,rootLeaves,joinSurfaces,partsOf} from '../static/js/forest-models.js';
+import {rootLeaves,joinSurfaces,partsOf} from '../static/js/forest-models.js';
 import {creekGeometry,createRipples,rippleUniforms} from '../static/js/forest-water.js';
 import {createPlanting} from '../static/js/forest-planting.js';
 import {ARCHERY,BEACH,BOUNDS,CAMPFIRE,CREEK,CREEK_LEVEL_GLSL,CROSSING,CAVE,FLOAT,HOVER,RUIN,SHELTER,STONES,cameraRoom,caveFloor,creekAt,creekLevel,inCave,forestObstacles,groundHeight,openGround,plantForest,shoreDistance,soilAt,trailAt,walkHeight,waterDepth,walkable} from '../static/js/forest-layout.js';
@@ -93,48 +93,32 @@ test('the water surface knows its depth and its banks',()=>{
  g.dispose();
 });
 
-test('only plants in view are drawn, near ones first, far ones with the light model',()=>{
- const root=new T.Group(),box=()=>new T.BoxGeometry(),models=new Map([['fig',{solid:box()}],['fig-far',{solid:box()}]]);
- const list=[[0,-8],[1,-4],[0,-30],[0,20]].map(([x,z])=>({kind:'fig',x,z,y:0,size:1,turn:0,lean:0,shade:1}));
- const planting=createPlanting(root,list,models,{solid:new T.MeshBasicMaterial()},{near:16}),camera=new T.PerspectiveCamera(50,1,.1,100);
+const plant=(kind,x,z)=>({kind,x,z,y:0,size:1,turn:0,lean:0,shade:1}),box=()=>new T.BoxGeometry(),paints={solid:new T.MeshBasicMaterial()};
+
+test('only plants in view are drawn, near ones first',()=>{
+ const root=new T.Group(),planting=createPlanting(root,[[0,-8],[1,-4],[0,-30],[0,20]].map(([x,z])=>plant('fig',x,z)),new Map([['fig',{solid:box()}],['fig-far',{solid:box()}]]),paints),camera=new T.PerspectiveCamera(50,1,.1,100);
  camera.position.set(0,1.6,6);camera.lookAt(0,1.6,-10);camera.updateMatrixWorld();root.updateMatrixWorld();
- assert.equal(planting.update(camera),true);const [near,far]=root.children;
- assert.equal(near.count,2);assert.equal(near.instanceMatrix.array[14],-4,'the nearest first');assert.equal(far.count,1);
+ assert.equal(planting.update(camera),true);assert.equal(root.children.length,1);const [trees]=root.children;
+ assert.equal(trees.count,3);assert.equal(trees.instanceMatrix.array[14],-4,'the nearest first');
  assert.equal(planting.update(camera),false,'a still view costs nothing');
- camera.rotation.y+=Math.PI;camera.updateMatrixWorld();planting.update(camera);assert.equal(near.count,1);
+ camera.rotation.y+=Math.PI;camera.updateMatrixWorld();planting.update(camera);assert.equal(trees.count,1);
 });
 
-test('a plant turns into its light twin little by little, and one stands in for the other only then',()=>{
- const root=new T.Group(),box=()=>new T.BoxGeometry(),models=new Map([['fig',{solid:box()}],['fig-far',{solid:box()}]]);
- const planting=createPlanting(root,[{kind:'fig',x:0,z:0,y:0,size:1,turn:0,lean:0,shade:1}],models,{solid:new T.MeshBasicMaterial()},{near:16}),camera=new T.PerspectiveCamera(50,1,.1,200),[near,far]=root.children;root.updateMatrixWorld();
- // How far it has turned into the twin: the twin itself counts as all the way.
- let last=null,turning=0;
- for(let d=70;d>6;d-=.2){
-  camera.position.set(0,4.5,d);camera.updateMatrixWorld();planting.update(camera);assert.ok(near.count+far.count<2,`drawn twice at ${d.toFixed(1)} m`);
-  const mesh=near.count?near:far,melt=mesh.count?mesh.geometry.attributes.melt.array[0]:3,left=melt>=2?melt-2:0,turned=melt>=2||mesh===far?1:melt,now=[left,turned];
-  if(last)now.forEach((v,k)=>assert.ok(Math.abs(v-last[k])<.12,`a jump at ${d.toFixed(1)} m`));
-  if(turned>0&&turned<1)turning++;last=now;
+test('a plant looks the same from every distance, and far off it sinks away little by little',()=>{
+ for(const kind of ['fig','shrub','heliconia','rock-1']){
+  const root=new T.Group(),near=box(),planting=createPlanting(root,[plant(kind,0,0)],new Map([[kind,{solid:near}],[`${kind}-far`,{solid:box()}]]),paints),camera=new T.PerspectiveCamera(50,1,.1,200);root.updateMatrixWorld();
+  const [mesh]=root.children;assert.equal(mesh.geometry,near);let last=null,whole=0,sinking=0;
+  for(let d=90;d>3;d-=.2){
+   camera.position.set(0,2,d);camera.updateMatrixWorld();planting.update(camera);const melt=mesh.count?mesh.geometry.attributes.melt.array[0]:1;assert.ok(melt>=0&&melt<=1);
+   if(last!==null){assert.ok(melt<=last+1e-6&&last-melt<.12,`${kind} jumps at ${d.toFixed(1)} m`);}last=melt;if(melt>0&&melt<1)sinking++;if(!melt)whole=Math.max(whole,d);
+  }
+  assert.ok(sinking>10);assert.ok(whole>25,`${kind} is whole only from ${whole.toFixed(1)} m`);assert.equal(mesh.count,1);
  }
- assert.ok(turning>10);assert.deepEqual(last,[0,0]);assert.equal(near.count,1);
 });
 
-test('the leaves of a plant end up exactly on those of its light twin, whatever their number',()=>{
- // Three leaves of three spans each turn into two of one span; a fourth shows another picture.
- const leaves=(places,spans,tile=()=>0)=>{const position=[],normal=[],uv=[],color=[],index=[];places.forEach((x,k)=>{const from=position.length/3;for(let i=0;i<=spans;i++)for(const side of [0,1]){position.push(x+side,i/spans*2,0);normal.push(0,0,1,0);uv.push((side+tile(k))*.25,i/spans*.5);color.push(.5,.5,.5,i/spans);}for(let i=0;i<spans;i++){const a=from+i*2;index.push(a,a+1,a+2,a+1,a+3,a+2);}});
-  const geometry=new T.BufferGeometry().setIndex(index);for(const [name,data,size] of [['position',position,3],['normal',normal,4],['uv',uv,2],['color',color,4]])geometry.setAttribute(name,new T.Float32BufferAttribute(data,size));return geometry;};
- const near=leaves([0,2,5,9],3,k=>k===3?1:0),far=leaves([.4,5.5],1);rootLeaves(near);leavesOn(near,far);
- const {rest,root}=near.attributes,q=far.attributes.position,a=new T.Vector3(),b=new T.Vector3();
- for(let i=0;i<q.count;i++){a.fromBufferAttribute(q,i);let least=9;for(let k=0;k<rest.count;k++)least=Math.min(least,a.distanceTo(b.fromBufferAttribute(rest,k)));assert.ok(least<1e-5,`vertex ${i} of the twin is left bare`);}
- for(let k=0;k<24;k++){const x=rest.getX(k);assert.ok(x>.399&&x<1.401||x>5.499&&x<6.501,'on a leaf of the twin');}
- for(let k=24;k<32;k++)assert.deepEqual([rest.getX(k),rest.getY(k)],[root.getX(k),root.getY(k)],'a leaf of its own draws back to where it is held');
-});
-
-test('a rock keeps one model at every distance, and what leaves sinks instead of breaking up',()=>{
- const root=new T.Group(),box=()=>new T.BoxGeometry(),models=new Map(['rock-1','rock-1-far'].map(k=>[k,{solid:box()}]));
- const planting=createPlanting(root,[{kind:'rock-1',x:0,z:0,y:0,size:1,turn:0,lean:0,shade:1}],models,{solid:new T.MeshBasicMaterial()},{near:16}),camera=new T.PerspectiveCamera(50,1,.1,200);root.updateMatrixWorld();
- assert.equal(root.children.length,1);const [rock]=root.children;let sinking=0;
- for(let d=70;d>3;d-=.2){camera.position.set(0,2,d);camera.updateMatrixWorld();planting.update(camera);if(!rock.count)continue;const melt=rock.geometry.attributes.melt.array[0];assert.ok(melt===0||melt>=2,`melts at ${d.toFixed(1)} m`);if(melt)sinking++;}
- assert.ok(sinking>3);assert.equal(rock.count,1);
+test('a browser that draws in software gets the light models, for good',()=>{
+ const light=box(),root=new T.Group(),planting=createPlanting(root,[plant('fig',0,0),plant('fern',1,0)],new Map([['fig',{solid:box()}],['fig-far',{solid:light}],['fern',{solid:box()}]]),paints,{light:true,reach:.32}),camera=new T.PerspectiveCamera(50,1,.1,200);
+ root.updateMatrixWorld();camera.position.set(0,2,6);camera.updateMatrixWorld();planting.update(camera);assert.equal(root.children[0].geometry,light);assert.deepEqual(root.children.map(m=>m.count),[1,1]);
 });
 
 test('the pieces of a model are told apart, whatever its seams',()=>{

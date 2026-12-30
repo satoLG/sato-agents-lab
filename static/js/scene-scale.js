@@ -15,7 +15,11 @@ export function inWorld(value,scale=SCENE_SCALE){
 // for a winding place, its own test of what is open ground.
 export function navigationInWorld(area,scale=SCENE_SCALE){
  if(!area)return area;const {inside,room,block,obstacles=[],...box}=area,own=({x,y,z})=>({x:x/scale,y:y/scale,z:z/scale});
- return {...inWorld(box,scale),obstacles:obstacles.map(({low,...shape})=>({...inWorld(shape,scale),...(low?{low}:{})})),
+ return {...inWorld(box,scale),obstacles:obstacles.map(({low,shut,...shape})=>{
+  const o={...inWorld(shape,scale),...(low?{low}:{})};
+  // A door is only in the way while it is shut: open, it is as flat as nothing.
+  if(shut)Object.defineProperty(o,'top',{get:()=>shut()?undefined:-1e9});
+  return o;}),
   ...(inside?{inside:(x,z,radius)=>inside(x/scale,z/scale,radius===undefined?undefined:radius/scale)}:{}),
   ...(block?{block:(from,to)=>block(own(from),own(to))}:{}),
   ...(room?{room:(x,z)=>inWorld(room(x/scale,z/scale),scale)}:{})};

@@ -109,6 +109,19 @@ test('forest front view keeps its framing; exploring starts farther and the whee
  expect(errors).toEqual([]);
 });
 
+test('the doors, the curtains and the mailbox answer the hand, and the front door a push',async({page})=>{
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'room');
+ const interact=page.locator('#home-interact');await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
+ for(const [x,z,shut,open] of [[1.5,6.9,'Abrir a porta','Fechar a porta'],[-4,1.8,'Abrir a porta da varanda','Fechar a porta da varanda'],[0,-2.4,'Fechar as cortinas','Abrir as cortinas'],[3.8,11.1,'Abrir a caixa de correio','Fechar a caixa de correio']]){
+  await page.evaluate(([x,z])=>__homeQA.place(x,z),[x,z]);await expect(interact).toBeVisible();await expect(interact).toContainText(shut);
+  await expect(interact.locator('.interact-hand')).toBeVisible();await interact.click();await expect(interact).toContainText(open);
+  await page.keyboard.press('e');await expect(interact).toContainText(shut);await expect(page.locator('#game-layer')).toBeHidden();
+ }
+ // The hand gives the button back to the games.
+ await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toContainText('Ligar o computador');await expect(interact.locator('.interact-hand')).toBeHidden();
+ expect(errors).toEqual([]);
+});
+
 test('the house by the sea is explorable and offers the computer within reach',{tag:'@smoke'},async({page})=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'room');
  await expect(page.locator('#home-art')).toHaveCSS('opacity','0');

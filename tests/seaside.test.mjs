@@ -162,7 +162,7 @@ test('the built files are there, within their budget, and the page reads them as
  const pictures=['surfaces','art','clouds','clouds-relief','brush','light','light-in-day','light-in-night','light-out-day','light-out-night'];
  assert.ok(pictures.reduce((n,name)=>n+size(`../static/textures/seaside/${name}.webp`),0)<4);
  const glb=readFileSync(new URL('../static/models/seaside/seaside.glb',import.meta.url)),head=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
- const names=head.nodes.map(n=>n.name).filter(n=>n?.includes('|')).sort();assert.deepEqual(names,['in|art','in|painted','out|art','out|painted','ship|painted']);
+ const names=head.nodes.map(n=>n.name).filter(n=>n?.includes('|')).sort();assert.deepEqual(names,['in|art','in|painted','loose~mail-letter|painted','out|art','out|painted','out~deck-door-0|painted','out~deck-door-1|painted','out~front-door|painted','out~mail-flag|painted','out~mail-flap|painted','ship|painted']);
  const triangles=head.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+head.accessors[p.indices].count/3,0);assert.ok(triangles<170000,`${triangles} triangles`);
  // The surfaces are numbered in the order they are painted in.
  const layers=text('../tools/blender/seaside_textures.py').match(/LAYERS = \[([^\]]*)\]/)[1].match(/"\w+"/g).map(name=>name.slice(1,-1));assert.deepEqual(SURFACES,layers);

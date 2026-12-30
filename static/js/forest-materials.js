@@ -104,18 +104,12 @@ ${meadow}
 // One even value per pixel, for things that melt in and out as fine grain.
 float grainAt(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 `;
-// Plants turn into their light twins, and leave, over a walk of several metres
-// (forest-planting.js): `melt` is how far a plant has turned, 0 to 1, and from 2
-// on how far it has left for good. Nothing is ever dropped or added on the
-// way, neither leaves nor pixels, so nothing blinks and no screen of dots shows.
-//
-// Trunk and leaves take the shape of the twin (`rest`, made in
-// forest-models.js) until one can stand in for the other. What leaves sinks
-// into the ground, its leaves drawn back into where they are held (`root`).
-const MORPH='attribute float melt;attribute vec3 rest;attribute vec3 restNormal;\n',MELT=`${MORPH}attribute vec3 root;attribute vec4 restColor;\n`;
-const share='float turned=melt<1.5?melt:0.,left=max(0.,melt-2.);';
-const morph=`${share}
-   transformed=mix(transformed,rest,turned)*vec3(1.-left,1.-left*left,1.-left);`;
+// Past the end of its reach a plant leaves over a walk of several metres
+// (forest-planting.js): `melt` is how far it has left, 0 to 1. It sinks into the
+// ground, its leaves drawn back into where they are held (`root`, made in
+// forest-models.js), so nothing blinks and no screen of dots shows.
+const MELT='attribute float melt;';
+const sink='transformed*=vec3(1.-melt,1.-melt*melt,1.-melt);';
 const caustics=({web=1})=>`
 // Two drifting webs of light; where they cross, the sun gathers on the bed.
 float web(vec2 p){p+=.35*sin(p.yx*1.7+uForestTime*.6);vec2 q=abs(fract(p*.5)-.5);return min(q.x,q.y);}
@@ -198,7 +192,7 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
  });
 
  const solid=wire(new T.MeshLambertMaterial({color:'#ffffff',vertexColors:true}),'solid',shader=>{
-  shader.vertexShader=`${MORPH}attribute float surface;varying float vSurface;varying vec2 vTile,vLightAt;${shared}\n${shader.vertexShader}`.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nif(melt>0.&&melt<1.5)objectNormal=normalize(mix(objectNormal,restNormal,melt));').replace('#include <begin_vertex>',`${spotAfter(morph)}
+  shader.vertexShader=`${MELT}attribute float surface;varying float vSurface;varying vec2 vTile,vLightAt;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`${spotAfter(sink)}
    vSurface=surface;vTile=uv;
    float above=aboveGround(vForest);
    vLightAt=lightAt(vForest.xz-uSun.xz/uSun.y*min(above,5.));`);
@@ -233,17 +227,15 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
  // Leaves: lit without the scene's lights. Sun on the side that faces it,
  // sun glowing through from behind, sky from above and the wood's green dusk.
  const foliage=wire(new T.MeshBasicMaterial({color:'#ffffff',map:leaves,alphaTest:.42,side:T.DoubleSide,vertexColors:true}),'leaves',shader=>{
-  shader.vertexShader=`${MELT}varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>
-   ${share}
-   transformed=mix(mix(transformed,rest,turned),root,left);
-   vec4 painted=mix(color,restColor,turned);vColor.rgb*=painted.rgb/max(color.rgb,vec3(.004));
-   vec3 base=vec3(0.),leafNormal=mix(normal,restNormal,turned);
+  shader.vertexShader=`${MELT}attribute vec3 root;varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>
+   transformed=mix(transformed,root,melt);
+   vec3 base=vec3(0.),leafNormal=normal;
    #ifdef USE_INSTANCING
    base=instanceMatrix[3].xyz;leafNormal=mat3(instanceMatrix)*leafNormal;
    #endif
    leafNormal=normalize(leafNormal);
    // Slow swell of the whole plant, quick flutter at the leaf's tip.
-   vec3 spot=mix(position,rest,turned);float sway=painted.a,phase=base.x*.7+base.z*.5;
+   vec3 spot=position;float sway=color.a,phase=base.x*.7+base.z*.5;
    vec2 gust=vec2(sin(uForestTime*.8+phase)+.5*sin(uForestTime*1.9+phase*1.7+spot.y),cos(uForestTime*.7+phase*1.3)+.4*sin(uForestTime*2.3+spot.x*2.));
    transformed.xz+=gust*sway*(.018+.012*min(spot.y,4.));
    transformed.y+=sway*sway*.022*sin(uForestTime*3.1+spot.x*5.+spot.z*4.+phase);

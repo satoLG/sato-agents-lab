@@ -121,12 +121,16 @@ class House:
                 a, b = Vector((x, self.eave - 0.07, z)), Vector((self.mid, self.ridge - 0.07, z))
                 c, n = (a + b) / 2, (b - a).length
                 box(n, 0.13, 0.11, *c, "wood", vary(OAK), 0.025, rot=(0, 0, math.atan2(b.y - a.y, b.x - a.x) if b.x > a.x else math.atan2(a.y - b.y, a.x - b.x)), density=0.7)
-        for z in (-1.55, 1.35, 4.05):
+        # The third stands under a rafter. A brace wherever the wall is free: not
+        # over the stove's hood, and shorter over the door and the window.
+        for z, foot in ((-1.55, (None, 2.05)), (1.35, (2.36, 2.3)), (3.97, (2.05, 2.05))):
             box(x1 - x0, 0.17, 0.15, (x0 + x1) / 2, 2.72, z, "wood", vary(OAK), 0.035)
             box(0.13, 1.45, 0.13, self.mid, 3.45, z, "wood", vary(OAK), 0.03)
-            for side in (-1, 1):
+            for side, low in zip((-1, 1), foot):
+                if low is None:
+                    continue
                 x = x0 + 0.03 if side < 0 else x1 - 0.03
-                rod((x, 2.05, z), (x - side * 0.42, 2.66, z), 0.045, OAK)
+                rod((x, low, z), (x - side * (2.68 - low) * 0.68, 2.66, z), 0.045, OAK)
 
     # ---- outside of the house ----------------------------------------------------
     def outside(self):
@@ -178,8 +182,8 @@ class House:
         tube([(lamp[0], 2.12, z1), (lamp[0], 2.2, z1 + 0.1), (lamp[0], 2.12, z1 + 0.2)], 0.012, IRON)
         turned([(0, 0), (0.05, 0), (0.06, 0.02), (0.08, 0.15), (0.095, 0.16), (0.02, 0.23), (0, 0.24)], lamp[0], lamp[1] - 0.1, lamp[2], "smooth", "#ffdf9a", 8, glow=1.0)
         turned([(0.0, 0.155), (0.1, 0.155), (0.105, 0.17), (0.02, 0.25), (0, 0.26)], lamp[0], lamp[1] - 0.1, lamp[2], "smooth", IRON, 8)
-        box(0.86, 0.29, 0.03, px + 1.25, 1.62, z1 + 0.02, "wood", OAK, 0.02)
-        picture("sign", 0.8, 0.24, px + 1.25, 1.62, z1 + 0.04)
+        box(0.86, 0.29, 0.03, px + 1.5, 1.62, z1 + 0.02, "wood", OAK, 0.02)
+        picture("sign", 0.8, 0.24, px + 1.5, 1.62, z1 + 0.04)
         self.windows()
         self.doors()
 
@@ -291,11 +295,11 @@ class House:
                 a, tone = a0 + n * (k + 0.5) / 6, [CORAL, "#f7d36b", "#f3b3b0"][k % 3]
                 q = (a, y0 - 0.05, at + sign * 0.15) if axis == "x" else (at + 0.15, y0 - 0.05, a)
                 tuft(*q, 0.15 + 0.02 * (k % 2), GREENS[k % 4], k + int(m * 10), [tone, WHITE], 7, 0.8)
-            for a in (a0 - 0.32, a1 + 0.32):
+            for a in (a0 - 0.3, a1 + 0.3):
                 if axis == "x":
-                    box(0.46, y1 - y0 + 0.08, 0.05, a, (y0 + y1) / 2, at + sign * 0.03, "planks", TEAL, 0.015)
+                    box(0.46, y1 - y0 + 0.02, 0.05, a, (y0 + y1) / 2 + 0.03, at + sign * 0.03, "planks", TEAL, 0.015)
                 else:
-                    box(0.05, y1 - y0 + 0.08, 0.46, at + 0.03, (y0 + y1) / 2, a, "planks", TEAL, 0.015)
+                    box(0.05, y1 - y0 + 0.02, 0.46, at + 0.03, (y0 + y1) / 2 + 0.03, a, "planks", TEAL, 0.015)
 
     def doors(self):
         f, s, z1, x0, w = self.front, self.side, self.z1, self.x0, self.w
@@ -308,25 +312,41 @@ class House:
         box(w + 0.1, 0.12, s["width"] + 0.2, x0 - w / 2, s["height"] + 0.02, s["z"], "wood", WHITE, 0.02)
         box(f["width"], 0.04, w + 0.08, f["x"], -0.012, z1 + w / 2, "wood", DARK, 0.01)
         box(w + 0.08, 0.04, s["width"], x0 - w / 2, -0.012, s["z"], "wood", DARK, 0.01)
-        # The front door stands open against the wall outside: mustard, with a round pane.
+        # The front door, shut: mustard, with a round pane, panels and a handle on
+        # both sides. It turns about its right edge, in the middle of the wall
+        # (static/js/home-props.js), so it has to clear its posts and the sill.
         into("out", 1.3)
-        dx, dz = f["x"] + f["width"] / 2 + 0.64, z1 + w + 0.12
-        box(1.22, f["height"] - 0.06, 0.065, dx, f["height"] / 2, dz, "wood", MUSTARD, 0.02)
-        for y, h in ((0.5, 0.62),):
-            for k in (-1, 1):
-                box(0.44, h, 0.03, dx + k * 0.27, y, dz + 0.035, "wood", "#d8952f", 0.03)
-        turned([(0, 0.0), (0.25, 0.0), (0.25, 0.03), (0.33, 0.035), (0.34, 0.0)], dx, 1.45, dz + 0.035, "wood", OAK, 18, rot=(math.pi / 2, 0, 0))
-        turned([(0.25, 0.012), (0, 0.0125)], dx, 1.45, dz + 0.035, "smooth", "#8fc3c4", 18, rot=(math.pi / 2, 0, 0))
-        ball(0.04, dx + 0.52, 1.02, dz + 0.08, "smooth", BRASS)
-        # Two glazed leaves folded back over the deck.
+        part("front-door")
+        wide, high = f["width"] - 0.05, f["height"] - 0.06
+        dx, dz = f["x"], z1 + w / 2
+        box(wide, high, 0.06, dx, 0.035 + high / 2, dz, "wood", MUSTARD, 0.018)
         for side in (-1, 1):
-            z = s["z"] + side * (s["width"] / 2 + 0.46)
-            x = x0 - w - 0.12
-            for a in (-0.42, 0.42):
-                box(0.05, s["height"] - 0.08, 0.09, x, s["height"] / 2, z + a, "wood", WHITE, 0.015)
-            for y in (0.1, 0.72, 1.42, s["height"] - 0.08):
-                box(0.05, 0.08 if y > 0.2 else 0.14, 0.86, x, y, z, "wood", WHITE, 0.015)
-            box(0.03, 1.95, 0.78, x, 1.1, z, "smooth", "#9cc9c8", 0.004, 1)
+            for k in (-1, 1):
+                box(0.44, 0.62, 0.02, dx + k * 0.27, 0.5, dz + side * 0.034, "wood", "#d8952f", 0.03)
+            turn = (side * math.pi / 2, 0, 0)
+            turned([(0, 0.0), (0.25, 0.0), (0.25, 0.022), (0.33, 0.026), (0.34, 0.0)], dx, 1.45, dz + side * 0.03, "wood", OAK, 18, rot=turn)
+            turned([(0.25, 0.012), (0, 0.0125)], dx, 1.45, dz + side * 0.03, "smooth", "#8fc3c4", 18, rot=turn)
+            turned([(0, 0), (0.03, 0), (0.03, 0.008), (0.012, 0.012), (0.012, 0.035), (0.036, 0.05), (0.036, 0.075), (0, 0.085)], dx - wide / 2 + 0.1, 1.0, dz + side * 0.03, "smooth", BRASS, 12, rot=turn)
+        part()
+        # The way out to the deck: two leaves that slide along the wall outside on
+        # a rail. Their panes are real glass, which the page makes.
+        out, half = x0 - w - 0.17, s["width"] / 2
+        box(0.05, 0.11, half * 4 + 0.16, out + 0.045, s["height"] + 0.1, s["z"], "wood", OAK, 0.012)
+        box(0.12, 0.03, half * 4 + 0.2, out + 0.03, s["height"] + 0.17, s["z"], "wood", OAK, 0.01)
+        box(0.05, 0.016, half * 4 + 0.06, out, 0.0, s["z"], "smooth", IRON, 0.004, 1)
+        leaf_wide = half + 0.05
+        for k, side in enumerate((-1, 1)):
+            part(f"deck-door-{k}")
+            z = s["z"] + side * (half + 0.05) / 2
+            for a in (-1, 1):
+                box(0.045, s["height"] - 0.02, 0.085, out, 0.02 + (s["height"] - 0.02) / 2, z + a * (leaf_wide / 2 - 0.0425 - 0.002), "wood", WHITE, 0.012)
+                turned([(0, -0.012), (0.045, -0.012), (0.045, 0.012), (0, 0.014)], out + 0.004, s["height"] + 0.06, z + a * (leaf_wide / 2 - 0.12), "smooth", IRON, 14, rot=(0, 0, math.pi / 2))
+                box(0.012, 0.16, 0.03, out - 0.012, s["height"] + 0.01, z + a * (leaf_wide / 2 - 0.12), "smooth", IRON, 0.003, 1)
+            for y, h in ((0.1, 0.16), (0.78, 0.05), (1.46, 0.05), (s["height"] - 0.05, 0.1)):
+                box(0.04, h, leaf_wide - 0.16, out, y, z, "wood", WHITE, 0.01)
+            for face in (-1, 1):
+                box(0.02, 0.24, 0.03, out + face * 0.032, 1.05, z - side * (leaf_wide / 2 - 0.044), "smooth", BRASS, 0.008)
+        part()
 
 
     # ---- rooms -----------------------------------------------------------------------
@@ -467,8 +487,8 @@ class House:
         for dx, dz in ((0.02, 0.28), (0.33, -0.18)):
             turned([(0, 0), (0.07, 0.004), (0.075, 0.012), (0.03, 0.008), (0, 0.008)], x + dx, 0.745, z + dz, "smooth", WHITE, 14)
             turned([(0, 0), (0.022, 0), (0.036, 0.03), (0.04, 0.055), (0.035, 0.055), (0.024, 0.01), (0, 0.045)], x + dx, 0.755, z + dz, "smooth", WHITE, 12)
-        self.chair(x + 0.62, z + 0.42, -2.3)
-        self.chair(x - 0.72, z + 0.36, 2.0)
+        for c in self.m["tableChairs"]:
+            self.chair(c["x"], c["z"], c["turn"])
 
     def chair(self, x, z, turn, seat="#e8775a"):
         """A kitchen chair with a round back; it faces -z before its turn."""
@@ -599,19 +619,18 @@ class House:
             box(w / 3 - 0.08, 0.28, 0.025, cx + (k - 1) * w / 3, 0.22, cz + d / 2 - 0.03, "wood", "#dfae70", 0.025)
             ball(0.02, cx + (k - 1) * w / 3, 0.29, cz + d / 2, "smooth", BRASS)
         soft(w - 0.02, 0.12, d + 0.02, cx, 0.5, cz + 0.01, "cloth", "#f0dcae", 0.05, 0.02, 2)
-        soft(0.4, 0.36, 0.14, cx - 1.18, 0.72, cz - 0.08, "cloth", CORAL, 0.06, 0.05, 2, rot=(-0.3, 0.5, 0.06))
-        soft(0.36, 0.34, 0.13, cx + 1.2, 0.71, cz - 0.1, "quilt", "#ffffff", 0.06, 0.05, 2, rot=(-0.3, -0.45, -0.05), tile=0.75)
+        soft(0.4, 0.36, 0.14, cx - 1.18, 0.72, cz + 0.1, "cloth", CORAL, 0.06, 0.05, 2, rot=(-0.3, 0.5, 0.06))
+        soft(0.36, 0.34, 0.13, cx + 1.2, 0.71, cz + 0.09, "quilt", "#ffffff", 0.06, 0.05, 2, rot=(-0.3, -0.45, -0.05), tile=0.75)
         lying(cx + 0.82, 0.565, cz + 0.06, 2, 6, 0.5)
-        # Curtains tied back on a wooden pole.
-        y = 2.52
-        rod((-2.02, y, self.z0 + 0.13), (-1.42, y, self.z0 + 0.13), 0.02, OAK)
-        rod((1.42, y, self.z0 + 0.13), (2.02, y, self.z0 + 0.13), 0.02, OAK)
+        # The rod of the curtains, over the arch of the window and as wide as they
+        # are when drawn aside. They are cloth that moves (static/js/home-cloth.js).
+        c = self.m["curtain"]
+        rod((-c["half"], c["y"], c["z"]), (c["half"], c["y"], c["z"]), 0.022, OAK)
         for side in (-1, 1):
-            a, b = 1.44 * side, 1.98 * side
-            pull = lambda t: (1 - 0.62 * math.exp(-((t - 0.62) / 0.16) ** 2) - 0.12 * t, 1 if side > 0 else 1)
-            cloth_fall([(a, y, self.z0 + 0.13), (b, y, self.z0 + 0.13)], 2.05, 5, 0.045, "cloth", "#efb04d", side, 14, pull)
-            ball(0.035, side * 2.04, y, self.z0 + 0.13, "wood", OAK)
-            tube([(b - side * 0.23, 1.24, self.z0 + 0.2), (b - side * 0.12, 1.25, self.z0 + 0.215), (b, 1.27, self.z0 + 0.13), (b + side * 0.03, 1.29, self.z0 + 0.03)], 0.024, CORAL, "cloth")
+            turned([(0, -0.03), (0.024, -0.03), (0.03, 0.0), (0.045, 0.03), (0.04, 0.07), (0, 0.085)], side * c["half"], c["y"], c["z"], "wood", OAK, 12, rot=(0, 0, -side * math.pi / 2))
+        for x in (-c["half"] + 0.05, 0, c["half"] - 0.05):
+            box(0.05, 0.12, 0.02, x, c["y"] - 0.01, self.z0 + 0.01, "wood", OAK, 0.008)
+            rod((x, c["y"] - 0.03, self.z0 + 0.01), (x, c["y"] - 0.03, c["z"] + 0.01), 0.014, OAK)
 
     def desk(self):
         cx, cz, w, d = self.place("desk")
