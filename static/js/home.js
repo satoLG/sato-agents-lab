@@ -8,6 +8,7 @@ import {createChatTypewriter} from './chat-typewriter.js';
 import {fitChatPreview} from './chat-preview.js';
 import {plainText} from './chat-media.js';
 import {createHomeWallpaper} from './home-wallpaper.js';
+import {createSpeechBalloon} from './speech-balloon.js';
 import {createHomeJuice} from './home-juice.js';
 import {planMimic} from './robot-mimic.js';
 import {opening} from './home-opening.js';
@@ -26,10 +27,10 @@ let currentQuestion='',speechPending=false;
 let conversations=[],conversationId=null,conversationTitle='',conversationRevision=0,historyView='sessions',hasEarlier=false,loadedEarlier=false,retryMessage=null;
 const awaitingAnswers=new Set(),animatedAnswers=new Set(),playedMimics=new Set(),mimicReports=new Map();
 const PLACEHOLDER='Pergunte algo…';
-// A first visit shows nothing but an "oi" balloon once the robot lands. The
-// robot answers it with this line, and only then the rest of the page comes in.
+// Every visit starts with nothing but an "oi" balloon once the robot lands (ADR
+// 0052). The robot answers with this line, and only then the page comes in.
 const HELLO='Oi, sou o agente representante do Leonardo Sato, pode perguntar o que quiser.';
-let greeting='';
+let greetingJob='';
 applyI18n();
 const questionCopy=copyMessageButton(()=>currentQuestion,t('Copiar pergunta'));questionCopy.id='question-copy';$('question-copy').replaceWith(questionCopy);
 let soundRows;const audio=createCompanionAudio(()=>soundRows?.sync());
@@ -37,9 +38,10 @@ let soundRows;const audio=createCompanionAudio(()=>soundRows?.sync());
 // with no particles. A thread's own messages are
 // revealed by revealThread, one by one, never by the containers' stagger; their
 // wrapper never scales, or it would become the log's containing block mid-reveal.
+const hello=createSpeechBalloon($('home-hello'),$('home-hello-button'));
 const juice=createHomeJuice($('home'),audio);
 const juiceOptions={'home-loading':{shrink:'.loading-core'},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card'},'home-sessions':{stagger:'.session-card'},'home-speech':{sound:'message'},'last-question':{sound:'message'},'chat-peek':{fade:false},'home-suggestions':{fade:false},'home-commands':{fade:false}};
-for(const el of document.querySelectorAll('#home [id]'))if(!['robot-touch','home-suggestions','home-commands','history-thread','home-explore','home-interact'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
+for(const el of document.querySelectorAll('#home [id]'))if(!['home-hello','home-hello-button','robot-touch','home-suggestions','home-commands','history-thread','home-explore','home-interact'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
 juice.watch(bubble.copy);
 createHomeWallpaper($('home'),$('home-art')).then(value=>{if(disposed)value.dispose();else{wallpaper=value;prepareBackgrounds();}}).catch(error=>console.warn('Wallpaper animation unavailable',error));
 const typing=createChatTypewriter(audio,()=>{measurePreviews();placeSpeech();historyScroll();});
@@ -72,9 +74,13 @@ function layoutViewport(){
  const viewport=window.visualViewport;document.documentElement.style.setProperty('--viewport-height',`${viewport?.height||innerHeight}px`);document.documentElement.style.setProperty('--viewport-top',`${viewport?.offsetTop||0}px`);layoutComposer();
 }
 function layoutComposer(){const chat=$('home-chat');if(chat.hidden)return;const height=`${document.querySelector('.home-composer').offsetHeight+parseFloat(getComputedStyle(chat).bottom)}px`;if(document.documentElement.style.getPropertyValue('--composer-height')!==height)document.documentElement.style.setProperty('--composer-height',height);placeSpeech();}
+// The robot's hood as a circle, which is what a balloon's leg points at.
+const speakerOf=({head,body})=>{const tall=body.bottom-body.top;return {x:head.x,y:head.y+tall*.21,r:tall*.31};};
 function placeSpeech(){
  if(!pose)return;
- const {head,body} = pose,root=$('home').getBoundingClientRect(),touch=$('robot-touch');
+ const {head,body} = pose;
+ if(!$('home-hello').hidden)hello.point(speakerOf(pose));
+ const root=$('home').getBoundingClientRect(),touch=$('robot-touch');
  touch.style.left=`${body.left}px`;touch.style.top=`${body.top}px`;touch.style.width=`${body.right-body.left}px`;touch.style.height=`${body.bottom-body.top}px`;
  const speech=$('home-speech'),talk=$('home-talk').getBoundingClientRect(),navBottom=document.querySelector('.home-header').getBoundingClientRect().bottom-root.top+16;
  const peek=$('chat-peek'),peekY=Math.max(navBottom+24,head.y-36);peek.style.left=`${head.x}px`;peek.style.top=`${peekY}px`;
@@ -212,7 +218,7 @@ function renderHistory(){
  if(atEnd)log.scrollTop=log.scrollHeight;else{const retained=historyEntries.get(anchor?.dataset.job);log.scrollTop=retained?retained.offsetTop+offset:scrollTop;}historyScroll();
 }
 function showLatest(){
- const latest=jobs.at(-1);if(!latest){setPreviewCollapsed(false);showQuestion('');if(!greeting||lastSpoken!==greeting)$('home-speech').hidden=true;renderHistory();return;}
+ const latest=jobs.at(-1);if(!latest){setPreviewCollapsed(false);showQuestion('');$('home-speech').hidden=true;renderHistory();return;}
  for(const job of jobs){if(['queued','running'].includes(job.status))awaitingAnswers.add(job.id);else if(awaitingAnswers.delete(job.id)&&job.status==='done')animatedAnswers.add(job.id);}
  const incoming=animatedAnswers.has(latest.id);
  if(incoming&&latest.mimic_plan&&!playedMimics.has(latest.id)&&(!latest.mimic_result||latest.mimic_result.status==='planned')){
@@ -299,7 +305,7 @@ function historyOpen(open,role){
  if(open&&$('home-history').hidden&&floating&&!matchMedia('(prefers-reduced-motion: reduce)').matches){home.dataset.historyEntering='true';historyEntering=setTimeout(()=>{historyEntering=0;delete home.dataset.historyEntering;historyOpenNow(true,role);},170);return;}
  delete home.dataset.historyEntering;historyOpenNow(open,role);
 }
-function historyOpenNow(open,role){if(open){scene?.setExploring(false);delete $('home').dataset.historyLeaving;}else cancelReveal();$('home-history').hidden=!open;typing.finishAll();$('home').dataset.history=String(open);$('home-history-toggle').setAttribute('aria-expanded',String(open));$('home-history-toggle').setAttribute('aria-label',open?t('Fechar histórico da conversa'):t('Abrir histórico da conversa'));setHistoryView(role||conversationId?'thread':'sessions');updateSuggestions();if(open){if(role&&jobs.length)expandedMessages.add(`${jobs.at(-1).id}:${role}`);if(historyView==='sessions'&&authenticated)loadConversations().catch(error=>status(error.message,true));renderHistory();const land=()=>{const log=$('home-messages'),target=role?log.querySelector('.history-turn:last-child .history-'+role):null;if(target)log.scrollTop=target.offsetTop-8;else log.scrollTop=log.scrollHeight;historyScroll();};land();requestAnimationFrame(land);juice.settled().then(()=>new Promise(requestAnimationFrame)).then(()=>{if(!$('home-history').hidden)land();});$('history-close').focus({preventScroll:true});historyScroll();}else{$('home-history-toggle').focus({preventScroll:true});setPreviewCollapsed(false);revealAfterHistory();}}
+function historyOpenNow(open,role){if(open){scene?.setExploring(false);delete $('home').dataset.historyLeaving;}else cancelReveal();$('home-history').hidden=!open;typing.finishAll();$('home').dataset.history=String(open);$('home-history-toggle').setAttribute('aria-expanded',String(open));$('home-history-toggle').setAttribute('aria-label',open?t('Fechar histórico da conversa'):t('Abrir histórico da conversa'));setHistoryView(role||conversationId&&!(onlyGreeted()&&conversations.length)?'thread':'sessions');updateSuggestions();if(open){if(role&&jobs.length)expandedMessages.add(`${jobs.at(-1).id}:${role}`);if(historyView==='sessions'&&authenticated)loadConversations().catch(error=>status(error.message,true));renderHistory();const land=()=>{const log=$('home-messages'),target=role?log.querySelector('.history-turn:last-child .history-'+role):null;if(target)log.scrollTop=target.offsetTop-8;else log.scrollTop=log.scrollHeight;historyScroll();};land();requestAnimationFrame(land);juice.settled().then(()=>new Promise(requestAnimationFrame)).then(()=>{if(!$('home-history').hidden)land();});$('history-close').focus({preventScroll:true});historyScroll();}else{$('home-history-toggle').focus({preventScroll:true});setPreviewCollapsed(false);revealAfterHistory();}}
 // Leaving the history, the overlay shrinks away first; only then do the logo,
 // the reply and the question pop back in, instead of appearing under it at once.
 function revealAfterHistory(){
@@ -351,11 +357,14 @@ $('home-login').addEventListener('submit',async event=>{
  catch(error){status(error.message,true);}finally{button.disabled=false;}
 });
 const reactions=[{kind:'wave',text:'Oi! Que bom te ver por aqui.'},{kind:'boop',text:'Bip-bip! Acho que você achou meu botão de cócegas.'},{kind:'dance',text:'Um passinho de robô pra alegrar o dia!'}, {kind:'shy',text:'Hehe… agora fiquei tímido.'}].map(item=>({...item,get text(){return t(item.text);}}));
+// Until something is asked, the history opens on the saved conversations rather
+// than on the "oi" of this visit.
+const onlyGreeted=()=>jobs.length===1&&jobs[0].id===greetingJob;
 function instantReply(question,answer){
  conversationId ||=crypto.randomUUID().replaceAll('-','');conversationTitle ||=question;
  const now=Math.max(Date.now()/1000,(jobs.at(-1)?.created_at||0)+.001),id=crypto.randomUUID().replaceAll('-','');
  mergeJobs([{id,conversation_id:conversationId,robot_id:ROBOT,question,answer,status:'done',created_at:now,updated_at:now,local:true}]);
- animatedAnswers.add(id);showLatest();status(t('Pronto!'));
+ animatedAnswers.add(id);showLatest();status(t('Pronto!'));return id;
 }
 function performMimic(question){
  const result=planMimic(question,{lang:getLang()});if(!result||result.needsPlanning)return false;
@@ -460,7 +469,6 @@ addEventListener('sato-langchange',()=>{
  updateComposerHints();setHistoryView(historyView);renderConversations();
  // History bubbles carry translated labels; rebuild them with the new ones.
  typing.finishAll();historyEntries.clear();historyDays.clear();renderHistory();
- if(greeting&&lastSpoken===greeting&&!jobs.length){greeting=t(HELLO);say(greeting,{sound:false});}
  const open=!$('home-history').hidden;$('home-history-toggle').setAttribute('aria-label',open?t('Fechar histórico da conversa'):t('Abrir histórico da conversa'));
  soundRows.sync();
  explorationChanged($('home-explore').getAttribute('aria-pressed')==='true');
@@ -599,7 +607,7 @@ document.addEventListener('scroll',event=>{const el=event.target===document?docu
 new ResizeObserver(layoutComposer).observe($('home-chat'));new ResizeObserver(()=>{measurePreviews();placeSpeech();}).observe($('home-speech'));window.visualViewport?.addEventListener('resize',layoutViewport);window.visualViewport?.addEventListener('scroll',layoutViewport);window.addEventListener('resize',()=>{layoutViewport();typing.finishAll();if(lastSpoken&&!speechPending)typing.set(bubble.body,fitChatPreview(bubble.body,answerPreview(lastSpoken)));renderHistory();measurePreviews();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&authenticated)refresh();});layoutViewport();
 function progress(value,text){$('home-progress').value=value;$('home-loading-stage').dataset.source=text;$('home-loading-stage').textContent=t(text);opening.set(value);}
 async function start(){
- $('home').dataset.greet='pending';
+ $('home').dataset.greet='pending';juice.hold();
  const chatReady=initializeChat();
  try{await document.fonts.load("400 17px 'Klee One'");progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);
   // The settings mark whatever is on screen, the opening one included.
@@ -613,32 +621,29 @@ async function start(){
  await opening.done();
  await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches?0:220));
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));if(disposed)return;$('home-loading').hidden=true;$('home').dataset.sceneReady='true';
- // The interface waits for the robot to land. Someone with a conversation
- // already gets all of it at once; a first visit starts with the "oi" balloon.
+ // The robot lands on an empty page, then comes the "oi" balloon, with or
+ // without saved conversations. The chat connects meanwhile, holding nothing up.
  if(scene){await scene.arrive();if(disposed)return;}
+ audio.cue('hello');await greet(matchMedia('(prefers-reduced-motion: reduce)').matches);if(disposed)return;
  await chatReady;if(disposed)return;
- const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,returning=conversations.length>0;
- audio.cue('hello');
- if(!returning){await greet(reduced);if(disposed)return;}
  delete $('home').dataset.greet;if(scene)$('robot-touch').hidden=false;
  updateComposerHints();$('home-chat').hidden=false;layoutComposer();const intro=juice.reveal($('home-chat'));
  document.body.dataset.ready='true';juice.endIntro();
  await intro;
- if(returning&&!jobs.length&&!requesting&&!lastSpoken){greeting=t(HELLO);say(greeting,{sound:false,animate:!reduced});}
- else if(!returning&&!matchMedia('(pointer: coarse)').matches)$('home-input').focus({preventScroll:true});
+ if(!matchMedia('(pointer: coarse)').matches)$('home-input').focus({preventScroll:true});
  introDone=true;updateSuggestions();
 }
 // Nothing but the balloon until it is pressed; resolves once the robot has
 // finished answering.
 function greet(reduced){
- const box=$('home-hello'),button=$('home-hello-button');
- juice.hold();box.hidden=false;juice.pop(button,{sound:'pop',strength:'intro',force:true});document.body.dataset.ready='true';
+ const button=$('home-hello-button');
+ if(pose)hello.point(speakerOf(pose));hello.open();audio.ui?.('pop',{pitch:1});document.body.dataset.ready='true';
  return new Promise(resolve=>button.addEventListener('click',async()=>{
-  box.hidden=true;audio.cue('hello');instantReply(t('oi'),t(HELLO));conversationTitle='';
+  hello.close();audio.cue('hello');greetingJob=instantReply(t('oi'),t(HELLO));conversationTitle='';
   await new Promise(done=>{const check=()=>bubble.body.dataset.typing?requestAnimationFrame(check):done();requestAnimationFrame(check);});
   await new Promise(done=>setTimeout(done,reduced?0:700));resolve();
  },{once:true}));
 }
-window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);typing.dispose();opening.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
+window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);typing.dispose();opening.dispose();hello.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
 window.addEventListener('pageshow',event=>{if(event.persisted){inputState();layoutViewport();refresh();}});
 start();

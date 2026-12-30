@@ -8,7 +8,7 @@ test('forest shaders compile, the creek is see-through, the plants are instanced
   const {ShaderLib}=await import('/static/vendor/three.module.min.js'),{world,renderer}=natureQA,water=world.getObjectByName('forest-river');
   // The clock every forest material shares, read through the water's own hook.
   const shader={uniforms:{},vertexShader:ShaderLib.basic.vertexShader,fragmentShader:ShaderLib.basic.fragmentShader};water.material.onBeforeCompile(shader,renderer);window.forestClock=shader.uniforms.uForestTime;
-  const plants=[];world.traverse(o=>{if(o.isInstancedMesh&&/-(near|far)-/.test(o.name))plants.push(o);});
+  const plants=[];world.traverse(o=>{if(o.isInstancedMesh&&/^(fig|jequitiba|jucara|cecropia|treefern|shrub|shrub-tall|heliconia|philodendron|fern|bromeliad|log|rock-\d)-(solid|leaves)/.test(o.name))plants.push(o);});
   const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info');
   return {software:/swiftshader|software|llvmpipe/i.test(info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):''),transparent:water.material.transparent,falls:!!world.getObjectByName('forest-falls'),fire:!!world.getObjectByName('forest-fire'),grass:!!world.getObjectByName('forest-grass-near'),drawn:plants.reduce((n,o)=>n+o.count,0),
    // What glows must leave the alpha of the picture alone: the anime look keeps the robot's pieces there.

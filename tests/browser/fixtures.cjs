@@ -45,6 +45,6 @@ const test=base.extend({
   if(draws?.length)console.log(`scene draws in "${info.title}" (ms): ${draws.join(' ')}`);
  },{auto:true}],
 });
-// A first visit shows only the "oi" balloon; the rest of the interface follows its click.
+// Every visit first shows only the "oi" balloon; the rest of the interface follows its click.
 async function sayHello(page){const hello=page.locator('#home-hello-button');if(await hello.isVisible()){await hello.click();await expect(page.locator('#home')).not.toHaveAttribute('data-greet');}}
 module.exports={test,expect,frameLimitedSource,sayHello};

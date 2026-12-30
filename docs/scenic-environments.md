@@ -24,7 +24,7 @@ fechado, o toco e o arco são só cenário.
 | `static/js/forest-sound.js` | O que se ouve de onde o robô está e o que ele faz soar; quem toca é `scenic-sound.js` |
 | `static/js/scenic-terrain.js`, `static/js/forest-models.js` | O terreno em malha e o carregador das plantas, comuns aos dois cenários |
 | `static/js/forest-fire.js` | Brasas, línguas de fogo e fagulhas |
-| `static/js/forest-planting.js` | Desenha só as plantas que aparecem; a troca para a versão leve acontece aos poucos, folha a folha |
+| `static/js/forest-planting.js` | Desenha só as plantas que aparecem, com o mesmo modelo a qualquer distância |
 | `static/js/forest-grass.js` | A grama: lâminas geradas na placa de vídeo, só onde o chão é verde e na cor dele |
 | `tools/audio/build_forest_sounds.py` | Gera os sons e o mapa deles (`forest-sound-map.js`) |
 | `tools/blender/build-forest.mjs` | Gera modelos, texturas e luz com o Blender |
@@ -89,11 +89,10 @@ a própria sombra. De noite a mesma imagem vira luar e a fogueira ilumina a clar
 
 - A mata tem cerca de 2300 plantas e pedras; a cada quadro são desenhadas as que estão na câmera, em
   até 110 desenhos.
-- Entre a versão completa e a leve há alguns metros em que as duas aparecem e trocam de lugar folha
-  a folha, enquanto o tronco toma a forma do outro. Pedra tem um modelo só. No fim do alcance a planta some, já
-  dentro da névoa: as folhas aos poucos, o tronco e a pedra afundando no chão
-  ([ADR 0040](adr/0040-nada-aos-pedacos-e-um-so-ar.md)).
-- Celular recebe texturas pela metade, menos grama e troca para a versão leve mais perto. Sem placa de vídeo
+- Planta e pedra têm um modelo só, de perto e de longe
+  ([ADR 0054](adr/0054-coisas-que-se-mexem-e-planta-igual-de-longe.md)). No fim do alcance a planta some, já dentro da
+  névoa: as folhas recolhem até o talo e o tronco afunda no chão.
+- Celular recebe texturas pela metade e menos grama. Sem placa de vídeo
   (testes no CI), só as versões leves.
 - O vento, a água e o fogo rodam na placa de vídeo, com um relógio só. Com movimento reduzido ele para.
 - A floresta é montada em pedaços de poucos milissegundos (`static/js/in-slices.js`), as texturas

@@ -24,7 +24,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0031](0031-luz-assada-no-cycles.md) | Luz da mesa assada no Cycles, em texturas de dia e de noite | Substituído por 0037 |
 | [0032](0032-manto-do-robo-simulado-no-navegador.md) | Manto do robô simulado como tecido no navegador | Aceito; queda do manto mudada pelo 0050 |
 | [0033](0033-floresta-de-um-mapa-so.md) | Floresta gerada de um mapa só, com modelos do Blender e luz do dossel assada | Aceito |
-| [0034](0034-grama-na-gpu-e-troca-gradual.md) | Grama gerada na placa de vídeo e troca gradual de detalhe na floresta | Aceito |
+| [0034](0034-grama-na-gpu-e-troca-gradual.md) | Grama gerada na placa de vídeo e troca gradual de detalhe na floresta | Aceito; troca de detalhe substituída por 0054 |
 | [0035](0035-som-da-floresta-por-lugar.md) | Som da floresta mixado no navegador, cada fonte no seu lugar | Aceito |
 | [0036](0036-robo-menor-cenarios-em-dobro.md) | O robô com metade do tamanho: os cenários dobram em volta dele | Aceito |
 | [0037](0037-casa-a-beira-mar.md) | Uma casa à beira-mar no lugar do quarto, pintada e com a luz assada, no mundo da floresta | Aceito |
@@ -34,14 +34,17 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0041](0041-site-publico-so-com-home-e-chat.md) | O site público tem só a home e o chat | Aceito |
 | [0042](0042-visual-de-anime-retro-por-cima-da-cena.md) | O visual de anime retrô é uma camada por cima da cena, e uma escolha | Aceito; escolha substituída pelo 0047; exceção da tela do computador no 0050 |
 | [0043](0043-testes-de-cena-essenciais-no-pr.md) | No PR rodam os testes essenciais da cena; na `main`, todos | Aceito |
-| [0044](0044-folha-toma-a-forma-do-gemeo.md) | Folha toma a forma da versão leve, e luz não mexe no recorte do robô | Aceito |
+| [0044](0044-folha-toma-a-forma-do-gemeo.md) | Folha toma a forma da versão leve, e luz não mexe no recorte do robô | Aceito; troca de detalhe substituída por 0054 |
 | [0045](0045-janela-so-para-quem-tapa-o-robo-todo.md) | A janela de ver através só abre quando o robô está quase todo tapado | Aceito |
 | [0046](0046-nuvem-pintada-com-relevo.md) | A pintura é um lugar do cenário: nuvem com relevo e um ponto de vista | Aceito |
 | [0047](0047-anime-retro-e-o-unico-visual.md) | O anime retrô é o único visual da cena | Aceito |
 | [0048](0048-abertura-na-campina-e-chegada-do-ceu.md) | A home abre na campina, e o robô cai do céu | Aceito |
 | [0049](0049-home-escrita-no-ceu.md) | A home é escrita no céu, com abertura em traço | Aceito |
 | [0050](0050-tela-atras-do-vidro-e-manto-que-flutua.md) | A tela do computador é impressa por cima do filtro, atrás de um vidro, e o manto cai aberto | Aceito |
-| [0051](0051-interface-em-papel-giz-e-primeiro-oi.md) | Interface de papel, abertura em giz e conversa que começa com um "oi" | Aceito |
+| [0051](0051-interface-em-papel-giz-e-primeiro-oi.md) | Interface de papel, abertura em giz e conversa que começa com um "oi" | Aceito; entrada direta de quem já tem conversa substituída pelo 0052 |
+| [0052](0052-toda-visita-comeca-com-oi-e-icone-a-giz.md) | Toda visita começa só com o "oi", o site se chama Sato Agents e o robô a giz é o ícone | Aceito |
+| [0053](0053-balao-de-contorno-unico-com-motion.md) | O balão de fala é um contorno só, com a perninha, animado com Motion | Aceito |
+| [0054](0054-coisas-que-se-mexem-e-planta-igual-de-longe.md) | Coisas que se mexem na casa, planta igual de longe e câmera que não entra em nada | Aceito |
 
 ## Modelo
 

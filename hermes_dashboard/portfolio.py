@@ -9,7 +9,7 @@ Fatos públicos. Repositório privado entra pelo site, nunca pelo endereço do G
 
 ENTREGAS = (
     {
-        'name': 'Sato Agents Lab',
+        'name': 'Sato Agents',
         'repo': 'satoLG/sato-agents-lab',
         'url': 'https://github.com/satoLG/sato-agents-lab',
         'pt': 'Site com um agente próprio: RAG dos repositórios e este chat com o robô 3D, '

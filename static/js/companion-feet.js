@@ -10,7 +10,7 @@ import * as T from '../vendor/three.module.min.js';
 export const STAND=.18;
 const {sin,cos,abs,min,max,hypot,PI,atan2,exp}=Math;
 const clamp=(x,a,b)=>min(b,max(a,x)),mix=(a,b,k)=>a+(b-a)*k,ease=(rate,dt)=>1-exp(-rate*dt),soft=k=>{k=clamp(k,0,1);return k*k*(3-2*k);},wrap=a=>atan2(sin(a),cos(a));
-const APART=.225,AHEAD=.03;
+const APART=.225,AHEAD=.03,TOE=.17,EDGE=.09;
 // The propeller: how far from its middle a foot sits, how steep the blades are
 // and how high they turn.
 export const HUB=.275;
@@ -104,7 +104,11 @@ export function poseFeet(rig,dt,{floor=()=>0,swim=0,twirl=9,tuck=0,reduced=false
   const turn=g.spin+foot.side*PI/2,sinT=sin(turn),cosT=cos(turn),disc=DRAFT+.018*sin(g.spin*2+1)*g.swim;
   if(blade>.001){const r=HUB*(.55+.45*blade);fx=mix(fx,sinT*r,fly);fz=mix(fz,cosT*r-.02,fly);fy=mix(fy,disc-lean*cosT*r*sz-lean*sinT*r*sx,fly);}
   // Stand on the slope, on the step of the stairs, not through it.
-  const wx=x+fx*c+fz*s,wz=z-fx*s+fz*c,ground=clamp(floor(wx,wz)-y,-.4,.4)*(1-g.air)*(1-g.swim);
+  // The sole lies along what is under its toe, its heel and both its edges.
+  const wx=x+fx*c+fz*s,wz=z-fx*s+fz*c,down=(1-g.air)*(1-g.swim),ts=sin(yaw+out),tc=cos(yaw+out),under=(a,b)=>clamp(floor(wx+ts*a+tc*b,wz+tc*a-ts*b)-y,-.4,.4);
+  const middle=under(0,0),toe=under(TOE,0),heel=under(-TOE,0),left=under(0,EDGE),right=under(0,-EDGE),lies=max(middle,(toe+heel)/2);
+  foot.lies=foot.lies===undefined||dt>.2?lies:foot.lies+(lies-foot.lies)*ease(38,dt);foot.tip=(foot.tip||0)+(clamp(atan2(toe-heel,TOE*2),-.5,.5)-(foot.tip||0))*ease(26,dt);foot.bank=(foot.bank||0)+(clamp(atan2(left-right,EDGE*2),-.35,.35)-(foot.bank||0))*ease(26,dt);
+  const ground=foot.lies*down;pitch-=foot.tip*down;roll+=foot.bank*down;
   at.set(fx,ground+fy,fz);foot.mesh.position.copy(at);
   euler.set(pitch,out,roll);foot.mesh.quaternion.setFromEuler(euler);
   if(blade>.001){euler.set(lean*(cosT*sz+sinT*sx),turn,STEEP);foot.mesh.quaternion.slerp(spun.setFromEuler(euler),fly);}

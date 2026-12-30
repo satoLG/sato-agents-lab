@@ -149,7 +149,10 @@ export const waterDepth=(x,z)=>z<-42.9||shoreDistance(x,z)>.75?0:max(0,creekLeve
 // The rock over the cave.
 export const headroom=(x,z)=>z<-43.1&&abs(x-CAVE.x)<7?CAVE.floor+caveHeight(z)-.25:Infinity;
 // How high up a boulder feet find a hold (its model is a lumpy ball).
-export const rockTop=p=>p.y+p.size*{'rock-1':.66,'rock-2':.45,'rock-3':.68}[p.kind];
+// A boulder is a dome: three rounds, one on the other, each as high as the
+// model is there on average. The feet then go by its own triangles.
+const DOME={'rock-1':[.26,.52,.74],'rock-2':[.3,.46,.53],'rock-3':[.34,.58,.77]};
+export const boulder=(p,wide)=>DOME[p.kind].map((top,i)=>({x:p.x,z:p.z,radius:p.size*wide*[1,.74,.46][i],low:true,top:p.y+p.size*top}));
 function dryHeight(x,z){
  const y=groundHeight(x,z);if(!onStones(x,z)&&!(z>CROSSING.from-.6&&z<CROSSING.to+.6))return y;
  const deck=creekLevel(z)+.14,over=smoothstep(1.6-trailDistance(x,z),0,.5)*smoothstep(1.1-shoreDistance(x,z),0,.8);
@@ -266,7 +269,7 @@ export function forestObstacles(items,{range=false}={}){
  for(const p of items){
   if(solid[p.kind]&&openGround(p.x,p.z)>-WOOD-2)list.push({x:p.x,z:p.z,radius:solid[p.kind]*p.size});
   // Floating, it passes over the stones that barely break the water.
-  const wet=shoreDistance(p.x,p.z)<1.2;if(p.kind.startsWith('rock')&&p.size>(wet?.62:.42))list.push({x:p.x,z:p.z,radius:p.size*.8,low:true,top:rockTop(p)});
+  const wet=shoreDistance(p.x,p.z)<1.2;if(p.kind.startsWith('rock')&&p.size>(wet?.62:.42))list.push(...boulder(p,.8));
   if(p.kind==='log')list.push({x:p.x,z:p.z,radius:.7,low:true,top:p.y+.6*p.size});
  }
  list.push({x:STUMP.x,z:STUMP.z,radius:.42,low:true,top:groundHeight(STUMP.x,STUMP.z)+.62},{x:CAMPFIRE.x,z:CAMPFIRE.z,radius:.85,low:true},{x:SHELTER.x,z:SHELTER.z,radius:SHELTER.radius},...RUIN);

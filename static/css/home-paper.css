@@ -10,7 +10,7 @@
  --lift:0 14px 28px -18px rgb(8 26 30/.75);
 }
 /* Everything written on paper uses the paper's inks. */
-#home :is(.glass,.session-card,.history-day,#game-dialog,#home-settings,#home-explore-hint,.home-header .scheme-toggle,#home-hello-button,#last-question,.history-question){
+#home :is(.glass,.session-card,.history-day,#game-dialog,#home-settings,#home-explore-hint,.home-header .scheme-toggle,#last-question,.history-question){
  --ink:var(--cream-ink);--muted:var(--cream-muted);--accent:var(--press);--surface:var(--cream);--answer:var(--cream);color-scheme:light;
 }
 #home :is(.glass,.session-card,.history-day,#home-explore-hint,.home-header .scheme-toggle){
@@ -23,7 +23,7 @@
 #home .home-composer.glass{background:var(--grain) var(--sheet);border:1.5px solid var(--pencil);border-radius:var(--torn)}
 #home .home-composer:focus-within{border-color:var(--cream-ink)}
 #home .home-composer #home-send{border-radius:var(--blob)}
-#home :is(#last-question,.history-question,#home-hello-button){background:var(--grain) var(--cream)!important;border:1.5px solid var(--pencil)!important;border-radius:var(--torn)}
+#home :is(#last-question,.history-question){background:var(--grain) var(--cream)!important;border:1.5px solid var(--pencil)!important;border-radius:var(--torn)}
 /* home-sky.css paints the history question with two ids; match it to keep the grain. */
 #home #home-history .history-question{background:var(--grain) var(--cream)!important;border:1.5px solid var(--pencil);border-radius:var(--torn)}
 #home .suggestion-chip.glass{border:1.5px solid var(--pencil)!important;background:var(--grain) var(--sheet)}
