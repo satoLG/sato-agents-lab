@@ -1,6 +1,6 @@
 # 0044. Folha toma a forma da versão leve, e luz não mexe no recorte do robô
 
-- Status: Aceito
+- Status: Aceito; a troca das folhas foi substituída pelo [0053](0053-coisas-que-se-mexem-e-planta-igual-de-longe.md)
 - Data: 2026-12-27
 
 ## Contexto

@@ -1,6 +1,6 @@
 # 0034. Grama gerada na placa de vídeo e troca gradual de detalhe na floresta
 
-- Status: Aceito
+- Status: Aceito; a troca de detalhe foi substituída pelo [0053](0053-coisas-que-se-mexem-e-planta-igual-de-longe.md)
 - Data: 2026-12-24
 
 ## Contexto
