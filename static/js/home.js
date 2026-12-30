@@ -8,6 +8,7 @@ import {createChatTypewriter} from './chat-typewriter.js';
 import {fitChatPreview} from './chat-preview.js';
 import {plainText} from './chat-media.js';
 import {createHomeWallpaper} from './home-wallpaper.js';
+import {createSpeechBalloon} from './speech-balloon.js';
 import {createHomeJuice} from './home-juice.js';
 import {planMimic} from './robot-mimic.js';
 import {opening} from './home-opening.js';
@@ -37,9 +38,10 @@ let soundRows;const audio=createCompanionAudio(()=>soundRows?.sync());
 // with no particles. A thread's own messages are
 // revealed by revealThread, one by one, never by the containers' stagger; their
 // wrapper never scales, or it would become the log's containing block mid-reveal.
+const hello=createSpeechBalloon($('home-hello'),$('home-hello-button'));
 const juice=createHomeJuice($('home'),audio);
 const juiceOptions={'home-loading':{shrink:'.loading-core'},'home-chat':{stagger:'.composer-row>button:not([hidden]),#home-send'},'home-history':{stagger:'.session-card'},'home-sessions':{stagger:'.session-card'},'home-speech':{sound:'message'},'last-question':{sound:'message'},'chat-peek':{fade:false},'home-suggestions':{fade:false},'home-commands':{fade:false}};
-for(const el of document.querySelectorAll('#home [id]'))if(!['robot-touch','home-suggestions','home-commands','history-thread','home-explore','home-interact'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
+for(const el of document.querySelectorAll('#home [id]'))if(!['home-hello','home-hello-button','robot-touch','home-suggestions','home-commands','history-thread','home-explore','home-interact'].includes(el.id)&&!el.closest('#home-suggestions,#home-commands'))juice.watch(el,juiceOptions[el.id]);
 juice.watch(bubble.copy);
 createHomeWallpaper($('home'),$('home-art')).then(value=>{if(disposed)value.dispose();else{wallpaper=value;prepareBackgrounds();}}).catch(error=>console.warn('Wallpaper animation unavailable',error));
 const typing=createChatTypewriter(audio,()=>{measurePreviews();placeSpeech();historyScroll();});
@@ -72,10 +74,12 @@ function layoutViewport(){
  const viewport=window.visualViewport;document.documentElement.style.setProperty('--viewport-height',`${viewport?.height||innerHeight}px`);document.documentElement.style.setProperty('--viewport-top',`${viewport?.offsetTop||0}px`);layoutComposer();
 }
 function layoutComposer(){const chat=$('home-chat');if(chat.hidden)return;const height=`${document.querySelector('.home-composer').offsetHeight+parseFloat(getComputedStyle(chat).bottom)}px`;if(document.documentElement.style.getPropertyValue('--composer-height')!==height)document.documentElement.style.setProperty('--composer-height',height);placeSpeech();}
+// The robot's hood as a circle, which is what a balloon's leg points at.
+const speakerOf=({head,body})=>{const tall=body.bottom-body.top;return {x:head.x,y:head.y+tall*.21,r:tall*.31};};
 function placeSpeech(){
  if(!pose)return;
- const {head,body} = pose,hello=$('home-hello');
- if(!hello.hidden){hello.dataset.placed='true';hello.style.left=`${head.x}px`;hello.style.top=`${Math.max(96,head.y-22)}px`;}
+ const {head,body} = pose;
+ if(!$('home-hello').hidden)hello.point(speakerOf(pose));
  const root=$('home').getBoundingClientRect(),touch=$('robot-touch');
  touch.style.left=`${body.left}px`;touch.style.top=`${body.top}px`;touch.style.width=`${body.right-body.left}px`;touch.style.height=`${body.bottom-body.top}px`;
  const speech=$('home-speech'),talk=$('home-talk').getBoundingClientRect(),navBottom=document.querySelector('.home-header').getBoundingClientRect().bottom-root.top+16;
@@ -632,14 +636,14 @@ async function start(){
 // Nothing but the balloon until it is pressed; resolves once the robot has
 // finished answering.
 function greet(reduced){
- const box=$('home-hello'),button=$('home-hello-button');
- box.hidden=false;placeSpeech();juice.pop(button,{sound:'pop',strength:'intro',force:true});document.body.dataset.ready='true';
+ const button=$('home-hello-button');
+ if(pose)hello.point(speakerOf(pose));hello.open();audio.ui?.('pop',{pitch:1});document.body.dataset.ready='true';
  return new Promise(resolve=>button.addEventListener('click',async()=>{
-  box.hidden=true;audio.cue('hello');greetingJob=instantReply(t('oi'),t(HELLO));conversationTitle='';
+  hello.close();audio.cue('hello');greetingJob=instantReply(t('oi'),t(HELLO));conversationTitle='';
   await new Promise(done=>{const check=()=>bubble.body.dataset.typing?requestAnimationFrame(check):done();requestAnimationFrame(check);});
   await new Promise(done=>setTimeout(done,reduced?0:700));resolve();
  },{once:true}));
 }
-window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);typing.dispose();opening.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
+window.addEventListener('pagehide',event=>{if(event.persisted){typing.finishAll();return;}disposed=true;clearTimeout(pollTimer);typing.dispose();opening.dispose();hello.dispose();scene?.dispose();wallpaper?.dispose();audio.dispose();juice.dispose();});
 window.addEventListener('pageshow',event=>{if(event.persisted){inputState();layoutViewport();refresh();}});
 start();

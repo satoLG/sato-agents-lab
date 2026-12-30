@@ -39,7 +39,7 @@ for(const saved of [false,true])for(const phone of [true,false])test(`every visi
    const hello=page.locator('#home-hello-button');await expect(hello).toBeVisible();await expect(hello).toHaveText('oi');
    expect(await onScreen(page)).toEqual(['home-hello-button']);
    // Over the robot: the balloon sits above its head, inside the screen.
-   await expect(page.locator('#home-hello')).toHaveAttribute('data-placed','true');const box=await hello.boundingBox();expect(box.y).toBeGreaterThan(40);expect(box.y+box.height).toBeLessThan((phone?852:900)*.7);
+   await expect(page.locator('#home-hello')).toHaveAttribute('data-side',/./);const box=await hello.boundingBox();expect(box.y).toBeGreaterThan(40);expect(box.y+box.height).toBeLessThan((phone?852:900)*.7);
    await hello.click();await expect(page.locator('#home-hello')).toBeHidden();
    await expect(page.locator('#last-question')).toContainText('oi');await expect(page.locator('#home-speech')).toContainText(HELLO);
    await expect(page.locator('.home-header')).toBeVisible();await expect(page.locator('#home-input')).toBeVisible();await expect(page.locator('#home-settings-toggle')).toBeVisible();
@@ -47,6 +47,25 @@ for(const saved of [false,true])for(const phone of [true,false])test(`every visi
   // What was saved is still one tap away.
   if(saved){await page.locator('#home-history-toggle').click();await expect(page.locator('.session-card')).toHaveCount(1);await page.locator('.session-card').click();await expect(page.locator('#home-messages')).toContainText('Um desenvolvedor.');}
   expect(errors).toEqual([]);
+ }finally{await context.close();}
+});
+
+// The balloon and its leg are one shape, still on the robot after the phone turns.
+const shape=page=>page.locator('#home-hello .balloon-shape').evaluate(svg=>{const paths=[...svg.querySelectorAll(':scope>path')],d=paths[0].getAttribute('d'),b=paths[0].getBoundingClientRect();return {paths:paths.length,outlines:d.match(/M/g).length,leg:d.includes('C'),x:b.x,y:b.y,right:b.right,bottom:b.bottom};});
+test('the "oi" balloon grows out of the robot as one shape, follows it and goes back',async({browser})=>{
+ const context=await browser.newContext({locale:'pt-BR',reducedMotion:'no-preference',viewport:{width:390,height:844},hasTouch:true,isMobile:true}),page=await context.newPage();
+ try{
+  await chatRoutes(page);
+  // Every size the outline goes through, from the first frame.
+  await page.addInitScript(()=>{window.outlines=[];new MutationObserver(()=>{const path=document.querySelector('#home-hello .balloon-shape>path');if(path?.getAttribute('d'))window.outlines.push([path.getBBox().width,path.getAttribute('d').match(/M/g).length]);}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['d']});});
+  await ready(page,{hello:false});const hello=page.locator('#home-hello-button');await expect(hello).toBeVisible();
+  await expect.poll(async()=>(await hello.boundingBox()).width,{timeout:15000}).toBeGreaterThan(103);
+  const opening=await page.evaluate(()=>window.outlines);expect(opening[0][0]).toBeLessThan(60);expect(opening.every(([,count])=>count===1)).toBe(true);
+  for(const [width,height] of [[390,844],[844,390],[320,568]]){
+   await page.setViewportSize({width,height});
+   await expect.poll(async()=>{const s=await shape(page),b=await hello.boundingBox();return s.paths===1&&s.outlines===1&&s.leg&&s.x>=0&&s.y>=0&&s.right<=width&&s.bottom<=height&&s.bottom>b.y+b.height+6;},{timeout:15000,message:`${width}x${height}`}).toBe(true);
+  }
+  await hello.tap();await expect(page.locator('#home-hello')).toBeHidden();
  }finally{await context.close();}
 });
 
