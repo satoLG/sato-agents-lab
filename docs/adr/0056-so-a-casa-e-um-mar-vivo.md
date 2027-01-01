@@ -20,6 +20,8 @@ aberto ao longe. Antes, na água funda, ele só deslizava a uma altura fixa, e n
 - **As ondas do robô mexem a própria malha do mar**, com a conta do shader repetida em JavaScript para ele boiar nelas.
 - **O recife é gerado no navegador**, a partir de poucas formas, e colado numa malha por trecho da costa. Só é
   desenhado debaixo d'água; nessa hora o que está acima não é.
+- **A luz no fundo sai das ondas.** Os raios do sol entortam na superfície que se vê e caem na altura real do chão; o
+  desenho pronto que se repetia saiu do mar e ficou só no córrego da floresta.
 - **Cada copa é uma bola lisa com folhas só na borda.** São 21 árvores e cerca de 130 moitas, com desenho próprio; as
   folhagens da floresta continuam as dela.
 

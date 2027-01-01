@@ -159,7 +159,7 @@ export function createReef({uniforms,shared,caustics},{pieces}){
    diffuseColor.rgb=underwater(colour,waterLevel(vForest.xz)-vForest.y,smoothstep(.1,.8,n.y));`)
    .replace('#include <fog_fragment>','if(uSunk<-.01)gl_FragColor.rgb=drowned(gl_FragColor.rgb,vForest,cameraLocal,1.-uForestNight,exteriorBrightness);');
  };
- material.customProgramCacheKey=()=>'seaside-reef-v1';
+ material.customProgramCacheKey=()=>'seaside-reef-v2';
  const meshes=pieces.map(geometry=>{const mesh=new T.Mesh(geometry,material);mesh.name='seaside-reef';mesh.userData.dynamic=true;mesh.visible=false;return mesh;});
  // Past this the water has closed over everything: those stretches rest.
  const FAR=46;pieces.forEach(p=>p.computeBoundingSphere());

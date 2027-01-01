@@ -22,6 +22,7 @@ As medidas são as do próprio cenário, antes de dobrar (`SCENE_SCALE`, ADR 003
 | `static/js/seaside-water.js` | O mar visto de cima: ondas, espuma na areia, transparência no raso |
 | `static/js/seaside-foam.js` | O que o robô faz na água: ondas que se abrem, coroa, gotas, espuma, esteira e bolhas |
 | `static/js/seaside-deep.js` | O mar visto de baixo: a superfície clara no alto, o fundo até longe, fachos de sol e o que flutua neles |
+| `static/js/sea-light.js` | A luz do sol que as ondas juntam em linhas no fundo |
 | `static/js/seaside-reef.js` | Corais, pedras, um arco e algas em volta da ilha |
 | `static/js/seaside-fish.js` | Peixes, cardumes, tartaruga, raias e águas-vivas |
 | `static/js/sea-air.js` | A cor da água entre a câmera e as coisas, a mesma para tudo o que se vê lá embaixo |
@@ -100,6 +101,12 @@ numa onda? Mude as duas.
 - **Golpe para baixo:** pulo duplo e ataque. Na água funda vai até o fundo; no raso só espirra; em terra bate no chão.
 - **Manto molhado:** escurece até onde a água chegou e seca aos poucos (`companion-cloak.js`).
 
+As linhas de luz no fundo não são uma textura. A cada quadro, `sea-light.js` solta uma malha de raios na superfície em
+volta da câmera; cada raio entorta na inclinação da onda naquele ponto e cai na altura real do chão. Onde os raios se
+juntam, a linha acende; onde se espalham, o chão escurece. Por isso o raso tem malha miúda e suave, o fundo tem linhas
+largas, e a onda do robô ou do barco também mexe nelas. A ondulação é `CHOP_GLSL`, a mesma que se vê na superfície, por
+cima e por baixo, e os fachos de sol leem o mesmo mapa. Mudou a onda? A luz acompanha sozinha.
+
 As regras estão em `robot-motor.js`. Um cenário liga tudo isso ao informar `waterLevel`, `bed` e `draught`; sem eles, como
 no córrego da floresta, o robô só desliza por cima.
 
@@ -120,4 +127,5 @@ nem em paredão; a câmera fica dentro da casa e atravessa as
 portas sem salto; o computador está onde o jogo espera; os arquivos cabem no orçamento e cada som está no lugar.
 `node --test tests/open-sea.test.mjs` cai, boia, navega, mergulha e dá o golpe no mar de verdade, e confere onde o recife
 nasce, quanto ele pesa, os peixes e as ondas.
+`node --test tests/sea-light.test.mjs` confere como o raio entra na água e que a luz se junta mais quanto mais fundo.
 `tests/browser/scenic-nature.spec.cjs` compila os shaders de verdade.

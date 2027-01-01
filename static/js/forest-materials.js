@@ -111,10 +111,14 @@ float grainAt(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.005837
 // forest-models.js), so nothing blinks and no screen of dots shows.
 const MELT='attribute float melt;';
 const sink='transformed*=vec3(1.-melt,1.-melt*melt,1.-melt);';
-const caustics=({web=1})=>`${SUNK}
+const WEBS=`
 // Two drifting webs of light; where they cross, the sun gathers on the bed.
 float web(vec2 p){p+=.35*sin(p.yx*1.7+uForestTime*.6);vec2 q=abs(fract(p*.5)-.5);return min(q.x,q.y);}
 float caustic(vec2 p){float a=web(p*2.1+uForestTime*.11),b=web(mat2(.8,.6,-.6,.8)*p*2.7-uForestTime*.14);return pow(1.-clamp(min(a,b)*4.2,0.,1.),5.)+.35*pow(1.-clamp((a+b)*1.7,0.,1.),4.);}
+vec3 lit(vec3 sunk,vec3 colour,float depth,float sun){vec2 grain=fwidth(vForest.xz);return sunk+colour*caustic(vForest.xz*.85)*(.18+1.05*sun)*(1.-.75*smoothstep(.015,.07,max(grain.x,grain.y)))*smoothstep(.02,.16,depth)*(1.-.85*uForestNight);}
+`;
+// `net`: how the light that comes through a place's water plays on what is below.
+const caustics=({net=WEBS})=>`${SUNK}${net}
 // What lies under the creek's surface goes green and dim with depth, and the
 // line just above it stays dark and wet. Seen from under water (sea-air.js)
 // hardly any of it is lost on the way down, or the deep would be black.
@@ -122,7 +126,7 @@ vec3 underwater(vec3 colour,float depth,float sun){
  float under=smoothstep(0.,.03,depth);
  colour*=mix(1.,.6,smoothstep(-.09,-.01,depth)*(1.-under));
  vec3 sunk=colour*exp(-max(depth,0.)*(uSunk<-.01?vec3(.1,.02,.012):vec3(1.5,.34,.3)))*vec3(.9,1.06,1.03);
- vec2 grain=fwidth(vForest.xz);sunk+=colour*caustic(vForest.xz*.85)*(.18+1.05*sun)*(1.-.75*smoothstep(.015,.07,max(grain.x,grain.y)))*smoothstep(.02,.16,depth)*(uSunk<-.01?1.7*exp(-depth*.07):1.)*(1.-.85*uForestNight)*${web.toFixed(2)};
+ sunk=lit(sunk,colour,depth,sun);
  return mix(colour,sunk,under);
 }
 `;
@@ -158,7 +162,7 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    if(place.air)shader.fragmentShader=`${shader.fragmentShader.includes('uniform vec3 cameraLocal')?'':'uniform vec3 cameraLocal;'}\n${shader.fragmentShader}`.replace('void main() {',`${place.air}${SUNK}\nvoid main() {`)
     .replace('#include <fog_fragment>','if(uSunk<-.01)gl_FragColor.rgb=drowned(gl_FragColor.rgb,vForest,cameraLocal,1.-uForestNight,exteriorBrightness);else gl_FragColor.rgb=hazed(gl_FragColor.rgb,length(cameraLocal-vForest),vForest.y,1.-uForestNight,exteriorBrightness);');
   };
-  material.customProgramCacheKey=()=>`${place.name}-${key}-v5`;return material;
+  material.customProgramCacheKey=()=>`${place.name}-${key}-v6`;return material;
  };
  const spotAfter=change=>`#include <begin_vertex>\n${change}\nvec4 forestPoint=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nforestPoint=instanceMatrix*forestPoint;\n#endif\nvForest=forestPoint.xyz;`,spot=spotAfter('');
 
