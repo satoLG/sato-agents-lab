@@ -1,8 +1,8 @@
-const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello,showScenario}=require('./fixtures.cjs');
 test.describe('home exploration @scene',()=>{
 
 // The site always opens on the drawn wallpaper; other scenarios are chosen in the settings.
-async function pickScenario(page,kind){if(kind==='black')return;await page.locator('#home-settings-toggle').click();await page.locator(`[name="home-scenario"][value="${kind}"]`).check();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind,{timeout:30000});}
+async function pickScenario(page,kind){if(kind==='black')return;await showScenario(page,kind);await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind,{timeout:30000});}
 async function setup(page,scenario='lab'){
  await page.route('**/api/lab/hermes-chat/session',route=>route.fulfill({json:{available:false,authenticated:false}}));
  await page.route('**/js/home-scene.js',async route=>{
@@ -28,9 +28,8 @@ const sample=page=>page.evaluate(()=>window.__homeSample);
 async function rest(page){await page.evaluate(()=>{window.__restAt=null;});await page.waitForFunction(()=>{const [x,,z]=window.__homeSample.position,before=window.__restAt;window.__restAt=[x,z];return !!before&&Math.hypot(x-before[0],z-before[1])<.001;},null,{polling:250,timeout:30000});}
 async function hold(page,key,ms){await page.keyboard.down(key);await page.waitForTimeout(ms);await page.keyboard.up(key);await rest(page);}
 async function drag(page,x,y,dx,dy){await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:4});await page.mouse.up();}
-async function scenario(page,name,kind){await page.getByRole('button',{name:'Configurações',exact:true}).click();await page.getByRole('radio',{name,exact:true}).check();await expect(page.locator('#home')).toHaveAttribute('data-scenario',kind);
- // Changing a scenario closes the panel immediately in either motion mode.
- await expect(page.getByRole('dialog')).toBeHidden();if(kind==='black')await expect(page.locator('#home-art')).toHaveCSS('opacity','0.16');}
+// The drawn wallpaper has no button any more: it is what shows without 3D.
+async function wallpaper(page){await showScenario(page,'black');await expect(page.locator('#home')).toHaveAttribute('data-scenario','black');await expect(page.locator('#home-art')).toHaveCSS('opacity','0.16');}
 
 test('play, movement, orbit, wall collision and a front view at the stopped location',async({page},info)=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page);
@@ -85,7 +84,7 @@ test('forest works all around, stops where the wood closes and returns to the ro
  // It stops where it is.
  await rest(page);pos=(await sample(page)).position;
  await page.getByRole('button',{name:'Parar exploração',exact:true}).click();await page.waitForTimeout(1700);const stopped=await sample(page);expect(stopped.position[0]).toBeCloseTo(pos[0],2);
- await scenario(page,'Desenhos','black');await expect(page.locator('#home-explore')).toBeHidden();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);
+ await wallpaper(page);await expect(page.locator('#home-explore')).toBeHidden();expect((await sample(page)).position[0]).toBeCloseTo(0,2);expect(errors).toEqual([]);
 });
 
 test('forest front view keeps its framing; exploring starts farther and the wheel or a pinch zooms',async({page})=>{
@@ -184,7 +183,7 @@ test('mobile reveals one floating stick only during movement and supports simult
   const ground=(await sample(page)).position[1];await page.getByRole('button',{name:'Pular',exact:true}).tap();
   await expect.poll(async()=>(await sample(page)).position[1]-ground,{intervals:[60]}).toBeGreaterThan(.25);await expect.poll(async()=>(await sample(page)).position[1]-ground,{timeout:15000}).toBeLessThan(.1);
   await page.getByRole('button',{name:'Parar exploração',exact:true}).tap();await expect(page.locator('#home-moves')).toBeHidden();await page.waitForTimeout(1700);
-  await scenario(page,'Desenhos','black');
+  await wallpaper(page);
   const drawings=()=>page.evaluate(()=>window.__wallpaperQA.drawings());expect((await drawings()).filter(d=>d.moved).length).toBe(0);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(0,70,220)]});
   for(const x of [95,125,155]){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(0,x,220)]});await page.waitForTimeout(90);}

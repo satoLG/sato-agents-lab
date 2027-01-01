@@ -1,4 +1,4 @@
-const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello,showScenario}=require('./fixtures.cjs');
 test.describe('retro anime look @scene',()=>{
 
 const scene=page=>page.locator('#home-scene');
@@ -30,7 +30,7 @@ test('the look is on from the first sight, in every scenario, and there is no ot
  });
  expect(drawings).toBe(12);
 
- await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="lab"]').check({force:true});
+ await showScenario(page,'lab');
  await expect(scene(page)).toHaveAttribute('data-scenario','lab',{timeout:40000});await expect(scene(page)).toHaveAttribute('data-look','anime');
  expect(await page.evaluate(()=>__lookQA.anime.on)).toBe(true);expect(errors).toEqual([]);
 });

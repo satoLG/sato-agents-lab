@@ -1,9 +1,9 @@
-const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello,showScenario}=require('./fixtures.cjs');
 
 test('forest shaders compile, the creek is see-through, the plants are instanced and reduced motion holds still @scene',{tag:'@smoke'},async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await page.route('**/js/home-scene.js*',async route=>{const response=await route.fetch();await route.fulfill({response,body:frameLimitedSource((await response.text()).replace('return {arrive,react,setScenario,','window.natureQA={world,renderer};return {arrive,react,setScenario,'))});});
- await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="forest"]').check();await expect(page.locator('#home')).toHaveAttribute('data-scenario','forest',{timeout:60000});
+ await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);await showScenario(page,'forest');await expect(page.locator('#home')).toHaveAttribute('data-scenario','forest',{timeout:60000});
  const initial=await page.evaluate(async()=>{
   const {ShaderLib}=await import('/static/vendor/three.module.min.js'),{world,renderer}=natureQA,water=world.getObjectByName('forest-river');
   // The clock every forest material shares, read through the water's own hook.
@@ -30,7 +30,7 @@ test('forest shaders compile, the creek is see-through, the plants are instanced
 test('the house by the sea compiles, holds its few draws and lets the sea show its bed @scene',{tag:'@smoke'},async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await page.route('**/js/home-scene.js*',async route=>{const response=await route.fetch();await route.fulfill({response,body:frameLimitedSource((await response.text()).replace('return {arrive,react,setScenario,','window.natureQA={world,renderer};return {arrive,react,setScenario,'))});});
- await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="room"]').check();await expect(page.locator('#home')).toHaveAttribute('data-scenario','room',{timeout:60000});
+ await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);await showScenario(page,'room');await expect(page.locator('#home')).toHaveAttribute('data-scenario','room',{timeout:60000});
  const seen=await page.evaluate(()=>{const {world,renderer}=natureQA,named=name=>world.getObjectByName(name);
   return {sea:named('seaside-sea').material.transparent,parts:['seaside-terrain','seaside-ship','coast-land','coast-road','room-crt-screen','room-button-red','room-button-blue','room-coffee-steam'].filter(name=>!named(name)),calls:renderer.info.render.calls,programs:renderer.info.programs.every(p=>p.diagnostics?.runnable!==false)};});
  expect(seen.parts).toEqual([]);expect(seen.sea).toBe(true);expect(seen.programs).toBe(true);expect(seen.calls).toBeLessThan(110);

@@ -520,9 +520,11 @@ async function foldBubblesForPortal(kind){
  const open=['home-speech','last-question'].some(id=>!$(id).hidden&&$(id).checkVisibility?.());setPreviewCollapsed(true);
  if(open&&!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(done=>setTimeout(done,650));
 }
-async function changeScenario(kind,options){const revision=++settingsRevision;$('settings-status').textContent=t('Carregando cenário…');try{if(!scene)throw new Error(t('O cenário precisa de WebGL 2.'));if(!options?.immediate){await foldBubblesForPortal(kind);if(revision!==settingsRevision)return;}const applied=await scene.setScenario(kind,options);if(applied&&revision===settingsRevision)$('settings-status').textContent='';}catch(error){if(revision===settingsRevision){$('settings-status').textContent=error.message;const current=$('home-scene').dataset.scenario||'black';document.querySelector(`[name="home-scenario"][value="${current}"]`).checked=true;}}}
-// Choosing another scenario closes the dialog at once, so the rift is visible.
-document.querySelectorAll('[name="home-scenario"]').forEach(input=>input.addEventListener('change',()=>{if(input.value!==($('home-scene').dataset.scenario||'black'))settings.close();changeScenario(input.value);}));
+async function changeScenario(kind,options){const revision=++settingsRevision;$('settings-status').textContent=t('Carregando cenário…');try{if(!scene)throw new Error(t('O cenário precisa de WebGL 2.'));if(!options?.immediate){await foldBubblesForPortal(kind);if(revision!==settingsRevision)return;}const applied=await scene.setScenario(kind,options);if(applied&&revision===settingsRevision)$('settings-status').textContent='';}catch(error){if(revision===settingsRevision)$('settings-status').textContent=error.message;}}
+// The seaside house is the only scenario the page offers (ADR 0056). The
+// forest, the lab and the plain wallpaper stay whole behind this event, which
+// has no control on the page: the forest joins the house later.
+document.addEventListener('home:scenario',event=>{if(settings.open&&event.detail!==($('home-scene').dataset.scenario||'black'))settings.close();changeScenario(event.detail);});
 // The rift plays behind the settings dialog, so it steps aside to show it.
 function portalStage(stage){if(stage==='open'&&settings.open)settings.close();audio.ui({open:'portalOpen',enter:'portalEnter',arrive:'portalArrive'}[stage]);}
 function changeTheme(theme){if(theme==='violet')theme='red';if(!['cyan','mint','red','amber'].includes(theme))return;$('home').dataset.theme=theme;document.querySelector(`[name="home-theme"][value="${theme}"]`).checked=true;try{localStorage.setItem('sato-home-theme',theme);}catch{}}
@@ -644,9 +646,7 @@ function progress(value,text){$('home-progress').value=value;$('home-loading-sta
 async function start(){
  $('home').dataset.greet='pending';juice.hold();
  const chatReady=initializeChat();
- try{await document.fonts.load("400 17px 'Klee One'");progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);
-  // The settings mark whatever is on screen, the opening one included.
-  const chosen=document.querySelector(`[name="home-scenario"][value="${kind}"]`);if(chosen)chosen.checked=true;$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch}),onMove:audio.move,onHear:audio.hear});scene.setNight(renderedScheme()==='dark',{immediate:true});games=createHomeGames({home:$('home'),scene,audio,onLeave:()=>leaveGame({playing:true}),async defend(){const lab=document.querySelector('[name="home-scenario"][value="lab"]');if(lab)lab.checked=true;await changeScenario('lab');const until=performance.now()+20000;while($('home-scene').dataset.scenario!=='lab'&&performance.now()<until)await new Promise(done=>setTimeout(done,200));if($('home-scene').dataset.scenario==='lab')games.open({kind:'combat'});}});
+ try{await document.fonts.load("400 17px 'Klee One'");progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch}),onMove:audio.move,onHear:audio.hear});scene.setNight(renderedScheme()==='dark',{immediate:true});games=createHomeGames({home:$('home'),scene,audio,onLeave:()=>leaveGame({playing:true})});
   // The site always opens in the same scenario (the scene chooses it); nothing is remembered.
   try{localStorage.removeItem('sato-home-scenario');localStorage.removeItem('sato-home-ascii');localStorage.removeItem('sato-home-look');}catch{}
  }

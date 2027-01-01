@@ -47,4 +47,7 @@ const test=base.extend({
 });
 // Every visit first shows only the "oi" balloon; the rest of the interface follows its click.
 async function sayHello(page){const hello=page.locator('#home-hello-button');if(await hello.isVisible()){await hello.click();await expect(page.locator('#home')).not.toHaveAttribute('data-greet');}}
-module.exports={test,expect,frameLimitedSource,sayHello};
+// The page offers one scenario, the house. The others are still there, and the
+// tests ask for them the way the page will when the forest joins it.
+async function showScenario(page,kind){await page.evaluate(kind=>document.dispatchEvent(new CustomEvent('home:scenario',{detail:kind})),kind);}
+module.exports={test,expect,frameLimitedSource,sayHello,showScenario};

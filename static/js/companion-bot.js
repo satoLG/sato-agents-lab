@@ -167,7 +167,7 @@ export function createCompanionBot(art,{reduced=()=>false,shell:shellColor='#f4f
  const {mesh,geo}=art;
  const bone=(parent,name,x,y,z)=>{const b=new T.Bone();b.name=name;b.position.set(x,y,z);parent.add(b);return b;};
  const root=new T.Group(),hips=bone(root,'hips',0,.54,0),spine=bone(hips,'spine',0,.66,0),head=bone(spine,'head',0,0,0);
- const rig={type:'robot',floating:true,root,hips,spine,head,arms:[],legs:[],eyes:[],move:0};
+ const rig={type:'robot',floating:true,root,hips,spine,head,arms:[],legs:[],eyes:[],move:0,shift:{x:0,z:0}};
  const shell=new T.MeshStandardMaterial({color:shellColor,metalness:.06,roughness:.33,map:grainTexture()});
  const ball=mesh(spine,geo('companion-ball',()=>new T.SphereGeometry(RADIUS,32,20)),shell);ball.name='companion-ball';
  const visorMaterial=new T.ShaderMaterial({vertexShader,fragmentShader,transparent:true,toneMapped:false,uniforms:{

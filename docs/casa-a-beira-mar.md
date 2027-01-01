@@ -19,11 +19,17 @@ As medidas são as do próprio cenário, antes de dobrar (`SCENE_SCALE`, ADR 003
 | `static/js/coast-map.js` | As montanhas em volta da baía e a estrada na encosta, em números |
 | `static/js/coast-range.js` | Desenha essa costa: encosta, copas, mureta e lampiões |
 | `static/js/coast-paint.js` | Os tons de mato, areia e rocha e o ar da distância, os mesmos para o terreno, as plantas e a costa |
-| `static/js/seaside-water.js` | O mar: ondas, espuma na areia, transparência no raso |
+| `static/js/seaside-water.js` | O mar visto de cima: ondas, espuma na areia, transparência no raso |
+| `static/js/seaside-foam.js` | O que o robô faz na água: ondas que se abrem, coroa, gotas, espuma, esteira e bolhas |
+| `static/js/seaside-deep.js` | O mar visto de baixo: a superfície clara no alto, o fundo até longe, fachos de sol e o que flutua neles |
+| `static/js/seaside-reef.js` | Corais, pedras, um arco e algas em volta da ilha |
+| `static/js/seaside-fish.js` | Peixes, cardumes, tartaruga, raias e águas-vivas |
+| `static/js/sea-air.js` | A cor da água entre a câmera e as coisas, a mesma para tudo o que se vê lá embaixo |
+| `static/js/seaside-trees.js` | As árvores e moitas da casa: tronco limpo e poucas copas redondas |
 | `static/js/waterline.js` | O contorno de cada pedra na superfície, para a espuma do mar e do córrego |
 | `static/js/seaside-sky.js` | Céu com as pinceladas da pintura, estrelas e lua |
 | `static/js/seaside-clouds.js` | As nuvens: relevos de verdade em volta da baía, com a pincelada da pintura |
-| `static/js/seaside-daisies.js` | As margaridas da campina |
+| `static/js/seaside-daisies.js` | As margaridas e as flores soltas da campina |
 | `static/js/seaside-sound.js` | O que se ouve em cada lugar; o motor é `scenic-sound.js`, o mesmo da floresta |
 | `static/js/old-computer.js` | A tela do computador parado e o vapor do café |
 | `static/js/crt-glass.js` | O vidro dessa tela: curva, cantos, linhas e reflexo ([ADR 0050](adr/0050-tela-atras-do-vidro-e-manto-que-flutua.md)) |
@@ -33,8 +39,8 @@ As medidas são as do próprio cenário, antes de dobrar (`SCENE_SCALE`, ADR 003
 | `tools/audio/build_seaside_sounds.py` | Gera os sons e o mapa deles (`seaside-sound-map.js`) |
 | `tools/seaside-stage.html` | Página de desenvolvimento: a casa sem o robô, com vistas prontas (`?view=cove`, `?night`, `?phone`) |
 
-O solo, a grama, as folhas e as ondinhas sob o robô são os da floresta
-([cenário da floresta](scenic-environments.md)), que recebe um lugar (`place`).
+O solo e a grama são os da floresta ([cenário da floresta](scenic-environments.md)), que recebe um lugar (`place`).
+As árvores têm os mesmos nomes de modelo, mas o desenho é o de `seaside-trees.js`.
 
 ## Gerar de novo
 
@@ -71,10 +77,35 @@ dela, e `paint` a desenha. As guias, o corrimão e a boca do túnel saem do Blen
 
 ## Plantas, pedras e a costa ao longe
 
+As plantas são poucas e simples ([ADR 0056](adr/0056-so-a-casa-e-um-mar-vivo.md)): cada copa é uma bola lisa de luz e
+sombra com folhas só na borda, que se viram para quem olha. O caminho para variar é a forma (`TREES`), não a
+quantidade. O teste cobra menos de 30 árvores e menos de 180 moitas.
+
 Uma planta posta no mapa só nasce se `rooted` aceita o lugar: verde e pouco íngreme, com a palmeira também na areia.
 Mudou o relevo? As que perderam o chão somem sozinhas. A cor da costa e a névoa saem de `coast-paint.js`; não crie um
 tom à parte num dos lados, ou a emenda entre o terreno e a serra volta a aparecer
 ([ADR 0040](adr/0040-nada-aos-pedacos-e-um-so-ar.md)).
+
+## O mar
+
+A superfície é a mesma conta para o desenho e para o robô: `waterLevel`, no mapa, e `SEA_LEVEL_GLSL`, no shader. Mexeu
+numa onda? Mude as duas.
+
+- **Boiar:** em água aberta o robô é empurrado para cima conforme o que está submerso (`draught`, no mapa). Ele afunda
+  ao cair, volta e balança. Em água rasa ele anda no fundo.
+- **Barquinho:** andando na água funda ele se inclina para a frente, meio mergulhado, com os pés como hélice.
+- **Mergulhar:** só onde há `MOVE.dive` metros de água. Com `C`, com `E` ou com o botão que aparece na tela; segurar
+  continua descendo. Embaixo ele olha para a frente e a hélice segue girando; `Espaço` sobe; parado por 2 s, a água o
+  traz de volta.
+- **Golpe para baixo:** pulo duplo e ataque. Na água funda vai até o fundo; no raso só espirra; em terra bate no chão.
+- **Manto molhado:** escurece até onde a água chegou e seca aos poucos (`companion-cloak.js`).
+
+As regras estão em `robot-motor.js`. Um cenário liga tudo isso ao informar `waterLevel`, `bed` e `draught`; sem eles, como
+no córrego da floresta, o robô só desliza por cima.
+
+O recife fica na plataforma rasa em volta da ilha e rareia conforme o fundo desce; depois é areia e mar aberto, onde
+cruzam a tartaruga, as raias e as águas-vivas. Ele só é desenhado com a câmera dentro da água, e só os trechos a menos
+de 46 m; em troca, o que fica acima da superfície deixa de ser desenhado.
 
 ## Dia e noite
 
@@ -87,4 +118,6 @@ e o monitor. `sceneNight.uNight` mistura as duas. O alfa do vértice marca o que
 ao mar, sem degrau que o robô não vença; nada tapa a vista da janela; nenhuma planta nasce na rocha
 nem em paredão; a câmera fica dentro da casa e atravessa as
 portas sem salto; o computador está onde o jogo espera; os arquivos cabem no orçamento e cada som está no lugar.
+`node --test tests/open-sea.test.mjs` cai, boia, navega, mergulha e dá o golpe no mar de verdade, e confere onde o recife
+nasce, quanto ele pesa, os peixes e as ondas.
 `tests/browser/scenic-nature.spec.cjs` compila os shaders de verdade.

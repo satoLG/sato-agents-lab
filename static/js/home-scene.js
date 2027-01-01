@@ -350,6 +350,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
  const guard=createCameraGuard(),looking=new T.Vector3(),eye=new T.Vector3();
  function guardView(dt){
   const place=sets.get(currentScenario)?.view;if(!place||transition){guard.reset();return;}
+  const sunk=navigation.active&&navigation.motor.state.under;if(place.under!==sunk){place.under=sunk;guard.reset();}
   const keep=()=>{if(!blend.restore){capture(goal);blend.restore=true;}};
   // A game sets its own views; they only keep clear of the ground.
   if(game||leaving){const low=place.ground(camera.position.x,camera.position.z)+.3;guard.reset();if(camera.position.y<low){keep();camera.position.y=low;camera.updateMatrixWorld(true);}return;}
@@ -372,27 +373,50 @@ export async function createCompanionScene(container,{scenario='room',onProgress
  let steps=0;
  function moveFeet(dt){
   const {x,y,z}=rig.root.position,playing=navigation.active&&!navigation.held&&!transition,state=navigation.motor.state,floor=footing(),environment=transition?null:sets.get(currentScenario);
-  const swim=environment?.waterDepth&&y-floor<.6?floating(environment.waterDepth(x,z)):0;
-  poseFeet(rig,dt,{floor:footing,swim:playing?state.swim:swim,twirl:playing?state.twirl:9,tuck:playing?mover.tuck:0,reduced:reduced.matches});
+  const open=!!environment?.waterLevel,swim=environment?.waterDepth&&y-floor<.6?floating(environment.waterDepth(x,z),environment.draught):0,adrift=open&&(playing?state.under||state.grounded&&state.swim>.5:swim>.5);
+  const power=!playing?0:state.under?Math.min(1,.35+Math.hypot(state.vx,state.vy,state.vz)/5):state.boat;
+  poseFeet(rig,dt,{floor:footing,swim:playing?state.swim:swim,adrift,power,twirl:playing?state.twirl:9,tuck:playing?mover.tuck:0,reduced:reduced.matches});
   steps=0;
   for(const step of rig.gait.steps){
    steps++;const run=step.run,depth=environment?.waterDepth?.(step.x,step.z)||0;
    if(!playing||reduced.matches)continue;
-   if(depth>.04)fx.burst(step.x,floor+depth,step.z,3+Math.round(run*4),{speed:.9+run,rise:1.6+1.5*run,size:.05,life:.45,color:'#f2fbff',fall:9,floor:floor+depth-.05});
+   if(depth>.04&&open)environment.splash({kind:'step',x:step.x,y:floor+depth,z:step.z,yaw:state.yaw,strength:.35+.65*run});
+   else if(depth>.04)fx.burst(step.x,floor+depth,step.z,3+Math.round(run*4),{speed:.9+run,rise:1.6+1.5*run,size:.05,life:.45,color:'#f2fbff',fall:9,floor:floor+depth-.05});
    else if(run>.25)fx.burst(step.x,step.y??floor,step.z,1+Math.round(run*2),{speed:.6,rise:.45,size:.05+.035*run,life:.4,color:environment?.dust?.(step.x,step.z)});
   }
   // Skimming the water at speed it throws up a little spray behind its feet.
-  if(playing&&state.swim>.5&&state.speed>2.4&&!reduced.matches&&Math.random()<dt*26)for(const foot of rig.feet)fx.burst(x+foot.side*.28*Math.cos(state.yaw),floor+.05,z-foot.side*.28*Math.sin(state.yaw),2,{way:state.yaw+Math.PI,speed:1.6,rise:1.7,size:.05,life:.4,color:'#f2fbff',fall:8,floor:floor-.05});
-  fx.step(dt,{rig,floor,footing,shade:rig.root.visible&&!transition&&currentScenario!=='black'?1-.85*swim:0,dash:playing&&state.dash>0&&!reduced.matches});
+  if(playing&&!open&&state.swim>.5&&state.speed>2.4&&!reduced.matches&&Math.random()<dt*26)for(const foot of rig.feet)fx.burst(x+foot.side*.28*Math.cos(state.yaw),floor+.05,z-foot.side*.28*Math.sin(state.yaw),2,{way:state.yaw+Math.PI,speed:1.6,rise:1.7,size:.05,life:.4,color:'#f2fbff',fall:8,floor:floor-.05});
+  // The sea answers to it all the time: its wake, its bubbles (seaside-foam.js).
+  if(open&&!reduced.matches)environment.swimmer({x:playing?state.x:x,y:playing?state.y:y,z:playing?state.z:z,yaw:rig.root.rotation.y,speed:playing?state.speed:0,swim:rig.root.visible&&!arrival?playing?state.swim:swim:0,boat:playing?state.boat:0,under:playing&&state.under,plunge:playing?state.plunge:0,rising:playing?state.vy/SCENE_SCALE:0},dt);
+  // Under water its shadow lies on the bed.
+  // and over the sea, in the air, on the surface.
+  const below=playing&&state.under&&environment?.bed,over=!below&&open&&environment.waterDepth(x,z)>.1;
+  fx.step(dt,{rig,floor:below?environment.bed(x,z):over?environment.waterLevel(x,z)+.03:floor,footing:below?environment.bed:over?environment.waterLevel:footing,blur:adrift&&!below&&!environment.submerged?.on?.7*power:1,shade:rig.root.visible&&!transition&&currentScenario!=='black'?below?.8:1-(open?1:.85)*(playing?state.swim:swim):0,dash:playing&&state.dash>0&&!reduced.matches});
  }
  // What the motor says happened: the body's answer, the dust and the sound.
- let kick=0;const facing=new T.Vector3();
+ let kick=0;const facing=new T.Vector3(),SEA_MOVES=new Set(['splash','land','jump','dive','breach','surface','dash','stroke','bottom','swim']);
  function moved(events){
   if(!reduced.matches)mover.react(events);
   const environment=sets.get(currentScenario);
   for(const e of events){
    const depth=environment?.waterDepth?.(e.x,e.z)||0,wet=depth>.04,dust=wet?'#f2fbff':environment?.dust?.(e.x,e.z)||'#e8ecee',spray={rise:2.8,size:.06,life:.55,color:'#f2fbff',fall:9,floor:e.y-.1};
    onMove?.(e.kind,{...e,depth});if(reduced.matches)continue;
+   // In the sea the water itself answers, drops, rings and foam (seaside-foam.js).
+   const sea=wet&&!!environment.waterLevel,level=sea?environment.waterLevel(e.x,e.z):0,stir=(kind,strength,y=level)=>environment.splash({kind,strength,x:e.x,y,z:e.z,yaw:e.yaw});
+   if(sea&&SEA_MOVES.has(e.kind)&&(e.kind!=='dash'||e.wet)){
+    if(e.kind==='splash'){stir('plunge',e.slam?1.6:Math.min(1.25,.25+e.speed/15));if(e.slam)kick=Math.max(kick,.09);}
+    else if(e.kind==='land')stir('step',Math.min(1.6,.4+e.speed/9));
+    else if(e.kind==='jump')stir('hop',.55);
+    else if(e.kind==='dive')stir('plunge',.6);
+    else if(e.kind==='breach')stir('hop',1.1);
+    else if(e.kind==='surface')stir('hop',Math.min(.7,.2+e.speed*.12));
+    else if(e.kind==='dash')e.under?stir('bubbles',1,e.y+1):stir('dash',1);
+    else if(e.kind==='stroke')stir('bubbles',.6,e.y+1);
+    else if(e.kind==='bottom'){stir('bubbles',1.2,e.y+.6);fx.burst(e.x,e.y+.05,e.z,16,{speed:2.6,rise:.9,size:.2,life:1.3,color:'#d9cba0'});fx.ring(e.x,e.y+.06,e.z,{from:.4,to:2.6,life:.7,color:'#eef6e4'});kick=Math.max(kick,.08);}
+    continue;
+   }
+   if(e.kind==='slam'){fx.ring(e.x,e.y+1,e.z,{from:1.5,to:.3,life:.24,color:'#dff4ff',gap:10});fx.ring(e.x,e.y+.2,e.z,{from:.3,to:1.2,life:.3,color:'#bfeaff'});continue;}
+   if(e.kind==='pound'){fx.burst(e.x,e.y+.05,e.z,18,{speed:3.4,rise:.9,size:.2,life:.6,color:dust});fx.ring(e.x,e.y+.05,e.z,{from:.4,to:2.5,life:.42,color:'#ffe9a8',gap:12});fx.ring(e.x,e.y+.07,e.z,{from:.2,to:1.7,life:.5,color:dust});kick=Math.max(kick,.13);continue;}
    const top=e.y+(depth>FLOAT.to?0:depth)+.05;facing.set(Math.sin(e.yaw),0,Math.cos(e.yaw));
    if(e.kind==='jump'){fx.burst(e.x,top,e.z,wet?10:7,wet?{...spray,speed:1.7}:{speed:1.7,size:.12,color:dust});fx.ring(e.x,top,e.z,{from:.3,to:1.05,life:.32,color:dust});}
    else if(e.kind==='again'){fx.ring(e.x,e.y+.05,e.z,{from:.25,to:1.15,life:.36,color:'#bfeaff'});fx.ring(e.x,e.y-.12,e.z,{from:.15,to:.75,life:.3,color:'#ffffff'});fx.burst(e.x,e.y,e.z,6,{speed:1.2,rise:-1.4,size:.09,life:.4,color:'#e6f7ff'});}
@@ -410,7 +434,8 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   if(!cloak||!cloak.group.visible||!rig.root.visible)return;
   if(!arrival)cloak.glow=rig.face.power;
   const floor=footing();
-  rig.root.updateMatrixWorld(true);cloak.update(dt,{floor,arms:arrival?[...looseArms,...looseFeet].filter(mesh=>mesh.visible):null});
+  rig.root.updateMatrixWorld(true);const environment=transition?null:sets.get(currentScenario),{x,z}=rig.root.position,wet=!arrival&&environment?.waterLevel&&environment.waterDepth(x,z)>0;
+  cloak.update(dt,{floor:wet?Math.min(floor,environment.bed(x,z)):floor,water:wet?environment.waterLevel(x,z):null,arms:arrival?[...looseArms,...looseFeet].filter(mesh=>mesh.visible):null});
  }
  const drop={high:0,speed:0};let settle=0;
  function pose(dt){
@@ -429,11 +454,14 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   // The body goes with the feet: where what is drawn lies a little higher or
   // lower than what it walks on, it stands on the drawing.
   const lies=playing&&state.grounded&&state.swim<.05?T.MathUtils.clamp(floor-navigation.floorAt(rig.root.position.x,rig.root.position.z),-.36,.36):0;settle+=(lies-settle)*(1-Math.exp(-dt*(playing?16:60)));
-  if(playing){drop.high=Math.max(0,state.y+settle-floor);drop.speed=state.vy;}
+  if(playing){drop.high=state.under?state.y-floor:Math.max(0,state.y+settle-floor);drop.speed=state.vy;}
+  // Left under water, it floats up.
+  else if(drop.high<0)drop.high=Math.min(0,drop.high+3.2*dt);
   else if(drop.high>0){drop.speed-=26*dt;drop.high=Math.max(0,drop.high+drop.speed*dt);}
   rig.root.position.y=playing?state.y+settle:floor+drop.high;
   if(playing)mover.pose(state,dt,{reduced:reduced.matches});
   if(!reduced.matches&&!(playing&&!state.grounded)){rig.root.position.y+=Math.sin(time*1.65)*.045;if(navigation.speed<.01&&!playing)rig.spine.rotation.z+=Math.sin(time*.8)*.025;}
+  mover.lean(playing?state:null,dt,time,reduced.matches);
   if(navigation.active)return;
   if(imitation){rig.root.position.y=floor+imitation.lift;rig.root.rotation.x=imitation.pitch;rig.root.rotation.y=navigation.facingYaw+imitation.yaw;rig.root.rotation.z=imitation.roll;return;}
   if(!performer.active&&container.dataset.mimic==='playing'){container.dataset.mimic='idle';container.dataset.reaction='idle';}
@@ -460,7 +488,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   lab:{sky:1.4,ground:'#536775',sun:'#fff3e5',key:2.6,fill:.8,rim:1,exposure:1.1,fog:new T.FogExp2('#c0d2df',.017/SCENE_SCALE)},
   forest:{sky:1.35,ground:'#43552f',sun:'#ffeccb',key:3.1,fill:.35,rim:.5,exposure:1.08,fog:new T.FogExp2('#b3d6cf',.024/SCENE_SCALE)},
  };
- for(const look of Object.values(looks))if(look.fog)look.fogDay=look.fog.color.clone();
+ for(const look of Object.values(looks))if(look.fog){look.fogDay=look.fog.color.clone();look.haze=look.fog.density;}
  // Day and night follow the page's theme: `night` eases toward its target and
  // each scenario's `night` description says what changes in the dark.
  let night=0,nightTarget=0;
@@ -470,12 +498,20 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   const blend=(day,dusk)=>dusk===undefined?day:day+(dusk-day)*n,tone=(color,day,dusk)=>{color.set(day);if(dusk)color.lerp(nightColor.set(dusk),n);};
   hemisphere.intensity=blend(look.sky,dark.sky);tone(hemisphere.color,SKY,dark.skyColor);tone(hemisphere.groundColor,look.ground,dark.ground);
   tone(key.color,look.sun,dark.sun);key.intensity=blend(look.key,dark.key);fill.intensity=blend(look.fill,dark.fill);rim.intensity=blend(look.rim,dark.rim);
-  renderer.toneMappingExposure=blend(look.exposure,dark.exposure);world.fog=look.fog;if(look.fog)tone(look.fog.color,look.fogDay,dark.fog);
+  renderer.toneMappingExposure=blend(look.exposure,dark.exposure);world.fog=look.fog;if(look.fog){look.fog.density=look.haze;tone(look.fog.color,look.fogDay,dark.fog);}
   sceneNight.uNight.value=n;sceneNight.uNightTint.value.set(spec?.tint||'#ffffff');sceneNight.uNightEmissive.value=spec?.emissive??1;
   const glow=spec?.glow;sceneNight.uGlowRange.value=glow?glow.range*SCENE_SCALE:0;
   if(glow){set.root.localToWorld(sceneNight.uGlowPos.value.copy(glow.position));sceneNight.uGlowColor.value.set(glow.color);}
   practicals.forEach((light,i)=>{const lamp=spec?.lights?.[i];if(!lamp){light.intensity=0;return;}light.color.set(lamp.color);light.distance=(lamp.distance||0)*SCENE_SCALE;light.intensity=lamp.intensity(n,time)*SCENE_SCALE**2;set.root.localToWorld(light.position.copy(lamp.position));});
   set?.setNight?.(n,time);
+ }
+ // Below the surface of the sea the light is the water's own, and so is the air.
+ const SEA_LIGHT={day:{sky:new T.Color('#a5ecf2'),ground:new T.Color('#3d8c9c'),key:new T.Color('#e2fff4')},night:{sky:new T.Color('#5f86d0'),ground:new T.Color('#142a52'),key:new T.Color('#9fb9ff')}};
+ function lookUnder(){
+  const sea=sets.get(currentScenario)?.submerged;if(!sea?.on||transition)return;const n=sceneNight.uNight.value;
+  for(const [color,name] of [[hemisphere.color,'sky'],[hemisphere.groundColor,'ground'],[key.color,'key']])color.copy(SEA_LIGHT.day[name]).lerp(SEA_LIGHT.night[name],n);
+  hemisphere.intensity=1.75-.5*n;key.intensity=2.1-1.1*n;rim.intensity=.9;
+  if(world.fog){world.fog.density=sea.haze/SCENE_SCALE;world.fog.color.copy(sea.color);}
  }
  function updateNight(dt){if(night===nightTarget)return;const step=reduced.matches?1:dt/1.8;night=nightTarget>night?Math.min(nightTarget,night+step):Math.max(nightTarget,night-step);}
  const home=container.closest('#home');
@@ -599,11 +635,13 @@ export async function createCompanionScene(container,{scenario='room',onProgress
  // book) is offered to the page, which shows the prompt and handles E/tap.
  function nearby(id){if(near===id){if(id)touch.show(id,true);return;}near=id;sets.get(currentScenario)?.highlight?.(id);container.dataset.near=id||'';onNear?.(id);touch.show(id);}
  // Doors, curtains and the like answer to the same button as the games.
- const touch=createTouch({near:()=>navigation.active?near:null,open:id=>!!sets.get(currentScenario)?.isOpen?.(id),use:id=>sets.get(currentScenario)?.interact?.(id)});
+ const touch=createTouch({near:()=>navigation.active?near:null,open:id=>!!sets.get(currentScenario)?.isOpen?.(id),use:id=>sets.get(currentScenario)?.interact?.(id),hold:(id,down)=>id==='dive'&&navigation.press('dive',down)});
  function updateNear(){
-  const set=sets.get(currentScenario);if(!navigation.active||game||transition||!set?.interactions?.length){nearby(null);return;}
+  const set=sets.get(currentScenario);if(!navigation.active||game||transition||!set){nearby(null);return;}
   const p=rig.root.position;let best=null,distance=Infinity;
-  for(const item of set.interactions){const d=Math.hypot(item.position.x-p.x,item.position.z-p.z);if(d<item.radius&&d<distance){best=item.id;distance=d;}}
+  for(const item of set.interactions||[]){const d=Math.hypot(item.position.x-p.x,item.position.z-p.z);if(d<item.radius&&d<distance){best=item.id;distance=d;}}
+  // Over deep water it can be told to dive; under it, to go deeper.
+  const sea=navigation.motor.state;if(!best&&!navigation.held&&sea.deep&&(sea.under||sea.swim>.5))best='dive';
   nearby(best);
  }
  // A scenario is built, compiled and warmed (see warmSet) once, then kept.
@@ -634,7 +672,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   // for a scenario the visitor picked, or crosses a rift:
   // building and compiling a scenario steals those frames.
   const calm=async()=>{do await new Promise(done=>idle(done));while(!disposed&&(arrival||transition||charge));};
-  preloading=(async()=>{for(const kind of ['room','lab','forest']){await calm();if(disposed)return;try{await loadSet(kind);}catch{}}})();
+  preloading=(async()=>{for(const kind of ['room']){await calm();if(disposed)return;try{await loadSet(kind);}catch{}}})();
  }
  async function setScenario(kind,{immediate=false}={}){
   if(!['black','room','lab','forest'].includes(kind))throw new Error('Cenário inválido.');
@@ -707,9 +745,9 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   guardView(dt);moveFeet(dt);dressCloak(dt);
   // Paused behind a bush it still has to be seen: the window opens there too.
   const walking=!game&&!leaving&&!transition&&!arrival;aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:walking,floor:navigation.floorAt});
-  warmStep();if(!transition)sets.get(currentScenario)?.visit(rig.root.position);sets.get(currentScenario)?.draw(camera);
+  warmStep();if(!transition)sets.get(currentScenario)?.visit(rig.root.position);sets.get(currentScenario)?.draw(camera);lookUnder();
   cover.update(dt,time,{root:sets.get(currentScenario)?.root,camera,robot:rig.root,active:walking,still:reduced.matches});
-  if(onHear&&!transition){const heard=sets.get(currentScenario)?.hearing(camera);if(heard)onHear({...heard,night,close:navigation.active||!!game,steps,airborne:rig.gait.air>.5},dt);}
+  if(onHear&&!transition){const heard=sets.get(currentScenario)?.hearing(camera);if(heard)onHear({...heard,night,under:!!sets.get(currentScenario).submerged?.on,close:navigation.active||!!game,steps,airborne:rig.gait.air>.5},dt);}
   draw();report();
  }
  // A scenario's mini game takes over the robot, the camera and the input

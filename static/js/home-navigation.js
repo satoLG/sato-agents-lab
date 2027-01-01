@@ -38,24 +38,26 @@ function cameraArea(area){
 // Play starts pulled back, so the robot is seen whole with room around it.
 export const ZOOM={start:9.6,min:2.6,max:15};
 const PITCH=.34;
-// Keys and buttons that do something (robot-motor.js): jump, dash, punch.
-const ACTIONS={' ':'jump',shift:'dash',k:'dash',f:'hit',j:'hit'};
+// Under water it may also look up at the surface, from closer.
+const DIVING={pitch:-.75,zoom:7.6};
+// Keys and buttons that do something (robot-motor.js): jump, dash, punch, dive.
+const ACTIONS={' ':'jump',shift:'dash',k:'dash',f:'hit',j:'hit',c:'dive',q:'dive'},HELD=new Set(['jump','dive']);
 
 export function createHomeNavigation(container,rig,camera,{getEnvironment,onChange,onMoves}){
  const home=container.closest('#home'),stick=document.getElementById('home-joystick'),knob=stick.firstElementChild,pad=document.getElementById('home-moves');
  // The robot's own movement, and what it needs to know of each scenario.
  const motor=createMotor(),grounds=new WeakMap(),ground=()=>{const environment=getEnvironment();if(!environment)return null;if(!grounds.has(environment))grounds.set(environment,groundOf(environment,{allowedPosition,slideAround}));return grounds.get(environment);};
  const keys=new Set(),axis={x:0,y:0},pointers=new Map(),target=new T.Vector3(),desired=new T.Vector3(),front=new T.Vector3(),orbit=new T.Vector3(),aim=new T.Vector3();
- let alignFront=false,held=false,active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,lift=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,boom=ZOOM.start,zoom=ZOOM.start,pinch=null,height=0,looked=-9,clock=0;
+ let alignFront=false,held=false,active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,lift=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,boom=ZOOM.start,zoom=ZOOM.start,pinch=null,height=0,looked=-9,clock=0,sunk=0;
  const listeners=[];
  const listen=(el,event,fn,options)=>{el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));};
  const controls=()=>!held&&!document.querySelector('dialog[open]')&&home.dataset.history!=='true'&&!document.hidden&&!document.activeElement?.matches('input,textarea,[contenteditable=true]');
  const background=event=>!event.target.closest('button,a,input,textarea,dialog,#home-chat,#home-history,#home-speech');
  // With the buttons folded away, the screen is split in two halves and a tap jumps.
  const bare=()=>home.dataset.collapsed==='true';let hop=0;
- function reset(){clearTimeout(hop);keys.clear();pointers.clear();pinch=null;axis.x=axis.y=0;stickPointer=null;stick.hidden=true;knob.style.transform='';speed=0;motor.jump(false);container.dataset.moving='false';}
- // `act` is one of ACTIONS' values; only a jump cares how long it is held.
- function press(act,down=true){if(down&&(!active||!controls()))return false;if(act==='jump')motor.jump(down);else if(down)motor[act]();return true;}
+ function reset(){clearTimeout(hop);keys.clear();pointers.clear();pinch=null;axis.x=axis.y=0;stickPointer=null;stick.hidden=true;knob.style.transform='';speed=0;motor.jump(false);motor.dive(false);container.dataset.moving='false';}
+ // `act` is one of ACTIONS' values; a jump and a dive care how long they are held.
+ function press(act,down=true){if(down&&(!active||!controls()))return false;if(HELD.has(act))motor[act](down);else if(down)motor[act]();return true;}
  function setActive(value){
   value=!!value&&!!getEnvironment();if(active===value)return active;
   active=value;reset();returning=!active;home.dataset.exploring=String(active);container.dataset.exploring=String(active);
@@ -71,7 +73,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   if(!controls())return;const key=event.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){event.preventDefault();keys.add(key);}
   else if(ACTIONS[key]&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();if(!event.repeat)press(ACTIONS[key]);}
  });
- listen(window,'keyup',event=>{const key=event.key.toLowerCase();keys.delete(key);if(ACTIONS[key]==='jump')press('jump',false);});
+ listen(window,'keyup',event=>{const key=event.key.toLowerCase();keys.delete(key);if(HELD.has(ACTIONS[key]))press(ACTIONS[key],false);});
  // The buttons on a touch screen, answered the moment a finger lands.
  for(const button of pad?.querySelectorAll('[data-move]')||[]){
   const up=()=>{delete button.dataset.pressed;press(button.dataset.move,false);};
@@ -104,7 +106,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   if(pinch&&!p.stick){
    const other=[...pointers.entries()].find(([id,o])=>id!==event.pointerId&&!o.stick)?.[1];
    if(other){const d=Math.hypot(event.clientX-other.lastX,event.clientY-other.lastY);zoom=T.MathUtils.clamp(pinch.zoom*pinch.distance/Math.max(20,d),ZOOM.min,ZOOM.max);}
-  }else if(p.stick)joystick(event,p);else{p.way+=Math.abs(event.clientX-p.lastX)+Math.abs(event.clientY-p.lastY);looked=clock;yaw-=(event.clientX-p.lastX)*.006;pitch=T.MathUtils.clamp(pitch+(event.clientY-p.lastY)*.004,.08,.85);}
+  }else if(p.stick)joystick(event,p);else{p.way+=Math.abs(event.clientX-p.lastX)+Math.abs(event.clientY-p.lastY);looked=clock;yaw-=(event.clientX-p.lastX)*.006;pitch=T.MathUtils.clamp(pitch+(event.clientY-p.lastY)*.004,motor.state.under?DIVING.pitch:.08,.85);}
   p.lastX=event.clientX;p.lastY=event.clientY;
  });
  const release=event=>{
@@ -137,6 +139,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    const b=controls()?axis.y+Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown')):0;
    const magnitude=Math.min(1,Math.hypot(a,b)),normal=Math.max(1,Math.hypot(a,b)),state=motor.state,root=rig.root;clock+=dt;
    // Moved from elsewhere (a crossing, a game that ends), the motor goes on from there.
+   const moved=rig.shift;root.position.x-=moved.x;root.position.z-=moved.z;moved.x=moved.z=0;
    if(Math.hypot(root.position.x-state.x,root.position.z-state.z)>.02)motor.place(root.position.x,ground().floor(root.position.x,root.position.z,root.position.y+.1),root.position.z,root.rotation.y);
    const happened=motor.step(dt,{x:(Math.cos(yaw)*a-Math.sin(yaw)*b)/normal,z:(-Math.sin(yaw)*a-Math.cos(yaw)*b)/normal},ground());
    root.position.set(state.x,state.y,state.z);root.rotation.y=state.yaw;speed=state.speed;travelAngle=speed>.05?state.travel:0;
@@ -146,7 +149,8 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    if(stickPointer!==null&&clock-looked>1.1&&speed>1)yaw-=a*Math.min(1,speed/5)*.75*dt;
    // The camera rides a jump softly: it follows the ground, and the robot
    // only when it leaves the picture.
-   const lifted=state.y-height,hold=state.grounded?9:lifted>1.5||lifted<-.4?7:2.2;height+=lifted*(1-Math.exp(-dt*hold));
+   const lifted=state.y-height,hold=state.under?6:state.grounded?9:lifted>1.5||lifted<-.4?7:2.2;height+=lifted*(1-Math.exp(-dt*hold));
+   sunk+=((state.under?1:0)-sunk)*(1-Math.exp(-dt*5));if(!state.under&&pitch<.08)pitch+=(.1-pitch)*(1-Math.exp(-dt*4));
    target.set(root.position.x,height+1.15,root.position.z);
    viewYaw+=Math.atan2(Math.sin(yaw-viewYaw),Math.cos(yaw-viewYaw))*(1-Math.exp(-dt*9));viewPitch+=(pitch-viewPitch)*(1-Math.exp(-dt*9));
    // A spring arm: the camera keeps the yaw the visitor chose and only the
@@ -156,7 +160,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    // open around the robot instead (see see-through.js). Pressed close by a
    // wall, the arm tilts up so the robot stays in view from above.
    const reach=(angle,tilt)=>{
-    const sx=Math.sin(angle)*Math.cos(tilt),sz=Math.cos(angle)*Math.cos(tilt),sy=Math.sin(tilt),margin=.3;let limit=zoom;
+    const sx=Math.sin(angle)*Math.cos(tilt),sz=Math.cos(angle)*Math.cos(tilt),sy=Math.sin(tilt),margin=.3;let limit=zoom+(Math.min(zoom,DIVING.zoom)-zoom)*sunk;
     if(sx>1e-4)limit=Math.min(limit,(view.maxX-margin-target.x)/sx);else if(sx<-1e-4)limit=Math.min(limit,(view.minX+margin-target.x)/sx);
     if(sz>1e-4)limit=Math.min(limit,(view.maxZ-margin-target.z)/sz);else if(sz<-1e-4)limit=Math.min(limit,(view.minZ+margin-target.z)/sz);
     if(view.ceiling&&sy>1e-4)limit=Math.min(limit,(view.ceiling-target.y)/sy);
@@ -177,7 +181,11 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    boom=room<boom?room:boom+(room-boom)*(1-Math.exp(-dt*3.5));
    aim.set(target.x+Math.sin(viewYaw)*boom*Math.cos(lift),target.y+Math.sin(lift)*boom,target.z+Math.cos(viewYaw)*boom*Math.cos(lift));
    // Over uneven ground (the forest) the camera keeps clear of the slope.
-   const low=(environment.groundHeight?.(aim.x,aim.z)||0)+.35;if(aim.y<low)aim.y=low;
+   // Over the sea that is its surface, waves and all; with the robot under it,
+   // the camera goes down with it and stays between the surface and the bed.
+   const open=environment.waterLevel&&environment.waterDepth?.(aim.x,aim.z)>0,surface=open?environment.waterLevel(aim.x,aim.z):0,ground0=environment.groundHeight?.(aim.x,aim.z)||0;
+   if(open&&state.under){const bed=environment.bed(aim.x,aim.z)+.35,top=Math.max(bed,surface-.45);aim.y+=(Math.min(aim.y,top)-aim.y)*Math.min(1,sunk*1.6);if(aim.y<bed)aim.y=bed;}
+   else{const low=Math.max(ground0,open?surface:-Infinity)+.35;if(aim.y<low)aim.y=low;}
    // Under beams that cross the room it stays low and looks up at a jump.
    if(aim.y>view.beam)aim.y=view.beam;
    camera.position.copy(aim);camera.lookAt(target);camera.updateMatrixWorld(true);

@@ -4,7 +4,7 @@ import {existsSync,readFileSync,statSync} from 'node:fs';
 import * as T from '../static/vendor/three.module.min.js';
 import {glassGeometry} from '../static/js/crt-glass.js';
 import {drawText} from '../static/js/pixel-font.js';
-import {BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,FRONT,FRONT_DOOR,FURNITURE,GATE,HOUSE,HOVER,MEADOW,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,meadowDistance,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from '../static/js/seaside-layout.js';
+import {BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,DRAUGHT,FRONT,FRONT_DOOR,FURNITURE,GATE,HOUSE,MEADOW,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,meadowDistance,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth,waterLevel} from '../static/js/seaside-layout.js';
 import {TERRAIN} from '../static/js/home-seaside.js';
 import {terrainSteps} from '../static/js/scenic-terrain.js';
 import {whole} from '../static/js/in-slices.js';
@@ -51,8 +51,8 @@ test('the way has slopes, no steps: nothing jumps under its feet',()=>{
   if(!known.has(`${Math.round(x*5)+a},${Math.round(z*5)+b}`))continue;
   const rise=Math.abs(walkHeight(x+a*.1,z+b*.1)-walkHeight(x,z));if(hilltop(x,z)>.6&&z<56)assert.ok(rise<.16,`${rise.toFixed(2)} at ${x.toFixed(1)},${z.toFixed(1)}`);
  }
- // Indoors the floor is flat; over the sea it floats a hand above the water.
- for(const [x,z] of reached){if(inHouse(x,z))assert.equal(walkHeight(x,z),0);if(waterDepth(x,z)>=FLOAT[1])assert.ok(Math.abs(walkHeight(x,z)-SEA-HOVER)<1e-6);else assert.ok(SEA-walkHeight(x,z)<=FLOAT[1]);}
+ // Indoors the floor is flat; in the sea it floats, in up to its waist.
+ for(const [x,z] of reached){if(inHouse(x,z))assert.equal(walkHeight(x,z),0);assert.ok(SEA-walkHeight(x,z)<=DRAUGHT+1e-6);if(waterDepth(x,z)>=DRAUGHT)assert.ok(Math.abs(walkHeight(x,z)-SEA+DRAUGHT)<1e-6);}
 });
 
 test('the house stands on the hill, the hill in the sea, and the road leads away over land',()=>{
@@ -83,9 +83,11 @@ test('a plant grows where it could live: on gentle, green ground, and only palms
   assert.ok(steep<=.8&&p.y<=groundHeight(p.x,p.z),`${p.kind} hangs over the slope`);
   if(p.kind==='jucara')assert.ok(p.y>SEA,'a palm in the waves');else assert.ok(soilAt(p.x,p.z)[0]<.5,`${p.kind} on sand`);
  }
- // None on the sand of the cove; the hill is still a wood.
+ // None on the sand of the cove. A few round crowns on the hill and low clumps
+ // about them: no undergrowth of ferns and broad leaves.
  assert.equal(rooted('fig',COVE.x,COVE.z),false);
- assert.ok(items.filter(p=>trees.test(p.kind)).length>25);
+ const crowns=items.filter(p=>trees.test(p.kind)).length,low=items.filter(p=>!trees.test(p.kind)&&!/^rock/.test(p.kind));
+ assert.ok(crowns>12&&crowns<30,`${crowns} trees`);assert.ok(low.length>60&&low.length<180,`${low.length} plants`);assert.ok(low.every(p=>/^shrub/.test(p.kind)));
 });
 
 test('the ground has no holes and the sea covers its bed where it is wet',()=>{
@@ -181,8 +183,9 @@ test('the sea is heard where it is, softer indoors, and never jumps',()=>{
  assert.ok(LOOPS.surf>20&&typeof createScenicSound==='function'&&typeof createSeasideSound==='function');
 });
 
+const sea={waterDepth:(x,z)=>waterDepth(x/2,z/2)*2,waterLevel:(x,z)=>waterLevel(x/2,z/2,0)*2,bed:(x,z)=>groundHeight(x/2,z/2)*2,draught:DRAUGHT*2};
 test('playing, it runs from the sand into the sea and out to where it floats',()=>{
- const area={...BOUNDS,obstacles:seasideObstacles(plantSeaside()),inside:walkable},ground=groundOf({navigation:navigationInWorld(area),groundHeight:(x,z)=>walkHeight(x/2,z/2)*2,waterDepth:(x,z)=>waterDepth(x/2,z/2)*2,headroom:(x,z)=>headroom(x/2,z/2)*2},{allowedPosition,slideAround});
+ const area={...BOUNDS,obstacles:seasideObstacles(plantSeaside()),inside:walkable},ground=groundOf({navigation:navigationInWorld(area),groundHeight:(x,z)=>walkHeight(x/2,z/2)*2,...sea,headroom:(x,z)=>headroom(x/2,z/2)*2},{allowedPosition,slideAround});
  let through=0;
  for(let x=-16.5;x<=-11.5;x+=.5){const motor=createMotor();motor.place(x*2,ground.floor(x*2,-40),-40);for(let t=0;t<5;t+=1/60)motor.step(1/60,{z:-1},ground);if(motor.state.z<-54&&motor.state.swim>.9)through++;}
  assert.ok(through>=9,`${through} of 11 ways in`);
@@ -207,7 +210,7 @@ test('the camera stays under the beams of the house, and only there',()=>{
  for(const [x,z] of [[-70,20],[-110,-60],[60,-30]]){const [[xa,ya,xb,yb]]=cameraRoom(x,z).slopes;assert.ok(ya+(yb-ya)*(x-xa)/(xb-xa)>50);}
 });
 
-const world=()=>groundOf({navigation:navigationInWorld({...BOUNDS,obstacles:seasideObstacles(items),inside:walkable}),groundHeight:(x,z)=>walkHeight(x/2,z/2)*2,waterDepth:(x,z)=>waterDepth(x/2,z/2)*2,headroom:(x,z)=>headroom(x/2,z/2)*2},{allowedPosition,slideAround});
+const world=()=>groundOf({navigation:navigationInWorld({...BOUNDS,obstacles:seasideObstacles(items),inside:walkable}),groundHeight:(x,z)=>walkHeight(x/2,z/2)*2,...sea,headroom:(x,z)=>headroom(x/2,z/2)*2},{allowedPosition,slideAround});
 // Runs from one place towards another, leaping (twice, if it must) at what stops it.
 function cross(ground,[x0,z0],[x1,z1],{leap=true,seconds=8}={}){
  const motor=createMotor(),s=motor.state;motor.place(x0*2,ground.floor(x0*2,z0*2,(groundHeight(x0,z0)+.4)*2),z0*2);let stuck=0,air=9;

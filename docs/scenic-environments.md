@@ -4,8 +4,12 @@ Uma clareira de mata atlântica com o acampamento de um sobrevivente: um abrigo 
 de folhas grandes, com cama de samambaia, fogueira com lagartos no espeto e um arco de galho
 encostado no toco. Dali uma trilha acompanha um córrego transparente, cruza a água por pedras e
 termina na praia de uma cachoeira. Atrás da queda há uma gruta com a ruína de um pequeno templo.
-Só a home usa este cenário. O solo, as plantas, a água sob o robô e o som também servem à
-[casa à beira-mar](casa-a-beira-mar.md).
+O solo, a grama e o motor de som também servem à [casa à beira-mar](casa-a-beira-mar.md).
+
+**A floresta está guardada.** A home mostra só a casa à beira-mar, e a floresta vai ser ligada a ela depois
+([ADR 0056](adr/0056-so-a-casa-e-um-mar-vivo.md)). Nada foi apagado: o código, os modelos, os sons e os testes seguem
+aqui. Para vê-la, abra `tools/forest-stage.html` ou, na home, rode no console
+`document.dispatchEvent(new CustomEvent('home:scenario',{detail:'forest'}))`.
 
 Os cenários aparecem com o dobro do tamanho em volta do robô (`SCENE_SCALE`, ADR 0036). As medidas
 deste documento e do código de cada cenário são as do próprio cenário, antes de dobrar.
@@ -53,6 +57,7 @@ e a grama lê a mesma conta numa textura, então não nasce lâmina na trilha, n
 fogueira. As lâminas usam a cor (`meadow`, em `forest-materials.js`), a inclinação e a luz do chão.
 São dois tapetes que andam com a câmera, um denso e curto e um ralo e longo; com a distância a
 lâmina afunda no chão da mesma cor, por isso não se vê onde a grama acaba.
+Com `tuft`, que a casa usa, cada lâmina de perto vira um tufo de três que se abrem do meio para fora, e a grama fica fofa.
 
 ## Água, gruta e robô
 

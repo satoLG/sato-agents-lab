@@ -21,7 +21,7 @@ async function api(path,body){
  return data;
 }
 
-export function createHomeGames({home,scene,audio,defend=()=>{},onLeave=()=>{}}){
+export function createHomeGames({home,scene,audio,defend=null,onLeave=()=>{}}){
  const $=id=>document.getElementById(id);
  const layer=$('game-layer'),dialog=$('game-dialog'),form=$('game-form'),name=$('game-name'),status=$('game-status');
  let game=null,run=null,kind='archery',hintTimer=0;
@@ -78,7 +78,7 @@ export function createHomeGames({home,scene,audio,defend=()=>{},onLeave=()=>{}})
  async function play(player){
    if(!game){
    home.dataset.game=kind;layer.hidden=false;
-   const controller=await scene.startGame(kind,{layer,sound:(name,options)=>audio.ui?.(name,options),onHud:hud,onHit:pop,onBanner:banner,onEnd:result=>finish(player,result),onEnding:result=>record(result),onDefend:()=>{end();defend();}});
+   const controller=await scene.startGame(kind,{layer,sound:(name,options)=>audio.ui?.(name,options),onHud:hud,onHit:pop,onBanner:banner,onEnd:result=>finish(player,result),onEnding:result=>record(result),onDefend:defend&&(()=>{end();defend();})});
    if(!controller){end();if(RANKING)setStatus(t('Não deu para começar agora.'),true);else banner(t('Não deu para começar agora.'));return;}
    game={controller,running:false};
   }

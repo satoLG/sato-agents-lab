@@ -92,12 +92,14 @@ export function createCreekMaterial({uniforms,shared},line){
 
 // Rings on the water under the robot: the last few places it stirred, kept in
 // the creek's own uniforms. Moving it leaves one every 40 cm, still it
-// bobs and sends one out now and then.
+// bobs and sends one out now and then. With `calm` it leaves none: whatever it
+// does to the water then is drawn in another way.
 export function createRipples({uniforms},afloat=(x,z,y)=>z>CREEK.end-.6&&shoreDistance(x,z)<0&&y<creekLevel(z)+.3){
  const drops=uniforms.uRipples.value,last={x:1e9,z:1e9,t:-9};let next=0;
- return {visit({x,y,z},t){
+ return {visit({x,y,z},t,calm=false){
   const wet=afloat(x,z,y);uniforms.uFloating.value.set(x,z,wet?1:0);
   if(!wet||t<=0){last.t=-9;last.x=1e9;return;}
+  if(calm){last.x=x;last.z=z;last.t=t;return;}
   const moved=Math.hypot(x-last.x,z-last.z);if(moved<.4&&t-last.t<1.25&&t>=last.t)return;
   drops[next].set(x,z,t,moved<.4?.55:1);next=(next+1)%RIPPLES;last.x=x;last.z=z;last.t=t;
  }};

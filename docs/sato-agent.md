@@ -88,8 +88,10 @@ O título fica no histórico, sem uma segunda cópia solta acima da pergunta.
 
 ## Fundos e cenários
 
-A home abre na campina da casa à beira-mar. As configurações oferecem Desenhos, casa, laboratório e floresta, além de quatro cores
-de chat: azul, verde, violeta e âmbar. As escolhas ficam salvas neste navegador.
+A home abre na campina da casa à beira-mar, o único cenário oferecido
+([ADR 0056](adr/0056-so-a-casa-e-um-mar-vivo.md)). As configurações têm quatro cores de chat: azul, verde, vermelho e
+âmbar. A escolha fica salva neste navegador. Desenhos, laboratório e floresta, descritos abaixo, seguem no código sem
+botão na página; o fundo Desenhos ainda aparece quando a cena 3D não abre, e os outros, pelo evento `home:scenario`.
 O fundo Desenhos é o céu (azul de dia, anil de noite), com os 32 desenhos genéricos disponíveis da coleção
 Popsy Hand Drawn do SVG Repo, sem marcas de sites ou plataformas. Os ícones pequenos
 preenchem uma malha compacta de espaçamento uniforme, com cerca de 1px de separação
@@ -117,8 +119,7 @@ pelo portal, o próximo cenário só aparece dentro do rasgo e ocupa a tela junt
 com a expansão dele. O chão entre a câmera e o rasgo, e o que estiver sobre ele,
 também cede ao próximo cenário enquanto o rasgo cresce, com uma linha de blocos
 no estilo do portal na borda; na chegada nada fica recortado. A cena
-preenche todo o viewport, inclusive atrás do chat. O cenário salvo é preparado
-durante o loading e revelado suavemente. Com o som ativo, o laboratório toca um loop
+preenche todo o viewport, inclusive atrás do chat. Com o som ativo, o laboratório toca um loop
 local e a floresta tem som próprio, posicionado na cena. O laboratório usa o arquivo `amb_machinery_factory_lp_01.wav`
 enviado pelo usuário, convertido para Ogg e em volume baixo. O som da
 floresta está em `docs/scenic-environments.md`. As configurações têm
@@ -128,13 +129,14 @@ três volumes: geral, efeitos (cliques, digitação, voz do robô e o que aconte
 
 ## Exploração (Play/Stop)
 
-Nos cenários Laboratório e Floresta, o botão Play entre Enviar e Configurações
+Na casa (e nos cenários guardados), o botão Play entre Enviar e Configurações
 assume o controle do robô e vira Stop. No desktop, WASD/setas movem em relação à
 câmera (segurar passa do passo à corrida), Espaço pula e pula de novo no ar, Shift ou K dá o dash, J, F ou um
-clique ataca; arrastar o fundo gira a visão; Esc sai. No celular, o primeiro contato
+clique ataca, C mergulha em água funda; arrastar o fundo gira a visão; Esc sai. No celular, o primeiro contato
 à esquerda revela um único analógico no local do dedo, ocultado ao soltar: o quanto ele é puxado vai do passo à corrida. Três botões à
 direita (`#home-moves`) pulam, dão o dash e atacam. Como o movimento funciona está na
-[ADR 0038](adr/0038-robo-com-pes-e-motor-de-movimento.md). O
+[ADR 0038](adr/0038-robo-com-pes-e-motor-de-movimento.md), e o que muda no mar, em
+[`casa-a-beira-mar.md`](casa-a-beira-mar.md#o-mar). O
 restante do fundo gira a câmera, inclusive com dois dedos simultâneos. Paredes, troncos e
 equipamentos altos bloqueiam o robô e encurtam a câmera; o que é baixo, como cerca, arbusto e pedra, se passa pulando
 ([ADR 0039](adr/0039-obstaculos-por-altura-e-costa-aberta.md)).

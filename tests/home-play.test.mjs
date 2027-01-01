@@ -20,7 +20,7 @@ function play(environment={}){
  const navigation=createHomeNavigation(home,rig,camera,{getEnvironment:()=>set,onMoves:events=>said.push(...events)}),body=createBody(rig);let time=0;
  const fire=(on,type,event)=>{for(const fn of on.heard[type]||[])fn({target:{closest:()=>null},preventDefault(){},stopPropagation(){},...event});};
  const key=(name,down=true)=>fire(page,down?'keydown':'keyup',{key:name});
- function run(seconds,each){for(let t=0;t<seconds;t+=DT){time+=DT;navigation.update(DT);poseCompanion(rig,time,DT,{speed:navigation.speed*.4});if(navigation.active)body.pose(navigation.motor.state,DT);poseFeet(rig,DT,{floor:navigation.floorAt,swim:navigation.motor.state.swim,twirl:navigation.motor.state.twirl,tuck:body.tuck});rig.root.updateMatrixWorld(true);each?.(t);}}
+ function run(seconds,each){for(let t=0;t<seconds;t+=DT){time+=DT;navigation.update(DT);poseCompanion(rig,time,DT,{speed:navigation.speed*.4});rig.root.rotation.x=rig.root.rotation.z=0;if(navigation.active)body.pose(navigation.motor.state,DT);body.lean(navigation.active?navigation.motor.state:null,DT,time);poseFeet(rig,DT,{floor:navigation.floorAt,swim:navigation.motor.state.swim,twirl:navigation.motor.state.twirl,tuck:body.tuck});rig.root.updateMatrixWorld(true);each?.(t);}}
  return {navigation,rig,camera,key,fire,run,said,body};
 }
 test('keys and buttons: run, jump twice, dash and punch, only while it is played',()=>{
@@ -54,4 +54,11 @@ test('over deep water the feet spin and hold it up; back on land they stop',()=>
  let round=0,was=null;game.run(1,()=>{const [a,b]=game.rig.feet.map(f=>f.mesh.position),way=Math.atan2(a.x-b.x,a.z-b.z);assert.ok(Math.hypot(a.x+b.x,a.z+b.z+.04)<.02,`${a.x+b.x}, ${a.z+b.z}`);assert.ok(Math.abs(Math.hypot(a.x-b.x,a.z-b.z)-2*HUB)<.05);if(was!==null)round+=Math.atan2(Math.sin(way-was),Math.cos(way-was));was=way;});
  assert.ok(round>Math.PI*3,`${round}`);
  game.run(4);game.key('w',false);game.run(2);assert.ok(game.rig.root.position.z<-20);assert.ok(game.rig.gait.rate<.5);
+});
+
+test('below the surface it swims with the same propeller and its face where it goes',()=>{
+ const game=play({groundHeight:()=>-1,waterDepth:()=>14,waterLevel:()=>0,bed:()=>-14,draught:1}),{rig,navigation}=game,look=new T.Vector3();navigation.setActive(true);game.run(1.5);
+ game.key('c');game.run(1.2);game.key('c',false);game.key('w');game.run(2);assert.ok(navigation.motor.state.under);
+ let low=9,high=-9;game.run(1,()=>{rig.head.getWorldDirection(look);const up=Math.asin(look.y)*180/Math.PI;low=Math.min(low,up);high=Math.max(high,up);assert.ok(look.z<-.97,`off its way: ${look.z}`);});
+ assert.ok(navigation.motor.state.under&&low>-12&&high<12,`it looks ${low} to ${high} degrees up`);assert.ok(rig.gait.swim>.9&&rig.gait.rate>12,`${rig.gait.rate}`);
 });

@@ -17,7 +17,7 @@ void main(){float d=length(vAt),a=atan(vAt.y,vAt.x),edge=.94-.05*sin(a*3.+uAge*4
 }`;
 export function createRobotFx(world){
  const group=new T.Group();group.name='robot-fx';world.add(group);
- const basic=(color,more)=>new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,...more}),up=new T.Vector3(0,0,1),v=new T.Vector3(),q=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3(),color=new T.Color();
+ const basic=(color,more)=>new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,...more}),up=new T.Vector3(0,0,1),onBack=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),-PI/2),v=new T.Vector3(),q=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3(),color=new T.Color();
  // Puffs: small round clouds that swell, drift and shrink away.
  const puffs=new T.InstancedMesh(new T.IcosahedronGeometry(1,2),new T.MeshLambertMaterial({color:'#ffffff',emissive:'#ffffff',emissiveIntensity:.12,transparent:true,opacity:.72,depthWrite:false}),PUFFS);puffs.name='robot-puffs';puffs.frustumCulled=false;puffs.instanceMatrix.setUsage(T.DynamicDrawUsage);
  for(let i=0;i<PUFFS;i++){puffs.setColorAt(i,color.set('#ffffff'));puffs.setMatrixAt(i,m.makeScale(0,0,0));}
@@ -59,8 +59,8 @@ void main(){float d=length(vAt),a=atan(vAt.y,vAt.x)-uTurn;float arcs=pow(abs(cos
  }
  return {group,puff,burst,ring,
   // Each frame: the robot's rig, the floor under it and around it, how strongly its shadow
-  // shows and whether a dash leaves its streak.
-  step(dt,{rig,floor=0,footing=null,shade=0,dash=false}){
+  // shows, whether a dash leaves its streak and how much of the blades' blur shows.
+  step(dt,{rig,floor=0,footing=null,shade=0,dash=false,blur:seen=1}){
    alive=0;
    for(let i=0;i<PUFFS;i++){
     const b=bits[i];if(b.age>=b.life){if(b.size){b.size=0;m.makeScale(0,0,0);puffs.setMatrixAt(i,m);alive++;}continue;}
@@ -77,10 +77,10 @@ void main(){float d=length(vAt),a=atan(vAt.y,vAt.x)-uTurn;float arcs=pow(abs(cos
     for(let i=0;i<TRAIL;i++){const t=trail[min(i,trail.length-1)],k=i>=trail.length?0:1-t.age/.26,wide=.62*(.35+.65*k);path.set([t.x,t.y+wide,t.z,t.x,t.y-wide,t.z],i*6);fade[i*2]=fade[i*2+1]=max(0,k);}
     ribbon.attributes.position.needsUpdate=ribbon.attributes.fade.needsUpdate=true;
    }
-   const gait=rig.gait,on=min(1,max(0,Math.abs(gait?.rate||0)-5)/10)*min(1,gait?.blade||0);blur.visible=on>.01&&rig.root.visible;
+   const gait=rig.gait,on=min(1,max(0,Math.abs(gait?.rate||0)-5)/10)*min(1,gait?.blade||0)*seen;blur.visible=on>.01&&rig.root.visible;
    // Its arcs trail behind the two blades: this disc lies on its back, so its
    // angles run from the robot's right toward what is behind it.
-   if(blur.visible){v.addVectors(rig.feet[0].mesh.position,rig.feet[1].mesh.position).multiplyScalar(.5);v.y+=.06;blur.position.copy(rig.root.localToWorld(v));blur.rotation.x=-PI/2;blur.scale.setScalar(.6);blur.material.uniforms.uAmount.value=on;blur.material.uniforms.uTurn.value=gait.spin+rig.root.rotation.y-.42;}
+   if(blur.visible){v.addVectors(rig.feet[0].mesh.position,rig.feet[1].mesh.position).multiplyScalar(.5);v.y+=.06;blur.position.copy(rig.root.localToWorld(v));blur.quaternion.copy(rig.root.quaternion).multiply(onBack);blur.scale.setScalar(.6);blur.material.uniforms.uAmount.value=on;blur.material.uniforms.uTurn.value=gait.spin-.42;}
    const high=max(0,p.y-floor);shadow.visible=shade>.01&&rig.root.visible;
    if(shadow.visible){
     const wide=.82+.12*min(4,high);shadow.position.set(p.x,floor,p.z);shadow.material.opacity=shade*(.42/(1+high*.28));
