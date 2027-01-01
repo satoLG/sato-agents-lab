@@ -4,6 +4,7 @@ import {RIPPLES,noise} from './forest-water.js';
 import {HAZE,MOON} from './seaside-sky.js';
 import {rockFoam} from './waterline.js';
 import {SPLASHES,SPLASH_TIME,WAVES} from './seaside-foam.js';
+import {CHOP_GLSL} from './sea-light.js';
 
 // The sea, in the manner of the forest's creek (forest-water.js): a clear sheet
 // over a bed that the ground's own shader draws wavering underneath, half
@@ -38,7 +39,7 @@ export function createSeaMaterial({uniforms,shared},line,waves){
    .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.xz+=uSeaAt;transformed.y=waterLevel(transformed.xz)+pushed(transformed.xz);vForest=transformed;')
    // The horizon lies beyond the far plane: keep it just inside.
    .replace('#include <project_vertex>','#include <project_vertex>\ngl_Position.z=min(gl_Position.z,gl_Position.w*.99999);');
-  shader.fragmentShader=`uniform vec3 cameraLocal,uFloating;uniform vec4 uRipples[${RIPPLES}];${shared}${WAVES}${noise}${line.glsl}${rockFoam}
+  shader.fragmentShader=`uniform vec3 cameraLocal,uFloating;uniform vec4 uRipples[${RIPPLES}];${shared}${WAVES}${CHOP_GLSL}${noise}${line.glsl}${rockFoam}
   float fbm(vec2 p){return wave(p)*.55+wave(p*2.1+4.7)*.3+wave(p*4.3-2.9)*.15;}
   ${shader.fragmentShader}`
    .replace('#include <color_fragment>',`
@@ -52,7 +53,9 @@ export function createSeaMaterial({uniforms,shared},line,waves){
    float near=smoothstep(46.,8.,away),e=.09;
    vec2 q=p*.62+vec2(t*.09,t*.13),s=p*.13-vec2(t*.028,-t*.045);
    float a=fbm(q),swell=fbm(s);
-   vec2 tilt=vec2(fbm(q+vec2(e,0.))-a,fbm(q+vec2(0.,e))-a)*mix(.5,1.6,near)+vec2(fbm(s+vec2(e,0.))-swell,fbm(s+vec2(0.,e))-swell)*1.6;
+   // Near by, the very waves that gather the light on the bed (sea-light.js).
+   vec2 rise;vec3 turn;chop(p,away*.012/max(.12,abs(eye.y)),rise,turn);
+   vec2 tilt=vec2(fbm(q+vec2(e,0.))-a,fbm(q+vec2(0.,e))-a)*.5+rise*near+vec2(fbm(s+vec2(e,0.))-swell,fbm(s+vec2(0.,e))-swell)*1.6;
    // What floats over the water stirs it (as in the creek).
    vec2 stir=vec2(0.);float line=0.;
    for(int i=0;i<${RIPPLES};i++){
@@ -115,7 +118,7 @@ export function createSeaMaterial({uniforms,shared},line,waves){
    // `exteriorBrightness` is the scenario's own (createExteriorFade).
    .replace('#include <fog_fragment>',`gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(${srgb(HAZE.night)},${srgb(HAZE.day)},day)*exteriorBrightness,smoothstep(70.,900.,away)*.94);`);
  };
- material.customProgramCacheKey=()=>'seaside-sea-v4';return material;
+ material.customProgramCacheKey=()=>'seaside-sea-v5';return material;
 }
 // Colours as they reach the screen: the haze is mixed in after everything else.
 const srgb=hex=>`vec3(${[1,3,5].map(i=>(parseInt(hex.slice(i,i+2),16)/255).toFixed(4)).join(',')})`;
