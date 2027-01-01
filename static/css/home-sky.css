@@ -33,9 +33,6 @@
 #home *{font-family:var(--hand)}
 #home #home-loading .loading-core>*{font-family:var(--title)}
 
-/* The swatch of the drawn wallpaper is the sky it is drawn on. */
-#home .preview-black{background:#4793c4}
-
 /* Name on the sky instead of the badge. */
 #home .home-header .brand{display:block;width:auto;height:auto;padding:8px 0;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:#fff;font:500 19px/1.4 var(--title);letter-spacing:.14em;white-space:nowrap;text-shadow:0 1px 10px var(--sky-shade)}
 #home .home-header .scheme-toggle{color:#fff;filter:drop-shadow(0 1px 6px var(--sky-shade))}

@@ -46,6 +46,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0053](0053-balao-de-contorno-unico-com-motion.md) | O balão de fala é um contorno só, com a perninha, animado com Motion | Aceito |
 | [0054](0054-coisas-que-se-mexem-e-planta-igual-de-longe.md) | Coisas que se mexem na casa, planta igual de longe e câmera que não entra em nada | Aceito |
 | [0055](0055-cada-fala-sai-de-quem-fala.md) | Cada fala sai de quem fala: o visitante por baixo, o robô num balão escuro | Aceito |
+| [0056](0056-so-a-casa-e-um-mar-vivo.md) | Só a casa à beira-mar na home, com um mar em que se boia e mergulha, e plantas mais simples | Aceito |
 
 ## Modelo
 

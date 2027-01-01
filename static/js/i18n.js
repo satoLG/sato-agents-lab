@@ -66,7 +66,7 @@ const EN={
  'Parar exploração':'Stop exploring',
  'Mostrar últimas mensagens':'Show latest messages',
  'Cumprimentar o robô':'Greet the robot',
- 'WASD · Espaço pula · Shift dash · J ataca':'WASD · Space jumps · Shift dashes · J attacks',
+ 'WASD · Espaço pula · Shift dash · J ataca · C mergulha':'WASD · Space jumps · Shift dashes · J attacks · C dives',
  'Pular':'Jump','Dash':'Dash',
  'Sugestões':'Suggestions','Recolher botões':'Hide buttons','Mostrar botões':'Show buttons',
  'Comandos':'Commands',

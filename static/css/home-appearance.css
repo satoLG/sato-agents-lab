@@ -75,9 +75,8 @@
 #home-settings::backdrop{background:#0004;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
 #home-settings h2{margin:0;font-size:21px}
 #home-settings legend{color:var(--muted)}
-#home .scene-option,#settings-status{color:var(--muted)}
-#home .scene-option:has(input:checked),#home .theme-option:has(input:checked){color:var(--accent)}
-.scene-option:has(input:checked) .scene-preview{outline:none;box-shadow:none;scale:1;filter:brightness(1.25) saturate(1.2)}
+#settings-status{color:var(--muted)}
+#home .theme-option:has(input:checked){color:var(--accent)}
 #settings-status{margin:12px 0;min-height:0;font-size:12px}
 #settings-status:empty{margin:22px 0 0}
 #home-settings .theme-field{margin:0 0 22px}
@@ -112,7 +111,6 @@
 /* A transparent canvas places every 3D mesh above the wallpaper. */
 html,body,#home{background:#111b21}
 #home-scene{z-index:1}
-.preview-black{background:#111b21}
 #chat-peek{position:absolute;z-index:3;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;color:var(--accent);opacity:0;pointer-events:none;transform:translate(-50%,-50%) scale(.65);transition:opacity .55s ease,transform .7s cubic-bezier(.22,.8,.25,1)}
 #last-question{transform-origin:50% 50%;transition:opacity .55s ease,transform .7s cubic-bezier(.22,.8,.25,1)}
 #home[data-preview-collapsed=true] #last-question{opacity:0;transform:translate(var(--collapse-x,0px),var(--collapse-y,0px)) scale(.08);pointer-events:none}

@@ -78,14 +78,24 @@ export async function createMiniEnvironment(kind,art){
  const navigation=navigationInWorld(nature?.navigation),solid=nature?.solid,trunks=roundThings(navigation?.obstacles||[]),depth=spot(nature?.waterDepth);
  return {root,skybox,front,navigation,groundHeight:spot(nature?.groundHeight),
   // For the camera (camera-guard.js): what it may not go under or into.
-  view:nature&&{ground:(x,z)=>groundAt(x,z)+(depth?.(x,z)||0),solid:(x,y,z)=>!!solid?.solid(x/SCENE_SCALE,y/SCENE_SCALE,z/SCENE_SCALE)||trunks(x,y,z)},
+  // Over the sea that is its surface, and its bed while the robot is `under`.
+  view:nature&&{under:false,ground(x,z){return nature.waterLevel&&depth(x,z)>0?(this.under?nature.bed:nature.waterLevel)(x/SCENE_SCALE,z/SCENE_SCALE)*SCENE_SCALE:groundAt(x,z)+(depth?.(x,z)||0);},solid:(x,y,z)=>!!solid?.solid(x/SCENE_SCALE,y/SCENE_SCALE,z/SCENE_SCALE)||trunks(x,y,z)},
   // How high what is under a foot really is, near the height `y` it is walked at; null where the ground is bare.
   // On top of a boulder, which is a dome, it is looked for farther up and down.
   surface(x,z,y,reach=.3){
    const near=(ask,r)=>ask?.(x/SCENE_SCALE,z/SCENE_SCALE,(y-r)/SCENE_SCALE,(y+r)/SCENE_SCALE)??null,made=near(solid?.surface,reach),stone=near(nature?.stones,y>groundAt(x,z)+.05?.9:reach);
    return made===null&&stone===null?null:Math.max(made??-Infinity,stone??-Infinity)*SCENE_SCALE;
   },
-  waterDepth:depth,headroom:spot(nature?.headroom),
+  waterDepth:depth,
+  // Open water (the sea): its surface with the waves, its real bottom and how
+  // deep the robot sits in it.
+  waterLevel:spot(nature?.waterLevel),bed:spot(nature?.bed),draught:inWorld(nature?.draught||0),
+  // What the robot does to the water (seaside-foam.js).
+  splash(e){nature?.splash?.({...e,x:e.x/SCENE_SCALE,y:e.y/SCENE_SCALE,z:e.z/SCENE_SCALE});},
+  swimmer(e,dt){nature?.swimmer?.({...e,x:e.x/SCENE_SCALE,y:e.y/SCENE_SCALE,z:e.z/SCENE_SCALE,speed:e.speed/SCENE_SCALE},dt);},
+  // What is seen from under the water, where the camera is below its surface.
+  submerged:nature?.submerged,
+  headroom:spot(nature?.headroom),
   // How much of a spot is under a roof, 0 to 1.
   shelter:(x,z)=>nature?.shelter?.(x/SCENE_SCALE,z/SCENE_SCALE)||0,
   // The colour of what a step kicks up there.

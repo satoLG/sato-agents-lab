@@ -9,7 +9,7 @@
 // 0. The sea is towards -z, behind the big window; the road comes from +z;
 // the veranda and the way down to the beach are on the left (-x).
 import {coastDistance,coastHeight} from './coast-map.js';
-import {afloat,boulder,clamp,lerp,randomFrom,smoothstep} from './forest-layout.js';
+import {boulder,clamp,lerp,randomFrom,smoothstep} from './forest-layout.js';
 const {sin,cos,max,min,abs,hypot,PI}=Math;
 
 export const SEA=-6.6;
@@ -168,14 +168,18 @@ export function hilltop(x,z){
  return smax(smax(lobe,min(spine,z-9),3),MEADOW.top-headland(x,z),3);
 }
 const topAt=(x,z)=>{const {x:cx,z:cz,rise,wide}=MEADOW.crest,d=hypot(x-cx,z-cz)/wide;return LAWN-2.94*smoothstep(z,13,56)+rise*Math.exp(-d*d);};
+// The bed: a shelf where the reef grows (seaside-reef.js), then down to the floor
+// of the open sea, in long dunes.
+export const SEA_FLOOR=-9;
 export function groundHeight(x,z){
  const shore=shoreDistance(x,z),top=hilltop(x,z);
  // Below: a beach that leans gently into the sea, deeper farther out.
- const low=SEA+(shore>0?min(1.9,.115*shore+.012*shore*shore):max(-3.4,.125*shore-.004*shore*shore));
+ const low=SEA+(shore>0?min(1.9,.115*shore+.012*shore*shore):max(SEA_FLOOR,.125*shore-.004*shore*shore));
  let y=lerp(low,topAt(x,z),smoothstep(top,-8.2,.4)*smoothstep(shore,-.3,1.3));
  const rough=smoothstep(top,.6,-2)*smoothstep(shore,.4,2.4);
  y+=.05*sin(x*.45+z*.31)*sin(z*.5)*smoothstep(top,-.5,2)+rough*(.3*sin(x*.62+1)*sin(z*.55)+.14*sin(x*1.5+z*1.1));
  y+=.03*sin(x*1.9+z*.7)*sin(z*1.6-x*.4)*smoothstep(shore,3,0);
+ if(shore<-3)y+=smoothstep(shore,-3,-11)*(.24*sin(x*.33+z*.21)*sin(z*.29-x*.12)+.07*sin(x*.9-z*.5)*sin(z*1.1+x*.3));
  if(shore>0)y=max(y,SEA+min(.22,.115*shore)); // no pools behind the shore
  const path=PATH.near(x,z);if(path.d<3.2)y=lerp(path.y,y,smoothstep(path.d,.8,2.6));
  const road=ROAD.near(x,z);if(road.d<5)y=lerp(road.y,y,smoothstep(road.d,1.9,4.6));
@@ -188,19 +192,20 @@ export function groundHeight(x,z){
  const under=smoothstep(max(HOUSE.x0-x,x-HOUSE.x1,HOUSE.z0-z,z-HOUSE.z1),0,-.5);
  return y-.3*under;
 }
-// The sea breathes: a long, slow swell that runs up the sand and back. The
+// The sea breathes, and out of the bay it heaves: a long, slow swell that runs up the sand and back. The
 // ground's shader and the water's both read it.
-export const SEA_LEVEL_GLSL=`float waterLevel(vec2 p){return ${SEA.toFixed(2)}+.05*sin(uForestTime*.62+p.x*.21-p.y*.33)+.035*sin(uForestTime*.43-p.x*.17-p.y*.22+1.7);}`;
-// How far over the water's surface the robot's feet ride where it floats.
-export const HOVER=.03;
+export const SEA_LEVEL_GLSL=`float waterLevel(vec2 p){return ${SEA.toFixed(2)}+.05*sin(uForestTime*.62+p.x*.21-p.y*.33)+.035*sin(uForestTime*.43-p.x*.17-p.y*.22+1.7)+smoothstep(32.,66.,-p.y)*(.13*sin(uForestTime*.9+p.x*.12-p.y*.31)+.07*sin(uForestTime*1.27-p.x*.37-p.y*.19));}`;
+export const waterLevel=(x,z,t)=>SEA+.05*sin(t*.62+x*.21-z*.33)+.035*sin(t*.43-x*.17-z*.22+1.7)+(z>-32?0:smoothstep(-z,32,66)*(.13*sin(t*.9+x*.12-z*.31)+.07*sin(t*1.27-x*.37-z*.19)));
+// How deep the robot sits in the water where it is carried by it (robot-motor.js).
+export const DRAUGHT=.5;
 export const waterDepth=(x,z)=>shoreDistance(x,z)>.6||coastDistance(x,z)>-1||inHouse(x,z)||onDeck(x,z)?0:max(0,SEA-groundHeight(x,z));
 // Where feet go: floors, the ground, the bottom while the water is shallow and
-// the water itself where it is deep.
+// as deep as it sits in the water where that is deeper.
 export function walkHeight(x,z){
  if(inHouse(x,z)||onDeck(x,z))return 0;if(z>TUNNEL.z-2&&inTunnel(x,z))return TUNNEL.y;
  // On the way down to the cove, the tops of the planks.
  const path=PATH.near(x,z),plank=.14*smoothstep(path.d,.98,.7)*smoothstep(path.s,.9,1.4)*smoothstep(PATH.length-path.s,.7,1.3);
- const land=afloat(groundHeight(x,z),SEA,HOVER)+plank;
+ const ground=groundHeight(x,z),land=(waterDepth(x,z)>0?max(ground,SEA-DRAUGHT):ground)+plank;
  // Up the steps of the front door and of the deck.
  const front=max(abs(x-FRONT_DOOR.x)-.95,0),steps=min(z<HOUSE.z1-.5?9:hypot(front,max(0,z-HOUSE.z1)),x>DECK.x1?9:hypot(max(0,DECK.x0-x),max(0,DECK.z0-z,z-DECK.z1)));
  return lerp(0,land,smoothstep(steps,.05,.75));
@@ -367,6 +372,7 @@ export function* plantSteps(){
  ])put(kind,x,z,{size,turn});
  // Bushes behind the crest of the painted meadow: only their tops are seen from its foot.
  for(const [x,z,size,turn] of [[31.6,36.4,1.5,1],[32.6,37.6,1.25,3],[33.1,39.2,1.4,2],[33.4,41.2,1.1,5],[31.4,34.6,1.1,4],[30.6,32.2,.9,0]])put('shrub-tall',x,z,{size,turn,shade:.55});
+ const byHand=items.length;
  const steep=(x,z)=>hypot(groundHeight(x+.4,z)-groundHeight(x-.4,z),groundHeight(x,z+.4)-groundHeight(x,z-.4))/.8;
  for(let z=-21;z<56;z+=1.35){yield;for(let x=-24;x<30;x+=1.35){
   const px=x+random()*1.35,pz=z+random()*1.35,roll=random(),pick=random(),top=hilltop(px,pz),shore=shoreDistance(px,pz),y=groundHeight(px,pz)-SEA;
@@ -406,7 +412,14 @@ export function* plantSteps(){
   const a=worn()*PI*1.25-.3,ring=MEADOW.shore+(worn()-.5)*4.4,x=MEADOW.x+cos(a-PI/2)*ring,z=MEADOW.z+sin(a-PI/2)*ring,s=shoreDistance(x,z),size=.35+worn()**2.4*1.7,kind=`rock-${1+Math.floor(worn()*3)}`,turn=worn()*PI*2,shade=.88+worn()*.26;
   if(s<-2.6||s>1.8||!clear(x,z,size*.85))continue;put(kind,x,z,{size,sink:size*.32,turn,shade});
  }
- return items;
+ return thinned(items,byHand);
+}
+// Few plants, each with room around it: what was set by hand stays, and of the
+// rest a part, told by where it stands so that nothing else moves. No ferns and
+// broad leaves: they belong to the forest.
+const KEPT={fig:.6,jequitiba:.6,cecropia:.6,shrub:.34,'shrub-tall':.38,philodendron:0,heliconia:0,fern:0};
+function thinned(items,byHand){
+ return items.filter(({kind,x,z},i)=>{const keep=KEPT[kind]??1,lot=sin(x*12.9898+z*78.233)*43758.5453;return keep&&(i<byHand||lot-Math.floor(lot)<keep);});
 }
 // The baked light on the ground (tools/blender/build_seaside.py).
 export const LIGHT_MAP={minX:-44,minZ:-34,width:92,depth:110,pixelsX:1262,pixelsZ:1508};

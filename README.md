@@ -4,7 +4,7 @@
 
 Interface web do **Sato Agent**, o nome do agente [Hermes](https://github.com/NousResearch/hermes-agent) do Sato neste projeto.
 
-- **`/`: chat com o Sato Agent.** É a parte principal: um robô 3D que conversa usando o Hermes, com histórico de sessões, cenários (Padrão, Laboratório e Floresta) e modo de exploração. Aberto a visitantes sem senha: cada um vê só as próprias conversas, até 30 mensagens por hora por IP ([ADR 0016](docs/adr/0016-chat-da-home-aberto-a-visitantes.md)).
+- **`/`: chat com o Sato Agent.** É a parte principal: um robô 3D que conversa usando o Hermes, com histórico de sessões, uma casa à beira-mar como cenário e modo de exploração. Aberto a visitantes sem senha: cada um vê só as próprias conversas, até 30 mensagens por hora por IP ([ADR 0016](docs/adr/0016-chat-da-home-aberto-a-visitantes.md)).
 
 É a única página do site, além do perfil para buscadores (`llms.txt`, `sitemap.xml`) e dos rankings dos minigames ([ADR 0041](docs/adr/0041-site-publico-so-com-home-e-chat.md)).
 
@@ -16,7 +16,7 @@ O site é publicado em [satoagents.dev.br](https://satoagents.dev.br) por um Clo
 
 - **Chat:** aberto a visitantes; o login do dono usa senha (veja [Senha do chat](#senha-do-chat)). Cada pergunta entra numa fila durável e é respondida por um processo Hermes isolado e já aquecido, que **não executa ferramentas**. O servidor monta o contexto de cada pergunta com a base de carreira e trechos do RAG de repositórios públicos, já sem credenciais.
 - **Conversas:** várias sessões salvas, cada uma com histórico e contexto próprios. As respostas chegam por SSE com efeito de digitação. As prévias na cena são curtas e o **Ver mais** abre a mensagem completa.
-- **Cena 3D (Three.js):** a home abre numa campina pintada; o robô cai do céu em peças e se ergue debaixo de um manto de tecido simulado ([`docs/robo-manto.md`](docs/robo-manto.md)), reage a toques e tem som opcional. Há fundos Padrão, Laboratório e Floresta, e a troca entre Laboratório e Floresta é feita por um portal. O **Play** assume o controle do robô (WASD ou analógico no celular).
+- **Cena 3D (Three.js):** a home abre numa campina pintada; o robô cai do céu em peças e se ergue debaixo de um manto de tecido simulado ([`docs/robo-manto.md`](docs/robo-manto.md)), reage a toques e tem som opcional. O cenário é uma casa à beira-mar, com um mar onde se navega e se mergulha; a floresta e o laboratório estão guardados no código. O **Play** assume o controle do robô (WASD ou analógico no celular).
 - **Imitações (Sato Mimic):** o modelo descreve uma coreografia usando um catálogo limitado de tools do próprio robô (visor, braços, corpo). Detalhes em [`docs/mimic-tools.md`](docs/mimic-tools.md).
 - Respeita `prefers-reduced-motion`. Sem WebGL, o chat continua funcionando.
 

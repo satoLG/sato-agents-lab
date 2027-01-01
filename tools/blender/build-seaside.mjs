@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {mkdirSync,rmSync,writeFileSync} from 'node:fs';
 import * as L from '../../static/js/seaside-layout.js';
+import {treeShade} from '../../static/js/seaside-trees.js';
 
 // Builds the files of the house by the sea (see build_seaside.py): writes the
 // map for Blender, runs it headless and compresses the GLB (meshopt).
@@ -23,6 +24,14 @@ const tool=process.env.GLTF_TRANSFORM,run=options=>tool?execFileSync(tool,option
 const only=process.argv.find(a=>a.startsWith('--only=')),does=job=>!only||only.slice(7).split(',').includes(job);
 // The forest's plants shade the ground here too; Blender needs them unpacked.
 if(does('ground'))run(['dequantize','static/models/forest/forest.glb',`${out}/forest-shade.glb`]);
+// So do the painted trees, which are made by the page itself (seaside-trees.js).
+if(does('ground'))writeFileSync(`${out}/trees-shade.glb`,glb(treeShade()));
+function glb(shapes){
+ const views=[],accessors=[],blob=[];let at=0;const add=(array,target,more)=>{const data=Buffer.from(array.buffer);views.push({buffer:0,byteOffset:at,byteLength:data.length,target});accessors.push({bufferView:views.length-1,...more});blob.push(data);at+=data.length;return accessors.length-1;};
+ const meshes=shapes.map(({name,position:p,index})=>{const ends=pick=>[0,1,2].map(k=>p.filter((_,i)=>i%3===k).reduce((a,b)=>pick(a,b)));return {name,primitives:[{attributes:{POSITION:add(Float32Array.from(p),34962,{componentType:5126,count:p.length/3,type:'VEC3',min:ends(Math.min).map(Math.fround),max:ends(Math.max).map(Math.fround)})},indices:add(Uint32Array.from(index),34963,{componentType:5125,count:index.length,type:'SCALAR'})}]};});
+ let head=JSON.stringify({asset:{version:'2.0'},scene:0,scenes:[{nodes:meshes.map((_,i)=>i)}],nodes:meshes.map(({name},mesh)=>({name,mesh})),meshes,accessors,bufferViews:views,buffers:[{byteLength:at}]});head+=' '.repeat((4-Buffer.byteLength(head)%4)%4);
+ const words=(...list)=>Buffer.from(Uint32Array.from(list).buffer);return Buffer.concat([words(0x46546c67,2,28+head.length+at,head.length,0x4e4f534a),Buffer.from(head),words(at,0x4e4942),...blob]);
+}
 const args=['--',...process.argv.slice(2)],python=process.env.BLENDER_PYTHON,script='tools/blender/build_seaside.py';
 if(python)execFileSync(python,[script,...args],{stdio:'inherit'});
 else execFileSync(process.env.BLENDER||(process.platform==='win32'?'C:/Program Files/Blender Foundation/Blender 5.0/blender.exe':'blender'),['-b','--factory-startup','--python-use-system-env','--python',script,...args],{stdio:'inherit'});

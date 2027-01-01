@@ -5,17 +5,20 @@ import {gainOf,readLevels,writeLevels} from './sound-levels.js';
 const BUTTON_SOUNDS={tap:'hi75-soft',click:'hi75-soft',thunk:'hi75-medium',toggle:'hi75-knob'};
 
 // Short synthesized robot syllables keep the entry scene self-contained.
+const MUFFLED=620;
 // Autoplay is attempted once, then retried on a gesture if the browser blocks it.
 export function createCompanionAudio(onState){
  const levels=readLevels();let context,enabled=levels.all.on,pending=null,sequence=0,scenario='black',revision=0,disposed=false;
  const buffers=new Map(),loops=new Map(),requests=new AbortController();
  // Everything goes through one of two buses, effects or ambience, and both
  // through the master (sound-levels.js, the settings' sliders).
- let buses=null;
+ let buses=null,lid=null,sunk=false;
  function mix(){
-  if(!buses){const [all,effects,ambient]=[0,0,0].map(()=>context.createGain());effects.connect(all);ambient.connect(all);all.connect(context.destination);buses={all,effects,ambient};for(const kind in buses)buses[kind].gain.value=gainOf(kind,levels[kind]);}
+  if(!buses){const [all,effects,ambient]=[0,0,0].map(()=>context.createGain());effects.connect(all);ambient.connect(all);lid=context.createBiquadFilter();lid.type='lowpass';lid.Q.value=.3;lid.frequency.value=sunk?MUFFLED:20000;all.connect(lid).connect(context.destination);buses={all,effects,ambient};for(const kind in buses)buses[kind].gain.value=gainOf(kind,levels[kind]);}
   return buses;
  }
+ // With the camera under the sea everything reaches it through the water.
+ function muffle(under){if(under===sunk)return;sunk=under;lid?.frequency.setTargetAtTime(under?MUFFLED:20000,context.currentTime,under?.05:.09);}
  function tune(){buttonVolume(gainOf('all',levels.all)*gainOf('effects',levels.effects));if(buses)for(const kind in buses)buses[kind].gain.setTargetAtTime(gainOf(kind,levels[kind]),context.currentTime,.04);}
  const quiet=()=>!gainOf('ambient',levels.ambient);
  let typingVoice;
@@ -51,6 +54,7 @@ export function createCompanionAudio(onState){
   }catch(error){if(turn===placeTurn)placeKind=null;throw error;}
  }
  function hear(pose,dt){
+  muffle(!!pose.under);
   heardFor+=dt;if(!place){cues.length=0;return;}if(pose.cues?.length)cues.push(...pose.cues);
   if(heardFor<.05)return;place.hear({...pose,cues:cues.splice(0),quiet:quiet()},heardFor);heardFor=0;
  }
@@ -157,6 +161,13 @@ export function createCompanionAudio(onState){
   skid(at,p){grit(at,.2,'bandpass',1500*p,1.1,1.9);},
   plunge(at,p){grit(at,.42,'lowpass',1300*p,.6,3);grit(at+.05,.34,'highpass',2600,.5,.9);blip(at,240*p,80*p,.2,.45);},
   whirr(at,p){for(let i=0;i<7;i++)grit(at+i*.05,.04,'bandpass',(520+i*45)*p,2,1.5);blip(at,90*p,170*p,.36,.22,'triangle');},
+  // In the sea: the gulp as it goes under, a stroke, the blow that drops out of
+  // the air, the thud of it on land and on the bottom, the surface broken again.
+  gulp(at,p){grit(at,.3,'lowpass',900*p,.7,3);blip(at,300*p,70*p,.3,.6);for(let i=0;i<6;i++)blip(at+.12+i*.06+Math.random()*.02,(260+i*55)*p,(430+i*80)*p,.05,.3);},
+  stroke(at,p){grit(at,.24,'lowpass',760*p,.8,2);for(let i=0;i<3;i++)blip(at+.05+i*.05,(320+i*90)*p,(520+i*120)*p,.045,.22);},
+  slam(at,p){grit(at,.1,'bandpass',1300*p,1.2,1.6);blip(at+.14,1300*p,230*p,.3,.4,'triangle');},
+  pound(at,p){blip(at,120*p,36*p,.34,1);grit(at,.2,'lowpass',640*p,.8,4.4);grit(at+.04,.3,'bandpass',1500*p,.7,1.3);},
+  surface(at,p){grit(at,.2,'highpass',1900*p,.6,1.3);grit(at,.26,'lowpass',1200*p,.6,1.7);},
   key(at,p){const pitch=p*(.9+Math.random()*.25);grit(at,.012+Math.random()*.01,'bandpass',(2500+Math.random()*1600)*pitch,1.5,3);blip(at,160*pitch,90*pitch,.022,.4,'sine',true);},
  };
  function playUi(kind,pitch,delay){
@@ -174,8 +185,11 @@ export function createCompanionAudio(onState){
   playUi(kind,pitch,delay);
  }
  // What the robot does while it is played (robot-motor.js tells it).
- function move(kind,{speed=0,depth=0,index=0}={}){
+ function move(kind,{speed=0,depth=0,index=0,slam=false}={}){
   const wet=depth>.04;
+  if(kind==='dive')ui('gulp');else if(kind==='stroke')ui('stroke',{pitch:.95+Math.random()*.15});else if(kind==='slam')ui('slam');else if(kind==='pound')ui('pound');else if(kind==='bottom')ui('pound',{pitch:.8});
+  else if(kind==='surface')ui('surface');else if(kind==='breach')ui('plunge',{pitch:1.35});
+  if(kind==='splash'&&slam){ui('plunge',{pitch:.72});ui('gulp',{pitch:.8,delay:.12});return;}
   if(kind==='jump')ui(wet?'plunge':'leap',{pitch:wet?1.5:1});else if(kind==='again')ui('leapAgain');else if(kind==='dash')ui('dash',{pitch:.9});else if(kind==='skid')ui('skid');
   else if(kind==='land'){if(speed>7)ui(wet?'plunge':'land',{pitch:1.35-Math.min(.6,speed/30)});}else if(kind==='splash')ui('plunge',{pitch:1.15-Math.min(.4,speed/40)});else if(kind==='swim')ui('whirr');
   else if(kind==='swing')ui('swing',{pitch:[1.05,1.2,.85][index]});else if(kind==='hit'||kind==='bump')ui('punch',{pitch:kind==='bump'?.8:1.15});

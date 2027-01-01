@@ -1,4 +1,4 @@
-const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello,showScenario}=require('./fixtures.cjs');
 test.describe('computer story @scene',()=>{
 
 // The ranking API is mocked: these tests cover the story screen and its page;
@@ -20,7 +20,7 @@ async function setup(page){
  return api;
 }
 // The story's computer is in the house by the sea, chosen in the settings (the site opens on the wallpaper).
-async function toRoom(page){await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="room"]').check();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','room',{timeout:30000});}
+async function toRoom(page){await showScenario(page,'room');await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','room',{timeout:30000});}
 const qa=(page,fn,arg)=>page.evaluate(fn,arg);
 const story=page=>qa(page,()=>{const q=__gameQA.game.qa;return {phase:q.phase,node:q.node,menu:q.menu,index:q.index,found:q.found,typing:q.typing};});
 // Games start inside the scene: explore, walk up to the object under the big
@@ -95,14 +95,11 @@ test('the timer picks the highlighted choice and can be turned off on the title 
  expect(errors).toEqual([]);
 });
 
-test('production on fire sends the robot to defend the lab',async({page})=>{
+test('production on fire ends the story without offering the lab, which the page no longer reaches',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));const api=await setup(page);await begin(page);
  await qa(page,()=>__gameQA.game.qa.go('fire'));await qa(page,()=>__gameQA.game.qa.skip());await qa(page,()=>__gameQA.game.qa.skip());
  await expect.poll(async()=>(await story(page)).phase).toBe('ending');expect(api.scores).toEqual([]);
- await expect(page.locator('.story-option').nth(2)).toHaveText('Defender o lab');
- await page.locator('.story-option').nth(2).click();
- await expect(page.locator('#home')).toHaveAttribute('data-scenario','lab',{timeout:30000});
- await expect(page.locator('#game-layer')).toHaveAttribute('data-kind','combat',{timeout:30000});await expect(page.locator('#game-layer')).toBeVisible();await expect(page.locator('#game-layer-title')).toHaveText('Teste de combate');
+ await expect(page.locator('.story-option')).toHaveCount(2);await expect(page.locator('.story-option').nth(1)).toHaveText('Recomeçar');
  expect(errors).toEqual([]);
 });
 

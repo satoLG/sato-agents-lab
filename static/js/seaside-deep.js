@@ -1,0 +1,84 @@
+import * as T from '../vendor/three.module.min.js';
+import {SEA_LEVEL_GLSL,groundHeight,soilAt} from './seaside-layout.js';
+import {WAVES} from './seaside-foam.js';
+import {noise} from './forest-water.js';
+import {SUNK} from './sea-air.js';
+
+// The sea from below: its surface as a bright window overhead, the water that
+// hides what is far, the bed out to where nobody swims, shafts of light and
+// what drifts in them. It is there only while the camera is under the surface
+// (`show`); what stands above it is not drawn then.
+const REACH=188,START=-33;
+
+function* bedSteps({groundHeight:height,soilAt:soil},cell){
+ const positions=[],soils=[],lanes=[],indices=[],xs=[],zs=[];
+ // Fine where the reef is, coarse out in the open.
+ for(let x=-REACH;x<=REACH;x+=Math.abs(x+8)<64?cell:cell*3)xs.push(x);
+ for(let z=START;z>=-REACH;z-=z>-74?cell:cell*3)zs.push(z);
+ for(const z of zs){for(const x of xs){const e=.6,y=height(x,z),sx=(height(x+e,z)-y)/e,sz=(height(x,z+e)-y)/e;
+  // Its first row hides under the edge of the land's own mesh.
+  positions.push(x,y-(z===START?.12:0),z);soils.push(...soil(x,z,1/Math.hypot(1,sx,sz)));lanes.push(9,0);}yield;}
+ const w=xs.length;for(let j=0;j<zs.length-1;j++)for(let i=0;i<w-1;i++){const a=j*w+i;indices.push(a,a+1,a+w,a+1,a+w+1,a+w);}
+ const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setAttribute('soils',new T.Float32BufferAttribute(soils,4));geometry.setAttribute('lane',new T.Float32BufferAttribute(lanes,2));geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
+}
+export const bedMesh=(small=false)=>bedSteps({groundHeight,soilAt},small?3.4:2.4);
+
+export function createDeep({uniforms},waves,surface,bed,{small=false,software=false}={}){
+ const pick={uForestTime:uniforms.uForestTime,uForestNight:uniforms.uForestNight,cameraLocal:uniforms.cameraLocal,uSunk:uniforms.uSunk,...waves},meshes=[];
+ const head=`uniform float uForestTime,uForestNight;uniform vec3 cameraLocal;${SEA_LEVEL_GLSL}${WAVES}${noise}${SUNK}varying vec3 vAt;`;
+ const put=(name,geometry,key,options,vertex,fragment,order=0)=>{
+  const material=new T.MeshBasicMaterial({color:'#ffffff',...options});material.userData.keepsLight=true;material.userData.staysWhole=true;
+  material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,pick);
+   shader.vertexShader=`${head}${vertex.head||''}\n${shader.vertexShader}`.replace('#include <begin_vertex>',vertex.main).replace('#include <project_vertex>','#include <project_vertex>\ngl_Position.z=min(gl_Position.z,gl_Position.w*.99999);');
+   shader.fragmentShader=`${head}${vertex.head?.replace(/attribute [^;]+;/g,'')||''}\n${shader.fragmentShader}`.replace('#include <color_fragment>',fragment).replace('#include <fog_fragment>',options.blending?'':'gl_FragColor.rgb=drowned(gl_FragColor.rgb,vAt,cameraLocal,1.-uForestNight,exteriorBrightness);');
+  };
+  material.customProgramCacheKey=()=>`seaside-${key}-v1`;const mesh=new T.Mesh(geometry,material);mesh.name=name;mesh.userData.dynamic=true;mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=order;meshes.push(mesh);return mesh;
+ };
+ // The water itself, all round: what there is to see where nothing is near.
+ put('seaside-deep',new T.IcosahedronGeometry(150,3),'deep',{side:T.BackSide,depthWrite:false},{main:'vec3 transformed=position+cameraLocal;vAt=transformed;'},'diffuseColor.rgb=vec3(.1,.4,.5);',-9);
+ // Its surface from below. Straight up one sees out through it, in a round
+ // window that the waves bend; beyond that it mirrors the deep, with patches of light.
+ put('seaside-ceiling',surface,'ceiling',{side:T.BackSide},{main:'vec3 transformed=position;transformed.xz+=uSeaAt;transformed.y=waterLevel(transformed.xz)+pushed(transformed.xz);vAt=transformed;'},`
+  float t=uForestTime,day=1.-uForestNight;vec2 p=vAt.xz;vec3 d=vAt-cameraLocal;float away=length(d);d/=away;float fine=smoothstep(60.,8.,away);
+  float a=wave(p*.55+vec2(t*.16,t*.1)),b=wave(p*1.35-vec2(t*.2,-t*.13)),c=wave(p*3.1+vec2(-t*.22,t*.27));
+  float up=d.y+(a-.5)*.3+(b-.5)*.2*fine+(c-.5)*.1*fine;
+  float window=smoothstep(.5,.78,up),bright=smoothstep(.46,.72,a*.55+b*.45)*smoothstep(.02,.5,d.y);
+  vec3 mirror=mix(vec3(.045,.12,.27),vec3(.06,.42,.53),day),sky=mix(vec3(.2,.34,.62),vec3(.72,.97,.96),day);
+  float crease=pow(1.-min(1.,abs(b-c)*3.4),4.)*fine;
+  vec3 tone=mix(mirror,sky,clamp(window*.8+bright*.42,0.,1.));tone+=sky*crease*.3*(.35+window);
+  // Foam up there is a pale cloud with the light behind it.
+  for(int i=0;i<6;i++){vec4 s=uSplash[i];float age=t-s.z;if(s.w<=0.||age<0.||age>4.6)continue;float r=distance(p,s.xy);tone=mix(tone,vec3(.9,1.,1.)*mix(.4,1.,day),smoothstep((.6+.5*age)*s.w,.1,r+.5*(c-.5))*(1.-age/4.6)*.8);}
+  diffuseColor.rgb=tone;`);
+ // The bed beyond the land's own mesh, in the same sand.
+ {const mesh=new T.Mesh(bed.geometry,bed.material);mesh.name='seaside-bed';mesh.userData.dynamic=true;mesh.visible=false;meshes.push(mesh);}
+ // Shafts of light that lean with the sun and come and go.
+ const beams=software?0:small?9:16,cards=[],wall=[];
+ for(let i=0;i<beams;i++){for(const [x,y] of [[-1,0],[1,0],[1,1],[-1,1]])cards.push(x,y,i);const k=i*4;wall.push(k,k+1,k+2,k,k+2,k+3);}
+ if(beams){const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(cards,3));geometry.setIndex(wall);
+  put('seaside-shafts',geometry,'shafts',{side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending},{head:'varying vec3 vRay;',main:`
+   float id=position.z,k=fract(id*.61803)*6.2832,wide=.3+.95*fract(id*.377);
+   // They stand about the eye, in a square that wraps as it moves.
+   vec2 home=vec2(sin(k),cos(k))*(4.+15.*fract(id*.7548)),at=mod(home-cameraLocal.xz+18.,36.)-18.+cameraLocal.xz;
+   float top=waterLevel(at);vec3 lean=normalize(vec3(.22,1.,.16)),low=vec3(at.x,top,at.y)-lean*(8.5/lean.y);
+   vec3 mid=mix(low,vec3(at.x,top,at.y),position.y),toEye=normalize(cameraLocal-mid),side=normalize(cross(lean,toEye));
+   vec3 transformed=mid+side*position.x*wide*(1.5-.6*position.y);vAt=transformed;vRay=vec3(position.xy,id);`},`
+   float t=uForestTime,far=length(vAt-cameraLocal),soft=1.-vRay.x*vRay.x,beat=.35+.65*smoothstep(.2,.9,.5+.5*sin(t*.5+vRay.z*2.4))*(.7+.3*sin(t*1.3+vRay.z));
+   float streak=.55+.45*wave(vec2(vRay.x*3.+vRay.z*3.,t*.3));
+   float on=soft*soft*soft*streak*beat*pow(vRay.y,1.5)*smoothstep(0.,.4,1.-vRay.y)*smoothstep(1.6,5.,far)*smoothstep(26.,13.,far);
+   diffuseColor=vec4(mix(vec3(.16,.26,.5),vec3(.62,.95,.88),1.-uForestNight)*on*.34,1.);`,6);}
+ // Specks that hang in the water, and small bubbles that rise through them.
+ const motes=software?60:small?190:340,grain=[],quads=[];
+ for(let i=0;i<motes;i++){for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]])grain.push(x,y,i);const k=i*4;quads.push(k,k+1,k+2,k,k+2,k+3);}
+ {const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(grain,3));geometry.setIndex(quads);
+  put('seaside-motes',geometry,'motes',{transparent:true,depthWrite:false},{head:'varying vec3 vMote;',main:`
+   float id=position.z,t=uForestTime,bubble=step(.86,fract(id*.7321));vec3 seed=fract(vec3(id*.61803,id*.75488,id*.56984)+.5);
+   vec3 box=vec3(18.,9.,18.),spot=seed*box;spot.y+=t*mix(-.035,.5+.3*seed.x,bubble);spot.xz+=vec2(sin(t*.31+id),cos(t*.27+id*1.7))*mix(.5,.14,bubble);
+   spot=mod(spot-cameraLocal+box*.5,box)-box*.5+cameraLocal;float away=distance(spot,cameraLocal);
+   float size=mix(.011+.016*seed.y,.018+.035*seed.z*seed.z,bubble)*smoothstep(.5,1.6,away)*step(spot.y,waterLevel(spot.xz)-.05);
+   vec3 toEye=normalize(cameraLocal-spot),side=normalize(cross(vec3(0.,1.,0.),toEye));
+   vec3 transformed=spot+(side*position.x+cross(toEye,side)*position.y)*size;vAt=transformed;vMote=vec3(position.xy,bubble);`},`
+   float r=length(vMote.xy);if(r>1.)discard;float away=distance(vAt,cameraLocal);
+   float ring=max(smoothstep(.6,.85,r)*smoothstep(1.,.93,r),smoothstep(.3,.14,length(vMote.xy-vec2(-.35,.4))));
+   diffuseColor=vec4(mix(vec3(.5,.62,.9),vec3(.9,1.,.96),1.-uForestNight),mix(smoothstep(1.,.2,r)*.6,ring*.85,vMote.z)*smoothstep(9.,6.,away));`,5);}
+ return {meshes,show(on){for(const mesh of meshes)mesh.visible=on;},dispose(){for(const mesh of meshes){mesh.geometry.dispose();if(mesh.material!==bed.material)mesh.material.dispose();}}};
+}

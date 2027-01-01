@@ -50,16 +50,22 @@ function clothMaterial(source,glow){
  material.metalness=0;material.roughness=.95;
  material.onBeforeCompile=shader=>{
   shader.uniforms.uGlow=glow.amount;shader.uniforms.uGlowAt=glow.at;
-  shader.vertexShader='varying vec3 vCloakWorld;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvCloakWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
-  shader.fragmentShader='varying vec3 vCloakWorld;\nuniform float uGlow;\nuniform vec3 uGlowAt;\n'+shader.fragmentShader
+  shader.vertexShader='attribute float wet;varying float vWet;varying vec3 vCloakWorld;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvWet=wet;vCloakWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+  shader.fragmentShader='varying float vWet;varying vec3 vCloakWorld;\nuniform float uGlow;\nuniform vec3 uGlowAt;\n'+shader.fragmentShader
    // The inside of the cloak is deep in its own shadow: a mystery.
-   .replace('#include <map_fragment>','#include <map_fragment>\nif(!gl_FrontFacing)diffuseColor.rgb*=.32;')
+   .replace('#include <map_fragment>',`#include <map_fragment>
+    if(!gl_FrontFacing)diffuseColor.rgb*=.32;
+    // Soaked cloth is darker and deeper in colour, with an uneven edge where the
+    // water reached, and it shines.
+    float soaked=smoothstep(.32,.62,vWet+.07*sin(vCloakWorld.x*11.+vCloakWorld.z*7.)+.05*sin(vCloakWorld.z*19.-vCloakWorld.y*6.));
+    {float lum=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(diffuseColor.rgb,max(vec3(0.),mix(vec3(lum),diffuseColor.rgb,1.35))*vec3(.46,.5,.58),soaked);}`)
+   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.34,soaked);')
    // The LED eyes light the inside of the hood around the visor.
    .replace('#include <opaque_fragment>',`float cloakGlow=uGlow*exp(-pow(distance(vCloakWorld,uGlowAt)/${GLOW_RADIUS.toFixed(2)},2.))*(gl_FrontFacing?.3:1.);
     outgoingLight+=vec3(.12,.45,1.)*cloakGlow*.9;
     #include <opaque_fragment>`);
  };
- material.customProgramCacheKey=()=>'companion-cloak-v1';
+ material.customProgramCacheKey=()=>'companion-cloak-v2';
  return material;
 }
 
@@ -86,6 +92,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(position.count*3),3).setUsage(T.DynamicDrawUsage));
   geometry.setAttribute('uv',source.geometry.getAttribute('uv').clone());
+  geometry.setAttribute('wet',new T.BufferAttribute(new Float32Array(position.count),1).setUsage(T.DynamicDrawUsage));
   geometry.setIndex(triangles);
   const mesh=new T.Mesh(geometry,clothMaterial(source.material,glow));mesh.name=source.name||'cloak-cloth';mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=false;group.add(mesh);
   parts.push({mesh,index,triangles});
@@ -264,6 +271,14 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   const c=Math.cos(angle),n=Math.sin(angle),{x:cx,z:cz}=headAt;
   for(const list of [pos,prev])for(let i=0;i<count;i++){const p=i*3,x=list[p]-cx,z=list[p+2]-cz;list[p]=cx+x*c+z*n;list[p+2]=cz-x*n+z*c;}
  }
+ // How wet each bit of cloth is, 0 to 1: at once under the surface, then it
+ // dries slowly, the hem last, as the water runs down.
+ const soak=new Float32Array(count);let soaking=false,surface=null;const DRY=1/9;
+ function wetten(dt){
+  if(surface===null&&!soaking)return;let any=surface!==null;
+  for(let i=0;i<count;i++){const under=surface!==null&&pos[i*3+1]<surface;if(under)soak[i]=Math.min(1,soak[i]+dt*9);else if(soak[i]>0){soak[i]=Math.max(0,soak[i]-dt*DRY*(.7+.6*pin[i]));any=true;}}
+  soaking=any;
+ }
  function step(h){
   // r: this step against the 60 Hz step that the weights were tuned for.
   const r=h/STEP,ratio=h/state.lastStep;state.lastStep=h;state.clock+=h;
@@ -276,9 +291,15 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
    // The firmer the fabric (the hood) the more its own motion dies out, so it
    // follows the head without trembling; the loose hem keeps swinging.
    const damp=drag*pinDamp[i]*ratio,vx=(x-prev[ix])*damp,vy=(y-prev[ix+1])*damp,vz=(z-prev[ix+2])*damp;
-   pos[ix]+=vx+gust*Math.sin(t*1.3+y*2.1+z)*1.1;
-   pos[ix+1]+=vy-g;
-   pos[ix+2]+=vz+gust*Math.cos(t*.9+x*2.7)*.9;
+   // In water it hardly weighs, moves slowly and waves like weed.
+   if(surface!==null&&y<surface){
+    const slow=Math.pow(.93,r),sway=free*free*h*h;
+    pos[ix]+=vx*slow+sway*2.6*Math.sin(t*1.5+y*3.1+z*2.);pos[ix+1]+=vy*slow-g*.06;pos[ix+2]+=vz*slow+sway*2.6*Math.cos(t*1.25+x*2.7+y*2.);
+   }else{
+    pos[ix]+=vx+gust*Math.sin(t*1.3+y*2.1+z)*1.1;
+    pos[ix+1]+=vy-g*(1+.35*soak[i]);
+    pos[ix+2]+=vz+gust*Math.cos(t*.9+x*2.7)*.9;
+   }
    prev[ix]=x;prev[ix+1]=y;prev[ix+2]=z;
    const k=pinPull[i];
    if(k>0){pos[ix]+=(target[ix]-pos[ix])*k;pos[ix+1]+=(target[ix+1]-pos[ix+1])*k;pos[ix+2]+=(target[ix+2]-pos[ix+2])*k;}
@@ -331,6 +352,7 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   rig.root.updateWorldMatrix(true,false);rootInverse.copy(rig.root.matrixWorld).invert();const e=rootInverse.elements;
   for(const part of parts){
    const array=part.mesh.geometry.attributes.position.array,ix=part.index;
+   if(soaking){const wet=part.mesh.geometry.attributes.wet;for(let i=0;i<ix.length;i++)wet.array[i]=soak[ix[i]];wet.needsUpdate=true;}
    for(let i=0;i<ix.length;i++){
     const p=ix[i]*3,x=pos[p],y=pos[p+1],z=pos[p+2];
     array[i*3]=e[0]*x+e[4]*y+e[8]*z+e[12];array[i*3+1]=e[1]*x+e[5]*y+e[9]*z+e[13];array[i*3+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
@@ -396,10 +418,13 @@ export function createCloak(rig,model,{reduced=()=>false}={}){
   get attach(){return state.attach;},set attach(value){state.attach=Math.max(0,Math.min(1,value));if(state.attach===1)air.on=false;},
   get twist(){return state.twist;},set twist(value){state.twist=value;},
   set glow(value){glow.amount.value=value;},
+  // How much of the cloak is wet, 0 to 1.
+  get wet(){let sum=0;for(let i=0;i<count;i++)sum+=soak[i];return sum/count;},
   get particles(){return count;},get springs(){return springCount;},
   // One frame: dt in seconds; floor is the ground height under the robot;
   // arms adds loose arm meshes (the spawn) as colliders.
-  update(dt,{floor=0,arms=null}={}){
+  update(dt,{floor=0,arms=null,water=null}={}){
+   surface=water;wetten(dt);
    if(!ready)wear();
    rig.spine.updateWorldMatrix(true,false);readTargets();
    if(reduced()){pos.set(target);prev.set(target);stepRopes(STEP,1,1);draw();return;}

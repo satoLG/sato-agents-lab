@@ -1,4 +1,4 @@
-const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello,showScenario}=require('./fixtures.cjs');
 test.describe('lab combat @scene',()=>{
 
 // The ranking API is mocked: these tests cover the game and its page; the
@@ -15,7 +15,7 @@ async function setup(page){
   const helpers=`window.__gameQA={get game(){return game;},get rig(){return rig;},place(x,z){rig.root.position.set(x*2,0,z*2);},get marker(){return !!sets.get(currentScenario).root.getObjectByName('game-marker');},};`;
   await route.fulfill({response,body:frameLimitedSource(source.replace('function report(){',helpers+'function report(){'))});
  });
- await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="lab"]').check();
+ await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await sayHello(page);await showScenario(page,'lab');
  await expect(page.locator('#home')).toHaveAttribute('data-scenario','lab',{timeout:30000});
  return api;
 }

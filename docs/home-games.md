@@ -9,6 +9,9 @@ Cada cenário da home ganha um minigame, com ranking público
 | Laboratório | Teste de combate (`static/js/game-combat.js`) | Pronto |
 | Casa | Código-Fonte, história com escolhas no livro (`static/js/game-story.js`) | Pronto |
 
+A home mostra só a casa ([ADR 0056](adr/0056-so-a-casa-e-um-mar-vivo.md)), então hoje só o Código-Fonte é jogável. Os
+outros dois seguem no código e nos testes, junto com os cenários deles.
+
 ## Como funciona
 
 - **Entrada**: só dentro da cena. A barra do chat tem apenas o botão de explorar; o objeto que abre
@@ -90,7 +93,8 @@ Cada cenário da home ganha um minigame, com ranking público
   Sob movimento reduzido o texto aparece inteiro, sem tremida, e o tempo começa desligado.
 - Roteiro (`static/js/story-script.js`, em português e inglês): 8 finais, 5 ruins (FIM com estática e
   tremida), 2 bons e 1 verdadeiro (FINAL). Num final dá para voltar à última escolha ou recomeçar;
-  em "Produção em chamas", "Defender o lab" leva ao laboratório e abre o teste de combate.
+  em "Produção em chamas", "Defender o lab" leva ao laboratório e abre o teste de combate (a opção só
+  aparece quando a página passa `defend`; com a casa como único cenário ela fica escondida).
 - O robô 3D fica de pé diante do livro, muda a expressão a cada cena e vira para a câmera quando
   fala com quem está do outro lado da tela.
 - Controles: setas/WASD e Enter (ou 1 e 2), mouse e toque. As duas escolhas são botões grandes sob

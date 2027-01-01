@@ -57,14 +57,15 @@ export const stride=speed=>{const run=soft((speed-3.4)/3.4);return {length:.62+.
 
 // One frame, after everything else has moved the robot. `floor` is the height
 // under a spot, `swim` 0 to 1, `twirl` seconds since a second jump, `tuck` how
-// much the feet trail behind (a dash). The robot's hips are rocked in time
+// much the feet trail behind (a dash), `power` 0 to 1 how hard the propeller
+// drives it through open water, `adrift` that the water carries it. The robot's hips are rocked in time
 // with its steps. rig.gait.steps lists the feet that landed in this frame.
 const at=new T.Vector3(),euler=new T.Euler(0,0,0,'YXZ'),spun=new T.Quaternion();
-export function poseFeet(rig,dt,{floor=()=>0,swim=0,twirl=9,tuck=0,reduced=false}={}){
+export function poseFeet(rig,dt,{floor=()=>0,swim=0,twirl=9,tuck=0,power=0,adrift=false,reduced=false}={}){
  const g=rig.gait;if(!g||dt<=0)return;const root=rig.root,{x,y,z}=root.position,yaw=root.rotation.y;g.steps.length=0;
  let dx=g.x===null?0:x-g.x,dz=g.x===null?0:z-g.z,dy=g.x===null?0:y-g.y;if(hypot(dx,dz)>1.5||g.x===null)dx=dz=dy=0;
  const turned=g.x===null?0:wrap(yaw-g.yaw);g.x=x;g.z=z;g.y=y;g.yaw=yaw;g.vy+=(clamp(dy/dt,-20,20)-g.vy)*ease(18,dt);
- const under=floor(x,z),over=y-under,c=cos(yaw),s=sin(yaw);
+ const under=floor(x,z),over=adrift?0:y-under,c=cos(yaw),s=sin(yaw);
  // The way it goes, seen from the robot.
  const way=hypot(dx,dz),speed=way/dt;g.speed+=(speed-g.speed)*ease(14,dt);
  if(speed>.05){g.side+=((dx*c-dz*s)/way-g.side)*ease(12,dt);g.ahead+=((dx*s+dz*c)/way-g.ahead)*ease(12,dt);}
@@ -78,7 +79,7 @@ export function poseFeet(rig,dt,{floor=()=>0,swim=0,twirl=9,tuck=0,reduced=false
  const whirl=twirl<.5?1-soft((twirl-.36)/.14):0,want=reduced?g.swim:max(g.swim>.25?1:0,whirl>.1?1:0);
  g.sinceBlade=want?g.sinceBlade+dt:-dt;if(want&&g.sinceBlade<=0)g.sinceBlade=dt;if(!want)g.sinceBlade=0;
  if(want&&!reduced){
-  const wind=whirl>0?0:1-soft((g.sinceBlade-.1)/.12),rate=max(whirl*34,(11+2.1*g.speed)*(1+.22*sin(g.spin*2))*(1-wind)-7*wind);
+  const wind=whirl>0?0:1-soft((g.sinceBlade-.1)/.12),rate=max(whirl*34,mix(11+2.1*g.speed,36+1.6*g.speed,power)*(1+.22*(1-power)*sin(g.spin*2))*(1-wind)-7*wind);
   g.rate+=(rate-g.rate)*ease(rate>g.rate?11:14,dt);
  }else{g.rate+=(-150*wrap(g.spin)-11*g.rate)*min(dt,.02);if(reduced||abs(g.rate)<.02&&abs(wrap(g.spin))<.01)g.rate=g.spin=0;}
  g.spin=wrap(g.spin+g.rate*dt);
@@ -116,9 +117,9 @@ export function poseFeet(rig,dt,{floor=()=>0,swim=0,twirl=9,tuck=0,reduced=false
   const thin=blade*min(1,abs(g.rate)/14);foot.mesh.scale.set(1+.16*thin,1-.3*thin,1+.32*thin);
  }
  // Over the water it rides higher, clear of the blades.
- rig.hips.position.y+=(.25*g.swim+.02*sin(g.spin*2)*g.swim)*(1-g.air);
+ rig.hips.position.y+=((adrift?.1:.25)*g.swim+.02*sin(g.spin*2)*g.swim*(1-power))*(1-g.air);
  // and it is nudged round against the blades, and rocks as they beat.
- {const kick=clamp(g.rate/16,-1,1.4)*fly;rig.hips.rotation.y-=.1*kick*g.swim;rig.hips.rotation.z+=.05*sin(g.spin)*kick*g.swim;rig.hips.rotation.x+=.05*cos(g.spin)*kick*g.swim;}
+ {const kick=clamp(g.rate/16,-1,1.4)*fly*(1-.6*power);rig.hips.rotation.y-=.1*kick*g.swim;rig.hips.rotation.z+=.05*sin(g.spin)*kick*g.swim;rig.hips.rotation.x+=.05*cos(g.spin)*kick*g.swim;}
  // The body answers: down as a foot lands, up as it passes, over the planted
  // foot at a stroll.
  const m=g.moving*(1-g.air)*(1-g.swim),beat=g.phase*PI*2;

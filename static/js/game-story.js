@@ -149,7 +149,8 @@ export function createStoryGame({world,camera,rig,layer,entry=null,reduced=()=>f
   sound(info.kind==='bad'?'bad':'good');rig.face.mood(info.kind==='bad'?'ouch':'happy',info.kind==='bad'?1.6:3);
   if(info.kind==='bad'&&!reduced())shakeUntil=time+.5;
   const items=[{label:L('VOLTAR À ÚLTIMA ESCOLHA','BACK TO THE LAST CHOICE'),action:()=>go(lastChoice)},{label:L('RECOMEÇAR','START OVER'),action:()=>go(START)}];
-  if(node.defend)items.push({label:L('DEFENDER O LAB','DEFEND THE LAB'),action:()=>onDefend()});
+  // Only where the lab can be reached from the page.
+  if(node.defend&&onDefend)items.push({label:L('DEFENDER O LAB','DEFEND THE LAB'),action:()=>onDefend()});
   items.forEach((item,i)=>{item.rect=[28,128+i*14,200,12];});setMenu(items,{kind:'ending'});
   say(`${info.kind==='bad'?L('Fim','The end'):L('Final','Ending')}: ${sentence(L(info.pt,info.en))}. ${L(`Finais descobertos: ${found.length} de 8.`,`Endings found: ${found.length} of 8.`)}`);
  }

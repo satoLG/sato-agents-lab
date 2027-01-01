@@ -1,14 +1,20 @@
 import * as T from '../vendor/three.module.min.js';
-import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,FRONT,MEADOW,PADS,ROAD,SEA,SEA_LEVEL_GLSL,SUN,TUNNEL,inTunnel,cameraBlock,cameraRoom,groundHeight,headroom,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth} from './seaside-layout.js';
+import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,FRONT,MEADOW,PADS,ROAD,SEA,SEA_LEVEL_GLSL,SUN,TUNNEL,inTunnel,cameraBlock,cameraRoom,groundHeight,headroom,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth,waterLevel,DRAUGHT} from './seaside-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {createPlanting,foliage} from './forest-planting.js';
 import {createGrass} from './forest-grass.js';
+import {treeModels,tuftTexture} from './seaside-trees.js';
 import {createRipples} from './forest-water.js';
 import {terrainSteps} from './scenic-terrain.js';
 import {loadHouse} from './seaside-house.js';
 import {indoors as shelter,underfoot} from './seaside-sound.js';
-import {SWELL,createSeaMaterial,seaGeometry} from './seaside-water.js';
+import {SWELL,HEART,createSeaMaterial,seaGeometry} from './seaside-water.js';
+import {createFoam} from './seaside-foam.js';
+import {bedMesh,createDeep} from './seaside-deep.js';
+import {createReef,reefSteps} from './seaside-reef.js';
+import {createFish} from './seaside-fish.js';
+import {SEA_AIR} from './sea-air.js';
 import {createWaterline} from './waterline.js';
 import {TERRAIN_X,TERRAIN_Z,createRange} from './coast-range.js';
 import {PAINT} from './coast-paint.js';
@@ -36,6 +42,7 @@ export {CRT,PADS,COFFEE} from './seaside-layout.js';
 // forest-materials.js): sunlit meadow, sand, and a level that breathes.
 const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',import.meta.url).href,map:LIGHT_MAP,groundHeight,soilAt,sun:new T.Vector3(...SUN).normalize(),cell:.36,
  water:SEA_LEVEL_GLSL,
+ tufts:tuftTexture,
  open:true,cliffs:true,
  // Pale sand throws back more of the light that plays under the water.
  web:.42,
@@ -44,9 +51,11 @@ const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',impor
  // The headland is painted after a picture (MEADOW): softer greens laid on in
  // broad strokes that run along the slope, blue in the hollows, yellow on top.
  meadow:`float inPainting(vec2 p){return smoothstep(${(MEADOW.top+4).toFixed(1)},${(MEADOW.top-1).toFixed(1)},distance(p,vec2(${MEADOW.x.toFixed(1)},${MEADOW.z.toFixed(1)})))+smoothstep(7.5,4.,distance(p,vec2(${(MEADOW.eye.x+1.5).toFixed(1)},${(MEADOW.eye.z-1).toFixed(1)})));}
+// The lawn grows in cushions, a stride wide each: 0 between them, 1 on top.
+float cushion(vec2 p){vec2 q=p*1.15+.35*sin(p.yx*2.1);return .5+.5*sin(q.x*2.3+1.3*sin(q.y*1.1))*sin(q.y*2.1+1.1*sin(q.x*1.3));}
 vec3 meadow(vec2 p){
  float a=.5+.5*sin(p.x*.31+1.7*sin(p.y*.23))*cos(p.y*.37-p.x*.12),b=.5+.5*sin(p.x*1.3+2.*sin(p.y*.9))*sin(p.y*1.1-p.x*.4);
- vec3 wild=mix(mix(vec3(.13,.31,.045),vec3(.23,.4,.06),a),vec3(.35,.45,.08),b*b*.45);float on=min(1.,inPainting(p));if(on<=0.)return wild;
+ float patch_=smoothstep(.3,.75,a+.22*(b-.5));vec3 wild=mix(mix(vec3(.1,.27,.035),vec3(.2,.39,.045),patch_),vec3(.34,.48,.06),smoothstep(.45,1.,b)*.5);float soft=cushion(p),on=min(1.,inPainting(p));wild*=mix(vec3(.8,.87,.84),vec3(1.14,1.1,1.04),soft*soft*(3.-2.*soft));if(on<=0.)return wild;
  vec2 q=mat2(.78,.62,-.62,.78)*p;q.x+=.5*sin(q.y*1.9);float broad=.5+.5*sin(q.x*.34+1.3*sin(q.y*.5+1.))*sin(q.y*.62+.4*sin(q.x*.7)),dash=.5+.5*sin(q.y*5.2+2.4*sin(q.x*.9)+1.3*sin(q.x*2.7+q.y))*sin(q.x*1.6+1.4*sin(q.y*2.3)),fleck=.5+.5*sin(q.y*17.+3.*sin(q.x*3.1))*sin(q.x*6.3+2.*sin(q.y*5.));
  // Deepest at the right hand of who looks at the picture, as it is there.
  float light=.2+.5*broad+.26*(dash-.5)+.32*(fleck-.5)-.4*smoothstep(8.5,2.,distance(p,vec2(17.4,42.4))+1.6*(dash-.5));
@@ -54,7 +63,12 @@ vec3 meadow(vec2 p){
  return mix(wild,tone,on);
 }`,
  // There the grass is short and fine, as a brush would have it.
- blades:'{float on=min(1.,inPainting(stand));tall*=1.-.42*on;wide*=1.-.4*on;}',
+ // Elsewhere it grows in cushions: round tufts a stride wide, full in the
+ // middle and low between them, of many fine blades.
+ blades:`{float on=min(1.,inPainting(stand));float full=cushion(stand);
+  tall*=mix(.55+1.05*full*full,.58,on);wide*=mix(position.z>.5?.82:1.15,.5,on);}`,
+ // Deep at the foot, pale and a little golden at the tip.
+ tips:'mix(vec3(.9,.92,.9),vec3(1.42,1.3,1.12),vTip*vTip)',
  // The road: worn concrete the colour of warm stone, paler where the wheels go,
  // laid in slabs, with earth and grass eating into its edges. vLane: how far its
  // middle is and how far along it one stands, in metres (TERRAIN's `lane`).
@@ -114,19 +128,27 @@ export async function createHomeSeaside(root,art){
  put('seaside-terrain',await inSlices(terrainSteps(TERRAIN)),materials.ground);await pause();
  const items=await inSlices(plantSteps());await pause();
  const palm=models.get('jucara');if(palm)palm.solid=without(palm.solid,'stick');
+ // Painted trees and bushes of its own, in the forest's places.
+ for(const [kind,parts] of treeModels(software?.45:small?.75:1)){models.set(kind,parts);models.delete(`${kind}-far`);}
  const planting=createPlanting(root,items,models,materials,{light:software,reach:software?.32:3,
   // Trees and boulders draw the outline of the land from far away.
   beyond:item=>/^(rock|fig|jequitiba|jucara|cecropia)/.test(item.kind)&&item.size>.6?26:0,cover:()=>-1e9});
- const lawn=createGrass(materials,software?'software':small?'small':'full');root.add(...lawn.meshes);await pause();
+ const lawn=createGrass(materials,software?'software':small?'small':'full',{tuft:software?1:3});root.add(...lawn.meshes);await pause();
  const ship=new T.Group();ship.name='seaside-ship';root.add(ship);
  for(const mesh of house.meshes)(mesh.name.startsWith('seaside-ship')?ship:root).add(mesh);
  // What can be touched: doors, curtains, the mailbox, the washing.
  const props=createProps(root,house,{night:sceneNight.uNight,small,software});await pause();
  const solid=await inSlices(solidSteps(house.meshes.filter(mesh=>!mesh.name.startsWith('seaside-ship')).map(mesh=>{mesh.updateMatrix();return mesh;}),{box:SOLID}));await pause();
  const line=await createWaterline(items.filter(p=>p.kind.startsWith('rock')&&shoreDistance(p.x,p.z)<1.2),models,{minX:-28,minZ:-31,width:70,depth:86,cell:software?.2:.08,levels:()=>[SEA-SWELL,SEA+SWELL]});await pause();
- put('seaside-sea',seaGeometry(software?{around:72,fine:22}:{}),createSeaMaterial(materials,line),1);await pause();
+ const foam=createFoam(materials,{share:software?.3:small?.65:1});
+ foam.waves.uSeaAt.value.set(HEART.x,HEART.z);
+ const sea=put('seaside-sea',seaGeometry(software?{around:72,fine:22}:{}),createSeaMaterial(materials,line,foam.waves),1);sea.frustumCulled=false;root.add(...foam.meshes);await pause();
+ // What is under it: seaside-deep.js, -reef.js and -fish.js.
+ const life=await inSlices(reefSteps(software?.3:small?.6:1));await pause();
+ const deep=createDeep(materials,foam.waves,sea.geometry,{geometry:await inSlices(bedMesh(small||software)),material:materials.ground},{small,software}),reef=createReef(materials,life),fish=createFish(materials,life.rocks,{share:software?.3:small?.6:1,splash:foam.splash});
+ root.add(...deep.meshes,...reef.meshes,...fish.meshes);await pause();
  const range=createRange(materials,software?'software':small?'small':'full');root.add(...range.meshes);await pause();
- const ripples=createRipples(materials,(x,z,y)=>shoreDistance(x,z)<.25&&y<SEA+.3),sky=createSeasideSky(house.sky.brush),clouds=createClouds(house.sky,software);root.add(...clouds.meshes);
+ const ripples=createRipples(materials,(x,z,y)=>shoreDistance(x,z)<.25&&y<SEA+.3&&y>SEA-1),sky=createSeasideSky(house.sky.brush),clouds=createClouds(house.sky,software);root.add(...clouds.meshes);
  const daisies=createDaisies(materials,software?.3:small?.6:1);root.add(daisies.mesh);
 
  // The computer keeps what moves: its screen and the two big buttons. By night
@@ -144,8 +166,15 @@ export async function createHomeSeaside(root,art){
  sail(0);
 
  const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);let close=false;
+ // While the camera is below the surface, what stands above it rests.
+ const submerged={on:false,haze:SEA_AIR.haze*.8,color:new T.Color()},seaDay=new T.Color(SEA_AIR.colour),seaNight=new T.Color(SEA_AIR.night),below=new Set([...deep.meshes,...reef.meshes,...fish.meshes,...foam.meshes]);let wet=0,sailing=false,ashore=null;
+ const dive=on=>{
+  submerged.on=on;deep.show(on);sea.visible=!on;
+  if(on){ashore=root.children.filter(o=>o.isMesh&&!below.has(o)&&o.name!=='seaside-terrain'&&!o.name.startsWith('solid')&&o.layers.mask!==0);for(const o of ashore)o.layers.mask=0;}
+  else{for(const o of ashore||[])o.layers.mask=1;ashore=null;}
+ };
  const indoors=new T.Vector3(.2,2.3,.8);let stepped=null;
- return {front:FRONT,stones:createStones(items,models),navigation:{...BOUNDS,obstacles:[...seasideObstacles(items),...props.obstacles],inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,headroom,solid,shelter,dust:(x,z)=>DUST[underfoot(x,z)],
+ return {front:FRONT,stones:createStones(items,models),navigation:{...BOUNDS,obstacles:[...seasideObstacles(items),...life.rocks.map(({x,z,wide,top})=>({x,z,radius:wide*.85,top})),...props.obstacles],inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,bed:groundHeight,draught:DRAUGHT,waterLevel:(x,z)=>waterLevel(x,z,uniforms.uForestTime.value),headroom,solid,shelter,dust:(x,z)=>DUST[underfoot(x,z)],
   interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05},...props.interactions],interact:props.interact,isOpen:props.isOpen,game:'story',crisp:crt,sky,
   // Night: a clear one, with the moon over the sea and the lamps lit. The two
   // lights are for the robot; the house has its own in the light maps.
@@ -161,18 +190,24 @@ export async function createHomeSeaside(root,art){
   setPixelScale(_,width,height){house.setPixel(width,height);},
   // While the robot is close the buttons breathe and the cursor blinks faster.
   highlight(id){close=id==='story';},
-  view(camera){planting.update(camera);lawn.update(camera,root);uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(uniforms.cameraLocal.value);props.camera.copy(uniforms.cameraLocal.value);sky.follow(camera);},
+  view(camera){
+   const eye=uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(eye);
+   const on=waterDepth(eye.x,eye.z)>.2&&eye.y<waterLevel(eye.x,eye.z,uniforms.uForestTime.value)-.02;uniforms.uSunk.value=on?eye.y:0;if(on!==submerged.on)dive(on);
+   submerged.color.copy(seaDay).lerp(seaNight,uniforms.uForestNight.value);const life=on||wet>.3;reef.show(life,eye);fish.show(life);
+   planting.update(camera);lawn.update(camera,root);props.camera.copy(uniforms.cameraLocal.value);sky.follow(camera);},
   tick(t){
-   uniforms.uForestTime.value=t;sky.tick(t);steam.tick(t);
+   {const dt=Math.min(.05,Math.max(0,t-uniforms.uForestTime.value));foam.tick(dt,submerged.on);fish.tick(t,dt);}
+uniforms.uForestTime.value=t;sky.tick(t);steam.tick(t);
    if(crt.material.map===idle)idle.userData.paint(Math.floor(t*(close?4:2))%2===0,close);for(const pad of pads)pad.material.emissiveIntensity=close?1.6+Math.sin(t*3)*.6:1;
    sail(t);
   },
+  splash:foam.splash,swimmer(e,dt){foam.swimmer(e,dt);fish.mind(e);wet=e.swim;sailing=!e.under&&e.boat>.4&&e.speed>1;},submerged,
   // Where the robot is: it stirs the water it floats over.
-  visit(position){here.copy(position);root.worldToLocal(here);const now=uniforms.uForestTime.value;ripples.visit(here,now);
+  visit(position){here.copy(position);root.worldToLocal(here);const now=uniforms.uForestTime.value;ripples.visit(here,now,sailing);
    // Without motion the clock stands still, but a door still opens.
    props.step(stepped===null||now===0?1/30:Math.min(.06,Math.max(0,now-stepped)),here);stepped=now;},
   // What there is to hear (seaside-sound.js): the robot's place, which way the
   // camera looks and how much foliage is against the robot.
   hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z),cues:props.cues.splice(0)};},
-  async prepare(renderer){await materials.upload(renderer);await house.upload(renderer);},dispose(){line.map.dispose();range.dispose();clouds.dispose();daisies.dispose();props.dispose();materials.dispose();house.dispose();}};
+  async prepare(renderer){await materials.upload(renderer);await house.upload(renderer);},dispose(){line.map.dispose();range.dispose();clouds.dispose();daisies.dispose();props.dispose();materials.dispose();house.dispose();foam.dispose();deep.dispose();reef.dispose();fish.dispose();}};
 }

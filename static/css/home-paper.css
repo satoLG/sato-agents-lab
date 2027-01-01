@@ -56,7 +56,6 @@
 #home #home-settings,#home #game-dialog{background:var(--grain) var(--cream)!important;color:var(--cream-ink);border:1.5px solid var(--pencil);border-radius:var(--torn);backdrop-filter:none;-webkit-backdrop-filter:none}
 #home #home-settings::backdrop,#home #game-dialog::backdrop{background:rgb(8 30 46/.42);backdrop-filter:none;-webkit-backdrop-filter:none}
 #home #home-settings :is(h2,legend,label){color:var(--cream-ink)}
-#home #home-settings .scene-preview{border:1.5px solid var(--pencil);border-radius:var(--blob)}
 #home #home-settings .theme-swatch{border:1.5px solid var(--pencil);border-radius:var(--blob)}
 #home .lang-options,#home .lang-option{border-radius:var(--torn)}
 #home #game-dialog :is(h1,h2,label,.game-final strong,[data-for]>p){color:var(--cream-ink)}
@@ -82,9 +81,6 @@
 #home #home-interact{color:var(--cream-ink)}
 #home :is(#home-joystick,.combat-stick){border:1.5px dashed color-mix(in srgb,var(--cream) 85%,transparent);background:color-mix(in srgb,var(--cream) 18%,transparent);border-radius:var(--blob);backdrop-filter:none;-webkit-backdrop-filter:none}
 #home :is(#home-joystick,.combat-stick) span{background:var(--grain) var(--sheet);border:1.5px solid var(--pencil);border-radius:var(--blob);box-shadow:none}
-
-/* Scenario without a drawing: the plain circle still has to be seen. */
-#home #home-settings .preview-black{color:#fbf8ee}
 
 /* Folded away: one small paper tab at the bottom brings everything back. */
 #home #home-expand{position:absolute;z-index:6;left:50%;translate:-50% 0;bottom:calc(10px + env(safe-area-inset-bottom));display:none;width:52px;height:38px;border-radius:var(--torn);opacity:.82}

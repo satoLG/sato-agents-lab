@@ -574,6 +574,12 @@ def bake_ground(layout, objects):
     objects["ship"].hide_render = True
     bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, "forest-shade.glb"))
     models = {o.name.split("|")[0] + "|" + o.name.split("|")[1].split(".")[0]: o for o in bpy.context.selected_objects if "|" in o.name}
+    # The hill's own trees take the place of the forest's (seaside-trees.js).
+    bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, "trees-shade.glb"))
+    own = {o.name.split(".")[0]: o for o in bpy.context.selected_objects if "|" in o.name}
+    for o in [o for k, o in models.items() if k.split("|")[0] in {n.split("|")[0] for n in own}]:
+        o.hide_render = True
+    models = {k: o for k, o in models.items() if k.split("|")[0] not in {n.split("|")[0] for n in own}} | own
     leaf = bpy.data.materials.new("leaf-shade")
     leaf.use_nodes = True
     nt = leaf.node_tree
@@ -598,7 +604,7 @@ def bake_ground(layout, objects):
             c = bpy.data.objects.new("plant", o.data)
             c.location, c.rotation_euler, c.scale = P(i["x"], i["y"], i["z"]), (i["lean"], 0, i["turn"]), (i["size"],) * 3
             scene.collection.objects.link(c)
-            if i["kind"] not in high or not key.split("|")[1].startswith("leaf"):
+            if i["kind"] not in high or not key.split("|")[1].startswith(("leaf", "crown")):
                 low.append(c)
     m = layout["lightMap"]
     image = bpy.data.images.new("ground-light", m["pixelsX"], m["pixelsZ"], float_buffer=True)

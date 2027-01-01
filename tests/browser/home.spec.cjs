@@ -1,4 +1,4 @@
-const {test,expect,frameLimitedSource,sayHello}=require('./fixtures.cjs');
+const {test,expect,frameLimitedSource,sayHello,showScenario}=require('./fixtures.cjs');
 
 async function chatRoutes(page,{loggedIn=true}={}){
  let authenticated=loggedIn,submitted,csrfSeen=false;
@@ -22,7 +22,7 @@ const HELLO='Oi, sou o agente representante do Leonardo Sato, pode perguntar o q
 async function ready(page,{hello=true}={}){await page.goto('/');await expect(page.locator('body')).toHaveAttribute('data-ready','true',{timeout:45000});await expect(page.locator('#home-loading')).toBeHidden();if(hello)await sayHello(page);}
 async function openSettings(page){if(!await page.locator('#home-settings').isVisible())await page.locator('#home-settings-toggle').click();await expect(page.locator('#home-settings')).toBeVisible();}
 async function closeSettings(page){if(await page.locator('#home-settings').isVisible())await page.locator('#settings-close').click();await expect(page.locator('#home-settings')).toBeHidden();}
-async function selectScene(page,kind){await openSettings(page);const input=page.locator(`[name="home-scenario"][value="${kind}"]`),changed=!await input.isChecked();await input.check();if(changed)await expect(page.locator('#home-settings')).toBeHidden({timeout:30000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind,{timeout:60000});}
+async function selectScene(page,kind){await openSettings(page);const changed=await page.locator('#home-scene').getAttribute('data-scenario')!==kind;await showScenario(page,kind);if(changed)await expect(page.locator('#home-settings')).toBeHidden({timeout:30000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario',kind,{timeout:60000});}
 async function chooseSession(page){await expect(page.locator('#home-history')).toBeVisible();if(await page.locator('#home-sessions').isVisible()){await expect(page.locator('.session-card').first()).toBeVisible();await page.locator('.session-card').first().click();}await expect(page.locator('.history-turn').first()).toBeVisible();}
 async function resumeSeeded(page){await page.locator('#home-history-toggle').click();await chooseSession(page);await page.keyboard.press('Escape');}
 
@@ -247,7 +247,7 @@ test('settings lazily reuse miniature lab and forest with smooth scenario change
  await page.setViewportSize({width:393,height:852});await chatRoutes(page);await instrumentScene(page);let environmentRequests=0;page.on('request',request=>{if(request.url().includes('/js/home-laboratory.js'))environmentRequests++;});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await ready(page);expect(environmentRequests).toBe(0);await page.locator('#home-settings-toggle').click();await expect(page.getByRole('dialog')).toBeVisible();
  await page.evaluate(()=>{const r=__companionQA.renderer,compile=r.compileAsync.bind(r);r.compileAsync=async(...args)=>{await new Promise(resolve=>{window.__releaseCompanionCompile=resolve;});return compile(...args);};window.__restoreCompanionCompile=()=>{r.compileAsync=compile;};});
- await page.locator('[name="home-scenario"][value="lab"]').check();await page.waitForFunction(()=>window.__releaseCompanionCompile);expect(await page.evaluate(()=>__companionQA.world.getObjectByName('companion-lab').visible)).toBe(false);await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await page.evaluate(()=>{__releaseCompanionCompile();__restoreCompanionCompile();});
+ await showScenario(page,'lab');await page.waitForFunction(()=>window.__releaseCompanionCompile);expect(await page.evaluate(()=>__companionQA.world.getObjectByName('companion-lab').visible)).toBe(false);await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await page.evaluate(()=>{__releaseCompanionCompile();__restoreCompanionCompile();});
  for(const kind of ['lab','forest']){await selectScene(page,kind);await page.waitForTimeout(700);await closeSettings(page);await page.locator('#home-settings-toggle').click();}
  expect(environmentRequests).toBe(1);const memory=await page.evaluate(()=>({...__companionQA.renderer.info.memory}));
  for(const kind of ['lab','black','forest']){await selectScene(page,kind);}await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','forest');await page.waitForTimeout(800);
@@ -416,7 +416,7 @@ test('a rift opens behind the robot, shows the next scenario and carries it acro
  try{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));await chatRoutes(page);await instrumentScene(page);await ready(page);
   await page.evaluate(()=>{window.__portal=[];const scene=document.querySelector('#home-scene');new MutationObserver(()=>{const stage=scene.dataset.portal,{rig,world}=__companionQA;if(stage&&__portal.at(-1)?.stage!==stage)__portal.push({stage,scenario:scene.dataset.scenario,z:rig.root.position.z,rift:world.getObjectByName('scenario-portal').position.z,lab:world.getObjectByName('companion-lab')?.position.z,dialog:document.getElementById('home-settings').open});}).observe(scene,{attributes:true,attributeFilter:['data-portal']});});
-  await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="lab"]').check();
+  await showScenario(page,'lab');
   await expect(page.locator('#home-scene')).toHaveAttribute('data-portal','arrive',{timeout:30000});await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','lab');
   const stages=await page.evaluate(()=>__portal);expect(stages.map(s=>s.stage)).toEqual(['open','enter','dive','arrive']);
   // The rift sits behind the robot with the lab parked beyond it; the scenario only changes on arrival.
@@ -460,7 +460,7 @@ for(const [width,height] of [[393,852],[1440,1100]])test(`the next scenario only
   // Sample the crossing every animation frame: scene time since the rift
   // opened, how far the sweep has cut the world being left, and the rift size.
   await page.evaluate(()=>{window.__crossing=[];const tick=()=>{const qa=window.__companionQA,tr=qa.transition;if(tr)__crossing.push({age:qa.time-tr.at,cut:tr.cut||0,coverAt:tr.coverAt,open:qa.world.getObjectByName('portal-mask').material.uniforms.uOpen.value});if(!window.__crossingDone)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
-  await page.locator('#home-settings-toggle').click();await page.locator('[name="home-scenario"][value="lab"]').check();
+  await showScenario(page,'lab');
   await expect(page.locator('#home-scene')).toHaveAttribute('data-portal','arrive',{timeout:30000});
   const frames=await page.evaluate(()=>{window.__crossingDone=true;return __crossing;});
   expect(frames.length).toBeGreaterThan(10);
@@ -539,7 +539,7 @@ test('ambient audio follows the scenario, mutes and resumes without duplicate lo
  await page.locator('#home-ambience').click();await expect.poll(async()=>(await gains()).ambient).toBeGreaterThan(.9);
  await page.locator('#home-effects-level').fill('0');await expect(page.locator('#home-effects')).toHaveAttribute('aria-pressed','false');await expect.poll(async()=>(await gains()).effects).toBeLessThan(.01);
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sato-sound-levels')).effects.v)).toBe(0);
- await page.locator('[name="home-scenario"][value="black"]').check();await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await page.waitForFunction(()=>!__homeAudioQA.place()&&!__homeAudioQA.loops.size&&![...__homeAudioQA.buffers.keys()].some(key=>key.startsWith('scenic-')));
+ await showScenario(page,'black');await expect(page.locator('#home-scene')).toHaveAttribute('data-scenario','black');await page.waitForFunction(()=>!__homeAudioQA.place()&&!__homeAudioQA.loops.size&&![...__homeAudioQA.buffers.keys()].some(key=>key.startsWith('scenic-')));
 });
 
 for(const viewport of [{width:1440,height:1000},{width:393,height:852}])test(`input clears with its balloon before a delayed acknowledgement ${viewport.width}`,async({page})=>{
@@ -691,10 +691,9 @@ test('default wallpaper sits behind the transparent canvas and is absent in lab 
  const layer=await page.evaluate(()=>{const {renderer,world,camera}=__companionQA;renderer.render(world,camera);const gl=renderer.getContext(),pixel=new Uint8Array(4);gl.readPixels(2,2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);return {art:Number(getComputedStyle(document.getElementById('home-art')).zIndex),scene:Number(getComputedStyle(document.getElementById('home-scene')).zIndex),alpha:pixel[3]};});expect(layer.scene).toBeGreaterThan(layer.art);expect(layer.alpha).toBe(0);
  for(const button of await page.locator('#home button,#home a').all()){if(await button.isVisible()){await button.evaluate(el=>el.focus());await expect(button).toHaveCSS('outline-style','none');}}
  await page.keyboard.press('Tab');expect(await page.evaluate(()=>getComputedStyle(document.activeElement).outlineStyle)).toBe('none');
- await page.locator('#home-settings-toggle').click();await expect(page.locator('.scene-option')).toHaveText(['Desenhos','Casa','Laboratório','Floresta']);
- // Four round icons in one row, like the colours, and the chosen one has no ring around it.
- const boxes=await page.locator('.scene-option').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));expect(new Set(boxes).size).toBe(1);
- await expect(page.locator('.scene-option:has(input:checked) .scene-preview')).toHaveCSS('outline-style','none');await expect(page.locator('.theme-option:has(input:checked) .theme-swatch')).toHaveCSS('outline-style','none');
+ await page.locator('#home-settings-toggle').click();// The house is the only scenario, so there is nothing to choose.
+ await expect(page.locator('#home-settings [name="home-scenario"],#home-settings .scene-options')).toHaveCount(0);
+ await expect(page.locator('.theme-option:has(input:checked) .theme-swatch')).toHaveCSS('outline-style','none');
  for(const kind of ['lab','forest']){await selectScene(page,kind);await expect(page.locator('#home-art')).toHaveCSS('opacity','0');}
 });
 

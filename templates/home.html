@@ -55,7 +55,7 @@
     <button class="icon-button glass" type="button" tabindex="-1" data-move="hit" aria-label="Atacar" title="Atacar" data-i18n-attr="aria-label,title">{{ icon('hit') }}</button>
     <button class="icon-button glass" type="button" tabindex="-1" data-move="jump" aria-label="Pular" title="Pular" data-i18n-attr="aria-label,title">{{ icon('jump') }}</button>
   </div>
-  <p id="home-explore-hint" role="status" data-i18n hidden>WASD · Espaço pula · Shift dash · J ataca</p>
+  <p id="home-explore-hint" role="status" data-i18n hidden>WASD · Espaço pula · Shift dash · J ataca · C mergulha</p>
   <button id="home-interact" class="glass" type="button" aria-keyshortcuts="E" hidden><svg class="interact-pad" aria-hidden="true"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/sketch.svg') }}#gamepad"/></svg><svg class="interact-x" aria-hidden="true"><use href="{{ url_for('versioned_asset', version=asset_version, filename='icons/sketch.svg') }}#x"/></svg><span class="interact-label sr-only" aria-live="polite">Ligar o computador</span></button>
   <section id="game-layer" tabindex="-1" aria-labelledby="game-layer-title" hidden>
     <h2 id="game-layer-title" class="sr-only"></h2>
@@ -101,12 +101,6 @@
   </section>
   <dialog id="home-settings" class="glass" aria-labelledby="settings-title">
     <header><h2 id="settings-title" data-i18n>Configurações</h2><button id="settings-close" class="icon-button" type="button" aria-label="Fechar configurações" data-i18n-attr="aria-label">{{ icon('x') }}</button></header>
-    <fieldset><legend data-i18n>Cenário</legend><div class="scene-options">
-      <label class="scene-option" title="Desenhos" data-i18n-attr="title"><input type="radio" name="home-scenario" value="black" checked><span class="scene-preview preview-black">{{ icon('circle') }}</span><span class="sr-only" data-i18n>Desenhos</span></label>
-      <label class="scene-option" title="Casa" data-i18n-attr="title"><input type="radio" name="home-scenario" value="room"><span class="scene-preview preview-room">{{ icon('house') }}</span><span class="sr-only" data-i18n>Casa</span></label>
-      <label class="scene-option" title="Laboratório" data-i18n-attr="title"><input type="radio" name="home-scenario" value="lab"><span class="scene-preview preview-lab">{{ icon('flask-conical') }}</span><span class="sr-only" data-i18n>Laboratório</span></label>
-      <label class="scene-option" title="Floresta" data-i18n-attr="title"><input type="radio" name="home-scenario" value="forest"><span class="scene-preview preview-forest">{{ icon('trees') }}</span><span class="sr-only" data-i18n>Floresta</span></label>
-    </div></fieldset>
     <p id="settings-status" role="status"></p>
     <fieldset class="theme-field"><legend data-i18n>Cor do chat</legend><div class="theme-options">
       {% for value, label in [('cyan','Azul'),('mint','Verde'),('red','Vermelho'),('amber','Âmbar')] %}<label class="theme-option" title="{{ label }}" data-i18n-attr="title"><input type="radio" name="home-theme" value="{{ value }}" {% if value == 'cyan' %}checked{% endif %}><span class="theme-swatch swatch-{{ value }}"></span><span class="sr-only" data-i18n>{{ label }}</span></label>{% endfor %}
