@@ -4,6 +4,7 @@
 `amb_machinery_factory_lp_01.wav` (2026-10-05), encoded with FFmpeg's
 libvorbis at quality 4. Its loop runs at low gain in the home laboratory.
 The forest's sounds and their origins are in `forest/README.md`.
+The water and the plants: `water/README.md`.
 
 ## Button sounds
 

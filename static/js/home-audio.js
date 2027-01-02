@@ -17,9 +17,16 @@ export function createCompanionAudio(onState){
   if(!buses){const [all,effects,ambient]=[0,0,0].map(()=>context.createGain());effects.connect(all);ambient.connect(all);lid=context.createBiquadFilter();lid.type='lowpass';lid.Q.value=.3;lid.frequency.value=sunk?MUFFLED:20000;all.connect(lid).connect(context.destination);buses={all,effects,ambient};for(const kind in buses)buses[kind].gain.value=gainOf(kind,levels[kind]);}
   return buses;
  }
+ // The sounds of under the sea reach a camera that is down there unmuffled, by
+ // two buses of their own, as loud as the settings say.
+ let deep=null;const deepGain=kind=>gainOf('all',levels.all)*gainOf(kind,levels[kind]);
+ function waterMix(){
+  if(!deep){const [deepFx,deepAmb]=[0,0].map(()=>context.createGain());deepFx.gain.value=deepGain('effects');deepAmb.gain.value=deepGain('ambient');deepFx.connect(context.destination);deepAmb.connect(context.destination);deep={deepFx,deepAmb};}
+  return {effects:mix().effects,...deep};
+ }
  // With the camera under the sea everything reaches it through the water.
  function muffle(under){if(under===sunk)return;sunk=under;lid?.frequency.setTargetAtTime(under?MUFFLED:20000,context.currentTime,under?.05:.09);}
- function tune(){buttonVolume(gainOf('all',levels.all)*gainOf('effects',levels.effects));if(buses)for(const kind in buses)buses[kind].gain.setTargetAtTime(gainOf(kind,levels[kind]),context.currentTime,.04);}
+ function tune(){buttonVolume(gainOf('all',levels.all)*gainOf('effects',levels.effects));if(buses)for(const kind in buses)buses[kind].gain.setTargetAtTime(gainOf(kind,levels[kind]),context.currentTime,.04);if(deep){deep.deepFx.gain.setTargetAtTime(deepGain('effects'),context.currentTime,.04);deep.deepAmb.gain.setTargetAtTime(deepGain('ambient'),context.currentTime,.04);}}
  const quiet=()=>!gainOf('ambient',levels.ambient);
  let typingVoice;
  function stopTyping(){if(!typingVoice)return;try{typingVoice.source.stop();}catch{}typingVoice=null;}
@@ -43,20 +50,23 @@ export function createCompanionAudio(onState){
   forest:async()=>{const {createForestSound}=await import('./forest-sound.js');return {create:createForestSound,file:name=>`forest/${name}`};},
   room:async()=>{const {createSeasideSound,seasideFile}=await import('./seaside-sound.js');return {create:createSeasideSound,file:seasideFile};},
  };
- let place=null,placeKind=null,placeTurn=0,heardFor=0;const cues=[];
- function stopPlace(){placeTurn++;place?.stop();place=placeKind=null;}
+ // The robot in the water and in the plants (water-sound.js) comes with them.
+ let water=null,place=null,placeKind=null,placeTurn=0,heardFor=0;const cues=[];
+ function stopPlace(){placeTurn++;place?.stop();water?.stop();water=place=placeKind=null;}
  async function startPlace(kind){
   if(placeKind===kind)return;stopPlace();placeKind=kind;const turn=placeTurn;
   try{
-   const {create,file}=await SCENIC[kind]();
+   const [{create,file},{createWaterSound}]=await Promise.all([SCENIC[kind](),import('./water-sound.js')]);
    if(turn!==placeTurn)return;if(scenario!==kind||!enabled||disposed||document.hidden||context.state!=='running'){placeKind=null;return;}
    place=create(context,mix(),name=>sound(`scenic-${file(name)}`,`../audio/${file(name)}.mp3`));
+   water=createWaterSound(context,waterMix(),name=>sound(`scenic-water/${name}`,`../audio/water/${name}.mp3`));
   }catch(error){if(turn===placeTurn)placeKind=null;throw error;}
  }
  function hear(pose,dt){
   muffle(!!pose.under);
+  water?.hear({...pose,quiet:quiet()},dt);
   heardFor+=dt;if(!place){cues.length=0;return;}if(pose.cues?.length)cues.push(...pose.cues);
-  if(heardFor<.05)return;place.hear({...pose,cues:cues.splice(0),quiet:quiet()},heardFor);heardFor=0;
+  if(heardFor<.05)return;place.hear({...pose,waded:!!water?.ready,leaves:water?.brushed?0:pose.leaves,cues:cues.splice(0),quiet:quiet()},heardFor);heardFor=0;
  }
  async function ambient(){
   const current=++revision,kind=scenario==='lab'&&!quiet()?'hum':null;
@@ -185,7 +195,11 @@ export function createCompanionAudio(onState){
   playUi(kind,pitch,delay);
  }
  // What the robot does while it is played (robot-motor.js tells it).
- function move(kind,{speed=0,depth=0,index=0,slam=false}={}){
+ function move(kind,{speed=0,depth=0,index=0,slam=false,under}={}){
+  if(!enabled||disposed||document.hidden)return;
+  // In the water and the plants it is recordings; what follows is for the rest,
+  // and for the water while they load.
+  if(water?.event(kind,{speed,depth,slam,under}))return;
   const wet=depth>.04;
   if(kind==='dive')ui('gulp');else if(kind==='stroke')ui('stroke',{pitch:.95+Math.random()*.15});else if(kind==='slam')ui('slam');else if(kind==='pound')ui('pound');else if(kind==='bottom')ui('pound',{pitch:.8});
   else if(kind==='surface')ui('surface');else if(kind==='breach')ui('plunge',{pitch:1.35});

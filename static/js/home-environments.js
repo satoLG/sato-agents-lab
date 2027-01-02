@@ -92,6 +92,9 @@ export async function createMiniEnvironment(kind,art){
   waterLevel:spot(nature?.waterLevel),bed:spot(nature?.bed),draught:inWorld(nature?.draught||0),
   // What the robot does to the water (seaside-foam.js).
   splash(e){nature?.splash?.({...e,x:e.x/SCENE_SCALE,y:e.y/SCENE_SCALE,z:e.z/SCENE_SCALE});},
+  // How far the leaves before the robot have thinned out (leaf-veil.js).
+  veiled:()=>nature?.veiled?.()||0,
+  rustle(){const e=nature?.rustle?.();return e&&{...e,speed:inWorld(e.speed)};},
   swimmer(e,dt){nature?.swimmer?.({...e,x:e.x/SCENE_SCALE,y:e.y/SCENE_SCALE,z:e.z/SCENE_SCALE,speed:e.speed/SCENE_SCALE},dt);},
   // What is seen from under the water, where the camera is below its surface.
   submerged:nature?.submerged,

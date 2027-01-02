@@ -131,11 +131,13 @@ export function reefPlan(share=1){
  for(let c=0;c<70*share;c++){const x=-50+r()*84,z=-50+r()*46;if(r()<shelf(x,z))add('star',x,z,.7+.6*r());}
  return {list,rocks};
 }
+// Short stretches: what is behind the eye or lost in the water is not drawn.
+const STRETCH=16;
 export function* reefSteps(share=1){
  const {list,rocks}=reefPlan(share),chunks=new Map();let n=0;
  const SETS={plates:PLATES,branches:BRANCHES,tubes:TUBES,domes:DOMES,kelp:KELP,weed:KELP,star:[['#d8642f','#ffb066'],['#c23f4d','#ff9d8f']].map(p=>p.map(rgb)),rock:[0],arch:[0]};
  for(const p of list){
-  const key=Math.round(p.x/30)+':'+Math.round(p.z/30);if(!chunks.has(key))chunks.set(key,heap());const h=chunks.get(key),r=randomFrom(p.seed);
+  const key=Math.round(p.x/STRETCH)+':'+Math.round(p.z/STRETCH);if(!chunks.has(key))chunks.set(key,heap());const h=chunks.get(key),r=randomFrom(p.seed);
   const e=.5,tilt=p.kind==='star'?[-Math.atan((groundHeight(p.x,p.z-e)-p.y)/e),0]:[0,0];
   h.place(p.x,p.y,p.z,p.yaw,p.size,tilt[0]);const set=SETS[p.kind];MAKE[p.kind](h,r,set[Math.floor(p.pick*set.length)],p.kind==='kelp'?min(3.4,(SEA-p.y-.5)/p.size):p);if(++n%24===0)yield;
  }
@@ -157,11 +159,12 @@ export function createReef({uniforms,shared,caustics},{pieces}){
    vec3 colour=vTint*mix(vec3(.3,.5,.66),vec3(1.12,1.1,1.),lit)+vTint*vec3(.25,.6,.62)*pow(1.-max(0.,dot(n,eye)),3.)*.7;
    colour*=mix(vec3(.16,.24,.48),vec3(1.),day);
    diffuseColor.rgb=underwater(colour,waterLevel(vForest.xz)-vForest.y,smoothstep(.1,.8,n.y));`)
-   .replace('#include <fog_fragment>','if(uSunk<-.01)gl_FragColor.rgb=drowned(gl_FragColor.rgb,vForest,cameraLocal,1.-uForestNight,exteriorBrightness);');
+   .replace('#include <fog_fragment>','if(uSunk<-.01)gl_FragColor.rgb=drowned(gl_FragColor.rgb,vForest,cameraLocal,1.-uForestNight,exteriorBrightness);else gl_FragColor.rgb=steeped(gl_FragColor.rgb,vForest,cameraLocal,1.-uForestNight,exteriorBrightness);');
  };
- material.customProgramCacheKey=()=>'seaside-reef-v2';
+ material.customProgramCacheKey=()=>'seaside-reef-v3';
  const meshes=pieces.map(geometry=>{const mesh=new T.Mesh(geometry,material);mesh.name='seaside-reef';mesh.userData.dynamic=true;mesh.visible=false;return mesh;});
- // Past this the water has closed over everything: those stretches rest.
- const FAR=46;pieces.forEach(p=>p.computeBoundingSphere());
- return {meshes,show(on,eye){for(const mesh of meshes){const s=mesh.geometry.boundingSphere;mesh.visible=on&&(!eye||s.center.distanceTo(eye)-s.radius<FAR);}},dispose(){pieces.forEach(p=>p.dispose());material.dispose();}};
+ pieces.forEach(p=>p.computeBoundingSphere());
+ return {meshes,
+  // `far`: where the water has closed over everything, and those stretches rest.
+  show(eye,far){for(const mesh of meshes){const s=mesh.geometry.boundingSphere;mesh.visible=far>0&&s.center.distanceTo(eye)-s.radius<far;}},dispose(){pieces.forEach(p=>p.dispose());material.dispose();}};
 }

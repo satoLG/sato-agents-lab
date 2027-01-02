@@ -21,12 +21,15 @@ As medidas são as do próprio cenário, antes de dobrar (`SCENE_SCALE`, ADR 003
 | `static/js/coast-paint.js` | Os tons de mato, areia e rocha e o ar da distância, os mesmos para o terreno, as plantas e a costa |
 | `static/js/seaside-water.js` | O mar visto de cima: ondas, espuma na areia, transparência no raso |
 | `static/js/seaside-foam.js` | O que o robô faz na água: ondas que se abrem, coroa, gotas, espuma, esteira e bolhas |
+| `static/js/sea-stir.js` | As ondas e a espuma do robô num desenho pequeno, feito uma vez por quadro |
 | `static/js/seaside-deep.js` | O mar visto de baixo: a superfície clara no alto, o fundo até longe, fachos de sol e o que flutua neles |
 | `static/js/sea-light.js` | A luz do sol que as ondas juntam em linhas no fundo |
 | `static/js/seaside-reef.js` | Corais, pedras, um arco e algas em volta da ilha |
 | `static/js/seaside-fish.js` | Peixes, cardumes, tartaruga, raias e águas-vivas |
 | `static/js/sea-air.js` | A cor da água entre a câmera e as coisas, a mesma para tudo o que se vê lá embaixo |
 | `static/js/seaside-trees.js` | As árvores e moitas da casa: tronco limpo e poucas copas redondas |
+| `static/js/leaf-veil.js` | Qual planta tapa o robô e quanto ela afina para ele aparecer |
+| `static/js/foliage-touch.js` | O empurrão do robô nas moitas, na grama e nas flores, e o som que isso pede |
 | `static/js/waterline.js` | O contorno de cada pedra na superfície, para a espuma do mar e do córrego |
 | `static/js/seaside-sky.js` | Céu com as pinceladas da pintura, estrelas e lua |
 | `static/js/seaside-clouds.js` | As nuvens: relevos de verdade em volta da baía, com a pincelada da pintura |
@@ -82,6 +85,10 @@ As plantas são poucas e simples ([ADR 0056](adr/0056-so-a-casa-e-um-mar-vivo.md
 sombra com folhas só na borda, que se viram para quem olha. O caminho para variar é a forma (`TREES`), não a
 quantidade. O teste cobra menos de 30 árvores e menos de 180 moitas.
 
+O robô se esconde na moita: ela fica inteira por um instante e depois afina por igual até ele aparecer, sem corte
+([ADR 0057](adr/0057-moita-inteira-e-mar-num-desenho-so.md)). Os tempos estão em `VEIL` (`leaf-veil.js`). Moitas, grama
+e flores cedem quando ele passa e voltam balançando; material novo de planta pede `brushed` para mexer junto.
+
 Uma planta posta no mapa só nasce se `rooted` aceita o lugar: verde e pouco íngreme, com a palmeira também na areia.
 Mudou o relevo? As que perderam o chão somem sozinhas. A cor da costa e a névoa saem de `coast-paint.js`; não crie um
 tom à parte num dos lados, ou a emenda entre o terreno e a serra volta a aparecer
@@ -111,8 +118,9 @@ As regras estão em `robot-motor.js`. Um cenário liga tudo isso ao informar `wa
 no córrego da floresta, o robô só desliza por cima.
 
 O recife fica na plataforma rasa em volta da ilha e rareia conforme o fundo desce; depois é areia e mar aberto, onde
-cruzam a tartaruga, as raias e as águas-vivas. Ele só é desenhado com a câmera dentro da água, e só os trechos a menos
-de 46 m; em troca, o que fica acima da superfície deixa de ser desenhado.
+cruzam a tartaruga, as raias e as águas-vivas. De dentro e de fora da água, tudo ganha a cor dela com a distância, e um
+trecho só deixa de ser desenhado quando já é só essa cor (`sea-air.js`). Algo novo no fundo precisa usar a mesma conta, ou
+some de repente. Com a câmera embaixo d'água, o que fica acima da superfície não é desenhado.
 
 ## Dia e noite
 
@@ -127,5 +135,6 @@ nem em paredão; a câmera fica dentro da casa e atravessa as
 portas sem salto; o computador está onde o jogo espera; os arquivos cabem no orçamento e cada som está no lugar.
 `node --test tests/open-sea.test.mjs` cai, boia, navega, mergulha e dá o golpe no mar de verdade, e confere onde o recife
 nasce, quanto ele pesa, os peixes e as ondas.
+`node --test tests/foliage.test.mjs` confere quando a moita afina e volta, e o balanço das plantas.
 `node --test tests/sea-light.test.mjs` confere como o raio entra na água e que a luz se junta mais quanto mais fundo.
 `tests/browser/scenic-nature.spec.cjs` compila os shaders de verdade.

@@ -3,18 +3,21 @@ import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,FRONT,MEADOW,PADS,ROAD,SEA,SEA_LEVE
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {createPlanting,foliage} from './forest-planting.js';
+import {createTouch} from './foliage-touch.js';
+import {createVeil} from './leaf-veil.js';
 import {createGrass} from './forest-grass.js';
-import {treeModels,tuftTexture} from './seaside-trees.js';
-import {RIPPLES,createRipples} from './forest-water.js';
+import {TREES,covered,treeModels,tuftTexture} from './seaside-trees.js';
+import {createRipples} from './forest-water.js';
 import {terrainSteps} from './scenic-terrain.js';
 import {loadHouse} from './seaside-house.js';
 import {indoors as shelter,underfoot} from './seaside-sound.js';
 import {SWELL,HEART,createSeaMaterial,seaGeometry} from './seaside-water.js';
-import {SPLASHES,SPLASH_TIME,createFoam} from './seaside-foam.js';
+import {createFoam} from './seaside-foam.js';
+import {createGrain} from './sea-stir.js';
 import {bedMesh,createDeep} from './seaside-deep.js';
 import {createReef,reefSteps} from './seaside-reef.js';
 import {createFish} from './seaside-fish.js';
-import {SEA_AIR} from './sea-air.js';
+import {FAR,SEA_AIR,THROUGH} from './sea-air.js';
 import {SEA_NET,createSeaLight,sunOnBedSteps} from './sea-light.js';
 import {createWaterline} from './waterline.js';
 import {TERRAIN_X,TERRAIN_Z,createRange} from './coast-range.js';
@@ -46,7 +49,7 @@ const PLACE={name:'seaside',light:new URL('../textures/seaside/light.webp',impor
  tufts:tuftTexture,
  open:true,cliffs:true,
  // The light under the water comes through its real waves (sea-light.js).
- net:SEA_NET,
+ net:SEA_NET,veils:true,absorbs:'1.2,.3,.13',
  moss:.3,
  cave:'vec3 caveLight(vec3 p){return vec3(1.,1.,0.);}',
  // The headland is painted after a picture (MEADOW): softer greens laid on in
@@ -131,7 +134,10 @@ export async function createHomeSeaside(root,art){
  const palm=models.get('jucara');if(palm)palm.solid=without(palm.solid,'stick');
  // Painted trees and bushes of its own, in the forest's places.
  for(const [kind,parts] of treeModels(software?.45:small?.75:1)){models.set(kind,parts);models.delete(`${kind}-far`);}
- const planting=createPlanting(root,items,models,materials,{light:software,reach:software?.32:3,
+ const masses=Object.fromEntries(Object.keys(TREES).map(kind=>[kind,covered(kind)]));
+ if(palm?.leaves){palm.leaves.computeBoundingBox();const {min,max}=palm.leaves.boundingBox;masses.jucara=[[(min.x+max.x)/2,(min.y+max.y)/2,(min.z+max.z)/2,(max.x-min.x+max.z-min.z)*.2,(max.y-min.y)*.42]];}
+ const veil=createVeil(items,masses);
+ const planting=createPlanting(root,items,models,materials,{light:software,veil,reach:software?.32:3,
   // Trees and boulders draw the outline of the land from far away.
   beyond:item=>/^(rock|fig|jequitiba|jucara|cecropia)/.test(item.kind)&&item.size>.6?26:0,cover:()=>-1e9});
  const lawn=createGrass(materials,software?'software':small?'small':'full',{tuft:software?1:3});root.add(...lawn.meshes);await pause();
@@ -141,13 +147,13 @@ export async function createHomeSeaside(root,art){
  const props=createProps(root,house,{night:sceneNight.uNight,small,software});await pause();
  const solid=await inSlices(solidSteps(house.meshes.filter(mesh=>!mesh.name.startsWith('seaside-ship')).map(mesh=>{mesh.updateMatrix();return mesh;}),{box:SOLID}));await pause();
  const line=await createWaterline(items.filter(p=>p.kind.startsWith('rock')&&shoreDistance(p.x,p.z)<1.2),models,{minX:-28,minZ:-31,width:70,depth:86,cell:software?.2:.08,levels:()=>[SEA-SWELL,SEA+SWELL]});await pause();
- const foam=createFoam(materials,{share:software?.3:small?.65:1});
+ const foam=createFoam(materials,{share:software?.3:small?.65:1,small,software}),grain=await createGrain({small:software});
  foam.waves.uSeaAt.value.set(HEART.x,HEART.z);
- const sunlight=createSeaLight(materials,foam.waves,await inSlices(sunOnBedSteps()),{count:RIPPLES,splashes:SPLASHES,time:SPLASH_TIME,map:[LIGHT_MAP.minX,LIGHT_MAP.minZ,LIGHT_MAP.width,LIGHT_MAP.depth]},{small,software});
- const sea=put('seaside-sea',seaGeometry(software?{around:72,fine:22}:{}),createSeaMaterial(materials,line,foam.waves),1);sea.frustumCulled=false;root.add(...foam.meshes);await pause();
+ const sunlight=createSeaLight(materials,foam.waves,await inSlices(sunOnBedSteps()),[LIGHT_MAP.minX,LIGHT_MAP.minZ,LIGHT_MAP.width,LIGHT_MAP.depth],{small,software});
+ const sea=put('seaside-sea',seaGeometry(software?{around:72,fine:22}:{}),createSeaMaterial(materials,line,foam.waves,grain),1);sea.frustumCulled=false;root.add(...foam.meshes);await pause();
  // What is under it: seaside-deep.js, -reef.js and -fish.js.
  const life=await inSlices(reefSteps(software?.3:small?.6:1));await pause();
- const deep=createDeep(materials,foam.waves,sea.geometry,{geometry:await inSlices(bedMesh(small||software)),material:materials.ground},{small,software}),reef=createReef(materials,life),fish=createFish(materials,life.rocks,{share:software?.3:small?.6:1,splash:foam.splash});
+ const deep=createDeep(materials,foam.waves,sea.geometry,{squares:await inSlices(bedMesh(small||software)),material:materials.ground},{small,software}),reef=createReef(materials,life),fish=createFish(materials,life.rocks,{share:software?.3:small?.6:1,splash:foam.splash});
  root.add(...deep.meshes,...reef.meshes,...fish.meshes);await pause();
  const range=createRange(materials,software?'software':small?'small':'full');root.add(...range.meshes);await pause();
  const ripples=createRipples(materials,(x,z,y)=>shoreDistance(x,z)<.25&&y<SEA+.3&&y>SEA-1),sky=createSeasideSky(house.sky.brush),clouds=createClouds(house.sky,software);root.add(...clouds.meshes);
@@ -167,11 +173,11 @@ export async function createHomeSeaside(root,art){
  const sail=t=>{const way=t/290+.35;ship.position.set(Math.sin(way)*78+6,SEA-.15+.12*Math.sin(t*.5),-128);ship.rotation.set(.012*Math.sin(t*.7),Math.cos(way)>0?Math.PI:0,.014*Math.sin(t*.45));};
  sail(0);
 
- const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items);let close=false;
+ const here=new T.Vector3(),ahead=new T.Vector3(),middle=new T.Vector3(),rubs=foliage(items),touch=createTouch(uniforms.uBrush,{leaves:rubs,grassy:(x,z)=>underfoot(x,z)==='grass'});let close=false,past=1/30;
  // While the camera is below the surface, what stands above it rests.
- const submerged={on:false,haze:SEA_AIR.haze*.8,color:new T.Color()},seaDay=new T.Color(SEA_AIR.colour),seaNight=new T.Color(SEA_AIR.night),below=new Set([...deep.meshes,...reef.meshes,...fish.meshes,...foam.meshes]);let wet=0,sailing=false,ashore=null,painter=null;const facing=new T.Vector3();
+ const submerged={on:false,haze:SEA_AIR.haze*.8,color:new T.Color()},seaDay=new T.Color(SEA_AIR.colour),seaNight=new T.Color(SEA_AIR.night),below=new Set([...deep.meshes,...reef.meshes,...fish.meshes,...foam.meshes]);let sailing=false,ashore=null,painter=null;const facing=new T.Vector3();
  const dive=on=>{
-  submerged.on=on;deep.show(on);sea.visible=!on;
+  submerged.on=on;sea.visible=!on;
   if(on){ashore=root.children.filter(o=>o.isMesh&&!below.has(o)&&o.name!=='seaside-terrain'&&!o.name.startsWith('solid')&&o.layers.mask!==0);for(const o of ashore)o.layers.mask=0;}
   else{for(const o of ashore||[])o.layers.mask=1;ashore=null;}
  };
@@ -195,9 +201,14 @@ export async function createHomeSeaside(root,art){
   view(camera){
    const eye=uniforms.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld);root.worldToLocal(eye);
    const on=waterDepth(eye.x,eye.z)>.2&&eye.y<waterLevel(eye.x,eye.z,uniforms.uForestTime.value)-.02;uniforms.uSunk.value=on?eye.y:0;if(on!==submerged.on)dive(on);
-   submerged.color.copy(seaDay).lerp(seaNight,uniforms.uForestNight.value);const life=on||wet>.3;reef.show(life,eye);fish.show(life);
+   submerged.color.copy(seaDay).lerp(seaNight,uniforms.uForestNight.value);
+   // What is in the water is there as far as the water lets one see it, from
+   // below as from above: never because of where the robot is.
+   const far=on?FAR:eye.y-SEA<THROUGH&&shoreDistance(eye.x,eye.z)<THROUGH?THROUGH:0;deep.show(on,eye,far&&FAR);reef.show(eye,far);fish.show(far>0);
    // Needed only where the bed can be seen: below, or through the shallows.
+   if(painter)foam.draw(painter);
    if(painter&&(on||shoreDistance(eye.x,eye.z)<24))sunlight.draw(painter,eye,root.worldToLocal(facing.set(0,0,-1).applyMatrix4(camera.matrixWorld)));
+   if(!on&&veil.update(past,eye,here,{still:!uniforms.uForestTime.value}))planting.thinned();
    planting.update(camera);lawn.update(camera,root);props.camera.copy(uniforms.cameraLocal.value);sky.follow(camera);},
   tick(t){
    {const dt=Math.min(.05,Math.max(0,t-uniforms.uForestTime.value));foam.tick(dt,submerged.on);fish.tick(t,dt);}
@@ -205,13 +216,15 @@ uniforms.uForestTime.value=t;sky.tick(t);steam.tick(t);
    if(crt.material.map===idle)idle.userData.paint(Math.floor(t*(close?4:2))%2===0,close);for(const pad of pads)pad.material.emissiveIntensity=close?1.6+Math.sin(t*3)*.6:1;
    sail(t);
   },
-  splash:foam.splash,swimmer(e,dt){foam.swimmer(e,dt);fish.mind(e);wet=e.swim;sailing=!e.under&&e.boat>.4&&e.speed>1;},submerged,
+  splash:foam.splash,swimmer(e,dt){foam.swimmer(e,dt);fish.mind(e);sailing=!e.under&&e.boat>.4&&e.speed>1;},submerged,
   // Where the robot is: it stirs the water it floats over.
   visit(position){here.copy(position);root.worldToLocal(here);const now=uniforms.uForestTime.value;ripples.visit(here,now,sailing);
    // Without motion the clock stands still, but a door still opens.
-   props.step(stepped===null||now===0?1/30:Math.min(.06,Math.max(0,now-stepped)),here);stepped=now;},
+   past=stepped===null||now===0?1/30:Math.min(.06,Math.max(0,now-stepped));props.step(past,here);touch.visit(here,past,now===0);stepped=now;},
+  // What the robot brushes against as it goes, for its sound: {kind, speed} or nothing.
+  rustle:touch.rustle,veiled:()=>submerged.on?0:veil.over,
   // What there is to hear (seaside-sound.js): the robot's place, which way the
   // camera looks and how much foliage is against the robot.
   hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z),cues:props.cues.splice(0)};},
-  async prepare(renderer){painter=renderer;await materials.upload(renderer);await house.upload(renderer);},dispose(){line.map.dispose();range.dispose();clouds.dispose();daisies.dispose();props.dispose();materials.dispose();house.dispose();foam.dispose();sunlight.dispose();deep.dispose();reef.dispose();fish.dispose();}};
+  async prepare(renderer){painter=renderer;await materials.upload(renderer);await house.upload(renderer);},dispose(){line.map.dispose();range.dispose();clouds.dispose();daisies.dispose();props.dispose();materials.dispose();house.dispose();foam.dispose();grain.dispose();sunlight.dispose();deep.dispose();reef.dispose();fish.dispose();}};
 }

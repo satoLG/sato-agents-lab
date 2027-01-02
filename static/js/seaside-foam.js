@@ -1,52 +1,39 @@
 import * as T from '../vendor/three.module.min.js';
 import {SEA_LEVEL_GLSL,waterDepth,waterLevel} from './seaside-layout.js';
-import {noise} from './forest-water.js';
+import {RIPPLES,noise} from './forest-water.js';
+import {SPLASHES,STIR,createSplashes,createStir} from './sea-stir.js';
 
 // What the robot does to the sea: waves that run out from where it goes in, a
 // crown of water, drops, foam that stays behind and melts, the wake of the
 // little boat it turns into, and bubbles below. In the scenario's metres.
 //
-// The waves are in the surface itself: seaside-water.js reads `waves` and lifts
-// and dips its mesh, and paints their foam. The rest are three meshes: drops
+// The waves are in the surface itself: sea-stir.js works them out, and the sea
+// (seaside-water.js) lifts and dips its mesh by them and paints their foam. The rest are three meshes: drops
 // and bubbles, crowns, and the wake.
 const {PI,sin,cos,min,max,exp,hypot,random}=Math;
-export const SPLASHES=6,SPLASH_TIME=4.6;
 const TRAIL=44,TRAIL_TIME=3.4,CROWNS=4,CROWN_TIME=.85;
 
-// Each splash: a hollow that closes and throws a hump up, and rings that leave
-// it. The boat: water heaped up at its bow, pressed down under it.
-export const WAVES=`
-uniform vec4 uSplash[${SPLASHES}],uBoat;uniform vec2 uSeaAt;
-float pushed(vec2 p){
- float h=0.;
- for(int i=0;i<${SPLASHES};i++){
-  vec4 s=uSplash[i];float age=uForestTime-s.z;if(s.w<=0.||age<0.||age>${SPLASH_TIME.toFixed(1)})continue;
-  float r=distance(p,s.xy);if(r>11.)continue;
-  float front=.2+age*2.1,off=r-front;
-  h+=s.w*.24*exp(-age*1.05)/(1.+.3*front)*cos(off*3.6)*exp(-off*off*.8);
-  h+=s.w*exp(-r*r*2.6/max(s.w,.5))*(.34*sin(age*6.5)*exp(-age*2.3)-.3*exp(-age*6.));
- }
- if(uBoat.w>.01){
-  vec2 d=p-uBoat.xy;if(dot(d,d)<9.){float c=cos(uBoat.z),s=sin(uBoat.z);vec2 q=vec2(d.x*c-d.y*s,d.x*s+d.y*c);
-   h+=uBoat.w*(.15*exp(-dot(q-vec2(0.,.62),q-vec2(0.,.62))*5.5)-.13*exp(-dot(q*vec2(1.5,1.),q*vec2(1.5,1.))*2.2)+.06*exp(-dot(q+vec2(0.,1.1),q+vec2(0.,1.1))*3.)*sin(uForestTime*17.));}
- }
- return h;
-}`;
-
 // How far the nearest of some scattered points is: round holes in the foam.
-const cells=`
+export const cells=`
 float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d=9.;for(int a=-1;a<2;a++)for(int b=-1;b<2;b++){vec2 o=vec2(a,b),r=o+.12+.76*vec2(hash(i+o),hash(i+o+17.3))-f;d=min(d,dot(r,r));}return sqrt(d);}`;
 
-export function createFoam({uniforms},{share=1}={}){
- const time=uniforms.uForestTime,waves={uSplash:{value:Array.from({length:SPLASHES},()=>new T.Vector4(0,0,-99,0))},uBoat:{value:new T.Vector4()},uSeaAt:{value:new T.Vector2()}};
+// What is left of foam: a skin full of round holes, which goes as the holes grow.
+// `age` runs from 0, whole, to 1, all but gone.
+export const skin=`${cells}
+float skin(vec2 p,float age){
+ vec2 spot=p+.16*vec2(wave(p*2.1+3.),wave(p*2.3+9.));float big=cells(spot*2.3),fine=cells(spot*5.1+4.),hole=.1+.4*age;
+ return smoothstep(hole,hole+.14,big)*smoothstep(hole*.8-.06,hole*.8+.1,fine);}`;
+
+export function createFoam({uniforms},{share=1,small=false,software=false}={}){
+ const time=uniforms.uForestTime,waves={uSplash:{value:Array.from({length:SPLASHES},()=>new T.Vector4(0,0,-99,0))},uBoat:{value:new T.Vector4()},uLive:{value:0},uSeaAt:{value:new T.Vector2()}},splashes=createSplashes(waves.uSplash.value),stir=createStir({uniforms},{splash:waves.uSplash,boat:waves.uBoat,live:waves.uLive},RIPPLES,{small,software});Object.assign(waves,stir.uniforms);
  const shared={uForestTime:time,uForestNight:uniforms.uForestNight,cameraLocal:uniforms.cameraLocal,...waves};
  const basic=(key,options,vertex,fragment)=>{
   const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false,...options});material.userData.keepsLight=true;material.userData.staysWhole=true;
   material.onBeforeCompile=shader=>{Object.assign(shader.uniforms,shared);
-   shader.vertexShader=`uniform float uForestTime;uniform vec3 cameraLocal;${SEA_LEVEL_GLSL}${WAVES}\n${shader.vertexShader}`.replace('void main() {',`${vertex.head}\nvoid main() {`).replace('#include <begin_vertex>',vertex.main);
+   shader.vertexShader=`uniform float uForestTime;uniform vec3 cameraLocal;${SEA_LEVEL_GLSL}${STIR}\n${shader.vertexShader}`.replace('void main() {',`${vertex.head}\nvoid main() {`).replace('#include <begin_vertex>',vertex.main);
    shader.fragmentShader=`uniform float uForestTime,uForestNight;uniform vec3 cameraLocal;${noise}\n${shader.fragmentShader}`.replace('void main() {',`${fragment.head}\nvoid main() {`).replace('#include <color_fragment>',fragment.main);
   };
-  material.customProgramCacheKey=()=>`seaside-${key}-v3`;return material;
+  material.customProgramCacheKey=()=>`seaside-${key}-v4`;return material;
  };
  const meshes=[],put=(name,geometry,material,order)=>{const mesh=new T.Mesh(geometry,material);mesh.name=name;mesh.userData.dynamic=true;mesh.frustumCulled=false;mesh.renderOrder=order;mesh.visible=false;meshes.push(mesh);return mesh;};
 
@@ -100,24 +87,20 @@ export function createFoam({uniforms},{share=1}={}){
  const wakeMesh=put('seaside-wake',strip,basic('wake',{side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2},{
   // foam: across it -1 to 1, its age 0 to 1, how strong it was made.
   head:'attribute vec3 foam;varying vec3 vFoam;varying vec2 vSpot;',
-  main:'vec3 transformed=position;vFoam=foam;vSpot=position.xz;transformed.y=waterLevel(position.xz)+pushed(position.xz)+.03;'},{
-  head:`varying vec3 vFoam;varying vec2 vSpot;${cells}`,
+  main:'vec3 transformed=position;vFoam=foam;vSpot=position.xz;transformed.y=waterLevel(position.xz)+stirred(position.xz).r+.03;'},{
+  head:`varying vec3 vFoam;varying vec2 vSpot;${skin}`,
   main:`float day=1.-uForestNight,age=vFoam.y,side=abs(vFoam.x);
-   // Foam is a skin full of round holes, and it goes as the holes grow.
-   vec2 spot=vSpot+.16*vec2(wave(vSpot*2.1+3.),wave(vSpot*2.3+9.));float big=cells(spot*2.3),fine=cells(spot*5.1+4.),hole=.1+.4*age;
-   float skin=smoothstep(hole,hole+.14,big)*smoothstep(hole*.8-.06,hole*.8+.1,fine);
    // Two bright arms that open behind it, one torn stroke each, and between them
    // the churn of the blades, which falls apart into islands.
    float torn=wave(vSpot*1.5+21.),rough=wave(vSpot*4.3);
    float arm=smoothstep(.2,.07,abs(side-.76+.16*(torn-.5))+.1*rough)*smoothstep(.12+.5*age,.3+.5*age,torn*.6+rough*.5);
-   float churn=smoothstep(.62,.12,side+.35*(torn-.5))*smoothstep(.85,.1,age)*smoothstep(1.15*age-.1,1.15*age+.12,torn*.65+rough*.35)*skin;
+   float churn=smoothstep(.62,.12,side+.35*(torn-.5))*smoothstep(.85,.1,age)*smoothstep(1.15*age-.1,1.15*age+.12,torn*.65+rough*.35);if(churn>.01)churn*=skin(vSpot,age);
    float on=max(arm*(1.-.35*age),churn*.95);
    diffuseColor=vec4(mix(vec3(.32,.43,.68),vec3(.97,.99,.96),day),on*vFoam.z*smoothstep(1.,.3,age)*.95);`}),2);
  const trail=[];let sown=0,spray=0,breath=0,idle=0;
 
- let nextWave=0;
  const level=(x,z)=>waterLevel(x,z,time.value);
- function wave(x,z,strength){const s=waves.uSplash.value[nextWave];nextWave=(nextWave+1)%SPLASHES;s.set(x,z,time.value,strength);}
+ function wave(x,z,strength){if(time.value>0)waves.uLive.value=(splashes.add(x,z,strength,time.value),splashes.live);}
  function wallAt(x,z,strength){crown.setXYZW(nextCrown,x,z,time.value,strength);crown.needsUpdate=true;nextCrown=(nextCrown+1)%CROWNS;crowned=time.value;}
  // Drops thrown up in a ring, leaning `lean` of their speed along `yaw`.
  function throwUp(x,z,count,{up=3,out=1.2,from=.3,size=.05,yaw=0,lean=0}={}){
@@ -126,7 +109,7 @@ export function createFoam({uniforms},{share=1}={}){
  }
  function bubbles(x,y,z,count,{wide=.4,size=.045,down=0}={}){for(let i=0;i<count*share;i++)drop(x+(random()-.5)*wide*2,y+(random()-.5)*wide*1.6,z+(random()-.5)*wide*2,(random()-.5)*.8,-down*random()+.3,(random()-.5)*.8,size*(.4+1.3*random()**2),1.6+random()*1.8,1);}
 
- return {meshes,waves,
+ return {meshes,waves,draw:stir.draw,
   // Something happened at a spot: see `moved` and `moveFeet` in home-scene.js.
   splash({kind,strength:s=1,x,y,z,yaw=0}){
    if(kind==='bubbles'){bubbles(x,y,z,16*s,{wide:.5});return;}
@@ -160,7 +143,7 @@ export function createFoam({uniforms},{share=1}={}){
   },
   // `sunk`: the camera is below the surface, where there are only bubbles.
   tick(dt,sunk){
-   const now=time.value;let n=0;
+   const now=time.value;let n=0;waves.uLive.value=splashes.settle(now);
    const cam=uniforms.cameraLocal.value;
    for(const d of drops){
     if(d.left<=0)continue;d.left-=dt;const top=level(d.x,d.z);
@@ -175,5 +158,5 @@ export function createFoam({uniforms},{share=1}={}){
    wakeMesh.visible=!sunk&&trail.length>1;
    if(wakeMesh.visible){trail.forEach((p,i)=>{const age=min(1,(now-p.t)/TRAIL_TIME),half=.2+1.15*age**.75;for(const k of [-1,0,1]){const v=i*3+k+1;strand.setXYZ(v,p.x+p.nx*k*half,0,p.z+p.nz*k*half);foam.setXYZ(v,k,age,p.s*min(1,i/2+.25));}});strand.needsUpdate=foam.needsUpdate=true;strip.setDrawRange(0,(trail.length-1)*12);}
   },
-  dispose(){for(const mesh of meshes){mesh.geometry.dispose();mesh.material.dispose();}}};
+  dispose(){stir.dispose();for(const mesh of meshes){mesh.geometry.dispose();mesh.material.dispose();}}};
 }

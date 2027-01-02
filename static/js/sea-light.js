@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import {SEA,SEA_LEVEL_GLSL,SUN,groundHeight} from './seaside-layout.js';
-import {WAVES} from './seaside-foam.js';
+import {STIR} from './sea-stir.js';
 
 // The sun on the sea bed. Every wave is a lens: this follows the light through
 // the surface that is really there (the chop below, the rings of a splash, the
@@ -49,7 +49,7 @@ export const LENS=[0,1].map(i=>[(alongX[0][i]-alongX[1][i])/(2*E),(alongZ[0][i]-
 // half as fine: from `REACH` metres around to -1…1, and back.
 export const REACH=52,NEAR=9,CLOSE=4.5;
 export const inward=x=>x/(abs(x)+NEAR)*(REACH+NEAR)/REACH,outward=u=>{const v=abs(u)*REACH/(REACH+NEAR);return Math.sign(u)*NEAR*v/(1-v);};
-const AREA={minX:-190,minZ:-190,width:380,depth:180,cell:1.9};
+const AREA={minX:-190,minZ:-190,width:380,depth:290,cell:1.9};
 
 // Who is under water and lit: `at`, its depth. Around 1 the light is even, less
 // between the lines, several times that on them.
@@ -84,7 +84,7 @@ function* bedMap(){
 }
 export const sunOnBedSteps=bedMap;
 
-export function createSeaLight({uniforms},waves,bed,ripples,{small=false,software=false}={}){
+export function createSeaLight({uniforms},waves,bed,area,{small=false,software=false}={}){
  const size=software?256:small?768:1024,fine=software?72:small?192:320;
  const kind={type:T.HalfFloatType,format:T.RedFormat,depthBuffer:false},raw=new T.WebGLRenderTarget(size,size,{...kind,samples:software?0:4,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
  const target=new T.WebGLRenderTarget(size,size,{...kind,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,anisotropy:software?1:small?2:8});
@@ -94,26 +94,13 @@ export function createSeaLight({uniforms},waves,bed,ripples,{small=false,softwar
  k=0;for(let j=0;j<fine;j++)for(let i=0;i<fine;i++){const a=j*(fine+1)+i,b=a+fine+1;faces.set((i+j)%2?[a,a+1,b,a+1,b+1,b]:[a,a+1,b+1,a,b+1,b],k);k+=6;}
  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(spots,3));geometry.setIndex(new T.BufferAttribute(faces,1));
  const material=new T.ShaderMaterial({depthTest:false,depthWrite:false,side:T.DoubleSide,toneMapped:false,fog:false,transparent:true,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,
-  uniforms:{uForestTime:uniforms.uForestTime,uGround:uniforms.uGround,uGatherAt:uniforms.uGatherAt,uRipples:uniforms.uRipples,uBed:uniforms.uBed,uMap:{value:new T.Vector4(...ripples.map)},...waves},
-  vertexShader:`uniform float uForestTime;uniform sampler2D uGround;${BED}uniform vec3 uGatherAt;uniform vec4 uMap,uRipples[${ripples.count}];varying float vSqueeze,vDeep;
-   ${SEA_LEVEL_GLSL}${WAVES}${CHOP_GLSL}
+  uniforms:{uForestTime:uniforms.uForestTime,uGround:uniforms.uGround,uGatherAt:uniforms.uGatherAt,uBed:uniforms.uBed,uMap:{value:new T.Vector4(...area)},uStir:waves.uStir,uStirAt:waves.uStirAt},
+  vertexShader:`uniform float uForestTime;uniform sampler2D uGround;${BED}uniform vec3 uGatherAt;uniform vec4 uMap;varying float vSqueeze,vDeep;
+   ${SEA_LEVEL_GLSL}${STIR}${CHOP_GLSL}
    const mat2 lens=mat2(${[LENS[0][0],LENS[1][0],LENS[0][1],LENS[1][1]].map(v=>n(v,5)).join(',')});const vec2 upwards=vec2(${UPWARDS.map(v=>n(v,5)).join(',')});
    float bedAt(vec2 p){
     vec2 near=(p-uMap.xy)/uMap.zw,e=smoothstep(vec2(.5),vec2(.47),abs(near-.5));
     return mix(bedFar(p),textureLod(uGround,clamp(near,0.,1.),0.).r,e.x*e.y);
-   }
-   // What the robot does to the water: its splashes and the rings it leaves.
-   float touched(vec2 p){
-    float h=pushed(p);
-    for(int i=0;i<${ripples.count};i++){vec4 drop=uRipples[i];float age=uForestTime-drop.z;if(drop.w<=0.||age<0.||age>2.8)continue;
-     float d=distance(p,drop.xy);if(d>2.6)continue;float off=d-.18-age*.72;h-=.012*cos(off*11.)*exp(-off*off*14.)*drop.w*pow(1.-age/2.8,1.6);}
-    return h;
-   }
-   bool near(vec2 p){
-    if(uBoat.w>.01&&distance(p,uBoat.xy)<3.4)return true;
-    for(int i=0;i<${ripples.splashes};i++){vec4 s=uSplash[i];float age=uForestTime-s.z;if(s.w>0.&&age>=0.&&age<${n(ripples.time)}&&distance(p,s.xy)<11.5)return true;}
-    for(int i=0;i<${ripples.count};i++){vec4 s=uRipples[i];if(s.w>0.&&uForestTime-s.z<2.8&&distance(p,s.xy)<2.8)return true;}
-    return false;
    }
    void main(){
     vec2 v=abs(position.xy)*${n(REACH/(REACH+CLOSE),6)},far=${n(CLOSE)}*v/(1.-v),p=uGatherAt.xy+sign(position.xy)*far;
@@ -122,9 +109,10 @@ export function createSeaLight({uniforms},waves,bed,ripples,{small=false,softwar
     vec2 slope;vec3 turn;
     // The sun is a disc, not a point: deep down the smallest waves blur away.
     chop(p,max(cell,max(deep,0.)*.03),slope,turn);
-    if(cell<.5&&near(p)){
-     float e=max(.07,cell*.7),h=touched(p),a=touched(p+vec2(e,0.)),b=touched(p-vec2(e,0.)),c=touched(p+vec2(0.,e)),d=touched(p-vec2(0.,e)),x=touched(p+e);
-     slope+=vec2(a-b,c-d)/(2.*e);turn+=vec3(a+b-2.*h,c+d-2.*h,x-a-c+h)/(e*e);
+    // What the robot does to the water, its splashes and the rings it leaves.
+    if(cell<.5&&uStirAt.z>.5){
+     float e=max(.1,cell*.7);vec2 own=stirred(p).gb,x=(stirred(p+vec2(e,0.)).gb-own)/e,z=(stirred(p+vec2(0.,e)).gb-own)/e;
+     slope+=own;turn+=vec3(x.x,z.y,.5*(x.y+z.x));
     }
     deep=max(0.,level-bedAt(p+(lens*slope-upwards)*max(deep,0.)));
     // In the shallows the finest ripples, too small for the grid, do the same.

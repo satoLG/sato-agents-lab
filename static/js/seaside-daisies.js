@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import {BRUSH} from './foliage-touch.js';
 import {PAINT} from './coast-paint.js';
 import {randomFrom} from './forest-layout.js';
 import {GARDEN,MEADOW,ROAD,WALK,groundHeight,inHouse,soilAt,meadowDistance,shoreDistance} from './seaside-layout.js';
@@ -39,14 +40,14 @@ export function createDaisies({uniforms},share=1){
  geometry.boundingSphere=new T.Sphere(new T.Vector3(8,0,22),58);
  const material=new T.MeshBasicMaterial({color:'#ffffff'});material.userData.keepsLight=true;
  material.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,{uForestNight:uniforms.uForestNight,uForestTime:uniforms.uForestTime,cameraLocal:uniforms.cameraLocal});
-  shader.vertexShader=`uniform vec3 cameraLocal;uniform float uForestTime;attribute vec4 spot;varying vec3 vSpot;varying vec2 vCard;varying float vKind,vHue;\n${shader.vertexShader}`.replace('#include <begin_vertex>',`
+  Object.assign(shader.uniforms,{uForestNight:uniforms.uForestNight,uForestTime:uniforms.uForestTime,cameraLocal:uniforms.cameraLocal,uBrush:uniforms.uBrush});
+  shader.vertexShader=`uniform vec3 cameraLocal;uniform float uForestTime;attribute vec4 spot;varying vec3 vSpot;varying vec2 vCard;varying float vKind,vHue;${BRUSH}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`
    float size=mod(spot.w,4.);vKind=mod(floor(spot.w/4.),16.);vHue=floor(spot.w/64.);vCard=position.xy;vec2 toEye=cameraLocal.xz-spot.xz;float away=length(toEye);toEye/=max(away,.001);
    // A flower keeps a pixel or two of its white from afar, as a dab of paint would.
    float wide=.031*size*(1.+away*.035),tall=(.1+.1*fract(vKind*.37))*size+wide;
    float phase=spot.x*.49+spot.z*.32,gust=sin(uForestTime*.85+phase)*.64+sin(uForestTime*1.63+phase*.57)*.36;
    vec3 transformed=vec3(spot.x,spot.y,spot.z);
-   transformed.xz+=vec2(toEye.y,-toEye.x)*position.x*wide+vec2(gust,.4*sin(uForestTime*.73+phase))*.07*position.y*position.y;
+   transformed.xz+=vec2(toEye.y,-toEye.x)*position.x*wide+vec2(gust,.4*sin(uForestTime*.73+phase))*.07*position.y*position.y+brushed(spot.xyz,.8)*.13*position.y*position.y;
    transformed.y+=position.y*tall;vCard.y=(position.y-1.)*tall/wide+1.;
    transformed*=mix(1.,0.,step(38.,away));vSpot=transformed;`);
   shader.fragmentShader=`uniform float uForestNight;uniform vec3 cameraLocal;varying vec3 vSpot;varying vec2 vCard;varying float vKind,vHue;\n${PAINT}\n${shader.fragmentShader}`.replace('#include <color_fragment>',`
@@ -61,7 +62,7 @@ export function createDaisies({uniforms},share=1){
    diffuseColor=vec4(nightTone(tone,vec3(0.,1.,0.),day),1.);`)
    .replace('#include <fog_fragment>','gl_FragColor.rgb=hazed(gl_FragColor.rgb,away,vSpot.y,day,exteriorBrightness);');
  };
- material.customProgramCacheKey=()=>'seaside-daisies-v2';
+ material.customProgramCacheKey=()=>'seaside-daisies-v3';
  const mesh=new T.Mesh(geometry,material);mesh.name='seaside-daisies';mesh.userData.dynamic=true;
  return {mesh,dispose(){geometry.dispose();material.dispose();}};
 }

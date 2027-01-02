@@ -9,7 +9,8 @@ import {ARCH,reefPlan,reefSteps} from '../static/js/seaside-reef.js';
 import {createFish} from '../static/js/seaside-fish.js';
 import {TREES,treeModels} from '../static/js/seaside-trees.js';
 import {createRipples,rippleUniforms} from '../static/js/forest-water.js';
-import {SPLASHES,SPLASH_TIME,WAVES} from '../static/js/seaside-foam.js';
+import {SPLASHES,createSplashes,lifeOf} from '../static/js/sea-stir.js';
+import {bedMesh} from '../static/js/seaside-deep.js';
 
 // Open water for the motor: its surface at 0, its bed where the test wants it.
 const DT=1/60,DRAUGHT=1;
@@ -61,8 +62,8 @@ test('the reef grows on the shelf of the island and leaves the open sea bare',()
 });
 
 test('the reef is a handful of light meshes, lighter still on weak machines',()=>{
- const weigh=share=>{const steps=reefSteps(share);let step;do step=steps.next();while(!step.done);const n=step.value.pieces.reduce((n,g)=>n+g.index.count/3,0);for(const g of step.value.pieces)assert.ok(g.attributes.position.array.every(Number.isFinite));return {n,pieces:step.value.pieces.length};};
- const full=weigh(1),less=weigh(.5);assert.ok(full.pieces<=16,`${full.pieces} meshes`);assert.ok(full.n<450000,`${full.n} triangles`);assert.ok(less.n<full.n*.8);
+ const weigh=share=>{const steps=reefSteps(share);let step;do step=steps.next();while(!step.done);const n=step.value.pieces.reduce((n,g)=>n+g.index.count/3,0);for(const g of step.value.pieces)assert.ok(g.attributes.position.array.every(Number.isFinite)&&g.boundingSphere.radius<30);return {n,pieces:step.value.pieces.length};};
+ const full=weigh(1),less=weigh(.5);assert.ok(full.pieces<=32,`${full.pieces} meshes`);assert.ok(full.n<450000,`${full.n} triangles`);assert.ok(less.n<full.n*.8);
 });
 
 test('fish swim under water, turn where they go and shy away from the robot',()=>{
@@ -77,8 +78,27 @@ test('fish swim under water, turn where they go and shy away from the robot',()=
 test('a boat leaves a wake and no rings; a swimmer at rest leaves rings',()=>{
  const uniforms=rippleUniforms(),ripples=createRipples({uniforms},()=>true),rings=()=>uniforms.uRipples.value.filter(v=>v.w>0).length;
  for(let i=1;i<9;i++)ripples.visit({x:i,y:0,z:0},i*.2,true);assert.equal(rings(),0);for(let i=1;i<4;i++)ripples.visit({x:9+i,y:0,z:0},2+i*.2);assert.ok(rings()>=3);
- // The sea is one shader: it takes as many splashes as the foam keeps.
- assert.ok(WAVES.includes(`uSplash[${SPLASHES}]`)&&WAVES.includes(SPLASH_TIME.toFixed(1)));
+});
+
+test('the foam of a dive is there until it has faded, whatever else stirs the water',()=>{
+ const slots=Array.from({length:SPLASHES},()=>new T.Vector4()),splashes=createSplashes(slots),dive=()=>slots.slice(0,splashes.live).some(s=>s.x===99);
+ splashes.add(99,0,1,0);assert.ok(lifeOf(1)>4&&lifeOf(.2)<lifeOf(1));
+ // Swimming off at once: small waves, far more of them than there is room for.
+ for(let t=.05;t<lifeOf(1)-.05;t+=.05){splashes.settle(t);splashes.add(t,1,.2,t);assert.ok(splashes.live<=SPLASHES);const left=1-t/lifeOf(1);if(left>.25)assert.ok(dive(),`cut short after ${t.toFixed(2)} s`);}
+ assert.equal(splashes.settle(60),0);
+});
+
+test('there is a bed under all of the sea, whatever way one swims',()=>{
+ for(const small of [false,true]){
+  const steps=bedMesh(small);let r;do r=steps.next();while(!r.done);const cells=new Set(),cell=4;let n=0;
+  for(const g of r.value){const p=g.attributes.position,x=g.index;n+=x.count/3;
+   for(let i=0;i<x.count;i+=3){const t=[0,1,2].map(k=>x.getX(i+k)),xs=t.map(k=>p.getX(k)),zs=t.map(k=>p.getZ(k));
+    for(let a=Math.floor(Math.min(...xs)/cell);a<=Math.floor(Math.max(...xs)/cell);a++)for(let b=Math.floor(Math.min(...zs)/cell);b<=Math.floor(Math.max(...zs)/cell);b++)cells.add(`${a}:${b}`);}
+   assert.ok(g.boundingSphere.radius<60,'a square too wide to be left out');}
+  assert.ok(n<60000,`${n} triangles`);
+  // The land's own mesh covers x within 54, z from -33 to 82.
+  for(let x=-150;x<=150;x+=3)for(let z=-150;z<=80;z+=3){if(Math.abs(x)<54&&z>-33&&z<82||waterDepth(x,z)<=.2||coastDistance(x,z)>0)continue;assert.ok(cells.has(`${Math.floor(x/cell)}:${Math.floor(z/cell)}`),`nothing under ${x}, ${z}`);}
+ }
 });
 
 test('the trees are soft shapes of few cards, and every plant of the house but the palm has one',()=>{
