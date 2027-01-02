@@ -1,0 +1,58 @@
+/* Conversas na cena, placar do vôlei, botão da mão e a travessia (ADR 0061).
+   Carregada depois de home-paper.css. */
+
+/* O respiro da camada é o que o balão não cobre: topo, manche, botões e barra. */
+#home .scene-talk{z-index:5;padding:calc(74px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) calc(252px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+/* Com uma pergunta aberta o robô espera: os botões de andar saem da frente. */
+#home[data-talk=ask] .scene-talk{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+#home:is([data-talk=ask],[data-crossing]) :is(#home-interact,#home-moves,#home-joystick,#home-explore-hint){visibility:hidden}
+@media(max-height:520px){#home .scene-talk{padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:calc(84px + env(safe-area-inset-bottom));padding-right:calc(178px + env(safe-area-inset-right))}
+ #home[data-talk=ask] .scene-talk{padding-right:max(64px,env(safe-area-inset-right));padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+ #home[data-volley] .scene-talk{padding-top:calc(66px + env(safe-area-inset-top))}}
+
+.scene-talk-words{box-sizing:border-box;padding:16px 22px 17px;max-width:min(304px,calc(100% - 28px));color:var(--cream-ink);color-scheme:light;font:400 18px/1.45 var(--hand);text-align:center}
+.scene-talk-words p{margin:0;font:inherit;text-wrap:balance}
+.scene-talk-words[role=status]{pointer-events:none}
+#home[data-talk=ask] .scene-talk-words[role=status]{pointer-events:auto;cursor:pointer}
+.scene-talk-choices{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:13px}
+.scene-talk-choices[hidden]{display:none}
+.scene-talk-choices button{min-width:76px;min-height:48px;padding:6px 14px;border:1.5px solid var(--pencil);border-radius:var(--torn);background:none;color:inherit;font:400 17px/1.3 var(--hand);cursor:pointer;touch-action:manipulation;transition:scale .28s var(--spring)}
+.scene-talk-choices button:first-child{background:var(--press);border-color:var(--press);color:#fbf8ee}
+.scene-talk-choices button:active{scale:.94;transition-duration:.06s}
+.scene-talk-choices button:focus-visible{outline:2.5px solid var(--cream-ink);outline-offset:3px}
+@media(hover:hover){.scene-talk-choices button:not(:first-child):hover{background:rgb(47 48 44/.09)}}
+
+/* A passagem: o balão escuro, que flutua. Nenhuma resposta é empurrada. */
+.scene-talk-dark .scene-talk-words{color:#fff;color-scheme:dark;font-size:19px}
+.scene-talk-dark .scene-talk-choices button{background:none;border-color:rgb(255 255 255/.62);color:#fff}
+.scene-talk-dark .scene-talk-choices button:focus-visible{outline-color:#fff}
+@media(hover:hover){.scene-talk-dark .scene-talk-choices button:hover{background:rgb(255 255 255/.14)}}
+.scene-talk-dark{animation:scene-float 4.6s ease-in-out infinite}
+@keyframes scene-float{50%{translate:0 -7px}}
+
+/* Placar: um papel só, no alto, no lugar do nome do site e do botão de tema. */
+#home[data-volley] .home-header{visibility:hidden}
+.volley-hud{position:absolute;inset:0;z-index:5;pointer-events:none}
+.volley-hud[hidden]{display:none}
+.volley-sheet{position:absolute;top:calc(12px + env(safe-area-inset-top));left:50%;translate:-50% 0;display:grid;grid-template-columns:auto auto auto;align-items:center;column-gap:9px;padding:5px 20px 6px 15px;white-space:nowrap;font-family:var(--hand)}
+.volley-ball{grid-row:1/3;width:28px;height:28px}
+.volley-sheet strong{grid-row:1/3;min-width:1.25em;text-align:center;font:600 34px/1.15 var(--hand);font-variant-numeric:tabular-nums}
+.volley-unit{font-size:15px;line-height:1.25}
+.volley-best{grid-column:3;font-size:13px;line-height:1.25;color:var(--cream-muted)}
+#home [data-record=true] .volley-best{color:#8a4b0c;font-weight:700}
+#home [data-over=true] :is(strong,.volley-ball){opacity:.55}
+#home [data-over=true][data-record=true] :is(strong,.volley-ball){opacity:1}
+#home .volley-quit{position:absolute;top:calc(14px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));width:46px;height:46px;padding:0;display:grid;place-items:center;pointer-events:auto}
+.volley-quit svg{width:21px;height:21px}
+
+/* O botão da mão: cheio enquanto há algo nas mãos ou uma bola para rebater. */
+#home #home-interact:is([data-hand=throw],[data-hand=volley]){background:var(--press);border-color:var(--cream);color:#fbf8ee}
+#home #home-interact .interact-hand{width:31px;height:31px}
+/* Deitado, o meio da tela é de quem está na cena: o botão vai para junto dos outros. */
+@media(max-height:520px) and (pointer:coarse){#home #home-interact:not([data-state=quit]){left:auto;translate:none;right:calc(172px + env(safe-area-inset-right));bottom:calc(92px + env(safe-area-inset-bottom))}}
+
+.scene-dark{position:absolute;inset:0;z-index:40;background:#000;touch-action:none}
+.scene-dark[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.scene-talk-dark{animation:none}.scene-talk-choices button{transition:none}}
+/* A dica de andar sobe um tanto: ela encostava no botão da mão. */
+@media(pointer:coarse) and (min-height:521px){#home:not([data-collapsed]) #home-explore-hint{bottom:calc(258px + env(safe-area-inset-bottom))}}

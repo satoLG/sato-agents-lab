@@ -223,7 +223,7 @@ export function createMotor(){
   const now=hypot(s.x-x0,s.z-z0)/dt;s.speed+=(now-s.speed)*ease(30,dt);if(now>.05)s.travel=wrap(atan2(s.x-x0,s.z-z0)-s.yaw);
   const forward=(s.vx*sin(s.yaw)+s.vz*cos(s.yaw)),gain=clamp((forward-ahead)/dt,-40,40);ahead=forward;s.push+=(gain-s.push)*ease(9,dt);
  }
- return {state:s,place,jump,dash,hit,dive,
+ return {state:s,place,jump,dash,hit,dive,turn(yaw){s.yaw=wrap(yaw);},
   // x, z: where the stick points on the ground (any length up to 1).
   step(dt,{x=0,z=0}={},ground){
    events.length=0;const amount=min(1,hypot(x,z)),dirX=amount?x/hypot(x,z):0,dirZ=amount?z/hypot(x,z):0,n=max(1,Math.ceil(dt/(1/90)-1e-6));
@@ -246,7 +246,10 @@ export function gapTo(o,x,z){
 // it stops who is below it and carries who is above; one who leaps at it gets
 // over it once the feet are within LEDGE of the top. The ground itself stops
 // who would walk up a face steeper than CLIMB, or leap into one.
+// Something with a `base` hangs over the ground (an arch): who is low enough
+// goes under it.
 export const LEDGE=.55,CLIMB=1.25;
+const clears=(o,y,ledge)=>o.top<=y+ledge||o.base>=y+HEIGHT;
 const REACH=.45,CROWN=.12,CELL=6,RISE=.35;
 export function groundOf(environment,{allowedPosition,slideAround,radius=.9}){
  const area=environment.navigation,ground=environment.groundHeight||(()=>0);
@@ -258,7 +261,7 @@ export function groundOf(environment,{allowedPosition,slideAround,radius=.9}){
  }
  const near=(x,z)=>cells.get(key(Math.floor(x/CELL),Math.floor(z/CELL)))||none;
  // The obstacles that count at a height, for the tests of home-navigation.js.
- let height=0,ledge=.12;const standing={...area,around:(x,z)=>{const all=near(x,z);return all.some(o=>o.top<=height+ledge)?all.filter(o=>!(o.top<=height+ledge)):all;}};
+ let height=0,ledge=.12;const standing={...area,around:(x,z)=>{const all=near(x,z);return all.some(o=>clears(o,height,ledge))?all.filter(o=>!clears(o,height,ledge)):all;}};
  const at=(y,air)=>{height=y;ledge=air?LEDGE:.12;return standing;};
  const floor=(x,z,y=Infinity,air=false)=>{let h=ground(x,z);for(const o of near(x,z))if(o.top>h&&o.top<=y+(air?LEDGE:.3)&&gapTo(o,x,z)<(o.radius!==undefined?CROWN:REACH))h=o.top;return h;};
  // The bottom of the sea for who is at height y, the rocks it can stand on too.
@@ -275,7 +278,7 @@ export function groundOf(environment,{allowedPosition,slideAround,radius=.9}){
   push(x,z,y,air){
    const close=near(x,z);if(!close.length||allowedPosition(x,z,at(y,air),radius))return null;
    for(const o of close){
-    if(o.top===undefined||o.top<=y+(air?LEDGE:.12)||gapTo(o,x,z)>=radius)continue;const r=radius+.02;
+    if(o.top===undefined||clears(o,y,air?LEDGE:.12)||gapTo(o,x,z)>=radius)continue;const r=radius+.02;
     if(o.radius!==undefined){const d=hypot(x-o.x,z-o.z)||1e-3,k=(o.radius+r-d)/d;return {x:(x-o.x)*k,z:(z-o.z)*k};}
     let ways;
     if(o.half!==undefined){const dx=o.bx-o.ax,dz=o.bz-o.az,l=hypot(dx,dz)||1,nx=-dz/l,nz=dx/l,off=(x-o.ax)*nx+(z-o.az)*nz;ways=[o.half+r-off,-o.half-r-off].map(k=>[nx*k,nz*k]);}

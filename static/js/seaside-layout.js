@@ -16,6 +16,8 @@ export const SEA=-6.6;
 // ---- the house ---------------------------------------------------------------
 export const HOUSE={x0:-4.8,x1:5,z0:-3.6,z1:5.6,mid:.1,eave:2.65,ridge:4.5,wall:.22};
 export const FRONT_DOOR={x:1.5,z:HOUSE.z1,width:1.35,height:2.15};
+// The front door's leaf while shut. The robot pushes it open; a thing thrown at it does not.
+export const DOORLEAF={minX:FRONT_DOOR.x-.68,maxX:FRONT_DOOR.x+.68,minZ:HOUSE.z1,maxZ:HOUSE.z1+HOUSE.wall};
 export const DECK_DOOR={x:HOUSE.x0,z:1.8,width:1.8,height:2.2};
 export const WINDOW={x0:-1.45,x1:1.45,y0:.78,y1:2.35,top:3};
 export const DECK={x0:-7.3,x1:HOUSE.x0,z0:-1.2,z1:4.2,steps:1.5};
@@ -47,6 +49,11 @@ export const FURNITURE={
  nightstand:{minX:-4.8,maxX:-4.28,minZ:3.38,maxZ:3.9},
  chest:{minX:2.95,maxX:4.3,minZ:5.12,maxZ:5.6},
 };
+// What lies on the floor and can be picked up (home-things.js): {kind, look, x,
+// z, yaw}; `on` is how many lie under it. The looks are numbers of props-casa.js.
+export const LOOSE_THINGS=[
+ {kind:'cushion',look:0,x:.35,z:1.55,yaw:.4},{kind:'cushion',look:1,x:-1.35,z:1.05,yaw:-.5},{kind:'cushion',look:2,x:1.95,z:.25,yaw:.9},{kind:'cushion',look:3,x:-2.15,z:4.6,yaw:.15},
+ {kind:'book',look:0,x:.95,z:1.95,yaw:-.35},{kind:'book',look:3,x:1.03,z:1.99,yaw:.2,on:1},{kind:'book',look:5,x:-.45,z:.72,yaw:1.1},{kind:'book',look:2,x:-2.2,z:4.05,yaw:.7},{kind:'book',look:6,x:3.72,z:-1.72,yaw:-1.2}];
 export const CHAIR={x:4.12,z:-1.62,turn:-.5};
 // The chairs at the round table, each drawn up to it and facing it, and the two
 // on the deck, which look out to sea with room to walk around them.
@@ -98,10 +105,18 @@ export const GARDEN=line([[.7,7.55,LAWN],[-2.4,7.5,LAWN],[-5.6,6.6,LAWN],[-7.9,4
 // its width, and how far in one can go before the boards that close it.
 export const TUNNEL=(()=>{const i=ROAD.points.findIndex(p=>p[1]>=60.4),p=ROAD.points[i],q=ROAD.points[i-1],yaw=Math.atan2(p[0]-q[0],p[1]-q[1]);return {x:p[0],y:p[2],z:p[1],yaw,half:2.5,height:4.1,deep:9,shut:1.5};})();
 // A spot as the tunnel sees it: across and into the mountain.
-const intoTunnel=(x,z)=>{const dx=x-TUNNEL.x,dz=z-TUNNEL.z,c=cos(TUNNEL.yaw),s=sin(TUNNEL.yaw);return [dx*c-dz*s,dx*s+dz*c];};
+export const intoTunnel=(x,z)=>{const dx=x-TUNNEL.x,dz=z-TUNNEL.z,c=cos(TUNNEL.yaw),s=sin(TUNNEL.yaw);return [dx*c-dz*s,dx*s+dz*c];};
 export const inTunnel=(x,z,by=.3)=>{const [across,into]=intoTunnel(x,z);return abs(across)<TUNNEL.half+by&&into>.05&&into<1.6;};
+// The volleyball court on the side beach (quadra-volei.js, home-volley.js): its
+// middle, its level sand (half of it along x, where the players face each other,
+// and along z) and how far that reaches before it gives way to the slope around.
+// A beach of its own goes around it, and a trail comes down to it from the road.
+export const COURT={x:-16.9,z:25.4,y:SEA+.56,long:4.6,wide:3.3,soft:3};
+export const TRAIL=line([[-6.3,22.6,-1.5],[-8.6,21.6,-2.3],[-10.6,19.4,-3.45],[-11.7,16.8,-4.6],[-13.6,15.9,-5.4],[-15.2,17.6,-5.8],[-16,20,-6]],.6);
+// How far outside the level sand a spot is.
+export const courtDistance=(x,z)=>hypot(max(0,abs(x-COURT.x)-COURT.long),max(0,abs(z-COURT.z)-COURT.wide));
 // The low rail on the road's seaward bends: where its line runs.
-export const RAIL=ROAD.points.map((p,i,all)=>{const a=all[max(0,i-1)],b=all[min(all.length-1,i+1)],l=hypot(b[0]-a[0],b[1]-a[1]);return {x:p[0]-(b[1]-a[1])/l*2.25,z:p[1]+(b[0]-a[0])/l*2.25,y:p[2],along:p.along};}).filter(p=>p.along>11&&p.along<40&&WALK.near(p.x,p.z).d>1.15);
+export const RAIL=ROAD.points.map((p,i,all)=>{const a=all[max(0,i-1)],b=all[min(all.length-1,i+1)],l=hypot(b[0]-a[0],b[1]-a[1]);return {x:p[0]-(b[1]-a[1])/l*2.25,z:p[1]+(b[0]-a[0])/l*2.25,y:p[2],along:p.along};}).filter(p=>p.along>11&&p.along<40&&WALK.near(p.x,p.z).d>1.15&&TRAIL.near(p.x,p.z).d>1.05);
 export const PATH=line([[-7.3,1.5,LAWN+.02],[-9.4,.5,-.4],[-11.1,-2.4,-1.2],[-11.5,-6,-2.2],[-10.4,-9.4,-3.2],[-11.2,-12.6,-4.2],[-13,-14.9,-5.1],[-13.8,-16.8,-5.55]],.6);
 // The rope beside the stairs, on the side of the sea all the way: were it to
 // change sides, it would cross the steps. A post to every third plank.
@@ -141,6 +156,7 @@ export function stoneDistance(x,z){
 export const COVE={x:-13.5,z:-16.8,rx:8.7,rz:7.6};
 export const SWIM={x:-14,z:-24.6,rx:9.2,rz:8.2};
 const covering=(x,z)=>COVE.rz-hypot((x-COVE.x)/(COVE.rx/COVE.rz),z-COVE.z);
+const beach=(x,z)=>9-hypot((x-COURT.x)*1.18,(z-COURT.z)*1.12);
 // The painted meadow: a headland east of the road, one open slope of grass under
 // a great cloud. Seen from `eye` towards `look` it is a painting: the crest
 // climbs from left to right and hides the sea, a far wood stands low on the
@@ -160,7 +176,7 @@ export function shoreDistance(x,z){
  const a=Math.atan2(x-1.2,z-1.5),lobe=17.4-hypot((x-1.2)*.95,z-1.5)+.55*sin(a*5+1)+.35*sin(a*9);
  const neck=min(16+.5*(z-10)-abs(x-1),z-3)+.8*sin(z*.21);
  const b=Math.atan2(x-MEADOW.x,z-MEADOW.z),field=MEADOW.shore-headland(x,z)+.7*sin(b*4+.6)+.4*sin(b*9+2);
- return smax(smax(smax(lobe,neck,3),field,3),covering(x,z)+.25*sin(x*.9),1.6);
+ return smax(smax(smax(lobe,neck,3),field,3),smax(covering(x,z),beach(x,z),1)+.25*sin(x*.9),1.6);
 }
 // How far inside the hill's flat top a spot is.
 export function hilltop(x,z){
@@ -182,6 +198,8 @@ export function groundHeight(x,z){
  if(shore<-3)y+=smoothstep(shore,-3,-11)*(.24*sin(x*.33+z*.21)*sin(z*.29-x*.12)+.07*sin(x*.9-z*.5)*sin(z*1.1+x*.3));
  if(shore>0)y=max(y,SEA+min(.22,.115*shore)); // no pools behind the shore
  const path=PATH.near(x,z);if(path.d<3.2)y=lerp(path.y,y,smoothstep(path.d,.8,2.6));
+ const trail=TRAIL.near(x,z);if(trail.d<3)y=lerp(trail.y,y,smoothstep(trail.d,.7,2.5));
+ const court=courtDistance(x,z);if(court<COURT.soft)y=lerp(COURT.y+.03*sin(x*1.7+z*.6)*sin(z*1.3-x*.5),y,smoothstep(court,0,COURT.soft));
  const road=ROAD.near(x,z);if(road.d<5)y=lerp(road.y,y,smoothstep(road.d,1.9,4.6));
  // The mountains beyond, and the face of rock over the tunnel.
  if(z>40||hypot(x,z)>48){
@@ -217,7 +235,7 @@ export function headroom(x,z){
 }
 // Where a round body may stand: anywhere on the hill and out at sea. What is in
 // the way stops it (seasideObstacles) and so does a slope too steep to climb;
-// the world ends at the mountains' foot, at the boards that shut the tunnel and
+// the world ends at the mountains' foot, at the doors of the tunnel (behind them, home-tunnel.js) and
 // far out on the water, SEA_REACH from the house.
 export const SEA_REACH=120;
 export function walkable(x,z,radius=.45){
@@ -226,6 +244,13 @@ export function walkable(x,z,radius=.45){
  if(z>TUNNEL.z-4){const [across,into]=intoTunnel(x,z);if(abs(across)<TUNNEL.half+1&&into>-1)return into<TUNNEL.shut-radius&&abs(across)<TUNNEL.half-radius;}
  return shoreDistance(x,z)>.4?far<=1.5-radius:far<=-4-radius;
 }
+// What else stands about, measured on the drawn models: [x, z, radius, top].
+// What has no top is too tall to get on. The backs of the chairs, the sofa and
+// the bed, and the computer, rise from something the robot can stand on.
+const STANDING=[[1.72,-2.55,.24],[-4.4,.6,.24,.95],[-2.02,5.08,.24],[4.56,4.58,.24,.5],[-.12,5.42,.16],
+ [-.1,6.3,.34,.42],[-6.9,3.6,.2,.62],[8.95,1.8,.26,.28],
+ [-9.65,-17.45,.38,-5.42],[-11.64,-19.28,.08],[-17.12,-17.12,.3,-5.35],[-18.15,-19.15,.42,-5.45],
+ [-2.12,21.2,.14],[7.52,14.64,.1],[.04,28.6,.14]];
 const wall=(minX,maxX,minZ,maxZ)=>({minX,maxX,minZ,maxZ}),rail=(ax,az,bx,bz,top,half=.05)=>({ax,az,bx,bz,half,low:true,top});
 export function seasideObstacles(items=[]){
  const {x0,x1,z0,z1,wall:w}=HOUSE,f=FRONT_DOOR,d=DECK_DOOR,list=[
@@ -247,22 +272,27 @@ export function seasideObstacles(items=[]){
  for(let i=0;i<6;i++)list[i].low=false;
  const trunk={fig:.62,jequitiba:.45,jucara:.17,cecropia:.2,treefern:.24};
  for(const p of items){
+  // What grows over the hall in the hill (santuario.js) is not in it.
+  {const [across,into]=intoTunnel(p.x,p.z);if(abs(across)<7&&into>1.2&&into<24)continue;}
   if(trunk[p.kind])list.push({x:p.x,z:p.z,radius:trunk[p.kind]*p.size});
   else if(/^rock/.test(p.kind)&&p.size>.45)list.push(...boulder(p,.82));
  }
+ for(const [x,z,radius,top] of STANDING)list.push({x,z,radius,low:true,top});
+ const back=({x,z,turn},off,half,top)=>{const s=sin(turn),c=cos(turn),mx=x+s*off,mz=z+c*off;list.push(rail(mx-c*half,mz+s*half,mx+c*half,mz-s*half,top,.04));};
+ back(CHAIR,.27,.19,1.14);for(const chair of TABLE_CHAIRS)back(chair,.2,.17,.92);for(const chair of DECK_CHAIRS)back(chair,.34,.24,.78);
+ for(const [box,top] of [[wall(CRT.x-.45,CRT.x+.45,-3.25,-2.66),1.72],[wall(4.66,4.95,.35,2.55),1.1],[wall(-4.8,-4.66,3.95,5.6),1.2],[wall(CARPORT.x-.72,CARPORT.x+.72,CARPORT.z-2.5,CARPORT.z-1.75),LAWN+.86]])list.push({...box,low:true,top});
  // The corners of both doorways are round, so that whoever comes in a little
  // to one side slides on through instead of hanging on the frame.
  for(const side of [-1,1]){for(const z of [z1+.02,z1+w-.02])list.push({x:f.x+side*(f.width/2+.02),z,radius:.04});for(const x of [x0-.02,x0-w+.02])list.push({x,z:d.z+side*(d.width/2+.02),radius:.04});}
  // Fences and rails: too high to step over, low enough to leap.
  for(const run of FENCE)for(let i=1;i<run.length;i++){const [a,b]=[run[i-1],run[i]];list.push(rail(...a,...b,max(groundHeight(...a),groundHeight(...b))+.74));}
- for(let i=1;i<RAIL.length;i++){const a=RAIL[i-1],b=RAIL[i];list.push(rail(a.x,a.z,b.x,b.z,max(a.y,b.y)+.62,.06));}
+ for(let i=1;i<RAIL.length;i++){const a=RAIL[i-1],b=RAIL[i];if(b.along-a.along>1.5)continue;list.push(rail(a.x,a.z,b.x,b.z,max(a.y,b.y)+.62,.06));}
  for(let i=1;i<ROPE.length;i++){const [a,b]=[ROPE[i-1],ROPE[i]];list.push(rail(...a,...b,max(groundHeight(...a),groundHeight(...b))+.7));}
  for(const [x,z] of GATE)list.push({x,z,radius:.16,low:true,top:groundHeight(x,z)+.96});
  for(const [x,z] of LINE)list.push({x,z,radius:.08,low:true});
  list.push({x:MAILBOX.x,z:MAILBOX.z,radius:.2,low:true});
  for(const [x,z,r] of BLOOMS)if(r>.3)list.push({x,z,radius:r*.7,low:true,top:groundHeight(x,z)+r*1.25});
- for(const side of [-1,1]){const c=cos(TUNNEL.yaw),n=sin(TUNNEL.yaw),w=side*(TUNNEL.half+.45);list.push(rail(TUNNEL.x+w*c-.6*n,TUNNEL.z-w*n-.6*c,TUNNEL.x+w*c+3*n,TUNNEL.z-w*n+3*c,undefined,.45));}
- {const c=cos(TUNNEL.yaw),n=sin(TUNNEL.yaw),w=TUNNEL.half,k=TUNNEL.shut;list.push(rail(TUNNEL.x-w*c+k*n,TUNNEL.z+w*n+k*c,TUNNEL.x+w*c+k*n,TUNNEL.z-w*n+k*c,undefined,.1));}
+ for(const side of [-1,1]){const c=cos(TUNNEL.yaw),n=sin(TUNNEL.yaw),w=side*(TUNNEL.half+.45);list.push(rail(TUNNEL.x+w*c-.6*n,TUNNEL.z-w*n-.6*c,TUNNEL.x+w*c+1.1*n,TUNNEL.z-w*n+1.1*c,undefined,.45));}
  list.push({x:BOAT.x,z:BOAT.z,radius:.95,low:true,top:groundHeight(BOAT.x,BOAT.z)+.42});
  for(const [x,z] of CARPORT_POSTS)list.push({x,z,radius:.09,low:true});
  return list;
@@ -274,13 +304,36 @@ export const FENCE=[[[-6.3,9.1],[-4.2,9.75],[-1.4,9.95],[1.6,9.9]],[[3.82,9.9],[
 export const LINE=[[-6.9,7.9],[-3.4,9]];
 // The mailbox by the gate, on its own post; it opens towards the way.
 export const MAILBOX={x:4.25,z:10.5,turn:-.55,height:.92};
-const PINK=['#e98fa6','#f6cfd6'],BLUE=['#8fa8dc','#c3cdf0'],GOLD=['#f4c94f','#fbf0c8'],LILAC=['#b79ad6','#e4d6f0'];
+const PINK='pink',BLUE='blue',GOLD='gold',LILAC='lilac';
 export const BLOOMS=[[-5.35,5.2,.5,BLUE],[-3.9,6.25,.42,PINK],[-2.7,6.25,.36,BLUE],[-1.75,6.25,.4,GOLD],[3.4,6.5,.42,BLUE],[4.3,6.45,.5,PINK],[5.75,4.7,.4,LILAC],[5.65,3.1,.36,GOLD],[5.7,-1.4,.45,PINK],
  [-5.7,9,.42,PINK],[-3.1,9.35,.36,GOLD],[-.4,9.4,.42,BLUE],[4.6,9.2,.4,LILAC],[-2.6,-4.45,.34,GOLD],[2.7,-4.5,.38,BLUE],[-.6,-4.35,.26,PINK],[.9,-4.4,.24,GOLD],[-7.9,-1.9,.42,BLUE],[-8.75,5.1,.42,LILAC],[9.95,6.9,.45,PINK]];
+// What else grows by the house, all of the same painted green as the hill's:
+// pots {x, y of the rim, z, radius}, window boxes {middle, length along x or z}.
+export const POTS=[[-5.36,.24,3.92,.15,'coral'],[-6.95,.32,3.84,.2,PINK],[-6.99,.224,3.3,.14,GOLD],[-5.32,.224,-.92,.14,'white'],
+ [.02,null,HOUSE.z1+HOUSE.wall+.42,.2,'coral'],[-.36,null,HOUSE.z1+HOUSE.wall+.34,.13,PINK],[3.75,null,HOUSE.z1+HOUSE.wall+.4,.19,LILAC]];
+const BOXES=[[-2.9,.9,HOUSE.z1+HOUSE.wall+.15,1.7,0],[HOUSE.x1+HOUSE.wall+.15,1.02,1.45,0,1.66],[-3.35,1.12,HOUSE.z0-HOUSE.wall-.15,1.4,0]];
+// Few plants indoors, each by a wall or a window.
+export const ROOM_PLANTS=[['potted',-4.42,.66,.62,1],['potted',1.76,.78,-3.24,1.05],['posy',-4.24,1.04,-3.36,.5],['posy',4.8,1.66,-.63,.72]];
+export function gardenPlants(){
+ const list=[],put=(kind,x,y,z,size,flowers=null,more)=>list.push({kind,x,y,z,size,turn:(x*7.3+z*3.1)%6.283,lean:0,shade:.94+.1*sin(x*5+z*3),flowers,...more});
+ for(const [x,z,r,tone] of BLOOMS)put('bloom',x,groundHeight(x,z)-.04,z,r/.4,tone);
+ for(const [x,y,z,r,tone] of POTS)put('posy',x,y??groundHeight(x,z)+.02+r*1.7,z,r/.13,tone);
+ for(const [x,y,z,wide,deep] of BOXES)for(let k=0;k<5;k++)put('posy',x+wide*((k+.5)/5-.5),y,z+deep*((k+.5)/5-.5),.95+.12*(k%2),['coral',GOLD,PINK][k%3]);
+ // Over the edges of the carport's roof, and up two of its posts.
+ const {x,z,width:w,depth:d}=CARPORT;
+ for(let k=0;k<17;k++){const t=k/17*4,side=Math.floor(t),f=(t-side)*2-1,[a,b]=[[f,-1],[1,f],[-f,1],[-1,-f]][side];put('climber',x+a*w*.52,2.47+.05*sin(k*2.3),z+b*d*.53,.82+.24*sin(k*1.9)**2,LILAC);}
+ for(const s of [-1,1])for(let k=0;k<4;k++)put('posy',x+s*w/2+.07*sin(k*2.1),.35+k*.45,z+s*d/2+.07*cos(k*2.1),.62);
+ for(const [kind,x,y,z,size] of ROOM_PLANTS)put(kind,x,y,z,size);
+ return list;
+}
 // A little rowing boat pulled up on the sand, and the ship far out at sea.
 export const BOAT={x:-17.6,z:-18.1,turn:.55};
 export const CARPORT_POSTS=[-1,1].flatMap(a=>[-1,1].map(b=>[CARPORT.x+a*CARPORT.width/2,CARPORT.z+b*CARPORT.depth/2]));
 export const BOUNDS={minX:-SEA_REACH,maxX:SEA_REACH,minZ:-SEA_REACH,maxZ:SEA_REACH};
+// What opens for the camera (camera-arm.js): the room, to its walls' inner face
+// and what hangs on them, how far the walls and the eaves go beyond, and the
+// heights between which it opens: over the floor, and where the roof begins.
+export const CUTAWAY={minX:HOUSE.x0+.15,maxX:HOUSE.x1-.15,minZ:HOUSE.z0+.15,maxZ:HOUSE.z1-.15,wall:HOUSE.wall+.15,eaves:1.1,floor:.03,roof:HOUSE.eave-.25};
 // The space the camera may use around a visitor at (x,z): the room while they
 // are in, more of the outside the farther out they are.
 export function cameraRoom(x,z){
@@ -321,12 +374,12 @@ export function cameraBlock(a,b){
 const patchy=(x,z)=>.5+.5*sin(x*.62+1.9*sin(z*.41+.6))*cos(z*.55-x*.21+1.1*sin(x*.33));
 // How much earth, pebbles, grass and rock covers a spot; the rest is sand.
 export function soilAt(x,z,up=1){
- const shore=shoreDistance(x,z),y=groundHeight(x,z)-SEA,n=patchy(x*2.1,z*2.3),path=PATH.near(x,z),road=ROAD.near(x,z);
+ const shore=shoreDistance(x,z),y=groundHeight(x,z)-SEA,n=patchy(x*2.1,z*2.3),path=PATH.near(x,z),road=ROAD.near(x,z),trail=TRAIL.near(x,z);
  // Sand lies where it can lie: a steep face stays bare rock down to the water.
  const sand=smoothstep(y+.5*(n-.5),1.55,.95)*smoothstep(up,.62,.84),pebbles=.55*smoothstep(abs(y-.12-.1*n),.16,.03)*smoothstep(n,.3,.8)*(shore>-2?1:0);
  const rock=smoothstep(up,.72,.56)*(1-sand)+.8*smoothstep(up,.86,.7)*smoothstep(y,1.6,.2)*(1-sand)*(covering(x,z)>-1.5?0:1);
  const stony=clamp(rock,0,1)*(1-pebbles);
- const worn=max(smoothstep(path.d+.15*n,1.15,.9),abs(z-DECK.steps)<.95&&x>DECK.x0-.9&&x<DECK.x0+.1?.95:0,smoothstep(WALK.near(x,z).d+.2*n,.95,.45)*.75,smoothstep(GARDEN.near(x,z).d+.35*n,.8,.25)*.65,WALK.near(x,z).d<.8||GARDEN.near(x,z).d<.8?smoothstep(stoneDistance(x,z)+.08*n,.24,.12):0,x>DOORSTEP.x0-.16&&x<DOORSTEP.x1+.16&&z>HOUSE.z1&&z<DOORSTEP.z+.16?.95:0,z<TUNNEL.z+1.4?smoothstep(road.d+.35*n,2.7,1.7):0,onDeck(x,z,.35)||inHouse(x,z,.35)?.9:0);
+ const worn=max(smoothstep(path.d+.15*n,1.15,.9),smoothstep(trail.d+.3*n,1.05,.7),abs(z-DECK.steps)<.95&&x>DECK.x0-.9&&x<DECK.x0+.1?.95:0,smoothstep(WALK.near(x,z).d+.2*n,.95,.45)*.75,smoothstep(GARDEN.near(x,z).d+.35*n,.8,.25)*.65,WALK.near(x,z).d<.8||GARDEN.near(x,z).d<.8?smoothstep(stoneDistance(x,z)+.08*n,.24,.12):0,x>DOORSTEP.x0-.16&&x<DOORSTEP.x1+.16&&z>HOUSE.z1&&z<DOORSTEP.z+.16?.95:0,z<TUNNEL.z+1.4?smoothstep(road.d+.35*n,2.7,1.7):0,onDeck(x,z,.35)||inHouse(x,z,.35)?.9:0);
  const bare=1-pebbles-stony,earth=clamp(worn*(1-sand),0,1)*bare;
  return [earth,pebbles,(1-sand)*(bare-earth),stony];
 }
@@ -346,7 +399,7 @@ export function rooted(kind,x,z,size=1){
 export const plantSeaside=()=>{const steps=plantSteps();for(;;){const step=steps.next();if(step.done)return step.value;}};
 export function* plantSteps(){
  const random=randomFrom(41233),items=[];
- const paved=(kind,x,z,size)=>!kind.startsWith('rock')&&(min(WALK.near(x,z).d,GARDEN.near(x,z).d)<(WOODY[kind]||.72*size)+.42||x>DOORSTEP.x0-.7*size&&x<DOORSTEP.x1+.7*size&&z>HOUSE.z1&&z<DOORSTEP.z+.7*size);
+ const paved=(kind,x,z,size)=>courtDistance(x,z)<1.1+.5*size||TRAIL.near(x,z).d<(WOODY[kind]||.5)*size+.75||!kind.startsWith('rock')&&(min(WALK.near(x,z).d,GARDEN.near(x,z).d)<(WOODY[kind]||.72*size)+.42||x>DOORSTEP.x0-.7*size&&x<DOORSTEP.x1+.7*size&&z>HOUSE.z1&&z<DOORSTEP.z+.7*size);
  const put=(kind,x,z,{size=1,turn=random()*PI*2,sink=.04,lean=0,shade=.88+random()*.26}={})=>{
   // Nothing hides the stones of the ways, nor the doorstep.
   if(paved(kind,x,z,size))return;
@@ -412,7 +465,7 @@ export function* plantSteps(){
   const a=worn()*PI*1.25-.3,ring=MEADOW.shore+(worn()-.5)*4.4,x=MEADOW.x+cos(a-PI/2)*ring,z=MEADOW.z+sin(a-PI/2)*ring,s=shoreDistance(x,z),size=.35+worn()**2.4*1.7,kind=`rock-${1+Math.floor(worn()*3)}`,turn=worn()*PI*2,shade=.88+worn()*.26;
   if(s<-2.6||s>1.8||!clear(x,z,size*.85))continue;put(kind,x,z,{size,sink:size*.32,turn,shade});
  }
- return thinned(items,byHand);
+ return [...thinned(items,byHand),...gardenPlants()].filter(({x,z})=>courtDistance(x,z)>1.4);
 }
 // Few plants, each with room around it: what was set by hand stays, and of the
 // rest a part, told by where it stands so that nothing else moves. No ferns and

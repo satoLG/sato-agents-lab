@@ -10,12 +10,17 @@ import {createSceneArt} from './scene-art.js';
 import {createHomeNavigation,allowedPosition} from './home-navigation.js';
 import {createPortal,riftRadii} from './home-portal.js';
 import {createPortalPower} from './portal-power.js';
-import {aimSeeThrough,createCover} from './see-through.js';
+import {aimCutaway,aimSeeThrough,createCover} from './see-through.js';
+import {createCutaway} from './camera-arm.js';
 import {sceneNight} from './scene-night.js';
 import {SCENE_SCALE} from './scene-scale.js';
 import {validMimicPlan} from './robot-mimic.js';
 import {createMimicPerformer} from './mimic-performer.js';
 import {createTouch} from './home-touch.js';
+import {createSceneTalk,headOnScreen} from './scene-talk.js';
+import {createVolleyHud} from './volley-hud.js';
+import {createSceneDark} from './scene-dark.js';
+import {createCrossing} from './home-crossing.js';
 import {createCameraGuard} from './camera-guard.js';
 
 // Whether WebGL runs on a software rasterizer (SwiftShader, llvmpipe…).
@@ -346,10 +351,17 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   // What it walks on is simpler than what is drawn: the feet go by the drawing.
   const drawn=set?.surface?.(x,z,level);return drawn===null||drawn===undefined?level:level>ground+.05?drawn:Math.max(drawn,ground);
  }
+ // In a house that opens for the lens (ADR 0058) nothing solid pushes it while
+ // playing: the guard only keeps it over the ground.
+ const cutaway=createCutaway(),chest=new T.Vector3(),openViews=new WeakMap();
+ function openView(){
+  const set=sets.get(currentScenario),place=set?.view;if(!place||!navigation.active||!set.navigation?.cut)return place;
+  if(!openViews.has(place))openViews.set(place,{...place,solid:null});return openViews.get(place);
+ }
  // Nothing the visitor does takes the picture under the map or into things.
  const guard=createCameraGuard(),looking=new T.Vector3(),eye=new T.Vector3();
  function guardView(dt){
-  const place=sets.get(currentScenario)?.view;if(!place||transition){guard.reset();return;}
+  const place=openView();if(!place||transition||crossing.active){guard.reset();return;}
   const sunk=navigation.active&&navigation.motor.state.under;if(place.under!==sunk){place.under=sunk;guard.reset();}
   const keep=()=>{if(!blend.restore){capture(goal);blend.restore=true;}};
   // A game sets its own views; they only keep clear of the ground.
@@ -402,6 +414,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   const environment=sets.get(currentScenario);
   for(const e of events){
    const depth=environment?.waterDepth?.(e.x,e.z)||0,wet=depth>.04,dust=wet?'#f2fbff':environment?.dust?.(e.x,e.z)||'#e8ecee',spray={rise:2.8,size:.06,life:.55,color:'#f2fbff',fall:9,floor:e.y-.1};
+   if(e.kind==='punch')environment?.punch?.(e);
    onMove?.(e.kind,{...e,depth});if(reduced.matches)continue;
    // In the sea the water itself answers, drops, rings and foam (seaside-foam.js).
    const sea=wet&&!!environment.waterLevel,level=sea?environment.waterLevel(e.x,e.z):0,stir=(kind,strength,y=level)=>environment.splash({kind,strength,x:e.x,y,z:e.z,yaw:e.yaw});
@@ -487,6 +500,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
  const looks={
   black:{sky:1.9,ground:'#536775',sun:'#fff3e5',key:3.4,fill:2.2,rim:3,exposure:1.2,fog:null},
   room:{sky:1.5,ground:'#7d8a5c',sun:'#fff0d2',key:3.2,fill:.4,rim:.5,exposure:1.1,fog:new T.FogExp2('#cfe7ec',.0052/SCENE_SCALE)},
+  overlook:{sky:1.5,ground:'#7d8a5c',sun:'#fff0d2',key:3.2,fill:.4,rim:.5,exposure:1.1,fog:new T.FogExp2('#cfe7ec',.0052/SCENE_SCALE)},
   lab:{sky:1.4,ground:'#536775',sun:'#fff3e5',key:2.6,fill:.8,rim:1,exposure:1.1,fog:new T.FogExp2('#c0d2df',.017/SCENE_SCALE)},
   forest:{sky:1.35,ground:'#43552f',sun:'#ffeccb',key:3.1,fill:.35,rim:.5,exposure:1.08,fog:new T.FogExp2('#b3d6cf',.024/SCENE_SCALE)},
  };
@@ -505,6 +519,8 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   const glow=spec?.glow;sceneNight.uGlowRange.value=glow?glow.range*SCENE_SCALE:0;
   if(glow){set.root.localToWorld(sceneNight.uGlowPos.value.copy(glow.position));sceneNight.uGlowColor.value.set(glow.color);}
   practicals.forEach((light,i)=>{const lamp=spec?.lights?.[i];if(!lamp){light.intensity=0;return;}light.color.set(lamp.color);light.distance=(lamp.distance||0)*SCENE_SCALE;light.intensity=lamp.intensity(n,time)*SCENE_SCALE**2;set.root.localToWorld(light.position.copy(lamp.position));});
+  // Inside the mountain the day does not get to the robot.
+  const gloom=kind===currentScenario&&set?.gloom?.(rig.root.position.x,rig.root.position.z);if(gloom){const left=1-.93*gloom;for(const lamp of [hemisphere,key,fill,rim])lamp.intensity*=left;if(gloom>.9)practicals[0].intensity*=(1-gloom)*10;}
   set?.setNight?.(n,time);
  }
  // Below the surface of the sea the light is the water's own, and so is the air.
@@ -521,7 +537,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
  function updateScenario(dt){
   if(portal.flash>0)portal.flash=Math.max(0,portal.flash-dt/.4);
   if(transition){crossPortal();return;}
-  if(currentScenario===desiredScenario)return;
+  if(currentScenario===desiredScenario||crossing.active)return;
   // Without motion, or before the companion has landed, the swap is instant.
   if(reduced.matches||!rig.root.visible){endCharge();const keep=navigation.active;sets.get(currentScenario)?.setLevel(0);activateScenario(desiredScenario,{keep});sets.get(desiredScenario)?.setLevel(1);return;}
   if(arrival||navigation.returning)return;
@@ -638,12 +654,31 @@ export async function createCompanionScene(container,{scenario='room',onProgress
  function nearby(id){if(near===id){if(id)touch.show(id,true);return;}near=id;sets.get(currentScenario)?.highlight?.(id);container.dataset.near=id||'';onNear?.(id);touch.show(id);}
  // Doors, curtains and the like answer to the same button as the games.
  const touch=createTouch({near:()=>navigation.active?near:null,open:id=>!!sets.get(currentScenario)?.isOpen?.(id),use:id=>sets.get(currentScenario)?.interact?.(id),hold:(id,down)=>id==='dive'&&navigation.press('dive',down)});
+ // What the robot carries, bumps into or plays with goes by the same step.
+ function playWith(dt){const s=navigation.motor.state,playing=navigation.active&&!navigation.held&&!game&&!arrival&&!crossing.active,{x,y,z}=rig.root.position;sets.get(currentScenario)?.play?.(dt,{x,y,z,vx:playing?s.vx:0,vy:playing?s.vy:0,vz:playing?s.vz:0,yaw:rig.root.rotation.y,under:playing&&s.under,playing,rig});}
+ // What a set may ask of the page: a talk with somebody, the count of the
+ // volleyball, a sound, where to look.
+ const mouth=new T.Vector3(),talk=createSceneTalk(home,{onLine(who,text){lent.speaker=who;sets.get(currentScenario)?.line?.(who,text);},onChoice:id=>sets.get(currentScenario)?.choice?.(id)});
+ const lent={talk,hud:createVolleyHud(home,{onQuit:()=>sets.get(currentScenario)?.quit?.()}),speaker:null,lead:navigation.lead,get viewYaw(){return navigation.viewYaw;},face:yaw=>navigation.motor.turn?.(yaw),move:(kind,detail)=>onMove?.(kind,detail),load(kind){loadSet(kind).catch(()=>{});},cross(way){home.dataset.crossing='true';return crossing.cross(way).finally(()=>{if(!crossing.active)delete home.dataset.crossing;});}};
+ // Through the black passage, to the scenario on its other side.
+ const crossing=createCrossing({dark:createSceneDark(home),load:loadSet,change:stepInto,film:navigation.film,steer:navigation.steer,rest:navigation.rest,robot:()=>rig.root.position,lens:()=>[camera.aspect,camera.fov],move:lent.move,reduced:()=>reduced.matches});
+ function stepInto(kind,{x,y,z,yaw}){
+  sets.get(currentScenario)?.setLevel(0);scenarioRevision++;wanted=desiredScenario=kind;endCharge();activateScenario(kind,{keep:true});sets.get(kind).setLevel(1);
+  rig.root.position.set(x,y,z);rig.root.rotation.y=yaw;navigation.motor.place(x,y,z,yaw);rig.shift.x=rig.shift.z=0;guard.reset();
+ }
+ // Nobody walks with a question before them; the balloon keeps to its speaker.
+ let asked=false;
+ function updateTalk(){
+  if(talk.asking&&(!navigation.active||transition))talk.close();
+  if(talk.asking!==asked){asked=talk.asking;navigation.rest(asked||crossing.active);};
+  if(talk.opened){const radius=sets.get(currentScenario)?.mouth?.(lent.speaker,mouth);talk.point(radius?headOnScreen(camera,mouth,radius,width,height):null);}
+ }
  function updateNear(){
-  const set=sets.get(currentScenario);if(!navigation.active||game||transition||!set){nearby(null);return;}
+  const set=sets.get(currentScenario);if(!navigation.active||game||transition||crossing.active||!set||talk.asking){nearby(null);return;}
   const p=rig.root.position;let best=null,distance=Infinity;
   for(const item of set.interactions||[]){const d=Math.hypot(item.position.x-p.x,item.position.z-p.z);if(d<item.radius&&d<distance){best=item.id;distance=d;}}
   // Over deep water it can be told to dive; under it, to go deeper.
-  const sea=navigation.motor.state;if(!best&&!navigation.held&&sea.deep&&(sea.under||sea.swim>.5))best='dive';
+  const sea=navigation.motor.state,own=navigation.held?null:set.reach?.(distance);if(own)best=own;if(!best&&!navigation.held&&sea.deep&&(sea.under||sea.swim>.5))best='dive';
   nearby(best);
  }
  // A scenario is built, compiled and warmed (see warmSet) once, then kept.
@@ -660,7 +695,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
     const fog=world.fog;world.fog=looks[kind].fog;try{return {compiled:renderer.compileAsync(set.root,camera,world)};}finally{world.fog=fog;}
    });
    await compiled;if(disposed){disposeSet(set);return;}
-   await warmSet(kind,set);if(disposed){disposeSet(set);return;}sets.set(kind,set);return set;
+   await warmSet(kind,set);if(disposed){disposeSet(set);return;}set.meet?.(lent);sets.set(kind,set);return set;
   })().finally(()=>pendingSets.delete(kind)));
   return pendingSets.get(kind);
  }
@@ -677,7 +712,8 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   preloading=(async()=>{for(const kind of ['room']){await calm();if(disposed)return;try{await loadSet(kind);}catch{}}})();
  }
  async function setScenario(kind,{immediate=false}={}){
-  if(!['black','room','lab','forest'].includes(kind))throw new Error('Cenário inválido.');
+  if(!['black','room','lab','forest','overlook'].includes(kind))throw new Error('Cenário inválido.');
+  await crossing.over();if(disposed)return false;
   stopMimic();stopGame();settleExit();
   const revision=++scenarioRevision;wanted=kind;
   // The playable mode carries on into the next scenario; the robot gathers
@@ -726,7 +762,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   if(stamp-last<(every-.5)*refresh&&!resizePending)return;const dt=Math.min(.06,(stamp-last)/1000||.033);last=stamp;time+=dt;
   // Navigation keeps steering its own camera; only the drawn frame blended.
   if(blend.restore){apply(goal);blend.restore=false;}
-  if(resizePending)applyResize();navigation.update(dt);pose(dt);game?.update(dt);if(leaving){leaving.game.update(dt);if(time>=leaving.until)finishLeaving();}updateNight(dt);updateCharge(dt);updateScenario(dt);power.step(dt,time,camera);if(!transition)applyLook(currentScenario);updateNear();if(!transition&&!game&&!leaving)navigation.frameFront(frontPosition,frontTarget,dt,frontFov,arrival?.home);sets.get(currentScenario)?.tick(reduced.matches?0:time);
+  if(resizePending)applyResize();crossing.step(dt);navigation.update(dt);pose(dt);if(!transition)playWith(dt);game?.update(dt);if(leaving){leaving.game.update(dt);if(time>=leaving.until)finishLeaving();}updateNight(dt);updateCharge(dt);updateScenario(dt);power.step(dt,time,camera);if(!transition)applyLook(currentScenario);updateNear();updateTalk();if(!transition&&!game&&!leaving)navigation.frameFront(frontPosition,frontTarget,dt,frontFov,arrival?.home);sets.get(currentScenario)?.tick(reduced.matches?0:time);
   // Adapt fill resolution to sustained speed, never the CSS size. The loop
   // targets 30 fps. Each window of 30 frames is judged by its median, so a
   // page hiccup (loading, a theme switch) never costs sharpness. Two slow
@@ -746,7 +782,8 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   if(kick>.002){if(!blend.restore){capture(goal);blend.restore=true;}camera.position.y+=kick*Math.sin(time*88);camera.position.x+=kick*.6*Math.sin(time*71);camera.updateMatrixWorld(true);kick*=Math.exp(-dt*11);}
   guardView(dt);moveFeet(dt);dressCloak(dt);
   // Paused behind a bush it still has to be seen: the window opens there too.
-  const walking=!game&&!leaving&&!transition&&!arrival;aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:walking,floor:navigation.floorAt});
+  const walking=!game&&!leaving&&!transition&&!arrival&&!crossing.active;aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:walking,lens:navigation.active,floor:navigation.floorAt});
+  {const area=walking&&navigation.active?sets.get(currentScenario)?.navigation:null;if(area?.cut){chest.copy(rig.root.position);chest.y+=1.15;aimCutaway(area.cut,cutaway.step(reduced.matches?1:dt,area.cut,chest,camera.position,area.block));}else{cutaway.reset();aimCutaway(null);}}
   warmStep();if(!transition){const set=sets.get(currentScenario);set?.visit(rig.root.position);const rustle=set?.rustle();if(rustle&&rig.gait.air<.5)onMove?.(rustle.kind,{speed:rustle.speed});}sets.get(currentScenario)?.draw(camera);lookUnder();
   cover.update(dt,time,{root:sets.get(currentScenario)?.root,camera,robot:rig.root,active:walking,still:reduced.matches});
   if(onHear&&!transition){const heard=sets.get(currentScenario)?.hearing(camera);if(heard)onHear({...heard,night,under:!!sets.get(currentScenario).submerged?.on,close:navigation.active||!!game,steps,airborne:rig.gait.air>.5,water:navigation.active?inWater():null},dt);}
@@ -756,7 +793,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
  // layer until it is stopped; the page owns the menus and the ranking.
  async function startGame(kind,hooks){
   const set=sets.get(currentScenario);
-  if(disposed||game||transition||arrival||set?.game!==kind||currentScenario!==desiredScenario)return null;
+  if(disposed||game||transition||crossing.active||arrival||set?.game!==kind||currentScenario!==desiredScenario)return null;
   settleExit();
   const module=kind==='combat'?await import('./game-combat.js'):kind==='story'?await import('./game-story.js'):await import('./game-archery.js');if(disposed||game)return null;
   settleExit();
@@ -815,12 +852,12 @@ export async function createCompanionScene(container,{scenario='room',onProgress
  const reactionFaces={wave:['happy',1.6],hello:['happy',2.2],boop:['ouch',.45],dance:['happy',4.2],shy:['happy',1.8]};
  function stopMimic(){const wasActive=performer.active;performer.stop();if(container.dataset.mimic==='playing'){container.dataset.mimic='idle';container.dataset.reaction='idle';}return wasActive;}
  function mimic(plan,options={}){
-  if(disposed||arrival||transition||game||leaving||homing)return {ok:false,answer:'Só um instante, estou terminando meu movimento. Tente de novo já já!'};
+  if(disposed||arrival||transition||crossing.active||game||leaving||homing)return {ok:false,answer:'Só um instante, estou terminando meu movimento. Tente de novo já já!'};
   if(!validMimicPlan(plan))return {ok:false,answer:'Não consegui interpretar os movimentos dessa imitação.'};
   navigation.setActive(false);reaction=null;performer.start(plan,time,options);speakingUntil=0;
   container.dataset.mimic='playing';container.dataset.reaction=plan.id;return {ok:true};
  }
- function react(kind='wave'){if(transition||game||leaving||homing)return;stopMimic();const [face,duration]=reactionFaces[kind]||['happy',1.4];rig.face.mood(face,duration);if(kind==='boop')setTimeout(()=>{if(!disposed)rig.face.mood('wide',.7);},450);reaction={kind,at:time,duration:kind==='dance'?4.2:kind==='hello'?2.6:1.8};rig.gesture({wave:'wave',hello:'wave',boop:'front',dance:'dance',shy:'shy'}[kind]||'wave',reaction.duration);container.dataset.reaction=kind;}
+ function react(kind='wave'){if(transition||crossing.active||game||leaving||homing)return;stopMimic();const [face,duration]=reactionFaces[kind]||['happy',1.4];rig.face.mood(face,duration);if(kind==='boop')setTimeout(()=>{if(!disposed)rig.face.mood('wide',.7);},450);reaction={kind,at:time,duration:kind==='dance'?4.2:kind==='hello'?2.6:1.8};rig.gesture({wave:'wave',hello:'wave',boop:'front',dance:'dance',shy:'shy'}[kind]||'wave',reaction.duration);container.dataset.reaction=kind;}
  function look(event){if(navigation.active||event.target.closest('dialog'))return;const bounds=container.getBoundingClientRect(),head=project(0,1.2,.4);lookYaw=T.MathUtils.clamp((event.clientX-bounds.left-head.x)/Math.max(100,bounds.width*.4),-.3,.3);lookPitch=T.MathUtils.clamp((head.y-event.clientY+bounds.top)/Math.max(100,bounds.height*.4),-.3,.3);rig.face.look(lookYaw/.3,lookPitch/.3);}
  function disposeSet(set){set.dispose?.();for(const root of [set.root,set.skybox]){root.traverse(o=>{o.geometry?.dispose();for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose();}});root.removeFromParent();}}
  const leave=()=>{lookYaw=lookPitch=0;rig.face.look(null);};home.addEventListener('pointermove',look);home.addEventListener('pointerdown',look);home.addEventListener('pointerleave',leave);
@@ -835,8 +872,8 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   catch(error){console.warn('Opening scenario unavailable',error);}
   clearTimeout(late);opening=false;
  }
- return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get leaving(){return !!(leaving||homing);},get near(){return near;},get robot(){return rig.root.position;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(arrival||transition||game||currentScenario!==desiredScenario)return false;if(leaving||homing){exploreAfter=!!value;return !!value;}return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){touch.dispose();
-  stopMimic();disposed=true;stopGame();settleExit();anime?.dispose();cover.dispose();rig.face.dispose();arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
+ return {arrive,react,setScenario,mimic,stopMimic,resize,startGame,stopGame,get game(){return game;},get leaving(){return !!(leaving||homing);},get near(){return near;},get robot(){return rig.root.position;},setNight(dark,{immediate=false}={}){nightTarget=dark?1:0;if(immediate)night=nightTarget;},setExploring(value){if(crossing.active)return navigation.active;if(arrival||transition||game||currentScenario!==desiredScenario)return false;if(leaving||homing){exploreAfter=!!value;return !!value;}return navigation.setActive(value);},get exploring(){return navigation.active;},speak(duration=2){speakingUntil=time+duration;},dispose(){touch.dispose();
+  stopMimic();disposed=true;stopGame();settleExit();anime?.dispose();cover.dispose();rig.face.dispose();arrivalResolve?.();cancelAnimationFrame(frame);observer.disconnect();navigation.dispose();crossing.dispose();talk.dispose();lent.hud.dispose();home.removeEventListener('pointermove',look);home.removeEventListener('pointerdown',look);home.removeEventListener('pointerleave',leave);
   const geometries=new Set(),materials=new Set(),textures=new Set();world.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
   geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer.dispose();renderer.domElement.remove();
  }};

@@ -53,6 +53,8 @@ export async function createMiniEnvironment(kind,art){
   const {createHomeForest}=await import('./home-forest.js');nature=await createHomeForest(root,art);
  }else if(kind==='room'){
   const {createHomeSeaside}=await import('./home-seaside.js');nature=await createHomeSeaside(root,art);
+ }else if(kind==='overlook'){
+  const {createHomeOverlook}=await import('./mirante.js');nature=await createHomeOverlook(root,art);
  }
  batchStatic(root);
  // Hard, chunky texels on every surface before the first upload.
@@ -101,6 +103,10 @@ export async function createMiniEnvironment(kind,art){
   headroom:spot(nature?.headroom),
   // How much of a spot is under a roof, 0 to 1.
   shelter:(x,z)=>nature?.shelter?.(x/SCENE_SCALE,z/SCENE_SCALE)||0,
+  // How little of the day gets to a spot, 0 to 1, for the lights on the robot.
+  gloom:(x,z)=>nature?.gloom?.(x/SCENE_SCALE,z/SCENE_SCALE)||0,
+  // The black passage of this side (home-passage.js), and being come to by it.
+  passage:nature?.passage||null,arrived(){nature?.arrived?.();},
   // The colour of what a step kicks up there.
   dust:nature?.dust?(x,z)=>nature.dust(x/SCENE_SCALE,z/SCENE_SCALE):null,
   interactions:(nature?.interactions||[]).map(({position,radius,...item})=>({...item,position:position.clone().multiplyScalar(SCENE_SCALE),radius:inWorld(radius)})),game:nature?.game||null,
@@ -108,7 +114,11 @@ export async function createMiniEnvironment(kind,art){
   crisp:nature?.crisp||null,
   setPixelScale(scale,width,height){nature?.setPixelScale?.(scale,width,height);},
   // Something that can be touched (`touch` in its interaction): opens it, shuts it.
-  interact:id=>!!nature?.interact?.(id),isOpen:id=>!!nature?.isOpen?.(id),
+  interact:id=>!!nature?.interact?.(id),
+  // What moves and can be used from where the robot is (a thing to pick up): its id, or null.
+  reach:(nearer=Infinity)=>nature?.reach?.(nearer/SCENE_SCALE)||null,meet(stage){nature?.meet?.(stage);},line(who,text){nature?.line?.(who,text);},choice(id){nature?.choice?.(id);},mouth:(who,target)=>nature?.mouth?.(who,target)||0,quit(){nature?.quit?.();},get volley(){return nature?.volley||null;},get things(){return nature?.things||null;},
+  play(dt,robot){nature?.play?.(dt,{...robot,...inWorld({x:robot.x,y:robot.y,z:robot.z,vx:robot.vx,vy:robot.vy,vz:robot.vz},1/SCENE_SCALE)});},punch(e){nature?.punch?.({...e,x:e.x/SCENE_SCALE,y:e.y/SCENE_SCALE,z:e.z/SCENE_SCALE});},
+ isOpen:id=>!!nature?.isOpen?.(id),
   highlight(id){nature?.highlight?.(id);},draw(camera){nature?.view?.(camera);},tick(t){nature?.tick?.(t);},visit(position){nature?.visit?.(position);},hearing(camera){return nature?.hearing?.(camera)||null;},setLevel(value){level=value;fade(1-level);skybox.visible=level>.002;paintSky();},
   night:nature?.night||null,
   setNight(amount,t){skyTint.setRGB(1,1,1).lerp(skyNight,amount);paintSky();nature?.setNight?.(amount,t);},

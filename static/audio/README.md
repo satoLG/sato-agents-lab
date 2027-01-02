@@ -5,6 +5,7 @@
 libvorbis at quality 4. Its loop runs at low gain in the home laboratory.
 The forest's sounds and their origins are in `forest/README.md`.
 The water and the plants: `water/README.md`.
+Things, volleyball, the shrine and the hilltop: `things/README.md`.
 
 ## Button sounds
 

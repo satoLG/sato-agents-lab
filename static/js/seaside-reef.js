@@ -131,10 +131,19 @@ export function reefPlan(share=1){
  for(let c=0;c<70*share;c++){const x=-50+r()*84,z=-50+r()*46;if(r()<shelf(x,z))add('star',x,z,.7+.6*r());}
  return {list,rocks};
 }
+// What of it is in the way of who swims (ADR 0059): the rocks, the corals and
+// both legs of the arch, with its span overhead. Kelp and grass give way.
+const BULK={plates:[.46,.7],branches:[.32,.85],tubes:[.24,1],domes:[.36,.42]};
+export function reefObstacles({list,rocks}){
+ const all=rocks.map(({x,z,wide,top})=>({x,z,radius:wide*.85,top}));
+ for(const {kind,x,y,z,size} of list){const [wide,tall]=BULK[kind]||[];if(wide)all.push({x,z,radius:wide*size,top:y+tall*size});}
+ const {x,z,turn}=ARCH,y=groundHeight(x,z),c=2.2*cos(turn),n=2.2*sin(turn);all.push({ax:x-c,az:z+n,bx:x+c,bz:z-n,half:.95,base:y+1.75,top:y+3.4});
+ return all;
+}
 // Short stretches: what is behind the eye or lost in the water is not drawn.
 const STRETCH=16;
 export function* reefSteps(share=1){
- const {list,rocks}=reefPlan(share),chunks=new Map();let n=0;
+ const plan=reefPlan(share),{list,rocks}=plan,chunks=new Map();let n=0;
  const SETS={plates:PLATES,branches:BRANCHES,tubes:TUBES,domes:DOMES,kelp:KELP,weed:KELP,star:[['#d8642f','#ffb066'],['#c23f4d','#ff9d8f']].map(p=>p.map(rgb)),rock:[0],arch:[0]};
  for(const p of list){
   const key=Math.round(p.x/STRETCH)+':'+Math.round(p.z/STRETCH);if(!chunks.has(key))chunks.set(key,heap());const h=chunks.get(key),r=randomFrom(p.seed);
@@ -142,7 +151,7 @@ export function* reefSteps(share=1){
   h.place(p.x,p.y,p.z,p.yaw,p.size,tilt[0]);const set=SETS[p.kind];MAKE[p.kind](h,r,set[Math.floor(p.pick*set.length)],p.kind==='kelp'?min(3.4,(SEA-p.y-.5)/p.size):p);if(++n%24===0)yield;
  }
  const pieces=[];for(const h of chunks.values()){pieces.push(h.geometry());yield;}
- return {pieces,rocks};
+ return {pieces,rocks,obstacles:reefObstacles(plan)};
 }
 
 export function createReef({uniforms,shared,caustics},{pieces}){

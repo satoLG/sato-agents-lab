@@ -121,13 +121,28 @@ test('the doors, the curtains and the mailbox answer the hand, and the front doo
  expect(errors).toEqual([]);
 });
 
+test('the tunnel opens, the dark asks first, and it leads to the overlook',async({page})=>{
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'room');const home=page.locator('#home'),interact=page.locator('#home-interact'),talk=page.locator('.scene-talk');
+ await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.evaluate(()=>__homeQA.place(-2.42,60.28));
+ await expect(interact).toContainText('Abrir a porta do túnel');await page.keyboard.press('e');await expect(interact).toContainText('Fechar');
+ await page.evaluate(()=>__homeQA.place(-5.72,76.3));await expect(talk).toContainText('Tem certeza que deseja voltar?');await page.waitForTimeout(700);
+ await talk.getByRole('button',{name:'Não'}).click({force:true});await expect(home).not.toHaveAttribute('data-talk','ask');await expect(home).toHaveAttribute('data-scenario','room');
+ await expect(interact).toContainText('Entrar na passagem');await page.keyboard.press('e');await expect(home).toHaveAttribute('data-talk','ask');await page.waitForTimeout(700);
+ await talk.getByRole('button',{name:'Sim'}).click({force:true});await expect(home).toHaveAttribute('data-crossing','true');
+ await expect(home).toHaveAttribute('data-scenario','overlook',{timeout:60000});await expect(home).not.toHaveAttribute('data-crossing','true',{timeout:60000});
+ const before=await sample(page);expect(before.position[2]).toBeGreaterThan(.5);await hold(page,'s',1500);expect((await sample(page)).position[2]).toBeGreaterThan(before.position[2]+1);expect(errors).toEqual([]);
+});
+
 test('the house by the sea is explorable and offers the computer within reach',{tag:'@smoke'},async({page})=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'room');
  await expect(page.locator('#home-art')).toHaveCSS('opacity','0');
  const interact=page.locator('#home-interact');await expect(interact).toBeHidden();
  await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
  await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toBeVisible();await expect(interact).toContainText('Ligar o computador');
- await page.evaluate(()=>__homeQA.place(-2,4));await expect(interact).toBeHidden();
+ await page.evaluate(()=>__homeQA.place(-2.4,2.6));await expect(interact).toBeHidden();
+ // A cushion on the floor is offered, taken and thrown with the same button.
+ await page.evaluate(()=>__homeQA.place(-2.1,3.8));await expect(interact).toContainText('Pegar');await page.keyboard.press('e');await expect(interact).toContainText('Arremessar');
+ await page.keyboard.press('e');await expect(interact).not.toContainText('Arremessar');await page.evaluate(()=>__homeQA.place(-2.4,2.6));
  // Walls and furniture stop the robot inside the house.
  await hold(page,'a',4000);const left=await sample(page);expect(left.position[0]).toBeGreaterThan(-9.6);
  // E at the computer: the gamepad becomes the X in the corner and the story

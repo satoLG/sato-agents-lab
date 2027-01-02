@@ -17,7 +17,8 @@ const GOLDEN=PI*(3-sqrt(5));
 const TONE={leaf:[1,1,1],spring:[1.16,1.1,.9],pine:[.5,.72,.74],bush:[.8,.92,.86]};
 
 // Sizes in metres, for a plant of size 1. A mass: x, y, z, how wide, how high,
-// its tone and how lit it is by what stands over it. A limb: from, to (any
+// its tone, how lit it is by what stands over it and, for small plants, how big
+// its cards are next to a tree's. A limb: from, to (any
 // number of points), and how thick at both ends.
 export const TREES={
  // Two trunks from one foot under a broad crown, with small masses lower down.
@@ -37,6 +38,13 @@ export const TREES={
   masses:[[.15,5.1,0,1.45,1.25,'spring',1.04],[-.95,4.05,.35,.9,.78,'spring',.94],[1.1,4.3,-.45,.95,.8,'spring',.92]]},
  shrub:{masses:[[0,.34,0,.64,.5,'bush',1],[.5,.24,.22,.42,.34,'bush',.94],[-.42,.22,.3,.36,.3,'spring',.94]]},
  'shrub-tall':{masses:[[0,.85,0,.86,.8,'bush',1],[.66,.48,.3,.62,.54,'bush',.9],[-.6,.42,.38,.56,.48,'spring',.9],[-.1,.4,-.6,.6,.5,'bush',.86]]},
+ // The garden's own: a bush that flowers (seaside-blossoms.js), what grows in a
+ // pot or a window box, what climbs over the carport and the crown of a small
+ // tree kept indoors.
+ bloom:{masses:[[0,.24,0,.4,.3,'bush',1,.62],[.28,.16,.12,.27,.21,'bush',.94,.62],[-.25,.17,.13,.26,.21,'spring',.96,.62]]},
+ posy:{masses:[[0,.08,0,.17,.14,'bush',1,.42]]},
+ climber:{masses:[[0,0,0,.52,.2,'bush',1,.62],[.34,-.03,.16,.3,.15,'spring',.94,.62]]},
+ potted:{masses:[[0,.3,0,.24,.21,'leaf',1,.5],[.17,.12,.09,.15,.12,'bush',.92,.5],[-.15,.15,-.08,.15,.12,'spring',.94,.5]]},
 };
 
 // A limb as a tube through its points; `foot` flares it into the ground.
@@ -58,10 +66,10 @@ function limb(out,[points,r0,r1,foot=0],dye,layer,random,sides){
  for(let i=0;i<sides;i++)out.index.push(last+i,last+i+1,tip);
 }
 // Half the side of a mass's cards, and how far out their leaves cover the view.
-const card=(wide,high)=>.24+.27*min(1.5,(wide+high)/2);
-export const covered=kind=>TREES[kind].masses.map(([x,y,z,wide,high])=>[x,y,z,wide+card(wide,high)*.65,high+card(wide,high)*.65]);
+const card=(wide,high,fine=1)=>(.24+.27*min(1.5,(wide+high)/2))*fine;
+export const covered=kind=>TREES[kind].masses.map(([x,y,z,wide,high,,,fine])=>[x,y,z,wide+card(wide,high,fine)*.65,high+card(wide,high,fine)*.65]);
 // A mass: the ball, and the cards spread evenly over it.
-function mass(out,[x,y,z,wide,high,tone,lit],random,share){
+function mass(out,[x,y,z,wide,high,tone,lit,fine=1],random,share){
  const dye=TONE[tone],rings=share<1?4:5,around=share<1?7:8,start=out.position.length/3;
  const add=(nx,ny,nz,k,corner,sway,u=.5,v=.5)=>{
   out.position.push(x+nx*wide*k,y+ny*high*k,z+nz*wide*k);out.root.push(x,y,z);
@@ -71,7 +79,7 @@ function mass(out,[x,y,z,wide,high,tone,lit],random,share){
  };
  for(let j=0;j<=rings;j++)for(let i=0;i<=around;i++){const a=i/around*PI*2,e=PI*j/rings,s=sin(e);add(s*cos(a),cos(e),s*sin(a),.9,[0,0,0,(wide+high)/2],.25);}
  for(let j=0;j<rings;j++)for(let i=0;i<around;i++){const a=start+j*(around+1)+i,b=a+around+1;if(j)out.index.push(a,a+1,b);if(j<rings-1)out.index.push(a+1,b+1,b);}
- const size=card(wide,high),count=Math.round(max(14,7.5*(wide*wide+2*wide*high)/3/(size*size))*share),spin=random()*6;
+ const size=card(wide,high,fine),count=Math.round(max(14,7.5*(wide*wide+2*wide*high)/3/(size*size))*share),spin=random()*6;
  for(let i=0;i<count;i++){
   const ny=1-2*(i+.5)/count,s=sqrt(1-ny*ny),a=i*GOLDEN+spin,big=size*(.8+.45*random())*(share<1?1.4:1),turn=random()*PI*2,first=out.position.length/3;
   for(const q of [0,1,2,3]){const b=turn+(q+.5)*PI/2;add(s*cos(a),ny,s*sin(a),.9+.07*random(),[cos(b)*1.414,sin(b)*1.414,big,(wide+high)/2],.45,q===0||q===3?1:0,q<2?1:0);}

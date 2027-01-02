@@ -123,14 +123,9 @@ class House:
                 box(n, 0.13, 0.11, *c, "wood", vary(OAK), 0.025, rot=(0, 0, math.atan2(b.y - a.y, b.x - a.x) if b.x > a.x else math.atan2(a.y - b.y, a.x - b.x)), density=0.7)
         # The third stands under a rafter. A brace wherever the wall is free: not
         # over the stove's hood, and shorter over the door and the window.
-        for z, foot in ((-1.55, (None, 2.05)), (1.35, (2.36, 2.3)), (3.97, (2.05, 2.05))):
+        for z in (-1.55, 1.35, 3.97):
             box(x1 - x0, 0.17, 0.15, (x0 + x1) / 2, 2.72, z, "wood", vary(OAK), 0.035)
             box(0.13, 1.45, 0.13, self.mid, 3.45, z, "wood", vary(OAK), 0.03)
-            for side, low in zip((-1, 1), foot):
-                if low is None:
-                    continue
-                x = x0 + 0.03 if side < 0 else x1 - 0.03
-                rod((x, low, z), (x - side * (2.68 - low) * 0.68, 2.66, z), 0.045, OAK)
 
     # ---- outside of the house ----------------------------------------------------
     def outside(self):
@@ -158,8 +153,6 @@ class House:
         for z in (z0 - 0.01, z1 + 0.01):
             for a, b in ((x0, x1),) if z > 0 else ((x0, self.win["x0"] - 0.12), (self.win["x1"] + 0.12, x1)):
                 box(b - a, 0.15, 0.08, (a + b) / 2, self.eave + 0.08, z, "wood", OAK, 0.025)
-            for x in (self.mid - 2.4, self.mid + 2.4):
-                rod((x, self.eave + 0.1, z), (self.mid + (0.55 if x > self.mid else -0.55), top(self.mid + 0.55) - 0.2, z), 0.055, OAK)
         self.roof(top)
         self.chimney(top)
         # A small roof over the front door, on two curved brackets.
@@ -277,13 +270,15 @@ class House:
             box(0.05, high - y0, 0.06, x, (y0 + high) / 2, z, "wood", WHITE, 0.015)
         box(half * 2, 0.05, 0.06, c, y1, z, "wood", WHITE, 0.015)
         box(half * 2 + 0.36, 0.07, w + 0.24, c, y0 - 0.02, z, "wood", WHITE, 0.02)
-        # A round eye high in the front gable.
-        for at in (z1 + w + 0.02,):
-            into("out", 1.0)
-            turned([(0.0, 0.0), (0.3, 0.0), (0.3, 0.03), (0.42, 0.05), (0.44, 0.0), (0.44, -0.05)], self.mid, 3.62, at, "wood", WHITE, 20, rot=(math.pi / 2, 0, 0))
-            turned([(0.29, 0.012), (0, 0.0125)], self.mid, 3.62, at, "smooth", "#466f86", 20, rot=(math.pi / 2, 0, 0))
-            box(0.6, 0.035, 0.03, self.mid, 3.62, at + 0.03, "wood", WHITE, 0.01)
-            box(0.035, 0.6, 0.03, self.mid, 3.62, at + 0.03, "wood", WHITE, 0.01)
+        # A round eye high in the front gable, seen from both sides of the wall.
+        for at, sign in ((z1 + w + 0.02, 1), (z1 - 0.02, -1)):
+            into("out" if sign > 0 else "in", 1.0)
+            face = (sign * math.pi / 2, 0, 0)
+            turned([(0.0, 0.0), (0.3, 0.0), (0.3, 0.03), (0.42, 0.05), (0.44, 0.0), (0.44, -0.05)], self.mid, 3.62, at, "wood", WHITE, 20, rot=face)
+            turned([(0.29, 0.012), (0, 0.0125)], self.mid, 3.62, at, "smooth", "#466f86" if sign > 0 else "#8fbfd2", 20, rot=face)
+            box(0.6, 0.035, 0.03, self.mid, 3.62, at + sign * 0.03, "wood", WHITE, 0.01)
+            box(0.035, 0.6, 0.03, self.mid, 3.62, at + sign * 0.03, "wood", WHITE, 0.01)
+        into("out", 1.0)
         # Flower boxes and shutters outside.
         for axis, at, (a0, a1, y0, y1), sign in (("x", z1 + w, o["front"][1], 1), ("z", x1 + w, o["right"][0], 1), ("x", z0 - w, o["back"][1], -1)):
             m, n = (a0 + a1) / 2, a1 - a0
@@ -291,10 +286,6 @@ class House:
                 box(n + 0.1, 0.2, 0.24, m, y0 - 0.2, at + sign * 0.14, "wood", TEAL, 0.03)
             else:
                 box(0.24, 0.2, n + 0.1, at + 0.14, y0 - 0.2, m, "wood", TEAL, 0.03)
-            for k in range(6):
-                a, tone = a0 + n * (k + 0.5) / 6, [CORAL, "#f7d36b", "#f3b3b0"][k % 3]
-                q = (a, y0 - 0.05, at + sign * 0.15) if axis == "x" else (at + 0.15, y0 - 0.05, a)
-                tuft(*q, 0.15 + 0.02 * (k % 2), GREENS[k % 4], k + int(m * 10), [tone, WHITE], 7, 0.8)
             for a in (a0 - 0.3, a1 + 0.3):
                 if axis == "x":
                     box(0.46, y1 - y0 + 0.02, 0.05, a, (y0 + y1) / 2 + 0.03, at + sign * 0.03, "planks", TEAL, 0.015)
@@ -441,7 +432,6 @@ class House:
         turned([(0, 0), (0.042, 0), (0.045, 0.02), (0.045, 0.17), (0.016, 0.24), (0.017, 0.31), (0, 0.315)], x0 + 0.2, 0.92, -2.7, "smooth", "#4f7f5a", 12)
         turned([(0, 0.29), (0.02, 0.29), (0.02, 0.335), (0, 0.34)], x0 + 0.2, 0.92, -2.7, "smooth", CORAL, 10)
         pot(x0 + 0.56, 0.92, -3.36, 0.075, 0.12)
-        plant(x0 + 0.56, 1.02, -3.36, 12, 0.14, 0.12, 0.05, GREENS, 4, 0.2, 0.03)
         # The fridge, with its magnets.
         fx, fz, fw, fd = self.place("fridge")
         soft(fw, 1.72, fd, fx, 0.88, fz, "smooth", "#85bfb4", 0.12, 0.015, 2)
@@ -472,15 +462,7 @@ class House:
         size = TILE["plaid"]
         flat = [0.001, 0.2, 0.42, 0.56, 0.605, 0.67, 0.77, 0.87]
         sheet(pts, "plaid", "#ffffff", 0.0, flip=True, uv=lambda i, j: (flat[i] * math.sin(2 * math.pi * j / 66) / size, flat[i] * math.cos(2 * math.pi * j / 66) / size))
-        # A vase of garden flowers, a teapot and two cups, oranges.
-        turned([(0, 0), (0.05, 0), (0.085, 0.06), (0.08, 0.13), (0.04, 0.2), (0.045, 0.25), (0.036, 0.25), (0.03, 0.2), (0, 0.18)], x - 0.05, 0.745, z - 0.12, "smooth", "#3f78a6", 16)
-        for k in range(11):
-            a = k * 2.4
-            h, s = 0.25 + 0.09 * math.sin(k * 1.7), 0.03 + 0.008 * k
-            p = (x - 0.05 + math.sin(a) * (0.05 + s), 0.99 + h * 0.7, z - 0.12 + math.cos(a) * (0.05 + s))
-            rod((x - 0.05, 0.96, z - 0.12), p, 0.005, "#6f9a4c", "smooth", 5, cap=0)
-            ball(0.042, *p, "leafy", ["#e8775a", "#f7d36b", "#fbf5e6", "#e29ab0"][k % 4], (1, 0.75, 1), 1, 0.12, k, tile=0.25)
-            leaf((x - 0.05, 1.0, z - 0.12), a + 1, 0.8, 0.14, 0.06, GREENS[k % 4], 0.4, 3)
+        # A teapot and two cups, oranges.
         turned([(0, 0), (0.06, 0), (0.085, 0.04), (0.08, 0.09), (0.045, 0.12), (0.02, 0.13), (0, 0.15)], x + 0.24, 0.745, z + 0.1, "smooth", "#f0c86a", 16)
         tube([(x + 0.31, 0.79, z + 0.12), (x + 0.37, 0.83, z + 0.14), (x + 0.39, 0.87, z + 0.145)], 0.016, "#f0c86a", taper=0.009)
         tube([(x + 0.165, 0.84, z + 0.075), (x + 0.12, 0.83, z + 0.06), (x + 0.12, 0.79, z + 0.06), (x + 0.16, 0.775, z + 0.075)], 0.009, "#f0c86a")
@@ -588,13 +570,13 @@ class House:
         tube([(cx - 0.18, 0.93, cz + 0.12), (cx - 0.19, 0.95, cz - 0.02), (cx - 0.28, 0.935, cz - 0.08)], 0.008, BRASS)
         for k in range(5):
             box(0.012, 0.3, 0.3, cx + 0.06 + k * 0.02, 0.96, cz, "smooth", [CORAL, TEAL, MUSTARD, "#6a5a9a", WHITE][k], 0.003, 1, rot=(0, 0, 0.12))
-        pot(cx + 0.44, 0.81, cz, 0.1, 0.15, SEA)
-        plant(cx + 0.44, 0.94, cz, 14, 0.2, 0.26, 0.09, GREENS, 9, 0.75, 0.04)
         # A broad-leaved plant between the window and the desk, another by the deck.
-        pot(1.72, 0, -2.55, 0.19, 0.34, "#c9683f")
-        plant(1.72, 0.3, -2.55, 13, 0.75, 0.5, 0.26, GREENS, 2, 0.45, 0.06, (0.7, 1.25))
-        pot(-4.42, 0, 0.62, 0.17, 0.3, SEA)
-        plant(-4.42, 0.26, 0.62, 12, 0.7, 0.42, 0.2, GREENS, 6, 0.4, 0.05, (0.8, 1.3))
+        # Two small trees in pots, by the big window and by the deck's door; their
+        # leaves, and those of the two little pots, are the page's (ROOM_PLANTS in seaside-layout.js).
+        for px, pz, r, h, top, tint in ((1.76, -3.24, 0.17, 0.32, 0.98, "#c9683f"), (-4.42, 0.62, 0.16, 0.28, 0.86, SEA)):
+            pot(px, 0, pz, r, h, tint)
+            tube([(px, h - 0.05, pz), (px + 0.025, h + (top - h) * 0.45, pz + 0.01), (px - 0.01, top, pz)], 0.018, "#8a6a48", "wood", 7)
+            rod((px + 0.02, h + (top - h) * 0.4, pz), (px + 0.14, top - 0.08, pz + 0.08), 0.01, "#8a6a48")
         # Pegs by the door: a straw hat, a bag, a scarf; boots and an umbrella.
         box(1.0, 0.1, 0.03, 0.18, 1.62, self.z1 - 0.02, "wood", OAK, 0.015)
         for k in range(3):
@@ -699,7 +681,6 @@ class House:
         ball(0.121, bx - 0.02, high + 0.22, bz - 0.35, "leafy", "#a7bd6b", (0.99, 0.6, 0.8), 2, 0.05, 3, tile=0.5)
         lying(bx - 0.02, high + 0.01, bz + 0.02, 4, 5, 1.4)
         pot(bx, high + 0.01, bz + 0.42, 0.09, 0.14)
-        plant(bx, high + 0.13, bz + 0.42, 14, 0.12, 0.3, 0.07, GREENS, 8, 0.95, 0.03, (0.2, 0.8))
         # The swivel chair.
         c = self.m["chair"]
         start = len(PIECES)

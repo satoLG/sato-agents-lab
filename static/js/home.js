@@ -646,7 +646,7 @@ function progress(value,text){$('home-progress').value=value;$('home-loading-sta
 async function start(){
  $('home').dataset.greet='pending';juice.hold();
  const chatReady=initializeChat();
- try{await document.fonts.load("400 17px 'Klee One'");progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch}),onMove:audio.move,onHear:audio.hear});scene.setNight(renderedScheme()==='dark',{immediate:true});games=createHomeGames({home:$('home'),scene,audio,onLeave:()=>leaveGame({playing:true})});
+ try{await document.fonts.load("400 17px 'Klee One'");progress(20,t('Carregando robô…'));scene=await createCompanionScene($('home-scene'),{onProgress:progress,onFrame(value){pose=value;placeSpeech();},onScenario:(kind,explorable,game)=>{audio.setScenario(kind==='overlook'?'room':kind);$('home-explore').hidden=!explorable;},onExplore:explorationChanged,onPortal:portalStage,onNear:nearChanged,onSpawnCue:(kind,pitch)=>audio.ui(kind,{pitch}),onMove:audio.move,onHear:audio.hear});scene.setNight(renderedScheme()==='dark',{immediate:true});games=createHomeGames({home:$('home'),scene,audio,onLeave:()=>leaveGame({playing:true})});
   // The site always opens in the same scenario (the scene chooses it); nothing is remembered.
   try{localStorage.removeItem('sato-home-scenario');localStorage.removeItem('sato-home-ascii');localStorage.removeItem('sato-home-look');}catch{}
  }

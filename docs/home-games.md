@@ -103,7 +103,36 @@ outros dois seguem no código e nos testes, junto com os cenários deles.
 - Ranking: cada final alcançado é postado (pontuação = número do final) e o ranking conta finais
   diferentes por nome. A coleção local fica em `localStorage` (`sato-story-endings`).
 
+## Vôlei na praia (jogado a pé)
+
+- Na praia ao lado da casa, no fim da trilha que sai da estrada, um robô criança espera ao lado da rede. Perto dele, o botão da mão (ou E) começa a conversa.
+- Não deixar a bola cair: um anel na areia mostra onde ela desce. Rebate-se com a mão, o soco, E ou J. O contador mostra as
+  seguidas e o recorde da visita (`sato-volley-best`, em `sessionStorage`).
+- Sai-se pelo X do contador, por Esc ou andando para longe da quadra.
+- Regras em `static/js/volley.js`, a partida em `home-volley.js`, falas em `scene-talk.js`, contador em `volley-hud.js`,
+  desenho da quadra e da criança em `quadra-volei.js` e `npc-crianca.js`.
+
+## Almofadas e livros soltos
+
+- No chão da casa: pegar, carregar e arremessar com o botão da mão ou E; esbarrar ou socar empurra (`loose-body.js`,
+  `home-things.js`; o desenho é de `props-casa.js`).
+- Cada pegada, arremesso, queda e rebatida avisa o som (`thing-sound.js`) por `onMove`, com a força e o lugar.
+
+## Túnel, santuário e mirante
+
+- No fim da estrada, o botão da mão (ou E) abre e fecha a porta do túnel. De dentro ela não se fecha.
+- No fundo do santuário há uma passagem preta. Chegar perto abre a pergunta; "Não" deixa ficar, e o botão pergunta de novo.
+  "Sim" leva ao mirante, e a mesma passagem, no muro vermelho, traz de volta.
+- `home-tunnel.js` (porta, chão, paredes, câmera), `home-passage.js` (a pergunta) e `home-crossing.js` (escuro, troca e
+  afastamento da câmera); os lugares são `santuario.js` e `mirante.js`.
+
 ## Testes
+
+- `tests/tunnel.test.mjs`: porta, paredes, pergunta e travessia, também quando o outro lado não carrega. O caminho inteiro
+  no navegador está em `tests/browser/home-exploration.spec.cjs`.
+
+- `tests/volley.test.mjs`, `tests/loose-body.test.mjs` e `tests/camera-arm.test.mjs`: regras do vôlei, física das coisas
+  soltas e distância da câmera.
 
 - `tests/test_games.py`: dono do nome, partida única, tempos e pontuações impossíveis, limite por IP.
 - `tests/browser/home-archery.spec.cjs`: entrada pelo toco (seta some no jogo), acerto real com pontuação,

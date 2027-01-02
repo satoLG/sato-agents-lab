@@ -12,6 +12,11 @@ import * as T from '../vendor/three.module.min.js';
 // cover is measured (see createCover).
 export const seeThrough={
  uHoleCenter:{value:new T.Vector2()},uHoleRadius:{value:0},uHoleDepth:{value:0},uHoleFloor:{value:0},uHoleOpen:{value:0},uHoleCount:{value:0},
+ // The cutaway (camera-arm.js): the room, minX minZ maxX maxZ, and how far its
+ // walls and eaves go beyond it; the sides the lens stands behind; the heights
+ // of the floor, which stays, and of the roof; how far gone each part is.
+ // uLens: nothing is drawn closer to the lens than this.
+ uCutRoom:{value:new T.Vector4()},uCutSides:{value:new T.Vector4()},uCutWall:{value:0},uCutFloor:{value:0},uCutRoof:{value:0},uCutWithin:{value:0},uCutShell:{value:0},uLens:{value:0},
 };
 
 const vertexHead='varying vec3 vSeeWorld;\n';
@@ -23,15 +28,26 @@ seePoint=instanceMatrix*seePoint;
 vSeeWorld=(modelMatrix*seePoint).xyz;}
 `;
 const fragmentHead=`
-varying vec3 vSeeWorld;uniform vec2 uHoleCenter;uniform float uHoleRadius,uHoleDepth,uHoleFloor,uHoleOpen,uHoleCount;
+varying vec3 vSeeWorld;uniform vec2 uHoleCenter;uniform float uHoleRadius,uHoleDepth,uHoleFloor,uHoleOpen,uHoleCount,uCutWall,uCutFloor,uCutRoof,uCutWithin,uCutShell,uLens;uniform vec4 uCutRoom,uCutSides;
 float seeBayer(vec2 p){
  ivec2 q=ivec2(mod(p,4.));int i=q.x+q.y*4;
  float m[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
  return (m[i]+.5)/16.;
 }
+// How much of this fragment the cutaway takes, 0 to 1.
+float seeCut(vec3 p){
+ float gone=uLens>0.?smoothstep(uLens,uLens*.7,distance(p,cameraPosition)):0.;
+ if(uCutWithin+uCutShell>0.&&p.y>uCutFloor){
+  bool house=all(greaterThan(p.xz,uCutRoom.xy-uCutWall))&&all(lessThan(p.xz,uCutRoom.zw+uCutWall)),nearer=gl_FragCoord.z<uHoleDepth;
+  if((house||nearer)&&(any(lessThan(p.xz,uCutSides.xy))||any(greaterThan(p.xz,uCutSides.zw))))gone=max(gone,uCutWithin);
+  if(house&&nearer&&(p.y>uCutRoof||any(lessThan(p.xz,uCutRoom.xy))||any(greaterThan(p.xz,uCutRoom.zw))))gone=max(gone,uCutShell);
+ }
+ return gone;
+}
 `;
 const inFront=behind=>`gl_FragCoord.z<uHoleDepth+${behind.toFixed(5)}&&vSeeWorld.y>uHoleFloor`;
 const fragmentBody=(scale,behind)=>`
+{float gone=seeCut(vSeeWorld);if(gone>seeBayer(gl_FragCoord.xy))discard;}
 if(uHoleRadius>0.&&uHoleOpen>0.&&${inFront(behind)}){
  float open=uHoleOpen*smoothstep(uHoleRadius*${scale.toFixed(2)},uHoleRadius*${(scale*(scale>2?.84:.62)).toFixed(2)},distance(gl_FragCoord.xy,uHoleCenter));
  if(open>seeBayer(gl_FragCoord.xy))discard;
@@ -64,16 +80,18 @@ export function addSeeThrough(root){
      :shader.fragmentShader.replace('void main() {','void main() {'+fragmentBody(scale,behind)))
      .replace('#include <dithering_fragment>','#include <dithering_fragment>'+fragmentCount(behind));
    };
-   m.customProgramCacheKey=()=>`${key}-see-v5-${scale}-${behind}-${m.transparent}`;m.needsUpdate=true;
+   m.customProgramCacheKey=()=>`${key}-see-v6-${scale}-${behind}-${m.transparent}`;m.needsUpdate=true;
   }
  });
 }
 
 // Fills the uniforms for this frame: the robot's centre and size on screen
 // (in drawing-buffer pixels) and the depth of its front, as the camera sees it.
+const LENS=1.1;
 const centre=new T.Vector3(),probe=new T.Vector3(),toCamera=new T.Vector3();
-export function aimSeeThrough(camera,robot,{width,height,active,floor=()=>0}){
- if(!active){seeThrough.uHoleRadius.value=0;return;}
+export function aimSeeThrough(camera,robot,{width,height,active,lens=false,floor=()=>0}){
+ if(!active){seeThrough.uHoleRadius.value=seeThrough.uLens.value=0;return;}
+ seeThrough.uLens.value=lens?LENS:0;
  centre.copy(robot.position);centre.y+=1.05;
  toCamera.copy(camera.position).sub(centre).normalize();
  probe.copy(centre).addScaledVector(toCamera,.75).project(camera);
@@ -86,6 +104,14 @@ export function aimSeeThrough(camera,robot,{width,height,active,floor=()=>0}){
  // robot's feet, and it stays too.
  const {x,z}=robot.position;let ground=floor(x,z);for(const step of [1,2,3.5])ground=Math.max(ground,floor(x+toCamera.x*step,z+toCamera.z*step));
  seeThrough.uHoleFloor.value=ground+.22;
+}
+
+// Fills in the house the lens looks through, from what createCutaway answers.
+export function aimCutaway(cut,state){
+ const {uCutRoom,uCutSides,uCutWall,uCutFloor,uCutRoof,uCutWithin,uCutShell}=seeThrough;
+ uCutWithin.value=cut?state.within:0;uCutShell.value=cut?state.shell:0;if(!cut)return;
+ uCutRoom.value.set(cut.minX,cut.minZ,cut.maxX,cut.maxZ);uCutSides.value.set(state.lo.x,state.lo.z,state.hi.x,state.hi.z);
+ uCutWall.value=cut.eaves;uCutFloor.value=cut.floor;uCutRoof.value=cut.roof;
 }
 
 // How much of the robot is hidden, measured a few times a second: what stands
