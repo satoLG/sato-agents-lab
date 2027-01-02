@@ -162,9 +162,8 @@ class Garden:
             self.house.stand(start, c["x"], 0, c["z"], c["turn"])
         soft(0.32, 0.3, 0.32, -6.99, 0.15, -0.92, "planks", HONEY, 0.02, 0, 0)
         turned([(0, 0), (0.03, 0), (0.036, 0.09), (0.032, 0.09), (0.028, 0.01), (0, 0.06)], -6.95, 0.3, -0.88, "smooth", "#f2c45f", 12)
-        for x, z, r, bloom in ((-5.36, 3.92, 0.15, CORAL), (-6.95, 3.84, 0.2, "#f3c0c8"), (-6.99, 3.3, 0.14, "#f7d36b"), (-5.32, -0.92, 0.14, WHITE)):
+        for x, z, r in ((-5.36, 3.92, 0.15), (-6.95, 3.84, 0.2), (-6.99, 3.3, 0.14), (-5.32, -0.92, 0.14)):
             pot(x, 0, z, r, r * 1.6, rng.choice(["#c9683f", SEA, "#d9b27a"]))
-            tuft(x, r * 1.6 + r * 0.7, z, r * 1.35, rng.choice(GREENS), int(x * 9), [bloom], 11)
 
     def carport(self):
         c = self.m["carport"]
@@ -179,26 +178,10 @@ class Garden:
         for k in range(10):
             zz = z - d / 2 - 0.2 + (d + 0.4) * k / 9
             box(w + 0.8, 0.12, 0.08, x, 2.34, zz, "wood", vary("#b87a47"), 0.03)
-        # A climber with bunches of lilac flowers over the beams.
-        q = rng
-        for k in range(26):
-            a, b = q.uniform(-1, 1), q.uniform(-1, 1)
-            if abs(a) < 0.35 and abs(b) < 0.7 and k % 3:
-                continue
-            ball(q.uniform(0.24, 0.42), x + a * w / 2 * 1.08, 2.46 + q.uniform(-0.04, 0.1), z + b * d / 2 * 1.06, "leafy", q.choice(GREENS), (1.15, 0.55, 1.15), 2, 0.12, k, tile=0.6)
-        for k in range(26):
-            a, b = q.uniform(-1.05, 1.05), q.uniform(-1.05, 1.05)
-            n, tone = q.uniform(0.9, 1.35), q.choice(["#b79ad6", "#c9b2e2", "#a990d2"])
-            for r, y in ((0.08, 0.0), (0.07, 0.09), (0.052, 0.17), (0.034, 0.235)):
-                ball(r * n, x + a * w / 2 + q.uniform(-0.01, 0.01), 2.27 - y * n, z + b * d / 2 + q.uniform(-0.01, 0.01), "leafy", tone, (1, 0.95, 1), 1, 0.1, k, tile=0.3)
+        # The stems of the climber; its leaves and flowers are the page's (gardenPlants in seaside-layout.js).
         for a, b in ((-1, -1), (1, 1)):
             pts = [(x + a * w / 2 + 0.09 * math.sin(t * 9), -0.1 + 2.4 * t, z + b * d / 2 + 0.09 * math.cos(t * 9)) for t in (k / 16 for k in range(17))]
             tube(pts, 0.028, "#8a6a48", "wood", 6)
-            for k in range(5):
-                for j in range(3):
-                    p = pts[2 + k * 3]
-                    turn = k * 1.7 + j * 2.1
-                    ball(0.085 - 0.008 * j, p[0] + 0.05 * math.sin(turn), p[1] + 0.07 * (j - 1), p[2] + 0.05 * math.cos(turn), "leafy", GREENS[(k + j) % 4], (1, 0.7, 1), 1, 0.15, k + j, tile=0.4)
         # At the back: crates, a spare wheel, a watering can, a broom.
         zz = z - d / 2 + 0.28
         for k, (dx, dy) in enumerate(((-0.95, 0), (-0.5, 0), (-0.74, 0.36))):
@@ -343,12 +326,8 @@ class Garden:
         tube([pt(k / 8) for k in range(9)], 0.007, "#d8cdb6", sides=5)
         # Pots by the door.
         z = self.house.z1 + self.house.w
-        for x, dz, r, bloom in ((0.02, 0.42, 0.2, [CORAL, "#f7d36b"]), (-0.36, 0.34, 0.13, ["#f3b3b0"]), (3.75, 0.4, 0.19, [WHITE, "#b79ad6"])):
+        for x, dz, r in ((0.02, 0.42, 0.2), (-0.36, 0.34, 0.13), (3.75, 0.4, 0.19)):
             pot(x, ground(x, z + dz) + 0.02, z + dz, r, r * 1.7, "#c9683f")
-            tuft(x, ground(x, z + dz) + r * 2.5, z + dz, r * 1.4, rng.choice(GREENS), int(x * 7), bloom, 12)
-        # Blooming bushes along the walls and the fence.
-        for k, (x, z, r, tones) in enumerate(self.m["blooms"]):
-            tuft(x, ground(x, z) + r * 0.55, z, r, GREENS[k % 4], k + 3, tones, 20)
 
     def mailbox(self):
         """A round-topped box on its own post: a door that falls open, a red flag
@@ -429,7 +408,12 @@ class Garden:
             if i % 2 == 0:
                 y = min(p["y"], ground(p["x"], p["z"]))
                 rod((p["x"], y - 0.3, p["z"]), (p["x"], p["y"] + 0.62, p["z"]), 0.07, WHITE, "paint")
-        tube([(p["x"], p["y"] + 0.5, p["z"]) for p in rail], 0.045, WHITE, "wood", 7)
+        # Open where the trail to the court begins.
+        runs = [[rail[0]]]
+        for a, b in zip(rail, rail[1:]):
+            runs[-1].append(b) if b["along"] - a["along"] < 1.5 else runs.append([b])
+        for run in runs:
+            tube([(p["x"], p["y"] + 0.5, p["z"]) for p in run], 0.045, WHITE, "wood", 7)
         ball(0.075, rail[0]["x"], rail[0]["y"] + 0.62, rail[0]["z"], "paint", WHITE)
         # Poles that carry a wire up to the house.
         poles = [(x + nx * 2.7, y, z + nz * 2.7) for x, y, z, nx, nz, s in frames if min(abs(s - k) for k in (12, 24, 36)) < 0.55][::1]
@@ -487,18 +471,23 @@ class Garden:
         for side in (-1, 1):
             for j in range(3):
                 box(0.6, spring / 3 - 0.03, 0.36, *at(side * (half + 0.27), spring * (j + 0.5) / 3, front - 0.06), "slab", vary("#d8ccb2", 0.07), 0.05, rot=(0, yaw, 0), density=0.8)
-        # The sill, and the doors: planks cut to the arch, straps and a bar.
+        # The sill, and the doors: planks cut to the arch, straps and a bar. Each
+        # leaf turns on its own side and the bar slides away (santuario.js).
         box(2 * half + 0.1, 0.3, 2.2, *at(0, -0.13, 0.9), "slab", "#a9a294", 0.03, rot=(0, yaw, 0), tile=3.2)
         deep, m = t["shut"], 14
-        for j in range(m):
-            a = -half + (j + 0.5) * 2 * half / m
-            h = spring + (top - spring) * math.sqrt(max(0.0, 1 - (max(0.0, abs(a) - half / m) / half) ** 2)) + 0.02
-            box(2 * half / m - 0.025, h, 0.09, *at(a, h / 2, deep), "wood", vary("#8a5f42", 0.1), 0.012, 1, rot=(0, yaw, 0))
-        for side in (-1, 1):
+        for k, side in enumerate((-1, 1)):
+            part(f"tunnel-door-{k}")
+            for j in range(k * m // 2, (k + 1) * m // 2):
+                a = -half + (j + 0.5) * 2 * half / m
+                h = spring + (top - spring) * math.sqrt(max(0.0, 1 - (max(0.0, abs(a) - half / m) / half) ** 2)) + 0.02
+                box(2 * half / m - 0.025, h, 0.09, *at(a, h / 2, deep), "wood", vary("#8a5f42", 0.1), 0.012, 1, rot=(0, yaw, 0))
             for h in (0.75, spring + 0.35):
                 box(half - 0.35, 0.1, 0.05, *at(side * (half / 2 + 0.08), h, deep - 0.065), "smooth", IRON, 0.012, 1, rot=(0, yaw, 0))
+                box(half - 0.3, 0.14, 0.05, *at(side * (half / 2 + 0.05), h, deep + 0.065), "wood", vary("#7c5238", 0.1), 0.012, 1, rot=(0, yaw, 0))
             turned([(0, 0), (0.05, 0), (0.05, 0.03), (0, 0.04)], *at(side * 0.16, 1.35, deep - 0.05), "smooth", IRON, 10, rot=(-math.pi / 2, yaw, 0))
+        part("tunnel-bar")
         box(1.5, 0.16, 0.1, *at(0, 1.12, deep - 0.13), "wood", "#a37750", 0.02, 1, rot=(0, yaw, 0.03))
+        part()
         # A lamp on an iron arm, over the key of the arch.
         tube([at(0, top + 1.25, 0.1), at(0, top + 1.32, -0.3), at(0, top + 1.2, -0.55)], 0.03, IRON, sides=6)
         lx, ly, lz = at(0, top + 0.86, -0.55)

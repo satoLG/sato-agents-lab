@@ -18,10 +18,10 @@ import {CAVE,inCave} from './forest-layout.js';
 // Plants that thin out so the robot shows through them (`veil`, leaf-veil.js) are
 // taken out of their buffers and drawn on their own, blended: first their depth
 // alone, so only the nearest leaf of each pixel counts, and then their colour.
-const REACH={fern:34,bromeliad:34,'rock-1':42,'rock-2':42,'rock-3':42,heliconia:44,philodendron:44,shrub:48,'shrub-tall':52};
+const REACH={fern:34,bromeliad:34,'rock-1':42,'rock-2':42,'rock-3':42,heliconia:44,philodendron:44,shrub:48,'shrub-tall':52,bloom:44,climber:46,posy:16,potted:16};
 const LEAVE=.24,GHOSTS=12;
 // Rough radius around the middle of each model, for the view test.
-const ROUND={fig:[5.5,4.5],jequitiba:[6,5.5],jucara:[5,4.6],cecropia:[4.6,4.2],treefern:[2.8,1.8],'shrub-tall':[1.9,1.4],shrub:[1.3,.7],heliconia:[1.9,1],philodendron:[1.3,.7],log:[2,.3]};
+const ROUND={fig:[5.5,4.5],jequitiba:[6,5.5],jucara:[5,4.6],cecropia:[4.6,4.2],treefern:[2.8,1.8],'shrub-tall':[1.9,1.4],shrub:[1.3,.7],heliconia:[1.9,1],philodendron:[1.3,.7],log:[2,.3],bloom:[.9,.3],climber:[1,.1],posy:[.35,.1],potted:[.5,.3]};
 
 // Where a planted thing stands, how it leans and how big it is.
 const turned=new T.Quaternion(),angles=new T.Euler(),spot=new T.Vector3(),scale=new T.Vector3();
@@ -106,7 +106,7 @@ export function createPlanting(root,items,models,materials,{light=false,reach=1,
 function same(a,b,slack){for(let i=0;i<16;i++)if(Math.abs(a.elements[i]-b.elements[i])>(i>11?slack*4:slack))return false;return true;}
 
 // How much foliage a body at (x,z) brushes, 0 to 1.
-const LEAFY={shrub:.62,'shrub-tall':.7,philodendron:.75,heliconia:.7,fern:.6,treefern:.35};
+const LEAFY={shrub:.62,'shrub-tall':.7,philodendron:.75,heliconia:.7,fern:.6,treefern:.35,bloom:.5};
 export function foliage(items){
  const cells=new Map(),key=(x,z)=>`${Math.floor(x/2)}:${Math.floor(z/2)}`;
  for(const p of items)if(LEAFY[p.kind]){const k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);}

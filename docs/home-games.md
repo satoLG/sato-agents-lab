@@ -105,16 +105,18 @@ outros dois seguem no código e nos testes, junto com os cenários deles.
 
 ## Vôlei na praia (jogado a pé)
 
-- Na praia à esquerda da casa, um robô criança espera ao lado da rede. Perto dele, o botão da mão (ou E) começa a conversa.
+- Na praia ao lado da casa, no fim da trilha que sai da estrada, um robô criança espera ao lado da rede. Perto dele, o botão da mão (ou E) começa a conversa.
 - Não deixar a bola cair: um anel na areia mostra onde ela desce. Rebate-se com a mão, o soco, E ou J. O contador mostra as
-  seguidas e o recorde, guardado só no aparelho (`sato-volley-best`).
+  seguidas e o recorde da visita (`sato-volley-best`, em `sessionStorage`).
 - Sai-se pelo X do contador, por Esc ou andando para longe da quadra.
-- Regras em `static/js/volley.js`, a criança e a quadra em `home-volley.js`, balão e contador em `scene-talk.js`.
+- Regras em `static/js/volley.js`, a partida em `home-volley.js`, falas em `scene-talk.js`, contador em `volley-hud.js`,
+  desenho da quadra e da criança em `quadra-volei.js` e `npc-crianca.js`.
 
 ## Almofadas e livros soltos
 
 - No chão da casa: pegar, carregar e arremessar com o botão da mão ou E; esbarrar ou socar empurra (`loose-body.js`,
-  `home-things.js`).
+  `home-things.js`; o desenho é de `props-casa.js`).
+- Cada pegada, arremesso, queda e rebatida avisa o som (`thing-sound.js`) por `onMove`, com a força e o lugar.
 
 ## Testes
 

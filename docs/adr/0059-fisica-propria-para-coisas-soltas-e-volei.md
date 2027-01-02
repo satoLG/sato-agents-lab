@@ -16,13 +16,14 @@ arremessar e empurrar, e a praia, um jogo de vôlei contra um robô criança.
 - **Coisas soltas são caixas num módulo puro** (`loose-body.js`), com passo fixo de 1/120 s: queda, quique, atrito,
   empurrão e arremesso. Usam os mesmos obstáculos do robô. O que se perde volta à casa quando o robô está longe.
 - **O vôlei é regra, não simulação** (`volley.js`): a bola segue um arco calculado para cair num ponto marcado na areia. Quem
-  estiver perto rebate. O ritmo sobe com a contagem. O recorde fica só no aparelho.
-- **Joga-se no próprio modo de exploração**, com os mesmos botões. A conversa usa o balão da 0053 (`scene-talk.js`).
+  estiver perto rebate. O ritmo sobe com a contagem. Quem conta é o placar da [0061](0061-conversa-e-escolha-dentro-da-cena.md).
+- **Joga-se no próprio modo de exploração**, com os mesmos botões. A conversa usa o balão da 0061; as peças são as da
+  [0060](0060-pecas-soltas-o-menino-e-o-outro-lado.md).
 
 ## Consequências
 
 Nenhuma biblioteca nova. Objetos não se empilham com precisão nem giram em todos os eixos ao cair. As regras são testadas em
-Node, sem tela. A quadra aplaina um trecho da praia esquerda e tira as moitas dele.
+Node, sem tela. A quadra aplaina um trecho da praia ao lado e tira as moitas dele.
 
 ## Alternativas consideradas
 

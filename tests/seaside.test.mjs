@@ -4,7 +4,7 @@ import {existsSync,readFileSync,statSync} from 'node:fs';
 import * as T from '../static/vendor/three.module.min.js';
 import {glassGeometry} from '../static/js/crt-glass.js';
 import {drawText} from '../static/js/pixel-font.js';
-import {BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,DRAUGHT,FRONT,FRONT_DOOR,FURNITURE,GATE,HOUSE,MEADOW,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,meadowDistance,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth,waterLevel} from '../static/js/seaside-layout.js';
+import {gardenPlants,BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,DRAUGHT,FRONT,FRONT_DOOR,FURNITURE,GATE,HOUSE,MEADOW,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,meadowDistance,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth,waterLevel} from '../static/js/seaside-layout.js';
 import {reefObstacles,reefPlan} from '../static/js/seaside-reef.js';
 import {TERRAIN} from '../static/js/home-seaside.js';
 import {terrainSteps} from '../static/js/scenic-terrain.js';
@@ -66,10 +66,12 @@ test('the house stands on the hill, the hill in the sea, and the road leads away
  for(let x=-22;x<22;x+=.5)for(let z=-18;z<30;z+=.5)if(shoreDistance(x,z)>.6)assert.ok(groundHeight(x,z)>SEA,`a pool at ${x},${z}`);
 });
 
+// Planted by hand in the garden, in pots and by the walls.
+const tended=new Set(gardenPlants().map(p=>p.kind));
 test('plants keep off the house, the way down, the road and the view from the window',()=>{
  for(const p of items){
-  assert.ok(!inHouse(p.x,p.z,.2),`${p.kind} in the house`);
-  if(!/^rock/.test(p.kind)&&p.z<TUNNEL.z){assert.ok(PATH.near(p.x,p.z).d>1,`${p.kind} on the stairs`);assert.ok(ROAD.near(p.x,p.z).d>2.2,`${p.kind} on the road`);assert.ok(shoreDistance(p.x,p.z)>1,`${p.kind} in the sea`);}
+  assert.ok(tended.has(p.kind)||!inHouse(p.x,p.z,.2),`${p.kind} in the house`);
+  if(!/^rock/.test(p.kind)&&p.z<TUNNEL.z){assert.ok(PATH.near(p.x,p.z).d>1,`${p.kind} on the stairs`);assert.ok(p.y>groundHeight(p.x,p.z)+.8||ROAD.near(p.x,p.z).d>(tended.has(p.kind)?1.5:2.2),`${p.kind} on the road`);assert.ok(shoreDistance(p.x,p.z)>1,`${p.kind} in the sea`);}
  }
  // Looking out over the seat, only low things stand before the sea.
  const tall={fig:7,jequitiba:9,jucara:8,cecropia:7};
@@ -78,7 +80,7 @@ test('plants keep off the house, the way down, the road and the view from the wi
 
 test('a plant grows where it could live: on gentle, green ground, and only palms on sand',()=>{
  const slope=(x,z,r)=>Math.hypot(groundHeight(x+r,z)-groundHeight(x-r,z),groundHeight(x,z+r)-groundHeight(x,z-r))/(2*r),trees=/^(fig|jequitiba|jucara|cecropia)$/;
- for(const p of items){
+ for(const p of items.filter(p=>!tended.has(p.kind))){
   if(/^rock/.test(p.kind)){assert.ok(Math.hypot(p.x-BOAT.x,p.z-BOAT.z)>1.8,'a stone in the boat');continue;}assert.ok(rooted(p.kind,p.x,p.z,p.size),`${p.kind} at ${p.x}, ${p.z}`);
   const steep=slope(p.x,p.z,.4);assert.ok(steep<=1.2,`${p.kind} on a cliff`);if(!trees.test(p.kind))continue;
   assert.ok(steep<=.8&&p.y<=groundHeight(p.x,p.z),`${p.kind} hangs over the slope`);
@@ -87,7 +89,7 @@ test('a plant grows where it could live: on gentle, green ground, and only palms
  // None on the sand of the cove. A few round crowns on the hill and low clumps
  // about them: no undergrowth of ferns and broad leaves.
  assert.equal(rooted('fig',COVE.x,COVE.z),false);
- const crowns=items.filter(p=>trees.test(p.kind)).length,low=items.filter(p=>!trees.test(p.kind)&&!/^rock/.test(p.kind));
+ const crowns=items.filter(p=>trees.test(p.kind)).length,low=items.filter(p=>!trees.test(p.kind)&&!/^rock/.test(p.kind)&&!tended.has(p.kind));
  assert.ok(crowns>12&&crowns<30,`${crowns} trees`);assert.ok(low.length>60&&low.length<180,`${low.length} plants`);assert.ok(low.every(p=>/^shrub/.test(p.kind)));
 });
 
@@ -165,7 +167,7 @@ test('the built files are there, within their budget, and the page reads them as
  const pictures=['surfaces','art','clouds','clouds-relief','brush','light','light-in-day','light-in-night','light-out-day','light-out-night'];
  assert.ok(pictures.reduce((n,name)=>n+size(`../static/textures/seaside/${name}.webp`),0)<4);
  const glb=readFileSync(new URL('../static/models/seaside/seaside.glb',import.meta.url)),head=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)).toString());
- const names=head.nodes.map(n=>n.name).filter(n=>n?.includes('|')).sort();assert.deepEqual(names,['in|art','in|painted','loose~mail-letter|painted','out|art','out|painted','out~deck-door-0|painted','out~deck-door-1|painted','out~front-door|painted','out~mail-flag|painted','out~mail-flap|painted','ship|painted']);
+ const names=head.nodes.map(n=>n.name).filter(n=>n?.includes('|')).sort();assert.deepEqual(names,['in|art','in|painted','loose~mail-letter|painted','out|art','out|painted','out~deck-door-0|painted','out~deck-door-1|painted','out~front-door|painted','out~mail-flag|painted','out~mail-flap|painted','out~tunnel-bar|painted','out~tunnel-door-0|painted','out~tunnel-door-1|painted','ship|painted']);
  const triangles=head.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+head.accessors[p.indices].count/3,0);assert.ok(triangles<170000,`${triangles} triangles`);
  // The surfaces are numbered in the order they are painted in.
  const layers=text('../tools/blender/seaside_textures.py').match(/LAYERS = \[([^\]]*)\]/)[1].match(/"\w+"/g).map(name=>name.slice(1,-1));assert.deepEqual(SURFACES,layers);

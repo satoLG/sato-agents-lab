@@ -12,16 +12,19 @@ const {min,max}=Math,clamp=(v,a=0,b=1)=>max(a,min(b,v));
 const GAP={wade:.2,bush:.38,grass:.28,bubbles:.3,plop:.22,splash:.25,plunge:.4,dive:.5};
 // Down there, those that belong to the water itself.
 const OWN=new Set(['bubbles','dive']);
+// Every take is heard once before any comes back, and never twice in a row.
+export function shuffled(bits,random){
+ const bags=new Map();
+ return kind=>{
+  let bag=bags.get(kind);
+  if(!bag?.list.length){const list=bits[kind].map((_,i)=>i);for(let i=list.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[list[i],list[j]]=[list[j],list[i]];}if(bag&&list.length>1&&list[list.length-1]===bag.before)list.reverse();bag={list,before:-1};bags.set(kind,bag);}
+  return bits[kind][bag.before=bag.list.pop()];
+ };
+}
 export function createWaterSound(context,outputs,load,random=Math.random){
  let bits=null,stopped=false,sunk=false,below=false,walked=0,side=1,tuned=9,breath=1.5,lap=2;
- const live=new Set(),loops=new Map(),asked=new Set(),bags=new Map(),last=new Map();
+ const live=new Set(),loops=new Map(),asked=new Set(),last=new Map(),take=shuffled(BITS,random);
  const vary=(base,by)=>base*(1+(random()*2-1)*by),glide=(param,value,time)=>param.setTargetAtTime(value,context.currentTime,time);
- // Every take is heard once before any comes back, and never twice in a row.
- function take(kind){
-  let bag=bags.get(kind);
-  if(!bag?.list.length){const list=BITS[kind].map((_,i)=>i);for(let i=list.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[list[i],list[j]]=[list[j],list[i]];}if(bag&&list.length>1&&list[list.length-1]===bag.before)list.reverse();bag={list,before:-1};bags.set(kind,bag);}
-  return BITS[kind][bag.before=bag.list.pop()];
- }
  function play(kind,{loud=.5,pitch=1,pan=0,dull=16000,delay=0}={}){
   const now=context.currentTime;if(!bits||stopped||now-(last.get(kind)??-9)<GAP[kind])return false;last.set(kind,now);
   const [start,length]=take(kind),source=context.createBufferSource(),tone=context.createBiquadFilter(),gain=context.createGain(),place=context.createStereoPanner(),speed=vary(pitch,.07);
@@ -54,10 +57,12 @@ export function createWaterSound(context,outputs,load,random=Math.random){
   // Leaves were just heard: the place need not rustle them again.
   get brushed(){return context.currentTime-(last.get('bush')??-9)<1;},
   // What the robot does (robot-motor.js). True when it was heard here.
-  event(kind,{speed=0,depth=0,slam=false,under=below}={}){
+  event(kind,{speed=0,depth=0,slam=false,under=below,pan=0,far=1}={}){
    if(!bits||stopped)return false;const wet=depth>.04;
    if(kind==='bush'){play('bush',{loud:.34+.4*force(speed,7),pitch:.94+.14*force(speed,7),pan:random()*.5-.25});return true;}
    if(kind==='grass'){play('grass',{loud:.24+.18*force(speed,7),pitch:.95+.13*force(speed,7),pan:random()*.4-.2});return true;}
+   // Something else that falls in, off to a side.
+   if(kind==='plop'){play(speed>4?'splash':'plop',{loud:(.4+.3*force(speed,7))*far,pitch:1.08,pan,dull:2000+14000*far});return true;}
    if(kind==='splash'){
     if(slam){play('plunge',{loud:.95,pitch:.86});play('dive',{loud:.7,pitch:.92,delay:.12});}
     else if(speed>9)play('plunge',{loud:.55+.3*force(speed-9,10)});

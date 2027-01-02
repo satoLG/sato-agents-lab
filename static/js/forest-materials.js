@@ -152,7 +152,7 @@ const shade=`
 
 export async function loadForestMaterials({small=false,software=false,place=FOREST}={}){
  const size=small?256:SIZE,sharp=software?1:4,shared=sharedBy(place),shelved=borrowTiles(size,sharp);
- const [{colour,bumps,leaves},baked]=await Promise.all([shelved.ready,picture(place.light)]).catch(error=>{shelved.release();throw error;});
+ const [{colour,bumps,leaves},baked]=await Promise.all([shelved.ready,typeof place.light==='function'?place.light():picture(place.light)]).catch(error=>{shelved.release();throw error;});
  const light=new T.Texture(baked),height=await inSlices(groundMap(place));light.needsUpdate=true;
  light.flipY=false;light.generateMipmaps=false;light.minFilter=T.LinearFilter;
  const uniforms={uSurface:{value:colour},uRelief:{value:bumps},uLight:{value:light},uGround:{value:height},uSun:{value:place.sun},uForestNight:{value:0},uForestTime:{value:0},uSunk:{value:0},cameraLocal:{value:new T.Vector3()},...rippleUniforms(),uAhead:{value:new T.Vector2(0,-1)},uBrush:brushUniform()};
@@ -165,9 +165,9 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    Object.assign(shader.uniforms,uniforms);vertex(shader);fragment(shader);
    // A place may have an air of its own instead of the scene's fog.
    if(place.air)shader.fragmentShader=`${shader.fragmentShader.includes('uniform vec3 cameraLocal')?'':'uniform vec3 cameraLocal;'}\n${shader.fragmentShader}`.replace('void main() {',`${place.air}${SUNK}\nvoid main() {`)
-    .replace('#include <fog_fragment>','if(uSunk<-.01)gl_FragColor.rgb=drowned(gl_FragColor.rgb,vForest,cameraLocal,1.-uForestNight,exteriorBrightness);else gl_FragColor.rgb=hazed(steeped(gl_FragColor.rgb,vForest,cameraLocal,1.-uForestNight,exteriorBrightness),length(cameraLocal-vForest),vForest.y,1.-uForestNight,exteriorBrightness);');
+    .replace('#include <fog_fragment>','if(uSunk<-.01)gl_FragColor.rgb=drowned(gl_FragColor.rgb,vForest,cameraLocal,1.-uForestNight,exteriorBrightness);else gl_FragColor.rgb=hazed('+(place.dry?'gl_FragColor.rgb':'steeped(gl_FragColor.rgb,vForest,cameraLocal,1.-uForestNight,exteriorBrightness)')+',length(cameraLocal-vForest),vForest.y,1.-uForestNight,exteriorBrightness);');
   };
-  material.customProgramCacheKey=()=>`${place.name}-${key}-v8`;return material;
+  material.customProgramCacheKey=()=>`${place.name}-${key}-v9`;return material;
  };
  const spotAfter=change=>`#include <begin_vertex>\n${change}\nvec4 forestPoint=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nforestPoint=instanceMatrix*forestPoint;\n#endif\nvForest=forestPoint.xyz;`,spot=spotAfter('');
 
@@ -240,8 +240,10 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
  // Round masses of leaves as a brush would paint them (seaside-trees.js): cards
  // that turn to the eye, all lit as the one ball they stand on, in three tones
  // with a brushed edge between them.
+ // `place.roofed`: GLSL that tells what of it stands in a room, 0 or 1.
+ const ROOFED=`\nfloat roofed(vec3 p){${place.roofed||'return 0.;'}}`;
  const paintedTufts=(map,ghost='')=>{const painted=wire(new T.MeshBasicMaterial({color:'#ffffff',map,alphaTest:.5,side:T.DoubleSide,vertexColors:true,...ghost&&GHOST[ghost]}),`tufts${ghost&&`-${ghost}`}`,shader=>{
-  shader.vertexShader=`${MELT}${BRUSH}${ghost&&GHOST.vertex}attribute vec3 root;attribute vec4 tuft;uniform vec3 cameraLocal;varying vec3 vRound;varying vec2 vShine;varying float vViewDepth;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>
+  shader.vertexShader=`${MELT}${BRUSH}${ghost&&GHOST.vertex}attribute vec3 root;attribute vec4 tuft;uniform vec3 cameraLocal;varying vec3 vRound;varying vec2 vShine;varying float vViewDepth;${shared}${ROOFED}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>
    mat3 stance=mat3(1.);vec4 forestPoint=vec4(transformed,1.);
    #ifdef USE_INSTANCING
    stance=mat3(instanceMatrix);forestPoint=instanceMatrix*forestPoint;
@@ -255,9 +257,9 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    transformed=mix(transformed+reach*stance/(big*big),root,melt);${sink}
    vForest=forestPoint.xyz+reach;float above=aboveGround(forestPoint.xyz);
    vec4 baked=textureLod(uLight,lightAt(vForest.xz-uSun.xz/uSun.y*min(above,5.)),0.);float high=smoothstep(.4,3.5,above);
-   vShine=vec2(mix(baked.b,.9,high),mix(baked.g,1.,high));${ghost&&'vVeil=veil;'}`).replace('#include <project_vertex>','#include <project_vertex>\nvViewDepth=-mvPosition.z;');
+   vShine=mix(vec2(mix(baked.b,.9,high),mix(baked.g,1.,high)),vec2(.5,.92),roofed(forestPoint.xyz));${ghost&&'vVeil=veil;'}`).replace('#include <project_vertex>','#include <project_vertex>\nvViewDepth=-mvPosition.z;');
  },shader=>{
-  shader.fragmentShader=`${ghost&&'varying float vVeil;'}uniform vec3 cameraLocal;varying vec3 vRound;varying vec2 vShine;varying float vViewDepth;${shared}\n${shader.fragmentShader}`
+  shader.fragmentShader=`${ghost&&'varying float vVeil;'}uniform vec3 cameraLocal;varying vec3 vRound;varying vec2 vShine;varying float vViewDepth;${shared}${ROOFED}\n${shader.fragmentShader}`
    .replace('#include <color_fragment>','')
    .replace('#include <alphatest_fragment>',`
    vec2 texel=vMapUv*${size.toFixed(1)};float mip=max(0.,.5*log2(max(dot(dFdx(texel),dFdx(texel)),dot(dFdy(texel),dFdy(texel)))));diffuseColor.a*=1.+mip*.16;
@@ -268,7 +270,9 @@ export async function loadForestMaterials({small=false,software=false,place=FORE
    vec3 leaf=mix(vec3(.03,.12,.04),vec3(.1,.27,.04),smoothstep(.12,.56,lit));leaf=mix(leaf,vec3(.3,.5,.06),smoothstep(.62,.84,lit));
    float behind=pow(max(0.,dot(normalize(vForest-cameraLocal),uSun)*.5+.5),4.);
    outgoingLight=leaf*vColor.rgb*2.*(.94+.5*dab)*mix(.62,1.,vShine.y)+vec3(.1,.14,.01)*behind*vShine.x;
-   #include <opaque_fragment>${ghost&&'\ngl_FragColor.a=vVeil;'}`);
+   // Indoors the lamps take over from the night outside.
+   float room=roofed(vForest);outgoingLight*=mix(vec3(1.),mix(vec3(.92,.86,.74),vec3(3.,1.95,.9),uForestNight),room);
+   #include <opaque_fragment>${ghost&&'\ngl_FragColor.a=vVeil;'}`).replace('#include <fog_fragment>','vec3 plain=gl_FragColor.rgb;\n#include <fog_fragment>\ngl_FragColor.rgb=mix(gl_FragColor.rgb,plain,room);');
  });painted.userData.holeScale=2.1;painted.userData.staysWhole=!!place.veils;return painted;};
  const leafy=(ghost='')=>{const foliage=wire(new T.MeshBasicMaterial({color:'#ffffff',map:leaves,alphaTest:.42,side:T.DoubleSide,vertexColors:true,...ghost&&GHOST[ghost]}),`leaves${ghost&&`-${ghost}`}`,shader=>{
   shader.vertexShader=`${MELT}${BRUSH}${ghost&&GHOST.vertex}attribute vec3 root;varying vec3 vLeafLight;varying float vGlow;${shared}\n${shader.vertexShader}`.replace('#include <begin_vertex>',`#include <begin_vertex>

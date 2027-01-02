@@ -49,7 +49,7 @@ export function createLoose({kind='cushion',x,y=null,z,half,yaw=0,soft=true,weig
 const wake=b=>{b.asleep=false;b.still=0;};
 export function resetLoose(b){Object.assign(b,b.home,{vx:0,vy:0,vz:0,pitch:0,roll:0,spin:0,spinX:0,spinZ:0,held:false,near:null});wake(b);}
 
-// Moves them all on and answers what was heard: {kind:'thud'|'splash', body, loud}.
+// Moves them all on and answers what was heard: {kind:'thud'|'splash', body, speed}.
 // `robot` is {x,y,z,vx,vz} or null.
 export function stepLoose(list,world,dt,robot){
  const told=[];for(const b of list){
@@ -74,10 +74,10 @@ function shove(b,robot,world){
 function advance(b,list,world,dt,told){
  const sea=world.water(b.x,b.z),deep=sea!==null&&b.y-b.tall*.2<sea;
  b.vy-=LOOSE.gravity*dt;
- if(deep){if(!b.wet){b.wet=true;if(b.vy<-1)told.push({kind:'splash',body:b,loud:min(1,-b.vy/6)});}b.vy+=(LOOSE.gravity+(sea-b.y)*18)*dt;const drag=exp(-3.2*dt);b.vx*=drag;b.vz*=drag;b.vy*=exp(-4*dt);}else b.wet=false;
+ if(deep){if(!b.wet){b.wet=true;if(b.vy<-1)told.push({kind:'splash',body:b,speed:-b.vy});}b.vy+=(LOOSE.gravity+(sea-b.y)*18)*dt;const drag=exp(-3.2*dt);b.vx*=drag;b.vz*=drag;b.vy*=exp(-4*dt);}else b.wet=false;
  b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.yaw+=b.spin*dt;
  const out=world.out(b);
- if(out){b.x=out.x;b.z=out.z;const into=b.vx*out.nx+b.vz*out.nz;if(into<0){const back=1+(b.soft?.22:.34);b.vx-=into*back*out.nx;b.vz-=into*back*out.nz;b.spin*=.6;if(into<-1.4)told.push({kind:'thud',body:b,loud:min(1,-into/6)});}}
+ if(out){b.x=out.x;b.z=out.z;const into=b.vx*out.nx+b.vz*out.nz;if(into<0){const back=1+(b.soft?.22:.34);b.vx-=into*back*out.nx;b.vz-=into*back*out.nz;b.spin*=.6;if(into<-1.4)told.push({kind:'thud',body:b,speed:-into});}}
  const roof=world.ceiling(b.x,b.z)-b.tall;if(b.y>roof&&b.vy>0){b.y=roof;b.vy*=-.2;}
  // On the floor, on a table, or on one of its own kind.
  let floor=world.under(b);
@@ -92,7 +92,7 @@ function advance(b,list,world,dt,told){
  const low=floor+b.tall;let down=false;
  if(b.y<=low){
   down=true;b.y=low;
-  if(b.vy<0){const hit=-b.vy;if(hit>.9)told.push({kind:'thud',body:b,loud:min(1,hit/6)});b.vy=hit>.9?hit*(b.soft?.26:.2):0;}
+  if(b.vy<0){const hit=-b.vy;if(hit>.9)told.push({kind:'thud',body:b,speed:hit});b.vy=hit>.9?hit*(b.soft?.26:.2):0;}
   const grip=exp(-(b.soft?5.2:4.2)*dt),hold=(b.soft?2.2:1.6)*dt,pace=hypot(b.vx,b.vz),k=pace>hold?grip*(pace-hold)/pace:0;b.vx*=k;b.vz*=k;b.spin*=exp(-6*dt);
  }
  // In the air it turns over; touching down it falls flat on its nearest face.

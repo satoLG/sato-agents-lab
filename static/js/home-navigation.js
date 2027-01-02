@@ -50,10 +50,10 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  const arm=createCameraArm({length:ZOOM.start,pitch:PITCH});
  const motor=createMotor(),grounds=new WeakMap(),ground=()=>{const environment=getEnvironment();if(!environment)return null;if(!grounds.has(environment))grounds.set(environment,groundOf(environment,{allowedPosition,slideAround}));return grounds.get(environment);};
  const keys=new Set(),axis={x:0,y:0},pointers=new Map(),target=new T.Vector3(),desired=new T.Vector3(),front=new T.Vector3(),orbit=new T.Vector3(),aim=new T.Vector3();
- let alignFront=false,held=false,active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,zoom=ZOOM.start,pinch=null,led=null,leadBack=1,leadX=0,leadZ=0,height=0,looked=-9,clock=0,sunk=0;
+ let alignFront=false,held=false,still=false,active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,zoom=ZOOM.start,pinch=null,led=null,leadBack=1,leadX=0,leadZ=0,height=0,looked=-9,clock=0,sunk=0;
  const listeners=[];
  const listen=(el,event,fn,options)=>{el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));};
- const controls=()=>!held&&!document.querySelector('dialog[open]')&&home.dataset.history!=='true'&&!document.hidden&&!document.activeElement?.matches('input,textarea,[contenteditable=true]');
+ const controls=()=>!held&&!still&&!document.querySelector('dialog[open]')&&home.dataset.history!=='true'&&!document.hidden&&!document.activeElement?.matches('input,textarea,[contenteditable=true]');
  const background=event=>!event.target.closest('button,a,input,textarea,dialog,#home-chat,#home-history,#home-speech');
  // With the buttons folded away, the screen is split in two halves and a tap jumps.
  const bare=()=>home.dataset.collapsed==='true';let hop=0;
@@ -165,9 +165,9 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    // Over uneven ground (the forest) the camera keeps clear of the slope.
    // Over the sea that is its surface, waves and all; with the robot under it,
    // the camera goes down with it and stays between the surface and the bed.
-   const open=environment.waterLevel&&environment.waterDepth?.(aim.x,aim.z)>0,surface=open?environment.waterLevel(aim.x,aim.z):0,ground0=environment.groundHeight?.(aim.x,aim.z)||0;
+   const open=environment.waterLevel&&environment.waterDepth?.(aim.x,aim.z)>0,surface=open?environment.waterLevel(aim.x,aim.z):0,ground0=environment.groundHeight?.(aim.x,aim.z)||0,clear=.35+Math.max(0,leadBack-1)*1.7;
    if(open&&state.under){const bed=environment.bed(aim.x,aim.z)+.35,top=Math.max(bed,surface-.45);aim.y+=(Math.min(aim.y,top)-aim.y)*Math.min(1,sunk*1.6);if(aim.y<bed)aim.y=bed;}
-   else{const low=Math.max(ground0,open?surface:-Infinity)+.35;if(aim.y<low)aim.y=low;}
+   else{const low=Math.max(ground0,open?surface:-Infinity)+clear;if(aim.y<low)aim.y=low;}
    // Under beams that cross the room it stays low and looks up at a jump.
    if(aim.y>view.beam)aim.y=view.beam;
    camera.position.copy(aim);camera.lookAt(target);camera.updateMatrixWorld(true);
@@ -223,7 +223,9 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  return {setActive,hold,press,motor,
   // A game played on foot says where the camera stays: {yaw, pitch, back: how many times
   // farther, at: what it looks at, read every frame}, or null.
-  lead(value){led=value;},
+  lead(value){led=value;},get viewYaw(){return viewYaw;},
+  // It stays where it is while somebody waits for an answer; the camera goes on.
+  rest(value){still=!!value;if(still)reset();},
   // The height the robot stands at where it is: what it jumped onto counts.
   floorAt(x,z){return ground()?.floor(x,z,(active?motor.state.y:perch(x,z))+.02)||0;},get held(){return held;},get active(){return active;},get speed(){return speed;},get travelAngle(){return travelAngle;},get returning(){return returning;},get facingYaw(){return frontYaw+.12;},get zoom(){return zoom;},update,frameFront,reset,resetFront(yaw=0){frontYaw=yaw;alignFront=false;returning=false;},dispose(){reset();listeners.forEach(remove=>remove());}};
 }

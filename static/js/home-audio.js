@@ -51,22 +51,27 @@ export function createCompanionAudio(onState){
   room:async()=>{const {createSeasideSound,seasideFile}=await import('./seaside-sound.js');return {create:createSeasideSound,file:seasideFile};},
  };
  // The robot in the water and in the plants (water-sound.js) comes with them.
- let water=null,place=null,placeKind=null,placeTurn=0,heardFor=0;const cues=[];
- function stopPlace(){placeTurn++;place?.stop();water?.stop();water=place=placeKind=null;}
+ // So do the things it throws, the child, the tunnel and what is beyond it
+ // (thing-sound.js).
+ let water=null,things=null,place=null,placeKind=null,placeTurn=0,heardFor=0;const cues=[];
+ function stopPlace(){placeTurn++;place?.stop();water?.stop();things?.stop();things=water=place=placeKind=null;}
  async function startPlace(kind){
   if(placeKind===kind)return;stopPlace();placeKind=kind;const turn=placeTurn;
   try{
-   const [{create,file},{createWaterSound}]=await Promise.all([SCENIC[kind](),import('./water-sound.js')]);
+   const [{create,file},{createWaterSound},{createThingSound,thingFile}]=await Promise.all([SCENIC[kind](),import('./water-sound.js'),import('./thing-sound.js')]);
    if(turn!==placeTurn)return;if(scenario!==kind||!enabled||disposed||document.hidden||context.state!=='running'){placeKind=null;return;}
    place=create(context,mix(),name=>sound(`scenic-${file(name)}`,`../audio/${file(name)}.mp3`));
    water=createWaterSound(context,waterMix(),name=>sound(`scenic-water/${name}`,`../audio/water/${name}.mp3`));
+   things=createThingSound(context,mix(),name=>sound(`scenic-${thingFile(name)}`,`../audio/${thingFile(name)}.mp3`));
   }catch(error){if(turn===placeTurn)placeKind=null;throw error;}
  }
  function hear(pose,dt){
   muffle(!!pose.under);
-  water?.hear({...pose,quiet:quiet()},dt);
+  water?.hear({...pose,quiet:quiet()},dt);things?.hear({...pose,quiet:quiet()},dt);
+  // Beyond the tunnel's doors the house and its sea are out of earshot.
+  const away=!!pose.area;
   heardFor+=dt;if(!place){cues.length=0;return;}if(pose.cues?.length)cues.push(...pose.cues);
-  if(heardFor<.05)return;place.hear({...pose,waded:!!water?.ready,leaves:water?.brushed?0:pose.leaves,cues:cues.splice(0),quiet:quiet()},heardFor);heardFor=0;
+  if(heardFor<.05)return;place.hear({...pose,waded:!!water?.ready,leaves:water?.brushed?0:pose.leaves,cues:cues.splice(0),close:pose.close&&!away,quiet:quiet()||away},heardFor);heardFor=0;
  }
  async function ambient(){
   const current=++revision,kind=scenario==='lab'&&!quiet()?'hum':null;
@@ -195,8 +200,12 @@ export function createCompanionAudio(onState){
   playUi(kind,pitch,delay);
  }
  // What the robot does while it is played (robot-motor.js tells it).
- function move(kind,{speed=0,depth=0,index=0,slam=false,under}={}){
+ function move(kind,detail={}){
   if(!enabled||disposed||document.hidden)return;
+  // Things, the ball, the child, the doors (thing-sound.js has the names).
+  if(things?.event(kind,detail))return;
+  const {speed=0,depth=0,index=0,slam=false,under}=detail;
+  if(kind==='plop'){water?.event(kind,{speed,...things?.from(detail.at)});return;}
   // In the water and the plants it is recordings; what follows is for the rest,
   // and for the water while they load.
   if(water?.event(kind,{speed,depth,slam,under}))return;

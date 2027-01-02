@@ -50,6 +50,8 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0057](0057-moita-inteira-e-mar-num-desenho-so.md) | A moita afina inteira, sem corte, e as ondas do robô cabem num desenho só | Aceito |
 | [0058](0058-camera-de-distancia-fixa-que-abre-a-casa.md) | A câmera mantém a distância e a casa se abre para ela | Aceito |
 | [0059](0059-fisica-propria-para-coisas-soltas-e-volei.md) | Coisas soltas e vôlei com física própria, sem motor de física | Aceito |
+| [0060](0060-pecas-soltas-o-menino-e-o-outro-lado.md) | Peças soltas, o menino da praia e o outro lado do túnel vêm em módulos que só sabem se desenhar | Aceito |
+| [0061](0061-conversa-e-escolha-dentro-da-cena.md) | Conversa e escolha acontecem dentro da cena, no balão de quem fala | Aceito |
 
 ## Modelo
 

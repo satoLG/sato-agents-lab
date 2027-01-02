@@ -78,11 +78,13 @@ export function createFish({uniforms},rocks,{share=1,splash=()=>{}}={}){
  const last=f=>{const o=f.was||(f.was=[0,0,0,0]);return o;};
  // Where it was a moment ago says which way it points.
  function swim(kind,i,f,x,y,z,dt,tilt=1){const o=last(f),vx=x-o[0],vz=z-o[2],v=hypot(vx,vz)/max(dt,.001);let yaw=o[3];if(v>.02){const want=atan2(vx,vz);yaw+=(((want-yaw+PI)%(2*PI)+2*PI)%(2*PI)-PI)*min(1,7*dt);}const pitch=v>.05?-max(-.6,min(.6,(y-o[1])/max(dt,.001)/max(v,.3)))*tilt:0;f.was=[x,y,z,yaw];lay(kind,i,f,x,y,z,yaw,pitch,0,f.size);return v;}
+ let laid=false;
  return {meshes,rocks,show(on){if(on===shown)return;shown=on;for(const mesh of meshes)mesh.visible=on;},
   // Where the robot is and how hard it stirs the water (foam.swimmer).
   mind({x,y,z,speed,under,plunge}){robot.x=x;robot.y=y;robot.z=z;robot.stir=plunge?1.4:under?min(1,speed*.2):min(.6,speed*.1);},
   tick(t,dt){
-   if(!shown||dt<=0)return;
+   // With less motion asked for they are laid once, or all would sit in the middle of the house.
+   if(!shown)return;if(dt<=0){if(laid)return;dt=1/30;}laid=true;
    small.fish.forEach((f,i)=>{const a=f.phase+t*f.pace+.5*sin(t*.31+f.phase*5),w=f.wide*(1+.18*sin(t*.4+f.phase*3)),x=f.x+sin(a)*w,z=f.z+cos(a)*w,y=min(SEA-.5,max(groundHeight(x,z)+.25,f.y+.25*sin(t*.5+f.phase)));const flee=shy(f,x,y,z,dt,1.8);f.beat+=dt*(7+30*flee);swim(small,i,f,x+f.dx,y+f.dy,z+f.dz,dt,.4);});
    silver.fish.forEach((f,i)=>{const s=f.shoal,a=s.phase+t*s.pace-f.lag*Math.sign(s.pace),tight=.75+.3*sin(t*.23+s.phase),x=s.x+sin(a)*s.rx+f.off[0]*tight+.15*sin(t*1.1+f.beat*.01+f.lag*40),z=s.z+cos(a)*s.rz+f.off[2]*tight,y=min(SEA-.45,max(groundHeight(x,z)+.5,SEA+s.y+f.off[1]*tight+.7*sin(t*.17+s.phase)));const flee=shy(f,x,y,z,dt,3);f.beat+=dt*(10+26*flee);swim(silver,i,f,x+f.dx,y+f.dy,z+f.dz,dt,.5);});
    for(const kind of kinds.slice(2))kind.fish.forEach((f,i)=>{const a=f.phase+t*f.pace,x=f.x+sin(a)*f.rx,z=f.z+cos(a)*f.rz,y=max(groundHeight(x,z)+1,f.y+.35*sin(t*.2+f.phase));f.beat+=dt*(f.still?1.5:1.7);if(f.still)lay(kind,i,f,x,y+.12*sin(f.beat),z,0,.1*sin(t*.3+f.phase),0,f.size);else{shy(f,x,y,z,dt,2.6);swim(kind,i,f,x+f.dx,y+f.dy,z+f.dz,dt,.5);}});

@@ -127,7 +127,10 @@ test('the house by the sea is explorable and offers the computer within reach',{
  const interact=page.locator('#home-interact');await expect(interact).toBeHidden();
  await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await expect(page.locator('#home-explore')).toHaveAttribute('aria-pressed','true');
  await page.evaluate(()=>__homeQA.place(2.4,-1.2));await expect(interact).toBeVisible();await expect(interact).toContainText('Ligar o computador');
- await page.evaluate(()=>__homeQA.place(-2,4));await expect(interact).toBeHidden();
+ await page.evaluate(()=>__homeQA.place(-2.4,2.6));await expect(interact).toBeHidden();
+ // A cushion on the floor is offered, taken and thrown with the same button.
+ await page.evaluate(()=>__homeQA.place(-2.1,3.8));await expect(interact).toContainText('Pegar');await page.keyboard.press('e');await expect(interact).toContainText('Arremessar');
+ await page.keyboard.press('e');await expect(interact).not.toContainText('Arremessar');await page.evaluate(()=>__homeQA.place(-2.4,2.6));
  // Walls and furniture stop the robot inside the house.
  await hold(page,'a',4000);const left=await sample(page);expect(left.position[0]).toBeGreaterThan(-9.6);
  // E at the computer: the gamepad becomes the X in the corner and the story
