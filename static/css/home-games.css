@@ -125,3 +125,24 @@ html:has(#home:is([data-exploring=true],[data-game])),#home:is([data-exploring=t
 /* While a game's opening cutscene plays only the quit button stays. */
 #game-layer[data-cutscene=true] :is(.game-hud,#game-countdown,#game-banner,.combat-pad,#game-hint,.archery-reticle,.story-screen,.combat-stick){visibility:hidden!important}
 #game-layer[data-cutscene=true]{cursor:default}
+
+/* Somebody else's balloon and the count of a game played on foot (scene-talk.js). */
+#home .scene-talk{z-index:5}
+#home .scene-talk[hidden]{display:none}
+.scene-talk-words{box-sizing:border-box;padding:16px 20px;max-width:min(290px,calc(100% - 28px));color:var(--cream-ink);font-size:16px;line-height:1.4;text-align:center}
+.scene-talk-words p{margin:0;text-wrap:balance}
+.scene-talk-answers{display:flex;justify-content:center;gap:8px;margin-top:12px}
+.scene-talk-answers button{min-height:44px;padding:0 18px;border:1.5px solid color-mix(in srgb,var(--cream-ink) 50%,transparent);border-radius:16px 13px 17px 12px;color:inherit;background:none;font:inherit;font-weight:600;cursor:pointer}
+.scene-talk-answers .scene-talk-yes{background:var(--cream-ink);color:var(--cream)}
+#home .scene-score{position:absolute;z-index:5;top:calc(66px + env(safe-area-inset-top));left:50%;translate:-50% 0;display:flex;align-items:center;gap:16px;padding:4px 6px 4px 18px;border-radius:20px 17px 22px 16px;color:var(--cream-ink);white-space:nowrap}
+#home .scene-score[hidden]{display:none}
+.scene-score span{display:flex;align-items:baseline;gap:6px;font-size:13px}
+.scene-score i{font-style:normal;opacity:.75}
+.scene-score strong{display:inline-block;min-width:1.2ch;font-size:21px;font-variant-numeric:tabular-nums}
+.scene-score[data-state=down] span:first-child strong{opacity:.5}
+.scene-score-leave{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;color:inherit;background:none;cursor:pointer}
+.scene-score-leave svg{width:20px;height:20px}
+.scene-score-up{animation:scene-score-up .32s ease-out}
+@keyframes scene-score-up{35%{scale:1.45}}
+@media(prefers-reduced-motion:reduce){.scene-score-up{animation:none}}
+#home:not([data-exploring=true]) :is(.scene-talk,.scene-score){display:none}

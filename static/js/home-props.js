@@ -117,7 +117,7 @@ function skin(sheet,{fine=1,surface='cloth',colour,thick=.007,tile=.8}){
  return {geometry,draw};
 }
 // Paint for a shape of three's own, so that it takes the house's materials.
-function painted(geometry,colour,surface='wood'){
+export function painted(geometry,colour,surface='wood'){
  const n=geometry.attributes.position.count,{r,g,b}=new T.Color().setStyle(colour,T.LinearSRGBColorSpace),color=new Float32Array(n*4),uv2=new Float32Array(n*2);
  for(let i=0;i<n;i++){color.set([r,g,b,0],i*4);uv2[i*2]=SURFACES.indexOf(surface)/32;}
  geometry.setAttribute('color',new T.BufferAttribute(color,4));geometry.setAttribute('uv2',new T.BufferAttribute(uv2,2));return geometry;

@@ -5,6 +5,7 @@ import * as T from '../static/vendor/three.module.min.js';
 import {glassGeometry} from '../static/js/crt-glass.js';
 import {drawText} from '../static/js/pixel-font.js';
 import {BOAT,BOUNDS,CARPORT,CHAIR,COVE,CRT,DECK,DECK_DOOR,DRAUGHT,FRONT,FRONT_DOOR,FURNITURE,GATE,HOUSE,MEADOW,PADS,PATH,RAIL,ROAD,SEA,SEA_LEVEL_GLSL,SEA_REACH,SWIM,TUNNEL,cameraBlock,cameraRoom,ceilingAt,groundHeight,headroom,hilltop,inHouse,meadowDistance,plantSeaside,rooted,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth,waterLevel} from '../static/js/seaside-layout.js';
+import {reefObstacles,reefPlan} from '../static/js/seaside-reef.js';
 import {TERRAIN} from '../static/js/home-seaside.js';
 import {terrainSteps} from '../static/js/scenic-terrain.js';
 import {whole} from '../static/js/in-slices.js';
@@ -195,7 +196,7 @@ test('playing, it runs from the sand into the sea and out to where it floats',()
   for(let t=0;t<2.4;t+=1/60){if(Math.abs(t-.3)<.009||Math.abs(t-.7)<.009)motor.jump();motor.step(1/60,stick,ground);const s=motor.state;if(inHouse(s.x/2,s.z/2))assert.ok((s.y+HEIGHT)/2<=headroom(s.x/2,s.z/2)+.08,`head at ${s.x/2}, ${s.y/2+HEIGHT/2}, ${s.z/2}`);}
  }
  // Onto the bed, and onto the bench under the window.
- for(const [x,z,stick] of [[FURNITURE.bed.maxX+.9,4.8,{x:-1}],[0,FURNITURE.seat.maxZ+.9,{z:-1}]]){const motor=createMotor();motor.place(x*2,0,z*2);motor.jump();for(let t=0;t<1.2;t+=1/60)motor.step(1/60,t<.55?stick:{},ground);assert.ok(motor.state.y>.8,`${x},${z}: ${motor.state.y}`);}
+ for(const [x,z,stick] of [[FURNITURE.bed.maxX+.9,4.3,{x:-1}],[0,FURNITURE.seat.maxZ+.9,{z:-1}]]){const motor=createMotor();motor.place(x*2,0,z*2);motor.jump();for(let t=0;t<1.2;t+=1/60)motor.step(1/60,t<.55?stick:{},ground);assert.ok(motor.state.y>.8,`${x},${z}: ${motor.state.y}`);}
 });
 
 test('by a wall the camera stays in the room; only a doorway lets it out',()=>{
@@ -289,4 +290,17 @@ test('the page opens on the meadow: open flat grass, the robot facing the camera
  assert.ok(Math.abs(Math.atan2(x-MEADOW.eye.x,MEADOW.eye.z-z)*180/Math.PI-MEADOW.turn)<.01);
  // Its head leaves the upper half of the screen to the words.
  assert.ok(feet-size>.54&&feet<.86&&horizon>.6);
+});
+
+test('what stands on the furniture, the backs of the chairs and the corals stop the robot',()=>{
+ const ground=world(),push=([x,y,z],stick,t=1.2)=>{const motor=createMotor();motor.place(x*2,y*2,z*2);for(let i=0;i<t*60;i++)motor.step(1/60,stick,ground);return [motor.state.x/2,motor.state.y/2,motor.state.z/2];};
+ assert.ok(push([2.3,.955,-2.9],{x:1})[0]<2.75-.4,'through the computer');
+ assert.ok(push([4.25,.51,1.4],{x:1})[0]<4.66-.4,'through the back of the sofa');
+ assert.ok(!ground.allowed((CHAIR.x-.48*.27)*2,(CHAIR.z+.88*.27)*2,1.18,false),'through the back of the chair');
+ assert.ok(push([1.72,0,-1.5],{z:-1})[2]>-2.1,'through the plant');
+ const plan=reefPlan(.6),all=reefObstacles(plan),corals=plan.list.filter(o=>['plates','branches','tubes','domes'].includes(o.kind));
+ assert.equal(all.length,plan.rocks.length+corals.length+1);for(const c of corals)assert.ok(all.some(o=>o.x===c.x&&o.z===c.z&&o.top>c.y+.1));
+ // Through the arch, and not through its span.
+ const arch=all.at(-1),sea={navigation:navigationInWorld({...BOUNDS,obstacles:[arch]}),groundHeight:()=>0},near=groundOf(sea,{allowedPosition,slideAround}),{x,z}={x:arch.ax+arch.bx,z:arch.az+arch.bz};
+ const bed=(arch.base-1.75)*2;assert.ok(near.allowed(x,z,bed,false));assert.ok(!near.allowed(x,z,bed+3,false));assert.ok(near.allowed(x,z,bed+7,false));
 });

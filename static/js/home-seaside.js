@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,FRONT,MEADOW,PADS,ROAD,SEA,SEA_LEVEL_GLSL,SUN,TUNNEL,inTunnel,cameraBlock,cameraRoom,groundHeight,headroom,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth,waterLevel,DRAUGHT} from './seaside-layout.js';
+import {BOUNDS,COFFEE,COMPUTER,CRT,LIGHT_MAP,FRONT,MEADOW,PADS,ROAD,SEA,SEA_LEVEL_GLSL,SUN,TUNNEL,inTunnel,COURT,CUTAWAY,DOORLEAF,cameraBlock,cameraRoom,groundHeight,headroom,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth,waterLevel,DRAUGHT} from './seaside-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {createPlanting,foliage} from './forest-planting.js';
@@ -31,6 +31,9 @@ import {glassGeometry,glassMaterial} from './crt-glass.js';
 import {inSlices,pause} from './in-slices.js';
 import {createStones,solidSteps} from './scene-solid.js';
 import {createProps} from './home-props.js';
+import {createThings} from './home-things.js';
+import {createVolley} from './home-volley.js';
+import {COURT_SIZE} from './volley.js';
 import {sceneNight} from './scene-night.js';
 
 // The house by the sea: a small cottage on a green hill, with a bed, a living
@@ -182,8 +185,15 @@ export async function createHomeSeaside(root,art){
   else{for(const o of ashore||[])o.layers.mask=1;ashore=null;}
  };
  const indoors=new T.Vector3(.2,2.3,.8);let stepped=null;
- return {front:FRONT,stones:createStones(items,models),navigation:{...BOUNDS,obstacles:[...seasideObstacles(items),...life.rocks.map(({x,z,wide,top})=>({x,z,radius:wide*.85,top})),...props.obstacles],inside:walkable,room:cameraRoom,block:cameraBlock},groundHeight:walkHeight,waterDepth,bed:groundHeight,draught:DRAUGHT,waterLevel:(x,z)=>waterLevel(x,z,uniforms.uForestTime.value),headroom,solid,shelter,dust:(x,z)=>DUST[underfoot(x,z)],
-  interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05},...props.interactions],interact:props.interact,isOpen:props.isOpen,game:'story',crisp:crt,sky,
+
+ // What can be carried about, and bumped into (home-things.js).
+ const cue=(name,x,z,{loud=1,pitch=1}={})=>{if(props.cues.length<12)props.cues.push({name,x,z,loud,pitch});};
+ const volley=createVolley(root,art,house,{cue}),obstacles=[...seasideObstacles(items),...life.obstacles,...props.obstacles,volley.obstacle,{minX:COURT.x-.06,maxX:COURT.x+.06,minZ:COURT.z-COURT_SIZE.wide-.3,maxZ:COURT.z+COURT_SIZE.wide+.3,low:true}];
+ const things=createThings(root,house,{obstacles:[...obstacles,{...DOORLEAF,shut:()=>Math.abs(props.leaf.state.angle)<.35}],floor:walkHeight,ceiling:headroom,water:(x,z)=>waterDepth(x,z)>.05?waterLevel(x,z,uniforms.uForestTime.value):null,cue});
+ return {front:FRONT,stones:createStones(items,models),navigation:{...BOUNDS,obstacles,inside:walkable,room:cameraRoom,block:cameraBlock,cut:CUTAWAY},groundHeight:walkHeight,waterDepth,bed:groundHeight,draught:DRAUGHT,waterLevel:(x,z)=>waterLevel(x,z,uniforms.uForestTime.value),headroom,solid,shelter,dust:(x,z)=>DUST[underfoot(x,z)],
+  interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05},...props.interactions],interact:id=>things.interact(id)||volley.interact(id)||props.interact(id),reach:nearer=>volley.rally.playing?volley.reach():things.reach(nearer)||volley.reach(),meet:stage=>volley.meet(stage),
+  // The robot as the visitor leads it, each frame, and its blows.
+  play(dt,robot){if(volley.rally.playing)things.drop();things.step(dt,robot);volley.step(dt,robot);},punch:e=>{things.punch(e);volley.punch();},volley,things,isOpen:props.isOpen,game:'story',crisp:crt,sky,
   // Night: a clear one, with the moon over the sea and the lamps lit. The two
   // lights are for the robot; the house has its own in the light maps.
   night:{
@@ -226,5 +236,5 @@ uniforms.uForestTime.value=t;sky.tick(t);steam.tick(t);
   // What there is to hear (seaside-sound.js): the robot's place, which way the
   // camera looks and how much foliage is against the robot.
   hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z),cues:props.cues.splice(0)};},
-  async prepare(renderer){painter=renderer;await materials.upload(renderer);await house.upload(renderer);},dispose(){line.map.dispose();range.dispose();clouds.dispose();daisies.dispose();props.dispose();materials.dispose();house.dispose();foam.dispose();grain.dispose();sunlight.dispose();deep.dispose();reef.dispose();fish.dispose();}};
+  async prepare(renderer){painter=renderer;await materials.upload(renderer);await house.upload(renderer);},dispose(){line.map.dispose();range.dispose();clouds.dispose();daisies.dispose();props.dispose();things.dispose();volley.dispose();materials.dispose();house.dispose();foam.dispose();grain.dispose();sunlight.dispose();deep.dispose();reef.dispose();fish.dispose();}};
 }

@@ -10,6 +10,10 @@ const WORDS={
  curtains:[['Abrir as cortinas','Fechar as cortinas'],['Open the curtains','Close the curtains']],
  // Held, it keeps going down (`hold`).
  dive:[['Mergulhar','Mergulhar'],['Dive','Dive']],
+ kid:[['Conversar','Conversar'],['Talk','Talk']],
+ volley:[['Rebater','Rebater'],['Hit back','Hit back']],
+ grab:[['Pegar','Pegar'],['Pick up','Pick up']],
+ throw:[['Arremessar','Arremessar'],['Throw','Throw']],
  mailbox:[['Abrir a caixa de correio','Fechar a caixa de correio'],['Open the mailbox','Close the mailbox']],
 };
 export const touchable=id=>!!WORDS[id];

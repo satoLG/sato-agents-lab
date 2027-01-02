@@ -103,7 +103,23 @@ outros dois seguem no código e nos testes, junto com os cenários deles.
 - Ranking: cada final alcançado é postado (pontuação = número do final) e o ranking conta finais
   diferentes por nome. A coleção local fica em `localStorage` (`sato-story-endings`).
 
+## Vôlei na praia (jogado a pé)
+
+- Na praia à esquerda da casa, um robô criança espera ao lado da rede. Perto dele, o botão da mão (ou E) começa a conversa.
+- Não deixar a bola cair: um anel na areia mostra onde ela desce. Rebate-se com a mão, o soco, E ou J. O contador mostra as
+  seguidas e o recorde, guardado só no aparelho (`sato-volley-best`).
+- Sai-se pelo X do contador, por Esc ou andando para longe da quadra.
+- Regras em `static/js/volley.js`, a criança e a quadra em `home-volley.js`, balão e contador em `scene-talk.js`.
+
+## Almofadas e livros soltos
+
+- No chão da casa: pegar, carregar e arremessar com o botão da mão ou E; esbarrar ou socar empurra (`loose-body.js`,
+  `home-things.js`).
+
 ## Testes
+
+- `tests/volley.test.mjs`, `tests/loose-body.test.mjs` e `tests/camera-arm.test.mjs`: regras do vôlei, física das coisas
+  soltas e distância da câmera.
 
 - `tests/test_games.py`: dono do nome, partida única, tempos e pontuações impossíveis, limite por IP.
 - `tests/browser/home-archery.spec.cjs`: entrada pelo toco (seta some no jogo), acerto real com pontuação,

@@ -16,6 +16,8 @@ export const SEA=-6.6;
 // ---- the house ---------------------------------------------------------------
 export const HOUSE={x0:-4.8,x1:5,z0:-3.6,z1:5.6,mid:.1,eave:2.65,ridge:4.5,wall:.22};
 export const FRONT_DOOR={x:1.5,z:HOUSE.z1,width:1.35,height:2.15};
+// The front door's leaf while shut. The robot pushes it open; a thing thrown at it does not.
+export const DOORLEAF={minX:FRONT_DOOR.x-.68,maxX:FRONT_DOOR.x+.68,minZ:HOUSE.z1,maxZ:HOUSE.z1+HOUSE.wall};
 export const DECK_DOOR={x:HOUSE.x0,z:1.8,width:1.8,height:2.2};
 export const WINDOW={x0:-1.45,x1:1.45,y0:.78,y1:2.35,top:3};
 export const DECK={x0:-7.3,x1:HOUSE.x0,z0:-1.2,z1:4.2,steps:1.5};
@@ -47,6 +49,10 @@ export const FURNITURE={
  nightstand:{minX:-4.8,maxX:-4.28,minZ:3.38,maxZ:3.9},
  chest:{minX:2.95,maxX:4.3,minZ:5.12,maxZ:5.6},
 };
+// What lies on the floor and can be picked up (home-things.js): {kind, look, x, z, yaw}.
+export const LOOSE_THINGS=[
+ {kind:'cushion',look:0,x:1.86,z:2.72,yaw:.5},{kind:'cushion',look:1,x:1.5,z:.42,yaw:-.3},{kind:'cushion',look:2,x:-.35,z:3.3,yaw:1.1},{kind:'cushion',look:0,x:-1.95,z:2.75,yaw:.2},
+ {kind:'book',look:0,x:1.1,z:2.45,yaw:.35},{kind:'book',look:1,x:2.1,z:3.45,yaw:-.5},{kind:'book',look:2,x:2.13,z:3.43,yaw:.1,on:1},{kind:'book',look:3,x:1.45,z:-1.95,yaw:1.3},{kind:'book',look:1,x:-1.12,z:-2.05,yaw:-.2}];
 export const CHAIR={x:4.12,z:-1.62,turn:-.5};
 // The chairs at the round table, each drawn up to it and facing it, and the two
 // on the deck, which look out to sea with room to walk around them.
@@ -138,6 +144,10 @@ export function stoneDistance(x,z){
   best=min(best,left===0||left===o.ring.length?0:d);}
  return best;
 }
+// The volleyball court on the western beach (home-volley.js): its middle, its
+// level ground and how far that reaches before it gives way to the sand around.
+export const COURT={x:-22,z:49,y:-4.78,long:4.6,wide:3.3,soft:3};
+const courtDistance=(x,z)=>hypot(max(0,abs(x-COURT.x)-COURT.long),max(0,abs(z-COURT.z)-COURT.wide));
 export const COVE={x:-13.5,z:-16.8,rx:8.7,rz:7.6};
 export const SWIM={x:-14,z:-24.6,rx:9.2,rz:8.2};
 const covering=(x,z)=>COVE.rz-hypot((x-COVE.x)/(COVE.rx/COVE.rz),z-COVE.z);
@@ -183,6 +193,7 @@ export function groundHeight(x,z){
  if(shore>0)y=max(y,SEA+min(.22,.115*shore)); // no pools behind the shore
  const path=PATH.near(x,z);if(path.d<3.2)y=lerp(path.y,y,smoothstep(path.d,.8,2.6));
  const road=ROAD.near(x,z);if(road.d<5)y=lerp(road.y,y,smoothstep(road.d,1.9,4.6));
+ const court=courtDistance(x,z);if(court<COURT.soft)y=lerp(COURT.y,y,smoothstep(court,0,COURT.soft));
  // The mountains beyond, and the face of rock over the tunnel.
  if(z>40||hypot(x,z)>48){
   y=smax(y,coastHeight(x,z),1.2);const [across,into]=intoTunnel(x,z);
@@ -226,6 +237,13 @@ export function walkable(x,z,radius=.45){
  if(z>TUNNEL.z-4){const [across,into]=intoTunnel(x,z);if(abs(across)<TUNNEL.half+1&&into>-1)return into<TUNNEL.shut-radius&&abs(across)<TUNNEL.half-radius;}
  return shoreDistance(x,z)>.4?far<=1.5-radius:far<=-4-radius;
 }
+// What else stands about, measured on the drawn models: [x, z, radius, top].
+// What has no top is too tall to get on. The backs of the chairs, the sofa and
+// the bed, and the computer, rise from something the robot can stand on.
+const STANDING=[[1.72,-2.55,.24],[-4.4,.6,.24,.95],[-2.02,5.08,.24],[4.56,4.58,.24,.5],[-.12,5.42,.16],
+ [-.1,6.3,.34,.42],[-6.9,3.6,.2,.62],[8.95,1.8,.26,.28],
+ [-9.65,-17.45,.38,-5.42],[-11.64,-19.28,.08],[-17.12,-17.12,.3,-5.35],[-18.15,-19.15,.42,-5.45],
+ [-2.12,21.2,.14],[7.52,14.64,.1],[.04,28.6,.14]];
 const wall=(minX,maxX,minZ,maxZ)=>({minX,maxX,minZ,maxZ}),rail=(ax,az,bx,bz,top,half=.05)=>({ax,az,bx,bz,half,low:true,top});
 export function seasideObstacles(items=[]){
  const {x0,x1,z0,z1,wall:w}=HOUSE,f=FRONT_DOOR,d=DECK_DOOR,list=[
@@ -250,6 +268,10 @@ export function seasideObstacles(items=[]){
   if(trunk[p.kind])list.push({x:p.x,z:p.z,radius:trunk[p.kind]*p.size});
   else if(/^rock/.test(p.kind)&&p.size>.45)list.push(...boulder(p,.82));
  }
+ for(const [x,z,radius,top] of STANDING)list.push({x,z,radius,low:true,top});
+ const back=({x,z,turn},off,half,top)=>{const s=sin(turn),c=cos(turn),mx=x+s*off,mz=z+c*off;list.push(rail(mx-c*half,mz+s*half,mx+c*half,mz-s*half,top,.04));};
+ back(CHAIR,.27,.19,1.14);for(const chair of TABLE_CHAIRS)back(chair,.2,.17,.92);for(const chair of DECK_CHAIRS)back(chair,.34,.24,.78);
+ for(const [box,top] of [[wall(CRT.x-.45,CRT.x+.45,-3.25,-2.66),1.72],[wall(4.66,4.95,.35,2.55),1.1],[wall(-4.8,-4.66,3.95,5.6),1.2],[wall(CARPORT.x-.72,CARPORT.x+.72,CARPORT.z-2.5,CARPORT.z-1.75),LAWN+.86]])list.push({...box,low:true,top});
  // The corners of both doorways are round, so that whoever comes in a little
  // to one side slides on through instead of hanging on the frame.
  for(const side of [-1,1]){for(const z of [z1+.02,z1+w-.02])list.push({x:f.x+side*(f.width/2+.02),z,radius:.04});for(const x of [x0-.02,x0-w+.02])list.push({x,z:d.z+side*(d.width/2+.02),radius:.04});}
@@ -281,6 +303,10 @@ export const BLOOMS=[[-5.35,5.2,.5,BLUE],[-3.9,6.25,.42,PINK],[-2.7,6.25,.36,BLU
 export const BOAT={x:-17.6,z:-18.1,turn:.55};
 export const CARPORT_POSTS=[-1,1].flatMap(a=>[-1,1].map(b=>[CARPORT.x+a*CARPORT.width/2,CARPORT.z+b*CARPORT.depth/2]));
 export const BOUNDS={minX:-SEA_REACH,maxX:SEA_REACH,minZ:-SEA_REACH,maxZ:SEA_REACH};
+// What opens for the camera (camera-arm.js): the room, to its walls' inner face
+// and what hangs on them, how far the walls and the eaves go beyond, and the
+// heights between which it opens: over the floor, and where the roof begins.
+export const CUTAWAY={minX:HOUSE.x0+.15,maxX:HOUSE.x1-.15,minZ:HOUSE.z0+.15,maxZ:HOUSE.z1-.15,wall:HOUSE.wall+.15,eaves:1.1,floor:.03,roof:HOUSE.eave-.25};
 // The space the camera may use around a visitor at (x,z): the room while they
 // are in, more of the outside the farther out they are.
 export function cameraRoom(x,z){
@@ -323,7 +349,7 @@ const patchy=(x,z)=>.5+.5*sin(x*.62+1.9*sin(z*.41+.6))*cos(z*.55-x*.21+1.1*sin(x
 export function soilAt(x,z,up=1){
  const shore=shoreDistance(x,z),y=groundHeight(x,z)-SEA,n=patchy(x*2.1,z*2.3),path=PATH.near(x,z),road=ROAD.near(x,z);
  // Sand lies where it can lie: a steep face stays bare rock down to the water.
- const sand=smoothstep(y+.5*(n-.5),1.55,.95)*smoothstep(up,.62,.84),pebbles=.55*smoothstep(abs(y-.12-.1*n),.16,.03)*smoothstep(n,.3,.8)*(shore>-2?1:0);
+ const sand=max(smoothstep(y+.5*(n-.5),1.55,.95),smoothstep(courtDistance(x,z)+.9*n,2.3,1.1))*smoothstep(up,.62,.84),pebbles=.55*smoothstep(abs(y-.12-.1*n),.16,.03)*smoothstep(n,.3,.8)*(shore>-2?1:0);
  const rock=smoothstep(up,.72,.56)*(1-sand)+.8*smoothstep(up,.86,.7)*smoothstep(y,1.6,.2)*(1-sand)*(covering(x,z)>-1.5?0:1);
  const stony=clamp(rock,0,1)*(1-pebbles);
  const worn=max(smoothstep(path.d+.15*n,1.15,.9),abs(z-DECK.steps)<.95&&x>DECK.x0-.9&&x<DECK.x0+.1?.95:0,smoothstep(WALK.near(x,z).d+.2*n,.95,.45)*.75,smoothstep(GARDEN.near(x,z).d+.35*n,.8,.25)*.65,WALK.near(x,z).d<.8||GARDEN.near(x,z).d<.8?smoothstep(stoneDistance(x,z)+.08*n,.24,.12):0,x>DOORSTEP.x0-.16&&x<DOORSTEP.x1+.16&&z>HOUSE.z1&&z<DOORSTEP.z+.16?.95:0,z<TUNNEL.z+1.4?smoothstep(road.d+.35*n,2.7,1.7):0,onDeck(x,z,.35)||inHouse(x,z,.35)?.9:0);
@@ -412,7 +438,7 @@ export function* plantSteps(){
   const a=worn()*PI*1.25-.3,ring=MEADOW.shore+(worn()-.5)*4.4,x=MEADOW.x+cos(a-PI/2)*ring,z=MEADOW.z+sin(a-PI/2)*ring,s=shoreDistance(x,z),size=.35+worn()**2.4*1.7,kind=`rock-${1+Math.floor(worn()*3)}`,turn=worn()*PI*2,shade=.88+worn()*.26;
   if(s<-2.6||s>1.8||!clear(x,z,size*.85))continue;put(kind,x,z,{size,sink:size*.32,turn,shade});
  }
- return thinned(items,byHand);
+ return thinned(items,byHand).filter(({x,z})=>courtDistance(x,z)>1.4);
 }
 // Few plants, each with room around it: what was set by hand stays, and of the
 // rest a part, told by where it stands so that nothing else moves. No ferns and
