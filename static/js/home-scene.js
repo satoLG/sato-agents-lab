@@ -395,6 +395,8 @@ export async function createCompanionScene(container,{scenario='room',onProgress
  }
  // What the motor says happened: the body's answer, the dust and the sound.
  let kick=0;const facing=new T.Vector3(),SEA_MOVES=new Set(['splash','land','jump','dive','breach','surface','dash','stroke','bottom','swim']);
+ // How the robot is in the water, for the sound.
+ function inWater(){const {x,z,swim,boat,under,speed,vx,vy,vz}=navigation.motor.state;return {depth:sets.get(currentScenario)?.waterDepth?.(x,z)||0,swim,boat,under,speed:under?Math.hypot(vx,vy,vz):speed};}
  function moved(events){
   if(!reduced.matches)mover.react(events);
   const environment=sets.get(currentScenario);
@@ -747,7 +749,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   const walking=!game&&!leaving&&!transition&&!arrival;aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:walking,floor:navigation.floorAt});
   warmStep();if(!transition)sets.get(currentScenario)?.visit(rig.root.position);sets.get(currentScenario)?.draw(camera);lookUnder();
   cover.update(dt,time,{root:sets.get(currentScenario)?.root,camera,robot:rig.root,active:walking,still:reduced.matches});
-  if(onHear&&!transition){const heard=sets.get(currentScenario)?.hearing(camera);if(heard)onHear({...heard,night,under:!!sets.get(currentScenario).submerged?.on,close:navigation.active||!!game,steps,airborne:rig.gait.air>.5},dt);}
+  if(onHear&&!transition){const heard=sets.get(currentScenario)?.hearing(camera);if(heard)onHear({...heard,night,under:!!sets.get(currentScenario).submerged?.on,close:navigation.active||!!game,steps,airborne:rig.gait.air>.5,water:navigation.active?inWater():null},dt);}
   draw();report();
  }
  // A scenario's mini game takes over the robot, the camera and the input
