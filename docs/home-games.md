@@ -118,7 +118,18 @@ outros dois seguem no código e nos testes, junto com os cenários deles.
   `home-things.js`; o desenho é de `props-casa.js`).
 - Cada pegada, arremesso, queda e rebatida avisa o som (`thing-sound.js`) por `onMove`, com a força e o lugar.
 
+## Túnel, santuário e mirante
+
+- No fim da estrada, o botão da mão (ou E) abre e fecha a porta do túnel. De dentro ela não se fecha.
+- No fundo do santuário há uma passagem preta. Chegar perto abre a pergunta; "Não" deixa ficar, e o botão pergunta de novo.
+  "Sim" leva ao mirante, e a mesma passagem, no muro vermelho, traz de volta.
+- `home-tunnel.js` (porta, chão, paredes, câmera), `home-passage.js` (a pergunta) e `home-crossing.js` (escuro, troca e
+  afastamento da câmera); os lugares são `santuario.js` e `mirante.js`.
+
 ## Testes
+
+- `tests/tunnel.test.mjs`: porta, paredes, pergunta e travessia, também quando o outro lado não carrega. O caminho inteiro
+  no navegador está em `tests/browser/home-exploration.spec.cjs`.
 
 - `tests/volley.test.mjs`, `tests/loose-body.test.mjs` e `tests/camera-arm.test.mjs`: regras do vôlei, física das coisas
   soltas e distância da câmera.

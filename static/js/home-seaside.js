@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {HOUSE,BOUNDS,COURT,COFFEE,COMPUTER,CRT,LIGHT_MAP,FRONT,MEADOW,PADS,ROAD,SEA,SEA_LEVEL_GLSL,SUN,TUNNEL,TRAIL,inTunnel,courtDistance,CUTAWAY,DOORLEAF,cameraBlock,cameraRoom,groundHeight,headroom,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,walkHeight,walkable,waterDepth,waterLevel,DRAUGHT} from './seaside-layout.js';
+import {HOUSE,BOUNDS,COURT,COFFEE,COMPUTER,CRT,LIGHT_MAP,FRONT,MEADOW,PADS,ROAD,SEA,SEA_LEVEL_GLSL,SUN,TUNNEL,TRAIL,inTunnel,courtDistance,CUTAWAY,DOORLEAF,groundHeight,inHouse,plantSteps,seasideObstacles,shoreDistance,soilAt,waterDepth,waterLevel,DRAUGHT} from './seaside-layout.js';
 import {LAYERS,loadForestMaterials} from './forest-materials.js';
 import {forestModels} from './forest-models.js';
 import {createPlanting,foliage} from './forest-planting.js';
@@ -13,6 +13,7 @@ import {loadHouse} from './seaside-house.js';
 import {thingsFor} from './props-casa.js';
 import {createCourt} from './quadra-volei.js';
 import {createSanctuary} from './santuario.js';
+import {createTunnel} from './home-tunnel.js';
 import {createKid} from './npc-crianca.js';
 import {indoors as shelter,underfoot} from './seaside-sound.js';
 import {SWELL,HEART,createSeaMaterial,seaGeometry} from './seaside-water.js';
@@ -197,23 +198,24 @@ export async function createHomeSeaside(root,art){
  const indoors=new T.Vector3(.2,2.3,.8);let stepped=null;
  // What can be carried about, and bumped into (home-things.js).
  let stage=null;const move=(kind,detail)=>stage?.move?.(kind,detail);
- const volley=createVolley(root,{court,kid},{move}),obstacles=[...seasideObstacles(items),...life.obstacles,...props.obstacles,volley.obstacle,...court.colliders];
- const things=createThings(root,thingsFor(house,{roofed:PLACE.roofed}),{obstacles:[...obstacles,{...DOORLEAF,shut:()=>Math.abs(props.leaf.state.angle)<.35}],floor:walkHeight,ceiling:headroom,water:(x,z)=>waterDepth(x,z)>.05?waterLevel(x,z,uniforms.uForestTime.value):null,move});
- return {front:FRONT,stones:createStones(items,models),navigation:{...BOUNDS,obstacles,inside:walkable,room:cameraRoom,block:cameraBlock,cut:CUTAWAY},groundHeight:walkHeight,waterDepth,bed:groundHeight,draught:DRAUGHT,waterLevel:(x,z)=>waterLevel(x,z,uniforms.uForestTime.value),headroom,solid,shelter:(x,z)=>Math.max(shelter(x,z),sanctuary.dusk(x,z)),dust:(x,z)=>DUST[underfoot(x,z)],
-  interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05},...props.interactions],interact:id=>things.interact(id)||volley.interact(id)||props.interact(id),reach:nearer=>volley.rally.playing?volley.reach():things.reach(nearer)||volley.reach(),meet(value){stage=value;volley.meet(value);},
+ const volley=createVolley(root,{court,kid},{move}),tunnel=createTunnel(sanctuary,{move,drop:()=>things.drop()}),obstacles=[...seasideObstacles(items),...life.obstacles,...props.obstacles,volley.obstacle,...court.colliders,...tunnel.obstacles];
+ const things=createThings(root,thingsFor(house,{roofed:PLACE.roofed}),{obstacles:[...obstacles,{...DOORLEAF,shut:()=>Math.abs(props.leaf.state.angle)<.35}],floor:tunnel.floor,ceiling:tunnel.headroom,water:(x,z)=>waterDepth(x,z)>.05?waterLevel(x,z,uniforms.uForestTime.value):null,move});
+ // By night the lamp of the house; in the hall, the candle nearest to the robot.
+ const lamp={position:indoors,color:'#ffb868',distance:11,intensity:n=>n*10},flame=new T.Vector3();let candle=null;
+ const byCandle={position:flame,color:'#ffb050',distance:5.5,intensity:(n,t)=>candle?candle.power*(2.6+.16*Math.sin(t*7.3)*Math.sin(t*3.1)):0},screen={position:new T.Vector3(CRT.x,CRT.y,CRT.z+.4),color:'#7c88ff',distance:4.5,intensity:(n,t)=>n*(1.8+.2*Math.sin(t*9)+.12*Math.sin(t*23))};
+ const lights=[lamp,screen],inHall=()=>tunnel.inside(here.x,here.z);
+ return {front:FRONT,stones:createStones(items,models),navigation:{...BOUNDS,obstacles,inside:tunnel.walkable,room:tunnel.room,block:tunnel.block,cut:CUTAWAY},groundHeight:tunnel.floor,waterDepth,bed:groundHeight,draught:DRAUGHT,waterLevel:(x,z)=>waterLevel(x,z,uniforms.uForestTime.value),headroom:tunnel.headroom,solid,gloom:tunnel.gloom,passage:tunnel.passage,arrived:tunnel.arrived,shelter:(x,z)=>Math.max(shelter(x,z),sanctuary.dusk(x,z)),dust:(x,z)=>DUST[underfoot(x,z)],
+  interactions:[{id:'story',position:new T.Vector3(COMPUTER.x,COMPUTER.y,COMPUTER.z),radius:2.05},...props.interactions],interact:id=>tunnel.interact(id)||things.interact(id)||volley.interact(id)||props.interact(id),reach:nearer=>volley.rally.playing?volley.reach():tunnel.reach()||things.reach(nearer)||volley.reach(),meet(value){stage=value;volley.meet(value);tunnel.meet(value);},
   // Whoever speaks here: his voice, and his head for the balloon.
-  line(who,text){if(who==='kid')volley.line(text);},choice:volley.choice,mouth:(who,target)=>who==='kid'?volley.head(target):0,quit:volley.stop,
+  line(who,text){if(who==='kid')volley.line(text);},choice:volley.choice,mouth:(who,target)=>who==='kid'?volley.head(target):who==='passage'?tunnel.passage.mouth(target):0,quit:volley.stop,
   // The robot as the visitor leads it, each frame, and its blows.
-  play(dt,robot){if(volley.rally.playing)things.drop();things.step(dt,robot);volley.step(dt,robot);},punch:e=>{things.punch(e);volley.punch();},volley,things,isOpen:props.isOpen,game:'story',crisp:crt,sky,
+  play(dt,robot){if(volley.rally.playing)things.drop();things.step(dt,robot);volley.step(dt,robot);tunnel.play(robot);},punch:e=>{things.punch(e);volley.punch();},volley,things,isOpen:id=>tunnel.isOpen(id)||props.isOpen(id),game:'story',crisp:crt,sky,
   // Night: a clear one, with the moon over the sea and the lamps lit. The two
   // lights are for the robot; the house has its own in the light maps.
   night:{
    look:{sky:.95,skyColor:'#6f8acb',ground:'#1b2740',sun:'#a9bfff',key:.95,fill:.12,rim:.6,exposure:1.2,fog:HAZE.night},
    tint:'#5c74b2',emissive:.3,
-   lights:[
-    {position:indoors,color:'#ffb868',distance:11,intensity:n=>n*10},
-    {position:new T.Vector3(CRT.x,CRT.y,CRT.z+.4),color:'#7c88ff',distance:4.5,intensity:(n,t)=>n*(1.8+.2*Math.sin(t*9)+.12*Math.sin(t*23))},
-   ],
+   lights,
   },
   setNight(n){uniforms.uForestNight.value=n;sanctuary.setNight(n);sky.setNight(n);clouds.setNight(n);range.setNight(n);steam.meshes[0].material.opacity=.6-.25*n;},
   setPixelScale(_,width,height){house.setPixel(width,height);},
@@ -241,12 +243,12 @@ uniforms.uForestTime.value=t;sky.tick(t);steam.tick(t);
   // Where the robot is: it stirs the water it floats over.
   visit(position){here.copy(position);root.worldToLocal(here);sanctuary.within(here.x,here.z);const now=uniforms.uForestTime.value;ripples.visit(here,now,sailing);
    // Without motion the clock stands still, but a door still opens.
-   past=stepped===null||now===0?1/30:Math.min(.06,Math.max(0,now-stepped));props.step(past,here);if(Math.hypot(here.x-COURT.x,here.z-COURT.z)<26)court.tick(now);touch.visit(here,past,now===0);stepped=now;},
+   past=stepped===null||now===0?1/30:Math.min(.06,Math.max(0,now-stepped));props.step(past,here);tunnel.step(past,here);candle=tunnel.candle(here.x,here.z);lights[0]=candle?byCandle:lamp;if(candle)flame.set(candle.x,candle.y+.15,candle.z);if(Math.hypot(here.x-COURT.x,here.z-COURT.z)<26)court.tick(now);touch.visit(here,past,now===0);stepped=now;},
   // What the robot brushes against as it goes, for its sound: {kind, speed} or nothing.
-  rustle:touch.rustle,veiled:()=>submerged.on?0:veil.over,
+  rustle:()=>inHall()?null:touch.rustle(),veiled:()=>submerged.on?0:veil.over,
   // What there is to hear (seaside-sound.js): the robot's place, which way the
   // camera looks and how much foliage is against the robot.
-  hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z),cues:props.cues.splice(0)};},
+  hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:Math.atan2(ahead.x,-ahead.z),leaves:inHall()?0:rubs(here.x,here.z),cues:props.cues.splice(0),...tunnel.hear(here.x,here.z)};},
   async prepare(renderer){painter=renderer;
    // He comes in once the scenario's own surfaces are settled: he is drawn as the robot is.
    root.add(kid.root);await materials.upload(renderer);await house.upload(renderer);},dispose(){line.map.dispose();range.dispose();clouds.dispose();daisies.dispose();blossoms.dispose();props.dispose();things.dispose();volley.dispose();court.dispose();kid.dispose();sanctuary.dispose();materials.dispose();house.dispose();foam.dispose();grain.dispose();sunlight.dispose();deep.dispose();reef.dispose();fish.dispose();}};

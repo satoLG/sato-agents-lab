@@ -30,7 +30,8 @@ export function createCameraArm({length=9.6,pitch=.34}={}){
   // `swing`: how fast the yaw should go to the side with more room, 0 mostly.
   step(dt,{area,view,target,yaw,pitch,zoom}){
    const ease=rate=>1-exp(-dt*rate);let swing=0;
-   if(area.cut){
+   // Nothing opens in a place under the ground of it (`closed`).
+   if(area.cut&&!view.closed){
     // Only the beams keep it down, and then it leans rather than comes closer.
     boom+=(zoom-boom)*ease(9);
     const room=(view.beam??Infinity)-target.y,flat=room<boom?asin(max(-1,room/boom)):Infinity,tilt=min(pitch,flat);

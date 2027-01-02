@@ -53,6 +53,8 @@ export async function createMiniEnvironment(kind,art){
   const {createHomeForest}=await import('./home-forest.js');nature=await createHomeForest(root,art);
  }else if(kind==='room'){
   const {createHomeSeaside}=await import('./home-seaside.js');nature=await createHomeSeaside(root,art);
+ }else if(kind==='overlook'){
+  const {createHomeOverlook}=await import('./mirante.js');nature=await createHomeOverlook(root,art);
  }
  batchStatic(root);
  // Hard, chunky texels on every surface before the first upload.
@@ -101,6 +103,10 @@ export async function createMiniEnvironment(kind,art){
   headroom:spot(nature?.headroom),
   // How much of a spot is under a roof, 0 to 1.
   shelter:(x,z)=>nature?.shelter?.(x/SCENE_SCALE,z/SCENE_SCALE)||0,
+  // How little of the day gets to a spot, 0 to 1, for the lights on the robot.
+  gloom:(x,z)=>nature?.gloom?.(x/SCENE_SCALE,z/SCENE_SCALE)||0,
+  // The black passage of this side (home-passage.js), and being come to by it.
+  passage:nature?.passage||null,arrived(){nature?.arrived?.();},
   // The colour of what a step kicks up there.
   dust:nature?.dust?(x,z)=>nature.dust(x/SCENE_SCALE,z/SCENE_SCALE):null,
   interactions:(nature?.interactions||[]).map(({position,radius,...item})=>({...item,position:position.clone().multiplyScalar(SCENE_SCALE),radius:inWorld(radius)})),game:nature?.game||null,

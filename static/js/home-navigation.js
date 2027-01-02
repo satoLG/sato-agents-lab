@@ -50,7 +50,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  const arm=createCameraArm({length:ZOOM.start,pitch:PITCH});
  const motor=createMotor(),grounds=new WeakMap(),ground=()=>{const environment=getEnvironment();if(!environment)return null;if(!grounds.has(environment))grounds.set(environment,groundOf(environment,{allowedPosition,slideAround}));return grounds.get(environment);};
  const keys=new Set(),axis={x:0,y:0},pointers=new Map(),target=new T.Vector3(),desired=new T.Vector3(),front=new T.Vector3(),orbit=new T.Vector3(),aim=new T.Vector3();
- let alignFront=false,held=false,still=false,active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,zoom=ZOOM.start,pinch=null,led=null,leadBack=1,leadX=0,leadZ=0,height=0,looked=-9,clock=0,sunk=0;
+ let alignFront=false,held=false,still=false,active=false,yaw=Math.PI,viewYaw=0,pitch=PITCH,viewPitch=PITCH,speed=0,travelAngle=0,returning=false,stickPointer=null,frontYaw=0,zoom=ZOOM.start,pinch=null,led=null,leadBack=1,leadX=0,leadZ=0,height=0,looked=-9,clock=0,sunk=0,steered=null,filmed=null;
  const listeners=[];
  const listen=(el,event,fn,options)=>{el.addEventListener(event,fn,options);listeners.push(()=>el.removeEventListener(event,fn,options));};
  const controls=()=>!held&&!still&&!document.querySelector('dialog[open]')&&home.dataset.history!=='true'&&!document.hidden&&!document.activeElement?.matches('input,textarea,[contenteditable=true]');
@@ -71,7 +71,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
  }
  const editable=event=>event.target.closest('input,textarea,[contenteditable=true]');
  listen(window,'keydown',event=>{
-  if(!active||editable(event))return;if(event.key==='Escape'){if(!event.defaultPrevented)setActive(false);return;}
+  if(!active||editable(event))return;if(event.key==='Escape'){if(!event.defaultPrevented&&!steered)setActive(false);return;}
   if(!controls())return;const key=event.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){event.preventDefault();keys.add(key);}
   else if(ACTIONS[key]&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();if(!event.repeat)press(ACTIONS[key]);}
  });
@@ -134,6 +134,15 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   yaw=viewYaw=Math.atan2(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z);
   arm.set(Math.hypot(camera.position.x-rig.root.position.x,camera.position.z-rig.root.position.z)/Math.cos(arm.lift));
  }
+ // A scene with its own camera: {eye, at} each frame. Let go, the arm takes it
+ // from where that one stands.
+ function film(shot){
+  if(!shot&&filmed){
+   const {x,y,z}=rig.root.position,{position:p}=camera,flat=Math.hypot(p.x-x,p.z-z),up=p.y-y-1.15;height=y;leadX=leadZ=0;leadBack=1;
+   yaw=viewYaw=Math.atan2(p.x-x,p.z-z);viewPitch=T.MathUtils.clamp(Math.atan2(up,flat),.02,1);pitch=PITCH;arm.set(Math.hypot(flat,up),viewPitch);
+  }
+  filmed=shot;
+ }
  function update(dt){
   const environment=getEnvironment();speed=0;if(held)return speed;
   if(active&&environment){
@@ -143,7 +152,7 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    // Moved from elsewhere (a crossing, a game that ends), the motor goes on from there.
    const moved=rig.shift;root.position.x-=moved.x;root.position.z-=moved.z;moved.x=moved.z=0;
    if(Math.hypot(root.position.x-state.x,root.position.z-state.z)>.02)motor.place(root.position.x,ground().floor(root.position.x,root.position.z,root.position.y+.1),root.position.z,root.rotation.y);
-   const happened=motor.step(dt,{x:(Math.cos(yaw)*a-Math.sin(yaw)*b)/normal,z:(-Math.sin(yaw)*a-Math.cos(yaw)*b)/normal},ground());
+   const happened=motor.step(dt,steered||{x:(Math.cos(yaw)*a-Math.sin(yaw)*b)/normal,z:(-Math.sin(yaw)*a-Math.cos(yaw)*b)/normal},ground());
    root.position.set(state.x,state.y,state.z);root.rotation.y=state.yaw;speed=state.speed;travelAngle=speed>.05?state.travel:0;
    if(happened.length)onMoves?.(happened);
    // On a touch screen a thumb steers and the camera comes round behind a
@@ -170,8 +179,8 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
    else{const low=Math.max(ground0,open?surface:-Infinity)+clear;if(aim.y<low)aim.y=low;}
    // Under beams that cross the room it stays low and looks up at a jump.
    if(aim.y>view.beam)aim.y=view.beam;
-   camera.position.copy(aim);camera.lookAt(target);camera.updateMatrixWorld(true);
-   container.dataset.moving=String(magnitude>.02&&speed>.01);
+   if(filmed){camera.position.copy(filmed.eye);camera.lookAt(filmed.at.x,filmed.at.y,filmed.at.z);}else{camera.position.copy(aim);camera.lookAt(target);}camera.updateMatrixWorld(true);
+   container.dataset.moving=String((steered||magnitude>.02)&&speed>.01);
   }else if(returning){
    const delta=Math.atan2(Math.sin(frontYaw+.12-rig.root.rotation.y),Math.cos(frontYaw+.12-rig.root.rotation.y));rig.root.rotation.y+=delta*(1-Math.exp(-dt*7));
   }
@@ -220,7 +229,10 @@ export function createHomeNavigation(container,rig,camera,{getEnvironment,onChan
   if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix();}
   camera.lookAt(target);camera.updateMatrixWorld(true);
  }
- return {setActive,hold,press,motor,
+ return {setActive,hold,press,motor,film,
+  // Led by a scene and not by the visitor: {x, z}, how hard it is pushed along
+  // the ground of the world, or null.
+  steer(value){steered=value;},
   // A game played on foot says where the camera stays: {yaw, pitch, back: how many times
   // farther, at: what it looks at, read every frame}, or null.
   lead(value){led=value;},get viewYaw(){return viewYaw;},

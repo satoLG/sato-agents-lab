@@ -40,10 +40,9 @@ usa iPhone: nada disso pode pesar na casa, que já está no limite.
 
 - Casa: `home-seaside.js` cria as peças; `home-things.js` carrega e arremessa almofadas e livros, `home-volley.js` conduz o
   menino e a bola ([0059](0059-fisica-propria-para-coisas-soltas-e-volei.md)).
-- Túnel: depois de `sanctuary.setOpen(1)`, junte `walkable`, `groundHeight`, `ceiling` e `colliders` do santuário aos da casa,
-  e tire a barra que fecha o túnel em `seasideObstacles`.
-- Outro lado: em `createMiniEnvironment`, um `kind` novo que chame `createHomeOverlook(root, art)`, com o mesmo `look` da
-  casa (`room`). Chega-se em `points.inside`, no escuro, e sai-se por `points.arch`.
+- Túnel: `home-tunnel.js` junta o chão, o teto, as paredes e as velas do santuário aos da casa, e cuida da porta
+  ([0062](0062-travessia-no-escuro-entre-dois-cenarios.md)).
+- Outro lado: o cenário `overlook`, em `home-environments.js`. Só se chega pela passagem (`home-crossing.js`).
 
 ## Consequências
 

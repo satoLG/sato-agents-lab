@@ -17,6 +17,7 @@ import {createClouds} from './seaside-clouds.js';
 import {PAINT} from './coast-paint.js';
 import {inSlices,pause} from './in-slices.js';
 import {createStones,solidSteps} from './scene-solid.js';
+import {createPassage} from './home-passage.js';
 
 // The far side of the passage (ADR 0060): an old red wall where a wood begins,
 // at the top of a road that goes down to a town. A scenario of its own, loaded
@@ -98,12 +99,16 @@ export async function createHomeOverlook(root,art){
  const c=cos(CAR.yaw),s=sin(CAR.yaw),car=[-1.12,-.38,.38,1.1].map(k=>({x:CAR.x+k*s,z:CAR.z+k*c,radius:.78,low:true,top:groundHeight(CAR.x,CAR.z)+(abs(k)<.5?1.4:.85)}));
  const colliders=[...obstacles(items),...car,{x:LANTERN.x,z:LANTERN.z,radius:.42,top:1.3},{x:1.95,z:1.05,radius:.33,low:true,top:.66}];
  const points={arch:spot(0,1.5,0),inside:spot(0,-2.6,0),car:spot(CAR.x-1.75,CAR.z+1.1,atan2(1.75,-1.1)),barrier:spot(roadX(BARRIER-1.3),BARRIER-1.3,.16),view:spot(roadX(21),21,.1)};
+ const passage=createPassage({at:{x:0,y:0,z:-1.02,yaw:0,half:ARCH.half,top:ARCH.top},to:'room'});
  return {front:{x:points.arch.x,z:points.arch.z+.6,yaw:0,fov:46,horizon:.5,feet:.84,size:.3},stones:createStones(items,models),points,colliders,dusk:(x,z)=>abs(x)<ARCH.half+.1?smooth(.5,-1.1,z):0,
-  navigation:{minX:-10,maxX:14,minZ:-ARCH.deep,maxZ:BARRIER,obstacles:colliders,inside:walkable,
+  navigation:{minX:-10,maxX:14,minZ:-ARCH.deep,maxZ:BARRIER,obstacles:colliders,
+   // Into the black only who said yes.
+   inside:(x,z,r=.45)=>walkable(x,z,r)&&(passage.open||z>-.95+r),
    // The view keeps to the open side of the wall.
    room:(x,z)=>({minX:x-14,maxX:x+14,minZ:z<.6&&abs(x)<ARCH.half?z-14:max(z-14,.45),maxZ:z+14})},
   groundHeight:walkHeight,headroom:ceiling,solid,shelter:(x,z)=>z<.1&&abs(x)<1?1:0,dust:(x,z)=>DUST[underfoot(x,z)],
-  interactions:[],interact:()=>false,isOpen:()=>false,game:null,sky,
+  interactions:[],interact:passage.interact,reach:passage.reach,isOpen:()=>false,passage,arrived:passage.arrived,meet:passage.meet,mouth:(who,target)=>who==='passage'?passage.mouth(target):0,play:(dt,robot)=>passage.step(robot),
+  gloom:(x,z)=>abs(x)<ARCH.half+.1?smooth(.3,-2.2,z):0,game:null,sky,
   night:{
    look:{sky:.95,skyColor:'#6f8acb',ground:'#1b2740',sun:'#a9bfff',key:.95,fill:.12,rim:.6,exposure:1.2,fog:HAZE.night},tint:'#5c74b2',emissive:.3,
    lights:[{position:LAMP,color:'#ffb050',distance:6.5,intensity:(n,t)=>n*(5+.4*sin(t*7.3)*sin(t*3.1))}],
@@ -117,7 +122,7 @@ export async function createHomeOverlook(root,art){
   tick(t){uniforms.uForestTime.value=t;sky.tick(t);fire.uniforms.uTime.value=t;},
   visit(position){here.copy(position);root.worldToLocal(here);const now=uniforms.uForestTime.value;past=stepped===null||now===0?1/30:min(.06,max(0,now-stepped));touch.visit(here,past,now===0);stepped=now;},
   rustle:touch.rustle,veiled:()=>veil.over,
-  hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z),cues:[]};},
+  hearing(camera){root.worldToLocal(ahead.set(0,0,-1).applyMatrix4(camera.matrixWorld));root.worldToLocal(middle.setFromMatrixPosition(camera.matrixWorld));ahead.sub(middle);return {x:here.x,z:here.z,yaw:atan2(ahead.x,-ahead.z),leaves:rubs(here.x,here.z),cues:[],area:'lookout',dark:passage.far(here.x,here.z),candle:hypot(here.x-LANTERN.x,here.z-LANTERN.z)};},
   async prepare(renderer){await materials.upload(renderer);renderer.initTexture(plaster);await paint.upload(renderer);},
   dispose(){for(const mesh of [...made,black,fire.mesh]){mesh.geometry.dispose();mesh.material.dispose();}plaster.dispose();town.dispose();clouds.dispose();materials.dispose();paint.dispose();}};
 }

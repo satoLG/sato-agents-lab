@@ -121,6 +121,18 @@ test('the doors, the curtains and the mailbox answer the hand, and the front doo
  expect(errors).toEqual([]);
 });
 
+test('the tunnel opens, the dark asks first, and it leads to the overlook',async({page})=>{
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'room');const home=page.locator('#home'),interact=page.locator('#home-interact'),talk=page.locator('.scene-talk');
+ await page.getByRole('button',{name:'Explorar cenário',exact:true}).click();await page.evaluate(()=>__homeQA.place(-2.42,60.28));
+ await expect(interact).toContainText('Abrir a porta do túnel');await page.keyboard.press('e');await expect(interact).toContainText('Fechar');
+ await page.evaluate(()=>__homeQA.place(-5.72,76.3));await expect(talk).toContainText('Tem certeza que deseja voltar?');await page.waitForTimeout(700);
+ await talk.getByRole('button',{name:'Não'}).click({force:true});await expect(home).not.toHaveAttribute('data-talk','ask');await expect(home).toHaveAttribute('data-scenario','room');
+ await expect(interact).toContainText('Entrar na passagem');await page.keyboard.press('e');await expect(home).toHaveAttribute('data-talk','ask');await page.waitForTimeout(700);
+ await talk.getByRole('button',{name:'Sim'}).click({force:true});await expect(home).toHaveAttribute('data-crossing','true');
+ await expect(home).toHaveAttribute('data-scenario','overlook',{timeout:60000});await expect(home).not.toHaveAttribute('data-crossing','true',{timeout:60000});
+ const before=await sample(page);expect(before.position[2]).toBeGreaterThan(.5);await hold(page,'s',1500);expect((await sample(page)).position[2]).toBeGreaterThan(before.position[2]+1);expect(errors).toEqual([]);
+});
+
 test('the house by the sea is explorable and offers the computer within reach',{tag:'@smoke'},async({page})=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));await setup(page,'room');
  await expect(page.locator('#home-art')).toHaveCSS('opacity','0');

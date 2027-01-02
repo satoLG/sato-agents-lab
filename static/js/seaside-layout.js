@@ -105,7 +105,7 @@ export const GARDEN=line([[.7,7.55,LAWN],[-2.4,7.5,LAWN],[-5.6,6.6,LAWN],[-7.9,4
 // its width, and how far in one can go before the boards that close it.
 export const TUNNEL=(()=>{const i=ROAD.points.findIndex(p=>p[1]>=60.4),p=ROAD.points[i],q=ROAD.points[i-1],yaw=Math.atan2(p[0]-q[0],p[1]-q[1]);return {x:p[0],y:p[2],z:p[1],yaw,half:2.5,height:4.1,deep:9,shut:1.5};})();
 // A spot as the tunnel sees it: across and into the mountain.
-const intoTunnel=(x,z)=>{const dx=x-TUNNEL.x,dz=z-TUNNEL.z,c=cos(TUNNEL.yaw),s=sin(TUNNEL.yaw);return [dx*c-dz*s,dx*s+dz*c];};
+export const intoTunnel=(x,z)=>{const dx=x-TUNNEL.x,dz=z-TUNNEL.z,c=cos(TUNNEL.yaw),s=sin(TUNNEL.yaw);return [dx*c-dz*s,dx*s+dz*c];};
 export const inTunnel=(x,z,by=.3)=>{const [across,into]=intoTunnel(x,z);return abs(across)<TUNNEL.half+by&&into>.05&&into<1.6;};
 // The volleyball court on the side beach (quadra-volei.js, home-volley.js): its
 // middle, its level sand (half of it along x, where the players face each other,
@@ -235,7 +235,7 @@ export function headroom(x,z){
 }
 // Where a round body may stand: anywhere on the hill and out at sea. What is in
 // the way stops it (seasideObstacles) and so does a slope too steep to climb;
-// the world ends at the mountains' foot, at the boards that shut the tunnel and
+// the world ends at the mountains' foot, at the doors of the tunnel (behind them, home-tunnel.js) and
 // far out on the water, SEA_REACH from the house.
 export const SEA_REACH=120;
 export function walkable(x,z,radius=.45){
@@ -272,6 +272,8 @@ export function seasideObstacles(items=[]){
  for(let i=0;i<6;i++)list[i].low=false;
  const trunk={fig:.62,jequitiba:.45,jucara:.17,cecropia:.2,treefern:.24};
  for(const p of items){
+  // What grows over the hall in the hill (santuario.js) is not in it.
+  {const [across,into]=intoTunnel(p.x,p.z);if(abs(across)<7&&into>1.2&&into<24)continue;}
   if(trunk[p.kind])list.push({x:p.x,z:p.z,radius:trunk[p.kind]*p.size});
   else if(/^rock/.test(p.kind)&&p.size>.45)list.push(...boulder(p,.82));
  }
@@ -290,8 +292,7 @@ export function seasideObstacles(items=[]){
  for(const [x,z] of LINE)list.push({x,z,radius:.08,low:true});
  list.push({x:MAILBOX.x,z:MAILBOX.z,radius:.2,low:true});
  for(const [x,z,r] of BLOOMS)if(r>.3)list.push({x,z,radius:r*.7,low:true,top:groundHeight(x,z)+r*1.25});
- for(const side of [-1,1]){const c=cos(TUNNEL.yaw),n=sin(TUNNEL.yaw),w=side*(TUNNEL.half+.45);list.push(rail(TUNNEL.x+w*c-.6*n,TUNNEL.z-w*n-.6*c,TUNNEL.x+w*c+3*n,TUNNEL.z-w*n+3*c,undefined,.45));}
- {const c=cos(TUNNEL.yaw),n=sin(TUNNEL.yaw),w=TUNNEL.half,k=TUNNEL.shut;list.push(rail(TUNNEL.x-w*c+k*n,TUNNEL.z+w*n+k*c,TUNNEL.x+w*c+k*n,TUNNEL.z-w*n+k*c,undefined,.1));}
+ for(const side of [-1,1]){const c=cos(TUNNEL.yaw),n=sin(TUNNEL.yaw),w=side*(TUNNEL.half+.45);list.push(rail(TUNNEL.x+w*c-.6*n,TUNNEL.z-w*n-.6*c,TUNNEL.x+w*c+1.1*n,TUNNEL.z-w*n+1.1*c,undefined,.45));}
  list.push({x:BOAT.x,z:BOAT.z,radius:.95,low:true,top:groundHeight(BOAT.x,BOAT.z)+.42});
  for(const [x,z] of CARPORT_POSTS)list.push({x,z,radius:.09,low:true});
  return list;

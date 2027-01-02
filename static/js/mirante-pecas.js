@@ -84,7 +84,7 @@ export function wallPieces(flames,share=1){
  const outline=[];for(let j=0;j<=8;j++)outline.push([-ARCH.half,ARCH.spring*j/8]);for(let i=1;i<18;i++){const a=PI*i/18;outline.push([-cos(a)*ARCH.half,ARCH.spring+sin(a)*(ARCH.top-ARCH.spring)]);}for(let j=8;j>=0;j--)outline.push([ARCH.half,ARCH.spring*j/8]);
  const fade=z=>{const k=1-smooth(-.05,-1.02,z);return k*k;},into=[0,-.2,-.4,-.6,-.8,-1.06];
  sheet(kit,into.map(z=>outline.map(([x,y])=>[x,y,z])),'#a5442f','paint',{shade:(x,y,z,...n)=>{const k=fade(z),out=[k,k,k];out.outer=warmth(x,y,z,...n)*k;return out;},flip:true});
- sheet(kit,[...into.map(z=>[z,.02]),[-1.07,-.1]].map(([z,y])=>[-1,-.5,0,.5,1].map(x=>[x*(ARCH.half+.05),y,z])),'#8d8674','slab',{flip:true,shade:(x,y,z)=>{const k=fade(z);return [k,k,k];}});
+ sheet(kit,[[.1,-.1],...into.map(z=>[z,.02]),[-1.07,-.1]].map(([z,y])=>[-1,-.5,0,.5,1].map(x=>[x*(ARCH.half+.05),y,z])),'#8d8674','slab',{flip:true,shade:(x,y,z)=>{const k=fade(z);return [k,k,k];}});
  // The eaves: beams that come out under two slopes of old tiles.
  const top=high+.02,out=.52;kit.add(new T.BoxGeometry(half*2+.3,.16,.16),'#5a3524','wood',{at:[0,high-.16,.12],shade});
  for(let x=-half+.1,i=0;x<half;x+=.47,i++)kit.add(new T.BoxGeometry(.085,.1,.62),i%7===3?'#6e4a33':'#54301f','wood',{at:[x,high-.02,.24],turn:[0,.2,0],shade});

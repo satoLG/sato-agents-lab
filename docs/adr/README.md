@@ -52,6 +52,7 @@ crie um ADR novo com `Substitui: NNNN` e marque o antigo como `Substituído por 
 | [0059](0059-fisica-propria-para-coisas-soltas-e-volei.md) | Coisas soltas e vôlei com física própria, sem motor de física | Aceito |
 | [0060](0060-pecas-soltas-o-menino-e-o-outro-lado.md) | Peças soltas, o menino da praia e o outro lado do túnel vêm em módulos que só sabem se desenhar | Aceito |
 | [0061](0061-conversa-e-escolha-dentro-da-cena.md) | Conversa e escolha acontecem dentro da cena, no balão de quem fala | Aceito |
+| [0062](0062-travessia-no-escuro-entre-dois-cenarios.md) | A travessia do túnel troca de cenário no escuro, e ninguém fica preso | Aceito |
 
 ## Modelo
 

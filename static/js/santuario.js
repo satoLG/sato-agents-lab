@@ -31,6 +31,7 @@ const lerp=(a,b,k)=>a+(b-a)*k,smooth=k=>{k=min(1,max(0,k));return k*k*(3-2*k);};
 const HALF=5.4,Z0=1.56,BAY=3.14,BAYS=5,Z1=Z0+BAY*BAYS,AISLE=1.9,SPRING=2.65,RISE=1.95;
 const DOOR={half:TUNNEL.half,spring:TUNNEL.height-1.9,top:TUNNEL.height};
 export const PASSAGE={half:.82,spring:2.05,top:2.87,deep:4.5};const BLACK=PASSAGE;
+export const HALL={half:HALF,z0:Z0,z1:Z1,deep:PASSAGE.deep,mouth:PASSAGE.half};
 const STEPS=[[2.5,Z1-1.75,.14],[1.75,Z1-.95,.28]];
 const AISLES=[[-HALF,-AISLE],[-AISLE,AISLE],[AISLE,HALF]];
 const PILLARS=[1,2,3,4].flatMap(i=>[-1,1].map(s=>[s*AISLE,Z0+BAY*i]));
@@ -153,7 +154,9 @@ export function createSanctuary(house,{reduced=()=>false}={}){
  const doors=new T.Group();doors.name='sanctuary-doors';
  const leaves=[-1,1].map((side,k)=>{const at=toLayout(side*TUNNEL.half,TUNNEL.shut),pivot=new T.Group(),mesh=house.parts[`tunnel-door-${k}`];pivot.position.set(at.x,0,at.z);if(mesh){mesh.position.x-=at.x;mesh.position.z-=at.z;pivot.add(mesh);}doors.add(pivot);return pivot;});
  const bar=house.parts['tunnel-bar'],rest=new T.Vector3();if(bar){bar.position.x-=leaves[1].position.x;bar.position.z-=leaves[1].position.z;rest.copy(bar.position);leaves[1].add(bar);}
- let open=0,near=false,night=0;const show=()=>{root.visible=open>.001||near;light.uOuter.value.setRGB(lerp(1.5,.05,night),lerp(1.34,.075,night),lerp(1.02,.14,night)).multiplyScalar(smooth(open*1.25-.25));};show();
+ // Between the planks of the shut doors there is only dark: the hall is not drawn.
+ const behind=new T.Mesh(new T.PlaneGeometry(DOOR.half*2+.4,DOOR.top+.3).rotateY(PI),new T.MeshBasicMaterial({color:'#07070a',fog:false}));{const at=toLayout(0,TUNNEL.shut+.3);behind.position.set(at.x,TUNNEL.y+(DOOR.top+.1)/2,at.z);behind.rotation.y=TUNNEL.yaw;}doors.add(behind);
+ let open=0,near=false,night=0;const show=()=>{root.visible=open>.001||near;behind.visible=!root.visible;light.uOuter.value.setRGB(lerp(1.5,.05,night),lerp(1.34,.075,night),lerp(1.02,.14,night)).multiplyScalar(smooth(open*1.25-.25));};show();
  const spot=(x,z,yaw)=>{const p=toLayout(x,z);return {x:p.x,y:TUNNEL.y+(z>Z0?floorAt(x,z):0),z:p.z,yaw:TUNNEL.yaw+yaw};};
  const colliders=[...PILLARS.map(([x,z])=>({...toLayout(x,z),radius:.27})),...CANDLES.map(([x,z])=>({...toLayout(abs(x)>4.5?x+Math.sign(x)*.15:x,z),radius:abs(x)>4.5?.48:.2,low:true,top:TUNNEL.y+floorAt(x,z)+(abs(x)>4.5?.68:.22)})),...[-1,1].flatMap(s=>[1,2,3,4].map(i=>({...toLayout(s*HALF,Z0+BAY*i),radius:.24})))];
  return {root,doors,colliders,lights:sources.map(([x,y,z,power])=>({...toLayout(x,z),y:TUNNEL.y+y,color:'#ffb050',power})),
@@ -169,7 +172,7 @@ export function createSanctuary(house,{reduced=()=>false}={}){
   ceiling(x,z){const [a,k]=toHall(x,z);return TUNNEL.y+(k<=Z0?max(DOOR.spring,arch(DOOR,a)):k>=Z1?STEPS[1][2]+max(BLACK.spring,arch(BLACK,a)):vault(a,min(k,Z1-.01)));},
   dusk(x,z){const [a,k]=toHall(x,z);return abs(a)<HALF+.5&&k<Z1+BLACK.deep?smooth((k-.6)/4.2):0;},
   tick(t){if(!root.visible)return;const still=reduced();light.uFlame.value=still?1:1+.045*sin(t*7.3)*sin(t*3.1+1)+.03*sin(t*13.7);fire.uniforms.uTime.value=still?0:t;},
-  dispose(){for(const mesh of [hall,black,fire.mesh]){mesh.geometry.dispose();mesh.material.dispose();}}};
+  dispose(){for(const mesh of [hall,black,fire.mesh,behind]){mesh.geometry.dispose();mesh.material.dispose();}}};
 }
 // The passage: no walls, no floor, no end. Its mouth is at z 0, and it goes on
 // towards +z. Both sides of it have one (mirante.js).

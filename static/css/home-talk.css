@@ -5,7 +5,7 @@
 #home .scene-talk{z-index:5;padding:calc(74px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) calc(252px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 /* Com uma pergunta aberta o robô espera: os botões de andar saem da frente. */
 #home[data-talk=ask] .scene-talk{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
-#home[data-talk=ask] :is(#home-interact,#home-moves,#home-joystick,#home-explore-hint){visibility:hidden}
+#home:is([data-talk=ask],[data-crossing]) :is(#home-interact,#home-moves,#home-joystick,#home-explore-hint){visibility:hidden}
 @media(max-height:520px){#home .scene-talk{padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:calc(84px + env(safe-area-inset-bottom));padding-right:calc(178px + env(safe-area-inset-right))}
  #home[data-talk=ask] .scene-talk{padding-right:max(64px,env(safe-area-inset-right));padding-bottom:calc(84px + env(safe-area-inset-bottom))}
  #home[data-volley] .scene-talk{padding-top:calc(66px + env(safe-area-inset-top))}}
