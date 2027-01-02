@@ -57,6 +57,9 @@ function limb(out,[points,r0,r1,foot=0],dye,layer,random,sides){
  const tip=out.position.length/3,last=start+rows*(sides+1);curve.getPointAt(1,p);const t=curve.getTangentAt(1);out.position.push(p.x+t.x*r1*.7,p.y+t.y*r1*.7,p.z+t.z*r1*.7);out.normal.push(t.x,t.y,t.z);out.uv.push(.5,length*.42);out.color.push(...dye.map(v=>v*.5),0);out.surface.push(layer);
  for(let i=0;i<sides;i++)out.index.push(last+i,last+i+1,tip);
 }
+// Half the side of a mass's cards, and how far out their leaves cover the view.
+const card=(wide,high)=>.24+.27*min(1.5,(wide+high)/2);
+export const covered=kind=>TREES[kind].masses.map(([x,y,z,wide,high])=>[x,y,z,wide+card(wide,high)*.65,high+card(wide,high)*.65]);
 // A mass: the ball, and the cards spread evenly over it.
 function mass(out,[x,y,z,wide,high,tone,lit],random,share){
  const dye=TONE[tone],rings=share<1?4:5,around=share<1?7:8,start=out.position.length/3;
@@ -68,7 +71,7 @@ function mass(out,[x,y,z,wide,high,tone,lit],random,share){
  };
  for(let j=0;j<=rings;j++)for(let i=0;i<=around;i++){const a=i/around*PI*2,e=PI*j/rings,s=sin(e);add(s*cos(a),cos(e),s*sin(a),.9,[0,0,0,(wide+high)/2],.25);}
  for(let j=0;j<rings;j++)for(let i=0;i<around;i++){const a=start+j*(around+1)+i,b=a+around+1;if(j)out.index.push(a,a+1,b);if(j<rings-1)out.index.push(a+1,b+1,b);}
- const size=.24+.27*min(1.5,(wide+high)/2),count=Math.round(max(14,7.5*(wide*wide+2*wide*high)/3/(size*size))*share),spin=random()*6;
+ const size=card(wide,high),count=Math.round(max(14,7.5*(wide*wide+2*wide*high)/3/(size*size))*share),spin=random()*6;
  for(let i=0;i<count;i++){
   const ny=1-2*(i+.5)/count,s=sqrt(1-ny*ny),a=i*GOLDEN+spin,big=size*(.8+.45*random())*(share<1?1.4:1),turn=random()*PI*2,first=out.position.length/3;
   for(const q of [0,1,2,3]){const b=turn+(q+.5)*PI/2;add(s*cos(a),ny,s*sin(a),.9+.07*random(),[cos(b)*1.414,sin(b)*1.414,big,(wide+high)/2],.45,q===0||q===3?1:0,q<2?1:0);}

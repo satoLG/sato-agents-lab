@@ -704,7 +704,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   // What has to be read (the old computer's screen) is printed over the film,
   // while nothing see-through crosses it (a portal, a ball of energy).
   crispness=T.MathUtils.clamp(crispness+(transition||charge||arrival?-1:1)*(time-crispAt)*4,0,1);crispAt=time;
-  anime.finish(camera,time,{dark,screen:sets.get(currentScenario)?.crisp,amount:crispness});
+  anime.finish(camera,time,{dark,screen:sets.get(currentScenario)?.crisp,amount:crispness,folds:1-(sets.get(currentScenario)?.veiled?.()||0)});
  }
  // Put on before the first shaders are compiled, behind the loading screen.
  async function putLookOn(){
@@ -747,7 +747,7 @@ export async function createCompanionScene(container,{scenario='room',onProgress
   guardView(dt);moveFeet(dt);dressCloak(dt);
   // Paused behind a bush it still has to be seen: the window opens there too.
   const walking=!game&&!leaving&&!transition&&!arrival;aimSeeThrough(camera,rig.root,{width:bufferWidth,height:bufferHeight,active:walking,floor:navigation.floorAt});
-  warmStep();if(!transition)sets.get(currentScenario)?.visit(rig.root.position);sets.get(currentScenario)?.draw(camera);lookUnder();
+  warmStep();if(!transition){const set=sets.get(currentScenario);set?.visit(rig.root.position);const rustle=set?.rustle();if(rustle&&rig.gait.air<.5)onMove?.(rustle.kind,{speed:rustle.speed});}sets.get(currentScenario)?.draw(camera);lookUnder();
   cover.update(dt,time,{root:sets.get(currentScenario)?.root,camera,robot:rig.root,active:walking,still:reduced.matches});
   if(onHear&&!transition){const heard=sets.get(currentScenario)?.hearing(camera);if(heard)onHear({...heard,night,under:!!sets.get(currentScenario).submerged?.on,close:navigation.active||!!game,steps,airborne:rig.gait.air>.5,water:navigation.active?inWater():null},dt);}
   draw();report();

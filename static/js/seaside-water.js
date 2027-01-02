@@ -1,10 +1,11 @@
 import * as T from '../vendor/three.module.min.js';
 import {COVE,SEA} from './seaside-layout.js';
-import {RIPPLES,noise} from './forest-water.js';
 import {HAZE,MOON} from './seaside-sky.js';
 import {rockFoam} from './waterline.js';
-import {SPLASHES,SPLASH_TIME,WAVES} from './seaside-foam.js';
-import {CHOP_GLSL} from './sea-light.js';
+import {skin} from './seaside-foam.js';
+import {GRAIN,STIR} from './sea-stir.js';
+import {BED,CHOP_GLSL} from './sea-light.js';
+import {FAR,THROUGH} from './sea-air.js';
 
 // The sea, in the manner of the forest's creek (forest-water.js): a clear sheet
 // over a bed that the ground's own shader draws wavering underneath, half
@@ -31,52 +32,35 @@ export function seaGeometry({around=168,fine=52}={}){
 export const SWELL=.085;
 
 const linear=hex=>{const c=new T.Color(hex);return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`;};
-export function createSeaMaterial({uniforms,shared},line,waves){
+export function createSeaMaterial({uniforms,shared},line,waves,{uGrain,uDrift}){
  const material=new T.MeshBasicMaterial({color:'#ffffff',transparent:true,depthWrite:false});material.userData.keepsLight=true;
  material.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,uniforms,waves,{uWaterline:{value:line.map}});
-  shader.vertexShader=`${shared}${WAVES}\n${shader.vertexShader}`
-   .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.xz+=uSeaAt;transformed.y=waterLevel(transformed.xz)+pushed(transformed.xz);vForest=transformed;')
+  Object.assign(shader.uniforms,uniforms,waves,{uWaterline:{value:line.map},uGrain,uDrift});
+  shader.vertexShader=`uniform vec2 uSeaAt;${shared}${STIR}\n${shader.vertexShader}`
+   .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed.xz+=uSeaAt;transformed.y=waterLevel(transformed.xz)+stirred(transformed.xz).r;vForest=transformed;')
    // The horizon lies beyond the far plane: keep it just inside.
    .replace('#include <project_vertex>','#include <project_vertex>\ngl_Position.z=min(gl_Position.z,gl_Position.w*.99999);');
-  shader.fragmentShader=`uniform vec3 cameraLocal,uFloating;uniform vec4 uRipples[${RIPPLES}];${shared}${WAVES}${CHOP_GLSL}${noise}${line.glsl}${rockFoam}
-  float fbm(vec2 p){return wave(p)*.55+wave(p*2.1+4.7)*.3+wave(p*4.3-2.9)*.15;}
+  shader.fragmentShader=`uniform vec3 cameraLocal;${shared}${STIR}${CHOP_GLSL}${BED}${GRAIN}float hash(vec2 i){return texelFetch(uGrain,ivec2(i)&255,0).r;}${skin}${line.glsl}${rockFoam}
   ${shader.fragmentShader}`
    .replace('#include <color_fragment>',`
    float t=uForestTime,day=1.-uForestNight;vec2 p=vForest.xz,map=lightAt(p);
    vec3 toEye=cameraLocal-vForest;float away=length(toEye);vec3 eye=toEye/away;
-   // How deep: from the ground's map, and open sea where the map ends.
+   // How deep: from the ground's map, and a coarser one where that ends.
    vec2 border=smoothstep(vec2(0.),vec2(.06),map)*smoothstep(vec2(1.),vec2(.94),map);float known=border.x*border.y;
-   float depth=mix(6.,vForest.y-texture2D(uGround,clamp(map,0.,1.)).r,known);
+   float depth=mix(max(.9,vForest.y-bedFar(p)),vForest.y-texture2D(uGround,clamp(map,0.,1.)).r,known);
    vec4 baked=mix(vec4(1.),texture2D(uLight,clamp(map,0.,1.)),known);float sun=mix(.4,1.,baked.r);
    // Small chop near the eye, long slow swells farther out.
-   float near=smoothstep(46.,8.,away),e=.09;
+   float near=smoothstep(46.,8.,away);
    vec2 q=p*.62+vec2(t*.09,t*.13),s=p*.13-vec2(t*.028,-t*.045);
-   float a=fbm(q),swell=fbm(s);
+   vec3 chops=drift(q),broad=drift(s);float a=chops.r,swell=broad.r;
    // Near by, the very waves that gather the light on the bed (sea-light.js).
-   vec2 rise;vec3 turn;chop(p,away*.012/max(.12,abs(eye.y)),rise,turn);
-   vec2 tilt=vec2(fbm(q+vec2(e,0.))-a,fbm(q+vec2(0.,e))-a)*.5+rise*near+vec2(fbm(s+vec2(e,0.))-swell,fbm(s+vec2(0.,e))-swell)*1.6;
-   // What floats over the water stirs it (as in the creek).
-   vec2 stir=vec2(0.);float line=0.;
-   for(int i=0;i<${RIPPLES};i++){
-    vec4 drop=uRipples[i];float age=t-drop.z;if(drop.w<=0.||age<0.||age>2.8)continue;
-    vec2 from=p-drop.xy;float d=length(from)+.03*sin(atan(from.y,from.x)*6.+drop.z*9.);if(d>2.4)continue;
-    float off=d-.18-age*.72,fade=drop.w*pow(1.-age/2.8,1.6);
-    stir+=from/max(d,.05)*sin(off*15.)*exp(-off*off*22.)*fade;line=max(line,smoothstep(.05,.015,abs(off))*fade);
-   }
-   // The waves of a splash: their slope, a white crest that breaks up as it
-   // runs, and the foam left where something went in.
-   float froth=0.;vec2 heave=vec2(0.);
-   {bool close=uBoat.w>.01&&distance(p,uBoat.xy)<3.;
-    for(int i=0;i<${SPLASHES};i++){
-     vec4 s=uSplash[i];float age=t-s.z;if(s.w<=0.||age<0.||age>${SPLASH_TIME.toFixed(1)})continue;
-     float r=distance(p,s.xy);if(r>11.)continue;close=true;
-     float torn=wave(p*5.3+s.z)*.62+wave(p*11.-s.z)*.38,left=1.-age/${SPLASH_TIME.toFixed(1)},off=r-(.2+age*2.1)+.25*(torn-.5);
-     froth=max(froth,min(1.,s.w*1.5)*smoothstep(.34,.05,abs(off))*smoothstep(.1+.55*(1.-left)*2.,.5+.5*(1.-left)*2.,torn+.35*left));
-     float pool=(.45+.55*age)*sqrt(s.w);froth=max(froth,min(1.,s.w*1.4)*smoothstep(pool,pool*.55,r+.3*(torn-.5))*smoothstep(.62-.62*left*left,.8-.5*left*left,torn+.06));
-    }
-    if(close){float h=pushed(p);heave=vec2(pushed(p+vec2(.07,0.))-h,pushed(p+vec2(0.,.07))-h)/.07;}}
-   tilt+=stir*.5-heave*1.15;vec3 n=normalize(vec3(tilt.x,1.,tilt.y)),mirror=reflect(-eye,n);
+   vec2 rise=vec2(0.);vec3 turn;if(near>0.)chop(p,away*.012/max(.12,abs(eye.y)),rise,turn);
+   vec2 tilt=chops.gb*.045+rise*near+broad.gb*.144;
+   // What the robot does to it (sea-stir.js): waves, and foam that is a whole
+   // skin at first and thins out to nothing, hole by hole, as that of the wake.
+   vec4 stir=stirred(p);vec2 heave=stir.gb;float froth=0.;
+   if(stir.a>.01){float left=clamp(stir.a*1.25,0.,1.);froth=skin(p,1.-left)*smoothstep(0.,.45,stir.a)*smoothstep(.02,.3,stir.a+.5*(wave(p*1.5+21.)-.35));}
+   tilt-=heave*1.15;vec3 n=normalize(vec3(tilt.x,1.,tilt.y)),mirror=reflect(-eye,n);
    float fresnel=.03+.97*pow(1.-max(0.,dot(eye,n)),5.);
    // Colours by depth, laid on in soft patches as with a wide brush.
    float deep=smoothstep(.1,1.5,depth+.5*(swell-.45)),abyss=smoothstep(1.4,5.,depth+2.6*(swell-.4))*smoothstep(14.,60.,away+20.*swell);
@@ -85,10 +69,14 @@ export function createSeaMaterial({uniforms,shared},line,waves){
    vec3 sky=mix(${linear('#d5edf0')},${linear('#6db4e2')},smoothstep(.02,.5,mirror.y));
    vec3 nightBody=mix(${linear('#1d4558')},${linear('#10264a')},max(deep,abyss)),nightSky=mix(${linear('#3d5285')},${linear('#16244f')},smoothstep(.0,.45,mirror.y));
    body=mix(nightBody,body,day);sky=mix(nightSky,sky,day);
-   float clear=mix(.16,.9,smoothstep(.05,1.7,depth));
+   // Close by one always sees what is down there; the water closes over it little
+   // by little with distance.
+   float clear=mix(.14,.55,smoothstep(.05,3.5,depth));clear+=(1.-clear)*smoothstep(${(THROUGH*.14).toFixed(1)},${(THROUGH-1).toFixed(1)},away);
+   // Nor does one see farther than the bed is there to be seen (home-seaside.js).
+   clear+=(1.-clear)*smoothstep(${(FAR*.6).toFixed(1)},${(FAR-2).toFixed(1)},away+depth/max(.02,eye.y));
    // A raised face lets the light through, a hollow is darker.
    body*=1.+clamp(dot(heave,-eye.xz)*.55,-.3,.5);
-   vec3 colour=mix(body,sky,clamp(fresnel*.7,0.,.6));float alpha=mix(clear,1.,clamp(fresnel,0.,.85));alpha=max(max(alpha,smoothstep(18.,40.,away)),1.-known);
+   vec3 colour=mix(body,sky,clamp(fresnel*.7,0.,.6));float alpha=mix(clear,1.,clamp(fresnel,0.,.85));
    // Crests: far out, short strokes of white that come and go; near the shore,
    // long rounded lines that roll in over the shallows and break into lace.
    float lace=wave(p*3.4+vec2(t*.13,-t*.1)),torn=wave(p*7.+3.);
@@ -96,14 +84,14 @@ export function createSeaMaterial({uniforms,shared},line,waves){
    vec2 stroke=vec2(p.x*.3,p.y*.8+t*.16)+vec2(.8*a,1.1*swell);
    float row=fract(stroke.y),thin=smoothstep(.11,.0,abs(row-.5)),cell=wave(vec2(stroke.x*1.6,floor(stroke.y)*5.7)+.35*torn);
    float crest=thin*smoothstep(.66,.82,cell)*smoothstep(8.,22.,away)*smoothstep(1.,2.4,depth)*smoothstep(120.,40.,away)*.4;
-   float run=depth*4.6+t*.42+2.1*fbm(p*.27),turnOf=fract(run),wavelet=smoothstep(.0,.1,turnOf)*smoothstep(.34,.1,turnOf);
+   float run=depth*4.6+t*.42+2.1*drift(p*.27).r,turnOf=fract(run),wavelet=smoothstep(.0,.1,turnOf)*smoothstep(.34,.1,turnOf);
    float roll=wavelet*smoothstep(1.25,.45,depth)*smoothstep(.04,.2,depth)*smoothstep(.38,.62,wave(p*.42+floor(run)*7.3));
    roll*=mix(1.,smoothstep(.32,.62,lace*.6+torn*.4),smoothstep(.05,.26,turnOf));
    // The edge on the sand: a bright line, and a net of foam left behind it.
    float edge=smoothstep(.085+.03*torn,.03,depth)*smoothstep(-.02,.012,depth);
    float net=smoothstep(.36,.5,abs(fract(lace*2.6+torn*.7)-.5)+.12)*smoothstep(.34,.08,depth)*.42;
    float collar=rockFoam(.55*rockEdge(p,(vForest.y-(${(SEA-SWELL).toFixed(3)}))/${(SWELL*2).toFixed(3)}),p,t,torn,lace);
-   float foam=clamp(max(max(max(crest,roll*.92),max(max(edge*.9,net),max(collar*.9,line*.4))),froth*.96),0.,1.);
+   float foam=clamp(max(max(max(crest,roll*.92),max(max(edge*.9,net),collar*.9)),froth*.96),0.,1.);
    vec3 white=mix(${linear('#5f77a8')},${linear('#fbfaf2')},day)*mix(.8,1.,sun);
    colour=mix(colour,white,foam);alpha=max(alpha,foam*.95);
    // Glints: the sun's by day, scattered; by night a path under the moon.
@@ -118,7 +106,7 @@ export function createSeaMaterial({uniforms,shared},line,waves){
    // `exteriorBrightness` is the scenario's own (createExteriorFade).
    .replace('#include <fog_fragment>',`gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(${srgb(HAZE.night)},${srgb(HAZE.day)},day)*exteriorBrightness,smoothstep(70.,900.,away)*.94);`);
  };
- material.customProgramCacheKey=()=>'seaside-sea-v5';return material;
+ material.customProgramCacheKey=()=>'seaside-sea-v6';return material;
 }
 // Colours as they reach the screen: the haze is mixed in after everything else.
 const srgb=hex=>`vec3(${[1,3,5].map(i=>(parseInt(hex.slice(i,i+2),16)/255).toFixed(4)).join(',')})`;

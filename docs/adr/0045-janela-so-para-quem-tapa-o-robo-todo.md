@@ -1,6 +1,6 @@
 # 0045. A janela de ver através só abre quando o robô está quase todo tapado
 
-- Status: Aceito
+- Status: Aceito, menos para a folhagem da casa ([0057](0057-moita-inteira-e-mar-num-desenho-so.md))
 - Data: 2026-12-27
 
 ## Contexto

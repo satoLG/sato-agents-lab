@@ -52,9 +52,9 @@ export function createFish({uniforms},rocks,{share=1,splash=()=>{}}={}){
     {vec3 n=normalize(vFace),eye=normalize(cameraLocal-vAt);if(dot(n,eye)<0.)n=-n;float day=1.-uForestNight,lit=smoothstep(.3,.72,n.y*.5+.5);
     diffuseColor.rgb=min(vec3(1.),diffuseColor.rgb*vTint)*mix(vec3(.42,.6,.72),vec3(1.1,1.08,1.),lit)*mix(vec3(.25,.34,.6),vec3(1.),day)+vec3(.3,.6,.62)*pow(1.-max(0.,dot(n,eye)),3.)*.35*day;
     ${motion===3?'diffuseColor.rgb+=vec3(.16,.1,.24)*(1.+uForestNight);diffuseColor.a=.3+.55*pow(1.-max(0.,dot(n,eye)),1.6);':''}}`)
-    .replace('#include <fog_fragment>','if(uSunk<-.01)gl_FragColor.rgb=drowned(gl_FragColor.rgb,vAt,cameraLocal,1.-uForestNight,exteriorBrightness);');
+    .replace('#include <fog_fragment>','if(uSunk<-.01)gl_FragColor.rgb=drowned(gl_FragColor.rgb,vAt,cameraLocal,1.-uForestNight,exteriorBrightness);else gl_FragColor.rgb=steeped(gl_FragColor.rgb,vAt,cameraLocal,1.-uForestNight,exteriorBrightness);');
   };
-  material.customProgramCacheKey=()=>`seaside-fish-${motion}-v1`;
+  material.customProgramCacheKey=()=>`seaside-fish-${motion}-v2`;
   const mesh=new T.InstancedMesh(geometry,material,count),beat=new T.InstancedBufferAttribute(new Float32Array(count),1).setUsage(T.DynamicDrawUsage);geometry.setAttribute('beat',beat);
   mesh.name=`seaside-${name}`;mesh.userData.dynamic=true;mesh.frustumCulled=false;mesh.visible=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);meshes.push(mesh);
   const kind={mesh,beat,fish:[]};kinds.push(kind);return kind;

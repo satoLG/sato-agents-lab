@@ -69,6 +69,7 @@ export const BLADE_VERTEX={
    transformed.xz+=vec2(face.y,-face.x)*position.x*wide;transformed.y+=position.y*tall;
    float phase=stand.x*.49+stand.y*.32,gust=sin(uForestTime*.85+phase)*.64+sin(uForestTime*1.63+phase*.57)*.36;
    vec2 lean=vec2(gust,sin(uForestTime*.73+phase)*.4)*.34+(vec2(fract(blade.w*31.7),fract(rank*17.3))-.5)*.7;
+   vec2 pushed=brushed(vec3(stand.x,soil.r,stand.y),.8);lean+=pushed*1.8;transformed.y-=min(.45,.4*dot(pushed,pushed))*position.y*tall;
    transformed.xz+=(lean+fan*.55)*position.y*position.y*tall;
   }`,
 };

@@ -84,7 +84,7 @@ function hardShadow(){
 
 const screenVertex='varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const paintFragment=`varying vec2 u;${NOISE}
-uniform sampler2D tScene,tDepth,tBrush;uniform vec2 px,uAnchor;uniform mat4 uUnproject;uniform vec3 uEye;uniform float uSeed,uScale;
+uniform sampler2D tScene,tDepth,tBrush;uniform vec2 px,uAnchor;uniform mat4 uUnproject;uniform vec3 uEye;uniform float uSeed,uScale,uFolds;
 float cel(vec2 p){float a=textureLod(tScene,p,0.).a;return (1.-smoothstep(.9,.97,a))*step(.05,a);}
 vec3 spot(vec2 p,float d){vec4 v=uUnproject*vec4(p*2.-1.,d*2.-1.,1.);return v.xyz/v.w;}
 float away(vec2 p){return distance(spot(p,textureLod(tDepth,p,0.).r),uEye);}
@@ -123,7 +123,7 @@ void main(){
   float thick=(.75+.75*vn(ink/60.+uSeed))*uScale,edge=0.,a0=textureLod(tScene,p,0.).a,z0=away(p);
   for(int i=0;i<8;i++){
    float t=float(i)*.7854;vec2 o=vec2(cos(t),sin(t))*px*thick*1.35;float a=textureLod(tScene,p+o,0.).a;
-   edge+=smoothstep(.05,.12,abs(a-a0))+smoothstep(.012,.03,abs(away(p+o)+away(p-o)-2.*z0)/z0*step(min(a,a0),.9));
+   edge+=smoothstep(.05,.12,abs(a-a0))+smoothstep(.012,.03,abs(away(p+o)+away(p-o)-2.*z0)/z0*step(min(a,a0),.9))*uFolds;
   }
   float line=smoothstep(1.2,3.2,edge)*(1.-.75*smoothstep(.74,.86,vn(ink/21.+uSeed*.6)))*.93;
   col=mix(col,vec3(.115,.07,.10),line);solid=max(solid,line);
@@ -206,7 +206,7 @@ export function createAnimeLook(renderer,{world,rig,parts=[],light=false,samples
  const quad=new T.Mesh(new T.PlaneGeometry(2,2)),flat=new T.Scene(),eye=new T.OrthographicCamera(-1,1,1,-1,0,1);quad.frustumCulled=false;flat.add(quad);
  const pass=(fragmentShader,uniforms,defines={})=>new T.ShaderMaterial({vertexShader:screenVertex,fragmentShader,uniforms,defines,depthTest:false,depthWrite:false,blending:T.NoBlending,toneMapped:false});
  const brush=brushTexture();
- const paint=pass(paintFragment,{tScene:{value:null},tDepth:{value:null},tBrush:{value:brush},px,uUnproject:{value:new T.Matrix4()},uEye:{value:new T.Vector3()},uScale:scale,uSeed:shared.uSeed,uAnchor:shared.uAnchor},light?{TAPS:2,SPREAD:'1.7'}:{TAPS:3,SPREAD:'1.1'});
+ const paint=pass(paintFragment,{tScene:{value:null},tDepth:{value:null},tBrush:{value:brush},px,uUnproject:{value:new T.Matrix4()},uEye:{value:new T.Vector3()},uScale:scale,uFolds:{value:1},uSeed:shared.uSeed,uAnchor:shared.uAnchor},light?{TAPS:2,SPREAD:'1.7'}:{TAPS:3,SPREAD:'1.1'});
  const bright=pass(brightFragment,{tPaint,px,uNight:night}),blur=pass(blurFragment,{tFrom:{value:null},uStep:{value:new T.Vector2()}});
  const film=pass(filmFragment,{tPaint,tGlow:{value:null},tHalo:{value:null},px,uFrame:{value:0},uNight:night,uScale:scale});
  const {tGlow,tHalo,uFrame}=film.uniforms;
@@ -312,11 +312,13 @@ export function createAnimeLook(renderer,{world,rig,parts=[],light=false,samples
   },
   // dark: 0 by day, 1 at night. screen: the mesh to print after the film, and
   // how much of it.
-  finish(camera,time,{dark=0,screen=null,amount=1}={}){
+  // folds: 0 while leaves one sees through hang before the robot; the depth there
+  // is theirs, and would draw lines of its own.
+  finish(camera,time,{dark=0,screen=null,amount=1,folds=1}={}){
    world.matrixWorldAutoUpdate=true;letGo();
    const auto=renderer.autoClear;planes=renderer.clippingPlanes;renderer.clippingPlanes=[];renderer.autoClear=true;
    night.value=dark;film.uniforms.uFrame.value=reduced()?0:Math.floor(time*FILM)%97;
-   const {uniforms}=paint;uniforms.tScene.value=targets.scene.texture;uniforms.tDepth.value=targets.scene.depthTexture;
+   const {uniforms}=paint;uniforms.uFolds.value=folds;uniforms.tScene.value=targets.scene.texture;uniforms.tDepth.value=targets.scene.depthTexture;
    uniforms.uUnproject.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).invert();uniforms.uEye.value.setFromMatrixPosition(camera.matrixWorld);
    run(paint,targets.paint);tPaint.value=targets.paint.texture;
    const {glow,halo}=targets;run(bright,glow[0]);soften(glow[0],glow,1);if(!light)soften(glow[0],glow,2);
